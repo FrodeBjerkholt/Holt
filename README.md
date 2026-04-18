@@ -1,2 +1,2 @@
-# holt
+# Holt
 Holt chess engine
