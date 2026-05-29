@@ -1,8 +1,8 @@
 package no.bjerkholt.frode.holt.domain
 
 enum class Color(val fen: Char) {
-    WHITE('w'),
-    BLACK('b');
+    BLACK('b'),
+    WHITE('w');
 
     companion object {
         fun fromFen(fen: String): Color {

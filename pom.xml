@@ -63,12 +63,6 @@
                 <artifactId>holt-move-generator</artifactId>
                 <version>${project.version}</version>
             </dependency>
-
-            <dependency>
-                <groupId>org.junit.jupiter</groupId>
-                <artifactId>junit-jupiter</artifactId>
-                <version>5.14.0</version>
-            </dependency>
         </dependencies>
     </dependencyManagement>
 

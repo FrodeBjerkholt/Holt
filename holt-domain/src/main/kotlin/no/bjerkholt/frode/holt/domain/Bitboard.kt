@@ -43,10 +43,15 @@ value class Bitboard(val data: ULong) : Comparable<Bitboard>, Iterable<Bit> {
     inline fun isNotEmpty(): Boolean = data != 0UL;
 
     inline infix fun and(other: Bitboard): Bitboard = Bitboard(data and other.data)
+    inline infix fun and(other: Bit): Bitboard = Bitboard(data and other.data)
+    inline infix fun contains(other: Bit): Boolean = (data and other.data) != 0UL
+    inline infix fun contains(other: Square): Boolean = (data and other.bit.data) != 0UL
     inline infix fun and(other: Long): Bitboard = Bitboard(data and other.toULong())
     inline infix fun or(other: Bitboard): Bitboard = Bitboard(data or other.data)
+    inline infix fun or(other: Bit): Bitboard = Bitboard(data or other.data)
     inline infix fun or(other: Long): Bitboard = Bitboard(data or other.toULong())
     inline infix fun xor(other: Bitboard): Bitboard = Bitboard(data xor other.data)
+    inline infix fun xor(other: Bit): Bitboard = Bitboard(data xor other.data)
 
     inline infix operator fun times(other: Bitboard): Bitboard = Bitboard(data * other.data)
     inline infix operator fun plus(other: Long): Bitboard = Bitboard(data + other.toULong())

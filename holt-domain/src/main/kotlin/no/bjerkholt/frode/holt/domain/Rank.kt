@@ -1,8 +1,6 @@
 package no.bjerkholt.frode.holt.domain
 
-import no.bjerkholt.frode.holt.domain.Square.Companion.squares
-
-enum class Rank {
+enum class Rank : Iterable<Square> {
     ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT;
 
     val bitboard = Bitboard(255UL shl (ordinal * 8))
@@ -10,6 +8,20 @@ enum class Rank {
 
     fun up(): Rank {
         return ranks[(ordinal + 7) % ranks.size]
+    }
+
+    operator fun get(index: Int): Square = Square.from(File[index], this)
+
+    override fun iterator(): Iterator<Square> = Iter(this[0])
+
+    private class Iter(var square: Square?) : Iterator<Square> {
+        override fun next(): Square {
+            return square ?: throw NoSuchElementException()
+        }
+
+        override fun hasNext(): Boolean {
+            return square != null
+        }
     }
 
     companion object {

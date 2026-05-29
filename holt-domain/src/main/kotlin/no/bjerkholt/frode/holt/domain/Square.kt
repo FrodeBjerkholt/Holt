@@ -12,12 +12,12 @@ enum class Square {
     A7, B7, C7, D7, E7, F7, G7, H7,
     A8, B8, C8, D8, E8, F8, G8, H8;
 
-    val bitboard = Bitboard(1UL shl ordinal)
+    val bit = Bit(1UL shl ordinal)
+    inline val bitboard : Bitboard get() = bit.toBitboard()
     val file: File = File[ordinal % 8]
     val rank: Rank = Rank[ordinal / 8]
     val fen: String = name.lowercase(Locale.getDefault())
 
-    fun isOccupied(bits: Bitboard): Boolean = (bitboard and bits).isNotEmpty()
 
     fun down(): Square? = if (rank === Rank.ONE) null else squares[ordinal - 8]
     fun up(): Square? = if (rank === Rank.EIGHT) null else squares[ordinal + 8]
@@ -62,7 +62,7 @@ enum class Square {
         var mask = Bitboard()
         var square: Square? = operator(this)
         while (square != null) {
-            mask = mask or square.bitboard
+            mask = mask or square.bit
             square = operator(square)
         }
 
@@ -74,8 +74,8 @@ enum class Square {
         var square: Square? = operator(this)
 
         while (square != null) {
-            mask = mask or square.bitboard
-            if ((square.bitboard and blockers).isNotEmpty()) {
+            mask = mask or square.bit
+            if (blockers contains square) {
                 break
             }
             square = operator(square)
@@ -90,9 +90,8 @@ enum class Square {
         var square: Square? = operator(this)
 
         while (square != null) {
-            mask = mask or square.bitboard
-
-            if ((square.bitboard and blockers).isNotEmpty()) {
+            mask = mask or square.bit
+            if (blockers contains square) {
                 if (firstBlockerEncountered) {
                     break
                 }
@@ -108,10 +107,10 @@ enum class Square {
         var mask = Bitboard()
         var square: Square? = operator(this)
         while (square != null) {
-            if ((square.bitboard and blockers).isNotEmpty()) {
+            if (blockers contains square) {
                 break
             }
-            mask = mask or square.bitboard
+            mask = mask or square.bit
             square = operator(square)
         }
 
@@ -125,7 +124,7 @@ enum class Square {
         for (operator in operators) {
             val after = operator(this)
             if (after != null) {
-                mask = mask or after.bitboard
+                mask = mask or after.bit
             }
         }
 
@@ -194,7 +193,7 @@ enum class Square {
         fun bitboard(vararg squares: Square): Bitboard {
             var mask = Bitboard()
             for (square in squares) {
-                mask = mask or square.bitboard
+                mask = mask or square.bit
             }
             return mask
         }
