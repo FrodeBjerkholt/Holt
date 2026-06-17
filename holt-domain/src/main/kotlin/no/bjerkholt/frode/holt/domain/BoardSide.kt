@@ -103,7 +103,7 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
     override fun reverseCastleKingSide() {
         board.removePiece(Piece.WHITE_KING, Square.G1)
         board.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.removePiece(Piece.WHITE_ROOK, Square.D1)
+        board.removePiece(Piece.WHITE_ROOK, Square.F1)
         board.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
     }
 
@@ -122,11 +122,11 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
     }
 
     override fun removeKingSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.BLACK_KING_SIDE
+        board.castlingAbilities -= CastlingAbility.WHITE_KING_SIDE
     }
 
     override fun removeQueenSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.BLACK_QUEEN_SIDE
+        board.castlingAbilities -= CastlingAbility.WHITE_QUEEN_SIDE
     }
 
     override fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftUp()
@@ -187,7 +187,7 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
     override fun reverseCastleKingSide() {
         board.removePiece(Piece.BLACK_KING, Square.G8)
         board.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.removePiece(Piece.BLACK_ROOK, Square.D8)
+        board.removePiece(Piece.BLACK_ROOK, Square.F8)
         board.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
     }
 
@@ -206,11 +206,11 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
     }
 
     override fun removeKingSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.WHITE_KING_SIDE
+        board.castlingAbilities -= CastlingAbility.BLACK_KING_SIDE
     }
 
     override fun removeQueenSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.WHITE_QUEEN_SIDE
+        board.castlingAbilities -= CastlingAbility.BLACK_QUEEN_SIDE
     }
 
     override fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftDown()

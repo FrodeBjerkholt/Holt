@@ -435,7 +435,7 @@ class IncrementalLegalMoves(
 
         override inline fun pawnMoves(from: Bitboard, action: (Square) -> Square) {
             val pawnsPromotionRank = own.pawnsPromotionRank.bitboard
-            moveCount += (from and pawnsPromotionRank).countOneBits()
+            moveCount += (from and pawnsPromotionRank).countOneBits() * 4
             moveCount += (from and pawnsPromotionRank.inv()).countOneBits()
         }
 

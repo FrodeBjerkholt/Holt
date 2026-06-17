@@ -39,17 +39,21 @@ class PerftWithChesslib : DefaultMakeableBoard() {
 
             if (chesslibCount.toLong() != count) {
                 val chesslibLegalMoves = chesslibBoard.legalMoves()
-                chesslibLegalMoves.sortWith { a, b -> a.toString().compareTo(b.toString()) }
+                chesslibLegalMoves.sortWith { a, b -> a.toString().lowercase().compareTo(b.toString().lowercase()) }
 
                 val moves = legalMoves.sorted()
                 println("Chesslib: $chesslibLegalMoves count = $chesslibCount")
                 println("Holt    : $moves count = $count")
-                println("Diff: " + StringUtils.difference(chesslibLegalMoves.toString(), moves.toString()))
+                println("Diff: " + StringUtils.difference(chesslibLegalMoves.toString().lowercase(), moves.toString().lowercase()))
 
-                val fen = this.toFEN().toString()
-                if (chesslibBoard.fen != fen) {
+                val fen = this.toFEN()
+                if (chesslibBoard.fen != fen.string) {
                     println("Chesslib: ${chesslibBoard.fen}")
                     println("Holt: $fen")
+                }
+
+                if(legalMoves.count != legalMoves.count().toLong()) {
+                    println("count=${legalMoves.count} not equal to ${legalMoves.count()} ")
                 }
 
                 throw IllegalStateException("$chesslibLegalMoves should equal $moves!");

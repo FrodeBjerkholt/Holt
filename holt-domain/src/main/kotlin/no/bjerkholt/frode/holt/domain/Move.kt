@@ -41,7 +41,7 @@ value class Move(val data: Short): Comparable<Move> {
 
     override fun toString(): String {
         return when (type) {
-            MoveType.CASTLING -> if(to.file == File.C) "0-0-0" else "0-0"
+//            MoveType.CASTLING -> if(to.file == File.C) "0-0-0" else "0-0"
             MoveType.PROMOTION -> "${from.fen}${to.fen}${promoteTo.letter}"
             else -> "${from.fen}${to.fen}"
         }
@@ -49,13 +49,6 @@ value class Move(val data: Short): Comparable<Move> {
 
     override fun compareTo(other: Move): Int {
         return toString().compareTo(other.toString())
-//        var c = from.compareTo(other.from)
-//        if (c != 0) return c
-//        c = to.compareTo(other.to)
-//        if (c != 0) return c
-//        c = type.compareTo(other.type)
-//        if (c != 0) return c
-//        return promoteTo.compareTo(other.promoteTo)
     }
 }
 
