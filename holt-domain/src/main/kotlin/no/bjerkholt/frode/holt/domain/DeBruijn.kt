@@ -39,8 +39,8 @@ object DeBruijn {
     inline fun toIndex(bit: Bitboard): Int = magics[toMagicIndex(bit)]
     inline fun toSquare(bit: Bit): Square = magicSquares[toMagicIndex(bit)]
     inline fun toSquare(bit: Bitboard): Square = magicSquares[toMagicIndex(bit)]
-    inline fun toMagicIndex(bit: Bit): Int = ((bit * 0x03f79d71b4cb0a89UL) shr 58).toInt()
-    inline fun toMagicIndex(bit: Bitboard): Int = ((bit * 0x03f79d71b4cb0a89UL) shr 58).toInt()
+    inline fun toMagicIndex(bit: Bit): Int = ((bit * 0x03f79d71b4cb0a89L) shr 58).toInt()
+    inline fun toMagicIndex(bit: Bitboard): Int = ((bit * 0x03f79d71b4cb0a89L) shr 58).toInt()
 }
 
 inline val Bit.index: Int get() = DeBruijn.toIndex(this)

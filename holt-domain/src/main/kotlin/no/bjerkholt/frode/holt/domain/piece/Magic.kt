@@ -66,12 +66,12 @@ object Magic {
     }
 
     private fun randomLongFewBits(): Bitboard =
-        Bitboard((random.nextLong() and random.nextLong() and random.nextLong()).toULong())
+        Bitboard((random.nextLong() and random.nextLong() and random.nextLong()))
 
     private fun blockersPermutation(iteration: Int, mask: Bitboard): Bitboard {
         var iteration = iteration
         var mask = mask
-        var blockers = Bitboard(0UL)
+        var blockers = Bitboard()
 
         while (iteration != 0) {
             if ((iteration and 1) != 0) {
@@ -80,7 +80,7 @@ object Magic {
             }
 
             iteration = iteration ushr 1
-            mask = mask and mask - 1
+            mask = mask and mask - 1L
         }
 
         return blockers

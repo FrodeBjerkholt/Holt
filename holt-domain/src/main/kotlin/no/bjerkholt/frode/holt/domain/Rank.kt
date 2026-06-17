@@ -3,7 +3,7 @@ package no.bjerkholt.frode.holt.domain
 enum class Rank : Iterable<Square> {
     ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT;
 
-    val bitboard = Bitboard(255UL shl (ordinal * 8))
+    val bitboard = Bitboard(255L shl (ordinal * 8))
     val digit: Char = Character.forDigit(ordinal + 1, 10)
 
     fun up(): Rank {

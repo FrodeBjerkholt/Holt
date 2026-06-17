@@ -4,7 +4,7 @@ import no.bjerkholt.frode.holt.domain.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.domain.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.domain.piece.*
 
-private val NO_CHECK = Bitboard(0xFFFFFFFFFFFFFFFFUL)
+private val NO_CHECK = Bitboard(0xFFFFFFFFFFFFFFFFUL.toLong())
 private val DOUBLE_CHECK = Bitboard()
 
 interface LegalMoves : Iterable<Move> {
@@ -107,7 +107,7 @@ class IncrementalLegalMoves(
         val enemySliderCaptures =
             ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
         val enPassantTarget = own.enPassantTarget
-        val enPassantTargetBit = enPassantTarget?.bit ?: Bit(0UL)
+        val enPassantTargetBit = enPassantTarget?.bit ?: Bit()
         val checkMask = calculateChecks()
         var moveableSquares = Bitboard()
         var horizontalVerticalPin = Bitboard()

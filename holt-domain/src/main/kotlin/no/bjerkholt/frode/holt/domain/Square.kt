@@ -12,7 +12,7 @@ enum class Square {
     A7, B7, C7, D7, E7, F7, G7, H7,
     A8, B8, C8, D8, E8, F8, G8, H8;
 
-    val bit = Bit(1UL shl ordinal)
+    val bit = Bit(1L shl ordinal)
     inline val bitboard: Bitboard get() = bit.toBitboard()
     val file: File = File[ordinal % 8]
     val rank: Rank = Rank[ordinal / 8]

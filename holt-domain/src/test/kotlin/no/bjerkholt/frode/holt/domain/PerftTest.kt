@@ -19,7 +19,7 @@ internal class PerftTest : FunSpec({
         )
     )
     { (fen, depth, expectedNodes) ->
-        val perft = PerftWithChesslib()
+        val perft = Perft()
         perft.load(fen)
         perft.run(depth) shouldEqual expectedNodes
     }
