@@ -13,11 +13,19 @@ enum class Square {
     A8, B8, C8, D8, E8, F8, G8, H8;
 
     val bit = Bit(1UL shl ordinal)
-    inline val bitboard : Bitboard get() = bit.toBitboard()
+    inline val bitboard: Bitboard get() = bit.toBitboard()
     val file: File = File[ordinal % 8]
     val rank: Rank = Rank[ordinal / 8]
     val fen: String = name.lowercase(Locale.getDefault())
 
+    inline val blackPawnForward: Square get() = squares[ordinal - 8]
+    inline val whitePawnForward: Square get() = squares[ordinal + 8]
+    inline val blackPawnCapturesLeft: Square get() = squares[ordinal - 9]
+    inline val blackPawnCapturesRight: Square get() = squares[ordinal -7]
+    inline val whitePawnCapturesLeft: Square get() = squares[ordinal + 7]
+    inline val whitePawnCapturesRight: Square get() = squares[ordinal + 9]
+    inline val blackPawnPush: Square get() = squares[ordinal - 16]
+    inline val whitePawnPush: Square get() = squares[ordinal + 16]
 
     fun down(): Square? = if (rank === Rank.ONE) null else squares[ordinal - 8]
     fun up(): Square? = if (rank === Rank.EIGHT) null else squares[ordinal + 8]
@@ -32,7 +40,6 @@ enum class Square {
 
     fun rightDown(): Square? =
         if (file === File.H || rank === Rank.ONE) null else squares[ordinal - 7]
-
 
     fun rightUp(): Square? =
         if (file === File.H || rank === Rank.EIGHT) null else squares[ordinal + 9]
@@ -165,16 +172,6 @@ enum class Square {
                 val square = squares[it]; squares[(7 - square.rank.ordinal) * 8 + square.file.ordinal]
             };
         private val fenToSquare: Map<String, Square> = squares.associateBy { it.fen }
-        val debruijn = arrayOf(
-            squares[0], squares[1], squares[48], squares[2], squares[57], squares[49], squares[28], squares[3],
-            squares[61], squares[58], squares[50], squares[42], squares[38], squares[29], squares[17], squares[4],
-            squares[62], squares[55], squares[59], squares[36], squares[53], squares[51], squares[43], squares[22],
-            squares[45], squares[39], squares[33], squares[30], squares[24], squares[18], squares[12], squares[5],
-            squares[63], squares[47], squares[56], squares[27], squares[60], squares[41], squares[37], squares[16],
-            squares[54], squares[35], squares[52], squares[21], squares[44], squares[32], squares[23], squares[11],
-            squares[46], squares[26], squares[40], squares[15], squares[34], squares[20], squares[31], squares[10],
-            squares[25], squares[14], squares[19], squares[9], squares[13], squares[8], squares[7], squares[6]
-        )
 
         fun fromFen(fen: String): Square? {
             return fenToSquare[fen]

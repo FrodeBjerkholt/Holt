@@ -10,34 +10,16 @@ value class Bitboard(val data: ULong) : Comparable<Bitboard>, Iterable<Bit> {
 
     companion object {
         val empty: Bitboard = Bitboard(0UL)
-        val leftFile: Bitboard = Bitboard(0b00000001_00000001_00000001_00000001_00000001_00000001_00000001_00000001UL)
-        val rightFile: Bitboard = Bitboard(0b10000000_10000000_10000000_10000000_10000000_10000000_10000000_10000000UL)
+        val notLeftFile: Bitboard =
+            Bitboard(0b11111110_11111110_11111110_11111110_11111110_11111110_11111110_11111110UL)
         val notRightFile: Bitboard =
             Bitboard(0b01111111_01111111_01111111_01111111_01111111_01111111_01111111_01111111UL)
-        val whiteCastlingRank: Bitboard =
-            Bitboard(0b00000000_00000000_00000000_00000000_00000000_00000000_00000000_11111111UL)
-        val blackCastlingRank: Bitboard =
-            Bitboard(0b11111111_00000000_00000000_00000000_00000000_00000000_00000000_00000000UL)
-        val whitePawnsFirstRank: Bitboard =
-            Bitboard(0b00000000_00000000_00000000_00000000_00000000_00000000_11111111_00000000UL)
-        val blackPawnsFirstRank: Bitboard =
-            Bitboard(0b00000000_11111111_00000000_00000000_00000000_00000000_00000000_00000000UL)
-        val whitePawnsLastRank: Bitboard =
-            Bitboard(0b11111111_00000000_00000000_00000000_00000000_00000000_00000000_00000000UL)
-        val blackPawnsLastRank: Bitboard =
-            Bitboard(0b00000000_00000000_00000000_00000000_00000000_00000000_00000000_11111111UL)
-        val whiteEnPassantRank: Bitboard =
-            Bitboard(0b00000000_00000000_00000000_11111111_00000000_00000000_00000000_00000000UL)
-        val blackEnPassantRank: Bitboard =
-            Bitboard(0b00000000_00000000_00000000_00000000_11111111_00000000_00000000_00000000UL)
-        val lightSquares: Bitboard =
-            Bitboard(0b01010101_01010101_01010101_01010101_01010101_01010101_01010101_01010101UL)
-        val darkSquares: Bitboard =
-            Bitboard(0b10101010_10101010_10101010_10101010_10101010_10101010_10101010_10101010UL)
     }
 
     inline fun toInt(): Int = data.toInt()
     inline fun toLong(): Long = data.toLong()
+    inline fun toULong(): ULong = data
+    inline fun toBit(): Bit = Bit(data)
 
     inline fun isEmpty(): Boolean = data == 0UL;
     inline fun isNotEmpty(): Boolean = data != 0UL;
@@ -54,6 +36,7 @@ value class Bitboard(val data: ULong) : Comparable<Bitboard>, Iterable<Bit> {
     inline infix fun xor(other: Bit): Bitboard = Bitboard(data xor other.data)
 
     inline infix operator fun times(other: Bitboard): Bitboard = Bitboard(data * other.data)
+    inline infix operator fun times(other: ULong): Bitboard = Bitboard(data * other)
     inline infix operator fun plus(other: Long): Bitboard = Bitboard(data + other.toULong())
     inline infix operator fun minus(other: Long): Bitboard = Bitboard(data - other.toULong())
 
@@ -73,19 +56,19 @@ value class Bitboard(val data: ULong) : Comparable<Bitboard>, Iterable<Bit> {
     inline fun countOneBits(): Int = data.countOneBits()
     inline fun countTrailingZeroBits(): Int = data.countTrailingZeroBits()
 
-    override fun compareTo(other: Bitboard): Int = data.compareTo(other.data)
+    override inline fun compareTo(other: Bitboard): Int = data.compareTo(other.data)
     inline operator fun compareTo(other: ULong): Int = data.compareTo(other)
 
     override fun iterator(): Iterator<Bit> = Iter(data.toLong())
 
     private class Iter(var bitboard: Long) : Iterator<Bit> {
-        override fun next(): Bit {
+        override inline fun next(): Bit {
             val lastReturned = bitboard and -bitboard
             bitboard -= lastReturned
             return Bit(lastReturned.toULong())
         }
 
-        override fun hasNext(): Boolean {
+        override inline fun hasNext(): Boolean {
             return bitboard != 0L
         }
     }
@@ -104,9 +87,9 @@ value class BitboardArray(internal val storage: LongArray) : Collection<Bitboard
 
     override val size: Int get() = storage.size
 
-    override operator fun iterator(): kotlin.collections.Iterator<Bitboard> = Iterator(storage)
+    override operator fun iterator(): Iterator<Bitboard> = Iter(storage)
 
-    private class Iterator(private val array: LongArray) : kotlin.collections.Iterator<Bitboard> {
+    private class Iter(private val array: LongArray) : Iterator<Bitboard> {
         private var index = 0
         override fun hasNext() = index < array.size
         override fun next() =

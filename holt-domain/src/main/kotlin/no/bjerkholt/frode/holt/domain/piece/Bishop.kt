@@ -1,12 +1,8 @@
 @file:Suppress("NOTHING_TO_INLINE")
 
-package no.bjerkholt.frode.holt.movegenerator.piece
+package no.bjerkholt.frode.holt.domain.piece
 
 import no.bjerkholt.frode.holt.domain.*
-import no.bjerkholt.frode.holt.movegenerator.Magic
-import no.bjerkholt.frode.holt.movegenerator.index
-import no.bjerkholt.frode.holt.movegenerator.piece.Bishop.moveCounts
-import no.bjerkholt.frode.holt.movegenerator.piece.Bishop.xrays
 
 object Bishop {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })
@@ -49,9 +45,8 @@ object Bishop {
     }
 }
 
-
-inline fun Square.countBishopMoves() = moveCounts[ordinal]
+inline fun Square.countBishopMoves() = Bishop.moveCounts[ordinal]
 inline fun Square.bishopMoves() = Bishop.moves[ordinal]
 inline fun Bit.bishopAttacks(blockers: Bitboard) = Bishop.attacks[index].lookup(blockers)
 inline fun Square.bishopAttacks(blockers: Bitboard) = Bishop.attacks[ordinal].lookup(blockers)
-inline fun Square.bishopXRay(blockers: Bitboard) = xrays[ordinal].lookup(blockers)
+inline fun Square.bishopXRay(blockers: Bitboard) = Bishop.xrays[ordinal].lookup(blockers)

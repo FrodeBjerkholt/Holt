@@ -10,16 +10,18 @@ enum class Rank : Iterable<Square> {
         return ranks[(ordinal + 7) % ranks.size]
     }
 
-    operator fun get(index: Int): Square = Square.from(File[index], this)
+    inline operator fun get(index: Int): Square = Square.from(File[index], this)
 
     override fun iterator(): Iterator<Square> = Iter(this[0])
 
     private class Iter(var square: Square?) : Iterator<Square> {
-        override fun next(): Square {
-            return square ?: throw NoSuchElementException()
+        inline override fun next(): Square {
+            val result = square
+            square = square?.up()
+            return result ?: throw NoSuchElementException()
         }
 
-        override fun hasNext(): Boolean {
+        inline override fun hasNext(): Boolean {
             return square != null
         }
     }
@@ -28,8 +30,8 @@ enum class Rank : Iterable<Square> {
         val ranks = entries.toTypedArray()
         val ranksReversed: Array<Rank> = ranks.reversedArray()
 
-        operator fun get(index: Int): Rank = ranks[index]
-        operator fun get(digit: Char): Rank {
+        inline operator fun get(index: Int): Rank = ranks[index]
+        inline  operator fun get(digit: Char): Rank {
             for (rank in ranks) {
                 if (rank.digit == digit) {
                     return rank

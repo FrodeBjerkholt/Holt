@@ -1,10 +1,9 @@
 @file:Suppress("NOTHING_TO_INLINE")
 
-package no.bjerkholt.frode.holt.movegenerator.piece
+package no.bjerkholt.frode.holt.domain.piece
 
 import no.bjerkholt.frode.holt.domain.*
-import no.bjerkholt.frode.holt.movegenerator.Magic
-import no.bjerkholt.frode.holt.movegenerator.index
+import no.bjerkholt.frode.holt.domain.index
 
 object Rook {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })

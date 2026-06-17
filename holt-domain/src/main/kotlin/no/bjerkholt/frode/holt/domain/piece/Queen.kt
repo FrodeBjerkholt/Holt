@@ -1,12 +1,11 @@
 @file:Suppress("NOTHING_TO_INLINE")
-package no.bjerkholt.frode.holt.movegenerator.piece
+
+package no.bjerkholt.frode.holt.domain.piece
 
 import no.bjerkholt.frode.holt.domain.Bit
 import no.bjerkholt.frode.holt.domain.Bitboard
 import no.bjerkholt.frode.holt.domain.BitboardArray
 import no.bjerkholt.frode.holt.domain.Square
-import no.bjerkholt.frode.holt.movegenerator.piece.Queen.moveCounts
-import no.bjerkholt.frode.holt.movegenerator.piece.Queen.moves
 
 object Queen {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })
@@ -26,8 +25,8 @@ object Queen {
     }
 }
 
-inline fun Square.countQueenMoves(): Int = moveCounts[ordinal]
-inline fun Square.queenMoves(): Bitboard = moves[ordinal]
+inline fun Square.countQueenMoves(): Int = Queen.moveCounts[ordinal]
+inline fun Square.queenMoves(): Bitboard = Queen.moves[ordinal]
 inline fun Bit.queenAttacks(blockers: Bitboard): Bitboard = rookAttacks(blockers) or bishopAttacks(blockers)
 inline fun Square.queenAttacks(blockers: Bitboard): Bitboard = rookAttacks(blockers) or bishopAttacks(blockers)
 

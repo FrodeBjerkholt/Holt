@@ -7,15 +7,30 @@ interface State {
     var enPassantSquare: Square?
     var halfMoveClock: Int
     var fullMoveCount: Int
-    val enPassantTarget: Square? get() = if (colorToMove == Color.WHITE) enPassantSquare?.down() else enPassantSquare?.up()
+
+    fun isWhiteToMove(): Boolean
+    fun isBlackToMove(): Boolean
+    fun toggleColorToMove()
 }
 
-data class DefaultState(
-    override var colorToMove: Color = Color.WHITE,
+open class DefaultState(
+    var whiteToMove: Boolean = true,
     override var castlingAbilities: CastlingAbilities = CastlingAbilities.NONE,
     override var enPassantSquare: Square? = null,
     override var halfMoveClock: Int = 0,
     override var fullMoveCount: Int = 1,
-) : State
+) : State {
+    override var colorToMove: Color
+        get() = if (whiteToMove) Color.WHITE else Color.BLACK
+        set(value) {
+            whiteToMove = value == Color.WHITE
+        }
+
+    final override fun isWhiteToMove(): Boolean = whiteToMove
+    final override fun isBlackToMove(): Boolean = !whiteToMove
+    final override fun toggleColorToMove() {
+        whiteToMove = !whiteToMove
+    }
+}
 
 

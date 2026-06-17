@@ -1,7 +1,9 @@
 package no.bjerkholt.frode.holt.domain
 
 
-interface Game {
+interface Game : Makeable, StatefulBoard {
+
+    val legalMoves: LegalMoves
 
     fun isFinished(): Boolean
 
@@ -20,25 +22,7 @@ enum class GameEndReason {
     CHECKMATE, RESIGNATION, TIMEOUT, STALEMATE, INSUFFICIENT_MATERIAL, MOVE_CLOCK_RULE, REPETITION, AGREEMENT
 }
 
-interface IncrementalLegalMovesSupplier {
-
-    fun hasLegalMoves(): Boolean
-
-    fun hasChecks(): Boolean
-}
-
-class DefaultIncrementalLegalMovesSupplier : IncrementalLegalMovesSupplier {
-    override fun hasLegalMoves(): Boolean {
-        return true
-    }
-
-    override fun hasChecks(): Boolean {
-        return false
-    }
-}
-
-class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : Game, MakeableBoard by board,
-    IncrementalLegalMovesSupplier by DefaultIncrementalLegalMovesSupplier() {
+class DefaultChess() : DefaultMakeableBoard(), Game {
 
     private var finished = false
     private var polyglot = Polyglot().toggleColor()
@@ -54,7 +38,16 @@ class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : G
     override fun isFinished(): Boolean = finished
 
     private fun checkGameResult() {
-        if (hasLegalMoves()) {
+        if (legalMoves.isEmpty()) {
+            if (legalMoves.checks.isEmpty()) {
+                setGameEnded(GameResult.DRAW, GameEndReason.STALEMATE)
+            } else {
+                setGameEnded(
+                    if (isWhiteToMove()) GameResult.BLACK_WON else GameResult.WHITE_WON,
+                    GameEndReason.CHECKMATE
+                )
+            }
+        } else {
             if (halfMoveClock >= 100) {
                 setGameEnded(GameResult.DRAW, GameEndReason.MOVE_CLOCK_RULE)
             } else if (isRepetition(3)) {
@@ -62,12 +55,6 @@ class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : G
             } else if (isInsufficientMaterial()) {
                 setGameEnded(GameResult.DRAW, GameEndReason.INSUFFICIENT_MATERIAL)
             }
-        } else if (hasChecks()) {
-            setGameEnded(
-                if (colorToMove == Color.WHITE) GameResult.BLACK_WON else GameResult.WHITE_WON, GameEndReason.CHECKMATE
-            )
-        } else {
-            setGameEnded(GameResult.DRAW, GameEndReason.STALEMATE)
         }
     }
 
@@ -86,7 +73,12 @@ class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : G
     }
 
     override fun make(move: Move) {
-        board.make(move)
+        super.make(move)
+        checkGameResult()
+    }
+
+    override fun unmake() {
+        super.unmake()
         checkGameResult()
     }
 
@@ -94,7 +86,7 @@ class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : G
         piece: Piece,
         square: Square
     ) {
-        board.placePiece(piece, square)
+        super.placePiece(piece, square)
         polyglot = polyglot.togglePiece(square, piece)
     }
 
@@ -102,32 +94,27 @@ class DefaultGame(private val board: MakeableBoard = DefaultMakeableBoard()) : G
         piece: Piece,
         square: Square
     ) {
-        board.removePiece(piece, square)
+        super.removePiece(piece, square)
         polyglot = polyglot.togglePiece(square, piece)
     }
 
-    override fun clearSquare(square: Square) {
-        board.getPiece(square)?.let { polyglot = polyglot.togglePiece(square, it) }
-        board.clearSquare(square)
-    }
-
     override var colorToMove: Color
-        get() = board.colorToMove
+        get() = super.colorToMove
         set(value) {
-            if (value != board.colorToMove) polyglot = polyglot.toggleColor()
+            if (value != super.colorToMove) polyglot = polyglot.toggleColor()
         }
 
     override var castlingAbilities: CastlingAbilities
-        get() = board.castlingAbilities
-        set(value) = CastlingAbilities(value.data xor board.castlingAbilities.data).forEach {
+        get() = super.castlingAbilities
+        set(value) = CastlingAbilities(value.data xor super.castlingAbilities.data).forEach {
             polyglot = polyglot.toggleCastlingAbility(it)
         }
 
     override var enPassantSquare: Square?
-        get() = board.enPassantSquare
+        get() = super.enPassantSquare
         set(value) {
-            board.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
-            board.enPassantSquare = value
-            board.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
+            super.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
+            super.enPassantSquare = value
+            super.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
         }
 }

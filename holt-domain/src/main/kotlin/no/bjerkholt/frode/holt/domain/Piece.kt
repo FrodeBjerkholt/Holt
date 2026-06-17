@@ -1,6 +1,6 @@
 package no.bjerkholt.frode.holt.domain
 
-enum class Piece(val color: Color, val type: PieceType, val fan: Char, val fen: Char) {
+enum class Piece(val color: Color, val type: PieceType, val symbol: Char, val letter: Char) {
     BLACK_PAWN(Color.BLACK, PieceType.PAWN, '♟', 'p'),
     WHITE_PAWN(Color.WHITE, PieceType.PAWN, '♙', 'P'),
     BLACK_KNIGHT(Color.BLACK, PieceType.KNIGHT, '♞', 'n'),
@@ -28,9 +28,9 @@ enum class Piece(val color: Color, val type: PieceType, val fan: Char, val fen: 
             return PIECES[index]
         }
 
-        fun fromFen(c: Char): Piece {
+        fun fromLetter(c: Char): Piece {
             for (p in PIECES) {
-                if (p.fen == c) {
+                if (p.letter == c) {
                     return p
                 }
             }

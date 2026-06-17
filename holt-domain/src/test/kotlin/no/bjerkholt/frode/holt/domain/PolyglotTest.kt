@@ -5,8 +5,8 @@ import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
 
 class PolyglotTest : FunSpec({
-
     withTests(
+        nameFn = { "Polyglot of ${it.first} should be ${it.second}" },
         Pair(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), 0x463b96181691fc9c),
         Pair(FEN("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"), -9062197578030825066),
         Pair(FEN("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2"), 0x0756b94461c50fb0),
@@ -18,7 +18,7 @@ class PolyglotTest : FunSpec({
         Pair(FEN("rnbqkbnr/p1pppppp/8/8/P6P/R1p5/1P1PPPP1/1NBQKBNR b Kkq - 0 4"), 0x5c3f9b829b279560),
     )
     { (fen, key) ->
-        val game = DefaultGame()
+        val game = DefaultChess()
         game.load(fen)
         game.zobristKey shouldEqual key
     }

@@ -1,15 +1,19 @@
 package no.bjerkholt.frode.holt.domain
 
-import no.bjerkholt.frode.holt.domain.DefaultMakeableBoard
-
 interface StatefulBoard : Board, State {
 
+    val whiteSide: BoardSide
+    val blackSide: BoardSide
 
+    fun ownSide(): BoardSide = if (isWhiteToMove()) whiteSide else blackSide
+    fun enemySide(): BoardSide = if (isWhiteToMove()) blackSide else whiteSide
 }
 
-data class DefaultStatefulBoard(private val board: DefaultBoard = DefaultBoard(), private val state: DefaultState = DefaultState()) :
-    StatefulBoard,
-    Board by board, State by state {
+open class DefaultStatefulBoard(private val state: DefaultState = DefaultState()) :
+    DefaultBoard(), State by state, StatefulBoard {
+
+    override val whiteSide = WhiteBoardSide(this)
+    override val blackSide = BlackBoardSide(this)
 
     override var enPassantSquare: Square?
         get() = state.enPassantSquare
@@ -50,4 +54,5 @@ data class DefaultStatefulBoard(private val board: DefaultBoard = DefaultBoard()
     override fun toString(): String {
         return Lichess.editorURI(FEN(this)).toString()
     }
+
 }

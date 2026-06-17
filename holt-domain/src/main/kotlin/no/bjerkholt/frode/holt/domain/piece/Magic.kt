@@ -1,4 +1,4 @@
-package no.bjerkholt.frode.holt.movegenerator
+package no.bjerkholt.frode.holt.domain.piece
 
 import no.bjerkholt.frode.holt.domain.Bitboard
 import no.bjerkholt.frode.holt.domain.BitboardArray

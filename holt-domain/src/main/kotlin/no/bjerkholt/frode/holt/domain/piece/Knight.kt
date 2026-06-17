@@ -1,11 +1,12 @@
 @file:Suppress("NOTHING_TO_INLINE")
-package no.bjerkholt.frode.holt.movegenerator.piece
+
+package no.bjerkholt.frode.holt.domain.piece
 
 import no.bjerkholt.frode.holt.domain.Bit
 import no.bjerkholt.frode.holt.domain.Bitboard
 import no.bjerkholt.frode.holt.domain.BitboardArray
 import no.bjerkholt.frode.holt.domain.Square
-import no.bjerkholt.frode.holt.movegenerator.index
+import no.bjerkholt.frode.holt.domain.index
 
 object Knight {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })

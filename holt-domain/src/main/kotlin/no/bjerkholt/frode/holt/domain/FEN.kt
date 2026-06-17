@@ -1,8 +1,10 @@
 package no.bjerkholt.frode.holt.domain
 
+import io.kotest.engine.stable.IsStableType
 import java.util.*
 
 @JvmInline
+@IsStableType
 value class FEN(val string: String) : Comparable<FEN> {
 
     constructor(board: StatefulBoard) : this("${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.fen ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}")
@@ -26,7 +28,7 @@ value class FEN(val string: String) : Comparable<FEN> {
     override fun compareTo(other: FEN): Int = string.compareTo(other.string)
 
     override fun toString(): String {
-        return string
+        return Lichess.editorURI(this).toString()
     }
 
     companion object {
@@ -35,16 +37,16 @@ value class FEN(val string: String) : Comparable<FEN> {
         private fun castlingAbility(castlingAbilities: CastlingAbilities): String {
             val sb = StringBuilder()
             if (castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)) {
-                sb.append(Piece.WHITE_KING.fen)
+                sb.append(Piece.WHITE_KING.letter)
             }
             if (castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)) {
-                sb.append(Piece.WHITE_QUEEN.fen)
+                sb.append(Piece.WHITE_QUEEN.letter)
             }
             if (castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)) {
-                sb.append(Piece.BLACK_KING.fen)
+                sb.append(Piece.BLACK_KING.letter)
             }
             if (castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)) {
-                sb.append(Piece.BLACK_QUEEN.fen)
+                sb.append(Piece.BLACK_QUEEN.letter)
             }
 
             if (sb.isEmpty()) {
@@ -67,7 +69,7 @@ value class FEN(val string: String) : Comparable<FEN> {
                         sb.append(emptySquareCount)
                         emptySquareCount = 0
                     }
-                    sb.append(piece.fen)
+                    sb.append(piece.letter)
                 } else {
                     ++emptySquareCount
                 }
@@ -95,16 +97,16 @@ value class FEN(val string: String) : Comparable<FEN> {
         private fun toCastlingAbilities(castlingAbility: String): CastlingAbilities {
             var abilities = CastlingAbilities.NONE
 
-            if (castlingAbility.indexOf(Piece.WHITE_KING.fen) != -1) {
+            if (castlingAbility.indexOf(Piece.WHITE_KING.letter) != -1) {
                 abilities = abilities plus CastlingAbility.WHITE_KING_SIDE
             }
-            if (castlingAbility.indexOf(Piece.WHITE_QUEEN.fen) != -1) {
+            if (castlingAbility.indexOf(Piece.WHITE_QUEEN.letter) != -1) {
                 abilities = abilities plus CastlingAbility.WHITE_QUEEN_SIDE
             }
-            if (castlingAbility.indexOf(Piece.BLACK_KING.fen) != -1) {
+            if (castlingAbility.indexOf(Piece.BLACK_KING.letter) != -1) {
                 abilities = abilities plus CastlingAbility.BLACK_KING_SIDE
             }
-            if (castlingAbility.indexOf(Piece.BLACK_QUEEN.fen) != -1) {
+            if (castlingAbility.indexOf(Piece.BLACK_QUEEN.letter) != -1) {
                 abilities = abilities plus CastlingAbility.BLACK_QUEEN_SIDE
             }
             return abilities
@@ -122,11 +124,12 @@ value class FEN(val string: String) : Comparable<FEN> {
                     if (Character.isDigit(c)) {
                         var count = c.digitToInt()
                         while (count-- > 0) {
-                            board.clearSquare(Square.from(file, rank))
+                            val square = Square.from(file, rank)
+                            board.getPiece(square)?.let { board.removePiece(it, square)}
                             file = file.right()
                         }
                     } else {
-                        board.placePiece(Piece.fromFen(c), Square.from(file, rank))
+                        board.placePiece(Piece.fromLetter(c), Square.from(file, rank))
                         file = file.right()
                     }
                 }
