@@ -97,6 +97,7 @@ class IncrementalLegalMoves(
         val enemyPieces = enemy.occupied
         val empty = occupied.inv()
         val pawnsPromotionRank = own.pawnsPromotionRank
+        val pawnsPromotionRankBitboard = enemy.pawnsFirstRank.bitboard
         val ownKingSquare = own.kingSquare
         val enemyPawns = enemy.pawns
         val enemyRooksAndQueens = enemy.rooks or enemy.queens
@@ -434,9 +435,11 @@ class IncrementalLegalMoves(
         }
 
         override inline fun pawnMoves(from: Bitboard, action: (Square) -> Square) {
-            val pawnsPromotionRank = own.pawnsPromotionRank.bitboard
-            moveCount += (from and pawnsPromotionRank).countOneBits() * 4
-            moveCount += (from and pawnsPromotionRank.inv()).countOneBits()
+            moveCount += from.countOneBits()
+            val promotions = from and pawnsPromotionRankBitboard
+            if (promotions.isNotEmpty()) {
+                moveCount += promotions.countOneBits() * 3
+            }
         }
 
         override inline fun castleKingSide() {

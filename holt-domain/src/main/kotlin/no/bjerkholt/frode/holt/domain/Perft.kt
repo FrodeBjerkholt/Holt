@@ -22,6 +22,32 @@ class Perft : DefaultMakeableBoard() {
     }
 }
 
+class ChesslibPerft {
+
+    private val board: ChesslibBoard = ChesslibBoard()
+
+    fun load(fen: FEN) {
+        board.loadFromFen(fen.string)
+    }
+
+    fun run(depth: Int): Long {
+        if (depth == 1) {
+            return board.legalMoves().count().toLong()
+        }
+
+        var nodes = 0L
+
+        board.legalMoves().forEach { move ->
+            board.doMove(move)
+            nodes += run(depth - 1)
+            board.undoMove()
+        }
+
+        return nodes
+    }
+
+}
+
 
 class PerftWithChesslib : DefaultMakeableBoard() {
 
@@ -44,7 +70,12 @@ class PerftWithChesslib : DefaultMakeableBoard() {
                 val moves = legalMoves.sorted()
                 println("Chesslib: $chesslibLegalMoves count = $chesslibCount")
                 println("Holt    : $moves count = $count")
-                println("Diff: " + StringUtils.difference(chesslibLegalMoves.toString().lowercase(), moves.toString().lowercase()))
+                println(
+                    "Diff: " + StringUtils.difference(
+                        chesslibLegalMoves.toString().lowercase(),
+                        moves.toString().lowercase()
+                    )
+                )
 
                 val fen = this.toFEN()
                 if (chesslibBoard.fen != fen.string) {
@@ -52,7 +83,7 @@ class PerftWithChesslib : DefaultMakeableBoard() {
                     println("Holt: $fen")
                 }
 
-                if(legalMoves.count != legalMoves.count().toLong()) {
+                if (legalMoves.count != legalMoves.count().toLong()) {
                     println("count=${legalMoves.count} not equal to ${legalMoves.count()} ")
                 }
 
