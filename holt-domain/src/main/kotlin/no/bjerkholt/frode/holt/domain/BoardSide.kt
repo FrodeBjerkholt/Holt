@@ -59,32 +59,32 @@ interface BoardSide {
 
 @JvmInline
 value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
-    override val kingSquare get() = board.whiteKingSquare
-    override val occupied get() = board.white
-    override val pawns get() = board.whitePawns
-    override val knights get() = board.whiteKnights
-    override val bishops get() = board.whiteBishops
-    override val rooks get() = board.whiteRooks
-    override val queens get() = board.whiteQueens
-    override val king get() = board.whiteKing
+    override inline val kingSquare get() = board.whiteKingSquare
+    override inline val occupied get() = board.white
+    override inline val pawns get() = board.whitePawns
+    override inline val knights get() = board.whiteKnights
+    override inline val bishops get() = board.whiteBishops
+    override inline val rooks get() = board.whiteRooks
+    override inline val queens get() = board.whiteQueens
+    override inline val king get() = board.whiteKing
 
-    override val pawnsFirstRank: Rank get() = Rank.TWO
-    override val pawnsPushToRank: Rank get() = Rank.FOUR
-    override val pawnsPromotionRank: Rank get() = Rank.EIGHT
+    override inline val pawnsFirstRank: Rank get() = Rank.TWO
+    override inline val pawnsPushToRank: Rank get() = Rank.FOUR
+    override inline val pawnsPromotionRank: Rank get() = Rank.EIGHT
 
-    override val enPassantRank: Rank get() = Rank.FIVE
-    override val enPassantTarget: Square? get() = board.enPassantSquare?.blackPawnForward
+    override inline val enPassantRank: Rank get() = Rank.FIVE
+    override inline val enPassantTarget: Square? get() = board.enPassantSquare?.blackPawnForward
 
-    override val kingStartingSquare: Square get() = board.whiteKingStartingSquare
-    override val kingSideRookSquare: Square get() = board.whiteKingSideRookSquare
-    override val queenSideRookSquare: Square get() = board.whiteQueenSideRookSquare
-    override val castleQueenSideOccupied: Bitboard get() = Square.B1.bitboard or Square.C1.bitboard or Square.D1.bitboard
-    override val castleQueenSideAttacked: Bitboard get() = Square.C1.bitboard or Square.D1.bitboard or Square.E1.bitboard
-    override val castleKingSideOccupied: Bitboard get() = Square.F1.bitboard or Square.G1.bitboard
-    override val castleKingSideAttacked: Bitboard get() = Square.E1.bitboard or Square.F1.bitboard or Square.G1.bitboard
+    override inline val kingStartingSquare: Square get() = board.whiteKingStartingSquare
+    override inline val kingSideRookSquare: Square get() = board.whiteKingSideRookSquare
+    override inline val queenSideRookSquare: Square get() = board.whiteQueenSideRookSquare
+    override inline val castleQueenSideOccupied: Bitboard get() = Square.B1.bitboard or Square.C1.bitboard or Square.D1.bitboard
+    override inline val castleQueenSideAttacked: Bitboard get() = Square.C1.bitboard or Square.D1.bitboard or Square.E1.bitboard
+    override inline val castleKingSideOccupied: Bitboard get() = Square.F1.bitboard or Square.G1.bitboard
+    override inline val castleKingSideAttacked: Bitboard get() = Square.E1.bitboard or Square.F1.bitboard or Square.G1.bitboard
 
-    override val castleKingSideDestination: Square get() = Square.G1
-    override val castleQueenSideDestination: Square get() = Square.C1
+    override inline val castleKingSideDestination: Square get() = Square.G1
+    override inline val castleQueenSideDestination: Square get() = Square.C1
 
     override fun castleKingSide() {
         board.removePiece(Piece.WHITE_KING, kingStartingSquare)
@@ -114,61 +114,62 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
         board.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
-    override fun canCastleKingSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)
-    override fun canCastleQueenSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)
+    override inline fun canCastleKingSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)
+    override inline fun canCastleQueenSide(): Boolean =
+        board.castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)
 
-    override fun removeCastlingRights() {
+    override inline fun removeCastlingRights() {
         board.castlingAbilities -= CastlingAbilities.WHITE
     }
 
-    override fun removeKingSideCastlingRights() {
+    override inline fun removeKingSideCastlingRights() {
         board.castlingAbilities -= CastlingAbility.WHITE_KING_SIDE
     }
 
-    override fun removeQueenSideCastlingRights() {
+    override inline fun removeQueenSideCastlingRights() {
         board.castlingAbilities -= CastlingAbility.WHITE_QUEEN_SIDE
     }
 
-    override fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftUp()
-    override fun pawnsCapturesRight(pawns: Bitboard): Bitboard = pawns.rightUp()
-    override fun pawnsForward(pawns: Bitboard): Bitboard = pawns.up()
-    override fun pawnsPush(pawns: Bitboard): Bitboard = pawns.pushUp()
+    override inline fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftUp()
+    override inline fun pawnsCapturesRight(pawns: Bitboard): Bitboard = pawns.rightUp()
+    override inline fun pawnsForward(pawns: Bitboard): Bitboard = pawns.up()
+    override inline fun pawnsPush(pawns: Bitboard): Bitboard = pawns.pushUp()
 
-    override fun pawnForward(pawn: Square): Square = pawn.whitePawnForward
-    override fun pawnBackward(pawn: Square): Square = pawn.blackPawnForward
-    override fun pawnPush(pawn: Square): Square = pawn.whitePawnPush
-    override fun pawnCapturesLeft(pawn: Square): Square = pawn.whitePawnCapturesLeft
-    override fun pawnCapturesRight(pawn: Square): Square = pawn.whitePawnCapturesRight
+    override inline fun pawnForward(pawn: Square): Square = pawn.whitePawnForward
+    override inline fun pawnBackward(pawn: Square): Square = pawn.blackPawnForward
+    override inline fun pawnPush(pawn: Square): Square = pawn.whitePawnPush
+    override inline fun pawnCapturesLeft(pawn: Square): Square = pawn.whitePawnCapturesLeft
+    override inline fun pawnCapturesRight(pawn: Square): Square = pawn.whitePawnCapturesRight
 }
 
 @JvmInline
 value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
-    override val kingSquare get() = board.blackKingSquare
-    override val occupied get() = board.black
-    override val pawns get() = board.blackPawns
-    override val knights get() = board.blackKnights
-    override val bishops get() = board.blackBishops
-    override val rooks get() = board.blackRooks
-    override val queens get() = board.blackQueens
-    override val king get() = board.blackKing
+    override inline val kingSquare get() = board.blackKingSquare
+    override inline val occupied get() = board.black
+    override inline val pawns get() = board.blackPawns
+    override inline val knights get() = board.blackKnights
+    override inline val bishops get() = board.blackBishops
+    override inline val rooks get() = board.blackRooks
+    override inline val queens get() = board.blackQueens
+    override inline val king get() = board.blackKing
 
-    override val pawnsFirstRank: Rank get() = Rank.SEVEN
-    override val pawnsPushToRank: Rank get() = Rank.FIVE
-    override val pawnsPromotionRank: Rank get() = Rank.ONE
+    override inline val pawnsFirstRank: Rank get() = Rank.SEVEN
+    override inline val pawnsPushToRank: Rank get() = Rank.FIVE
+    override inline val pawnsPromotionRank: Rank get() = Rank.ONE
 
-    override val enPassantRank: Rank get() = Rank.FOUR
-    override val enPassantTarget: Square? get() = board.enPassantSquare?.whitePawnForward
+    override inline val enPassantRank: Rank get() = Rank.FOUR
+    override inline val enPassantTarget: Square? get() = board.enPassantSquare?.whitePawnForward
 
-    override val kingStartingSquare: Square get() = board.blackKingStartingSquare
-    override val kingSideRookSquare: Square get() = board.blackKingSideRookSquare
-    override val queenSideRookSquare: Square get() = board.blackQueenSideRookSquare
-    override val castleQueenSideOccupied: Bitboard get() = Square.B8.bitboard or Square.C8.bitboard or Square.D8.bitboard
-    override val castleQueenSideAttacked: Bitboard get() = Square.C8.bitboard or Square.D8.bitboard or Square.E8.bitboard
-    override val castleKingSideOccupied: Bitboard get() = Square.F8.bitboard or Square.G8.bitboard
-    override val castleKingSideAttacked: Bitboard get() = Square.E8.bitboard or Square.F8.bitboard or Square.G8.bitboard
+    override inline val kingStartingSquare: Square get() = board.blackKingStartingSquare
+    override inline val kingSideRookSquare: Square get() = board.blackKingSideRookSquare
+    override inline val queenSideRookSquare: Square get() = board.blackQueenSideRookSquare
+    override inline val castleQueenSideOccupied: Bitboard get() = Square.B8.bitboard or Square.C8.bitboard or Square.D8.bitboard
+    override inline val castleQueenSideAttacked: Bitboard get() = Square.C8.bitboard or Square.D8.bitboard or Square.E8.bitboard
+    override inline val castleKingSideOccupied: Bitboard get() = Square.F8.bitboard or Square.G8.bitboard
+    override inline val castleKingSideAttacked: Bitboard get() = Square.E8.bitboard or Square.F8.bitboard or Square.G8.bitboard
 
-    override val castleKingSideDestination: Square get() = Square.G8
-    override val castleQueenSideDestination: Square get() = Square.C8
+    override inline val castleKingSideDestination: Square get() = Square.G8
+    override inline val castleQueenSideDestination: Square get() = Square.C8
 
     override fun castleKingSide() {
         board.removePiece(Piece.BLACK_KING, kingStartingSquare)
@@ -198,29 +199,30 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
         board.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
     }
 
-    override fun canCastleKingSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)
-    override fun canCastleQueenSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)
+    override inline fun canCastleKingSide(): Boolean = board.castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)
+    override inline fun canCastleQueenSide(): Boolean =
+        board.castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)
 
-    override fun removeCastlingRights() {
+    override inline fun removeCastlingRights() {
         board.castlingAbilities -= CastlingAbilities.BLACK
     }
 
-    override fun removeKingSideCastlingRights() {
+    override inline fun removeKingSideCastlingRights() {
         board.castlingAbilities -= CastlingAbility.BLACK_KING_SIDE
     }
 
-    override fun removeQueenSideCastlingRights() {
+    override inline fun removeQueenSideCastlingRights() {
         board.castlingAbilities -= CastlingAbility.BLACK_QUEEN_SIDE
     }
 
-    override fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftDown()
-    override fun pawnsCapturesRight(pawns: Bitboard): Bitboard = pawns.rightDown()
-    override fun pawnsForward(pawns: Bitboard): Bitboard = pawns.down()
-    override fun pawnsPush(pawns: Bitboard): Bitboard = pawns.pushDown()
+    override inline fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftDown()
+    override inline fun pawnsCapturesRight(pawns: Bitboard): Bitboard = pawns.rightDown()
+    override inline fun pawnsForward(pawns: Bitboard): Bitboard = pawns.down()
+    override inline fun pawnsPush(pawns: Bitboard): Bitboard = pawns.pushDown()
 
-    override fun pawnForward(pawn: Square): Square = pawn.blackPawnForward
-    override fun pawnBackward(pawn: Square): Square = pawn.whitePawnForward
-    override fun pawnPush(pawn: Square): Square = pawn.blackPawnPush
-    override fun pawnCapturesLeft(pawn: Square): Square = pawn.blackPawnCapturesLeft
-    override fun pawnCapturesRight(pawn: Square): Square = pawn.blackPawnCapturesRight
+    override inline fun pawnForward(pawn: Square): Square = pawn.blackPawnForward
+    override inline fun pawnBackward(pawn: Square): Square = pawn.whitePawnForward
+    override inline fun pawnPush(pawn: Square): Square = pawn.blackPawnPush
+    override inline fun pawnCapturesLeft(pawn: Square): Square = pawn.blackPawnCapturesLeft
+    override inline fun pawnCapturesRight(pawn: Square): Square = pawn.blackPawnCapturesRight
 }

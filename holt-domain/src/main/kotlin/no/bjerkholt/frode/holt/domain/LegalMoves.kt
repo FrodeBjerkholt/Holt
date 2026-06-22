@@ -364,9 +364,9 @@ class IncrementalLegalMoves(
                 }
 
                 val enPassantRightPawn = ownPawns and ((enPassantTargetBit and notLeftFile) shl 1)
-                return enPassantRightPawn.isNotEmpty() || (ownKingSquare.rookAttacks(
+                return enPassantRightPawn.isEmpty() || (ownKingSquare.rookAttacks(
                     occupied and (enPassantTargetBit or enPassantRightPawn).inv()
-                ) and enemyRooksAndQueensOnEnPassantRank).isNotEmpty()
+                ) and enemyRooksAndQueensOnEnPassantRank).isEmpty()
             }
 
             return true

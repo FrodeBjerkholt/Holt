@@ -26,9 +26,9 @@ open class DefaultState(
             whiteToMove = value == Color.WHITE
         }
 
-    final override fun isWhiteToMove(): Boolean = whiteToMove
-    final override fun isBlackToMove(): Boolean = !whiteToMove
-    final override fun toggleColorToMove() {
+    final override inline fun isWhiteToMove(): Boolean = whiteToMove
+    final override inline fun isBlackToMove(): Boolean = !whiteToMove
+    final override inline fun toggleColorToMove() {
         whiteToMove = !whiteToMove
     }
 }

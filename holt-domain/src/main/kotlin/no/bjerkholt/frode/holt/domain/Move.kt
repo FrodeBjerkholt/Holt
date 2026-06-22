@@ -1,11 +1,24 @@
 package no.bjerkholt.frode.holt.domain
 
+enum class MoveType {
+
+    NORMAL,
+    PROMOTION,
+    EN_PASSANT,
+    CASTLING;
+
+    val mask: Int = ordinal shl 14
+
+    companion object {
+        val all = Square.entries.toTypedArray()
+    }
+}
 
 /**
  * Based on [Stockfish's Move type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
  */
 @JvmInline
-value class Move(val data: Short): Comparable<Move> {
+value class Move(val data: Short) : Comparable<Move> {
 
     companion object {
         val NULL: Move = Move(65)
@@ -51,6 +64,3 @@ value class Move(val data: Short): Comparable<Move> {
         return toString().compareTo(other.toString())
     }
 }
-
-
-

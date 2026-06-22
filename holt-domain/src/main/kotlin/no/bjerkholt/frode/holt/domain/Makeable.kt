@@ -9,8 +9,8 @@ interface Makeable {
 
 class DefaultMakeable(val board: StatefulBoard) : Makeable {
     private val history: MutableList<HistoryElement> = emptyList<HistoryElement>().toMutableList()
-    private val whiteMaker = MoveMaker(board.whiteSide)
-    private val blackMaker = MoveMaker(board.blackSide)
+    private val whiteMaker = MoveMaker(board.whiteSide, board.blackSide)
+    private val blackMaker = MoveMaker(board.blackSide, board.whiteSide)
 
     override fun make(move: Move) {
         if (board.isWhiteToMove()) whiteMaker.make(move) else blackMaker.make(move)
@@ -20,7 +20,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
         if (board.isWhiteToMove()) blackMaker.unmake() else whiteMaker.unmake()
     }
 
-    private inner class MoveMaker(val ownSide: BoardSide) {
+    private inner class MoveMaker(val ownSide: BoardSide, val enemySide: BoardSide) {
 
         fun make(move: Move) {
             val historyElement = when (move.type) {
@@ -87,7 +87,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
 
             when (movedPiece.type) {
                 PieceType.PAWN -> setEnPassantSquareIfDoublePush(from, to)
-                PieceType.ROOK -> removeCastlingAbilityIfRookIsAffected(from)
+                PieceType.ROOK -> removeCastlingAbilityIfRookIsAffected(ownSide, from)
                 PieceType.KING -> ownSide.removeCastlingRights()
                 else -> {}
             }
@@ -96,7 +96,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
                 board.removePiece(capturedPiece, to)
                 board.placePiece(movedPiece, to)
                 if (capturedPiece.type == PieceType.ROOK) {
-                    removeCastlingAbilityIfRookIsAffected(to)
+                    removeCastlingAbilityIfRookIsAffected(enemySide, to)
                 }
             } else {
                 board.placePiece(movedPiece, to)
@@ -126,9 +126,8 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
         }
 
         private fun setEnPassantSquareIfDoublePush(from: Square, to: Square) {
-            val own = ownSide
-            if (from.rank == own.pawnsFirstRank && to.rank == own.pawnsPushToRank) {
-                board.enPassantSquare = own.pawnForward(from)
+            if (from.rank == ownSide.pawnsFirstRank && to.rank == ownSide.pawnsPushToRank) {
+                board.enPassantSquare = ownSide.pawnForward(from)
             }
         }
 
@@ -144,7 +143,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
                 board.removePiece(capturedPiece, to)
 
                 if (capturedPiece.type == PieceType.ROOK) {
-                    removeCastlingAbilityIfRookIsAffected(to)
+                    removeCastlingAbilityIfRookIsAffected(enemySide,to)
                 }
             }
 
@@ -156,6 +155,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
 
         private fun unmakePromotion(move: Move, capturedPiece: Piece?) {
             board.placePiece(if (board.isWhiteToMove()) Piece.WHITE_PAWN else Piece.BLACK_PAWN, move.from)
+            board.removePiece(move.promoteTo.color(board.colorToMove), move.to)
             capturedPiece?.let { board.placePiece(it, move.to) }
         }
 
@@ -199,12 +199,10 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             }
         }
 
-        private fun removeCastlingAbilityIfRookIsAffected(square: Square) {
-            val own = ownSide
-
+        private fun removeCastlingAbilityIfRookIsAffected(side: BoardSide, square: Square) {
             when (square) {
-                own.kingSideRookSquare -> own.removeKingSideCastlingRights()
-                own.queenSideRookSquare -> own.removeQueenSideCastlingRights()
+                side.kingSideRookSquare -> side.removeKingSideCastlingRights()
+                side.queenSideRookSquare -> side.removeQueenSideCastlingRights()
                 else -> {}
             }
         }

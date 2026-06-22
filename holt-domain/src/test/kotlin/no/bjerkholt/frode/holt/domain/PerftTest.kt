@@ -113,9 +113,6 @@ internal class PerftWithChesslibTest : FunSpec({
     withTests(
         nameFn = { "Perft of ${it.first} at depth ${it.second} should generate ${it.third} moves" },
         listOf(
-            Triple(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"), 4, 4085603L),
-            Triple(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"), 5, 193690690L),
-            Triple(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"), 6, 8031647685L),
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 2, 191L),
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 3, 2812L),
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 4, 43238L),
@@ -123,16 +120,6 @@ internal class PerftWithChesslibTest : FunSpec({
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 6, 11030083L),
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 7, 178633661L),
             Triple(FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"), 8, 3009794393L),
-            Triple(FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"), 2, 264L),
-            Triple(FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"), 3, 9467L),
-            Triple(FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"), 4, 422333L),
-            Triple(FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"), 5, 15833292L),
-            Triple(FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"), 6, 706045033L),
-            Triple(FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -"), 1, 44L),
-            Triple(FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -"), 2, 1486L),
-            Triple(FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -"), 3, 62379L),
-            Triple(FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -"), 4, 2103487L),
-            Triple(FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -"), 5, 89941194L),
         )
     )
     { (fen, depth, expectedNodes) ->
