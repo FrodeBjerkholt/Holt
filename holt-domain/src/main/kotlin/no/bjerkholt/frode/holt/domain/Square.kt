@@ -1,48 +1,138 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 import java.util.*
 
 enum class Square {
-    A1, B1, C1, D1, E1, F1, G1, H1,
-    A2, B2, C2, D2, E2, F2, G2, H2,
-    A3, B3, C3, D3, E3, F3, G3, H3,
-    A4, B4, C4, D4, E4, F4, G4, H4,
-    A5, B5, C5, D5, E5, F5, G5, H5,
-    A6, B6, C6, D6, E6, F6, G6, H6,
-    A7, B7, C7, D7, E7, F7, G7, H7,
-    A8, B8, C8, D8, E8, F8, G8, H8;
+    A1,
+    B1,
+    C1,
+    D1,
+    E1,
+    F1,
+    G1,
+    H1,
+    A2,
+    B2,
+    C2,
+    D2,
+    E2,
+    F2,
+    G2,
+    H2,
+    A3,
+    B3,
+    C3,
+    D3,
+    E3,
+    F3,
+    G3,
+    H3,
+    A4,
+    B4,
+    C4,
+    D4,
+    E4,
+    F4,
+    G4,
+    H4,
+    A5,
+    B5,
+    C5,
+    D5,
+    E5,
+    F5,
+    G5,
+    H5,
+    A6,
+    B6,
+    C6,
+    D6,
+    E6,
+    F6,
+    G6,
+    H6,
+    A7,
+    B7,
+    C7,
+    D7,
+    E7,
+    F7,
+    G7,
+    H7,
+    A8,
+    B8,
+    C8,
+    D8,
+    E8,
+    F8,
+    G8,
+    H8;
 
     val bit = Bit(1L shl ordinal)
-    inline val bitboard: Bitboard get() = bit.toBitboard()
+    inline val bitboard: Bitboard
+        get() = bit.toBitboard()
+
     val file: File = File[ordinal % 8]
     val rank: Rank = Rank[ordinal / 8]
     val fen: String = name.lowercase(Locale.getDefault())
 
-    inline val blackPawnForward: Square get() = squares[ordinal - 8]
-    inline val whitePawnForward: Square get() = squares[ordinal + 8]
-    inline val blackPawnCapturesLeft: Square get() = squares[ordinal - 9]
-    inline val blackPawnCapturesRight: Square get() = squares[ordinal -7]
-    inline val whitePawnCapturesLeft: Square get() = squares[ordinal + 7]
-    inline val whitePawnCapturesRight: Square get() = squares[ordinal + 9]
-    inline val blackPawnPush: Square get() = squares[ordinal - 16]
-    inline val whitePawnPush: Square get() = squares[ordinal + 16]
+    inline val blackPawnForward: Square
+        get() = squares[ordinal - 8]
+
+    inline val whitePawnForward: Square
+        get() = squares[ordinal + 8]
+
+    inline val blackPawnCapturesLeft: Square
+        get() = squares[ordinal - 9]
+
+    inline val blackPawnCapturesRight: Square
+        get() = squares[ordinal - 7]
+
+    inline val whitePawnCapturesLeft: Square
+        get() = squares[ordinal + 7]
+
+    inline val whitePawnCapturesRight: Square
+        get() = squares[ordinal + 9]
+
+    inline val blackPawnPush: Square
+        get() = squares[ordinal - 16]
+
+    inline val whitePawnPush: Square
+        get() = squares[ordinal + 16]
 
     fun down(): Square? = if (rank === Rank.ONE) null else squares[ordinal - 8]
+
     fun up(): Square? = if (rank === Rank.EIGHT) null else squares[ordinal + 8]
+
     fun left(): Square? = if (file === File.A) null else squares[ordinal - 1]
+
     fun right(): Square? = if (file === File.H) null else squares[ordinal + 1]
 
-    fun leftDown(): Square? =
-        if (file === File.A || rank === Rank.ONE) null else squares[ordinal - 9]
+    fun leftDown(): Square? = if (file === File.A || rank === Rank.ONE) null else squares[ordinal - 9]
 
-    fun leftUp(): Square? =
-        if (file === File.A || rank === Rank.EIGHT) null else squares[ordinal + 7]
+    fun leftUp(): Square? = if (file === File.A || rank === Rank.EIGHT) null else squares[ordinal + 7]
 
-    fun rightDown(): Square? =
-        if (file === File.H || rank === Rank.ONE) null else squares[ordinal - 7]
+    fun rightDown(): Square? = if (file === File.H || rank === Rank.ONE) null else squares[ordinal - 7]
 
-    fun rightUp(): Square? =
-        if (file === File.H || rank === Rank.EIGHT) null else squares[ordinal + 9]
+    fun rightUp(): Square? = if (file === File.H || rank === Rank.EIGHT) null else squares[ordinal + 9]
 
     fun moveRight(deltaFile: Int): Square? {
         val f: Int = file.ordinal + deltaFile
@@ -169,8 +259,10 @@ enum class Square {
         val squares = entries.toTypedArray()
         val squaresFromTopLeft: Array<Square> =
             Array(squares.size) {
-                val square = squares[it]; squares[(7 - square.rank.ordinal) * 8 + square.file.ordinal]
-            };
+                val square = squares[it]
+                squares[(7 - square.rank.ordinal) * 8 + square.file.ordinal]
+            }
+
         private val fenToSquare: Map<String, Square> = squares.associateBy { it.fen }
 
         fun fromFen(fen: String): Square? {
@@ -196,4 +288,3 @@ enum class Square {
         }
     }
 }
-

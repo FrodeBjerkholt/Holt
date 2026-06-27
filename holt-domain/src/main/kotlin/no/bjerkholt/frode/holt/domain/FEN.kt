@@ -1,3 +1,21 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 import io.kotest.engine.stable.IsStableType
@@ -7,7 +25,11 @@ import java.util.*
 @IsStableType
 value class FEN(val string: String) : Comparable<FEN> {
 
-    constructor(board: StatefulBoard) : this("${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.fen ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}")
+    constructor(
+        board: StatefulBoard
+    ) : this(
+        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.fen ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}"
+    )
 
     fun fill(board: StatefulBoard) {
         val scanner = Scanner(string)
@@ -15,6 +37,8 @@ value class FEN(val string: String) : Comparable<FEN> {
         board.colorToMove = Color.fromFen(scanner.next().lowercase(Locale.getDefault()))
         board.castlingAbilities = toCastlingAbilities(scanner.next())
         board.enPassantSquare = toEnPassantSquare(scanner.next())
+        board.halfMoveClock = 0
+        board.fullMoveCount = 1
 
         if (scanner.hasNextInt()) {
             board.halfMoveClock = scanner.nextInt()
@@ -125,7 +149,7 @@ value class FEN(val string: String) : Comparable<FEN> {
                         var count = c.digitToInt()
                         while (count-- > 0) {
                             val square = Square.from(file, rank)
-                            board.getPiece(square)?.let { board.removePiece(it, square)}
+                            board.getPiece(square)?.let { board.removePiece(it, square) }
                             file = file.right()
                         }
                     } else {

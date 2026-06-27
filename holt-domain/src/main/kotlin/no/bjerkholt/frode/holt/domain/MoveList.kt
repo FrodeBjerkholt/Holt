@@ -1,3 +1,21 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 class MoveList(override val size: Int, val storage: ShortArray) : Collection<Move>, RandomAccess {
@@ -15,18 +33,23 @@ class MoveList(override val size: Int, val storage: ShortArray) : Collection<Mov
     }
 
     override operator fun iterator(): Iterator<Move> = Iter()
+
     override fun containsAll(elements: Collection<Move>): Boolean {
-        TODO("Not yet implemented")
+        elements.forEach { if (!contains(it)) return false }
+
+        return true
     }
 
     private inner class Iter : Iterator<Move> {
         private var index = 0
+
         override fun hasNext() = index < size
+
         override fun next() = Move(storage[index++])
     }
 }
 
-class MoveListBuilder(val initialCapacity: Int = 100) {
+class MoveListBuilder(val initialCapacity: Int = 50) {
 
     var size = 0
     var storage: ShortArray = ShortArray(initialCapacity)

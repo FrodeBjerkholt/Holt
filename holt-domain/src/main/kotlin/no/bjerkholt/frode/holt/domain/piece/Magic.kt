@@ -1,9 +1,27 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain.piece
 
+import java.util.*
 import no.bjerkholt.frode.holt.domain.Bitboard
 import no.bjerkholt.frode.holt.domain.BitboardArray
 import no.bjerkholt.frode.holt.domain.Square
-import java.util.*
 
 object Magic {
     private val random = Random()
@@ -18,7 +36,7 @@ object Magic {
         val permutationCount = 1 shl bitCountInIndex
         val values = BitboardArray(permutationCount)
 
-        for (i in 0..<permutationCount) {
+        for (i in 0 ..< permutationCount) {
             val blockers = blockersPermutation(i, mask)
             val key = indexOf(blockers, magic, shirt)
             values[key] = valueFunction(square, blockers)
@@ -35,7 +53,7 @@ object Magic {
         val attacks = BitboardArray(indexSize)
         val b = BitboardArray(indexSize)
 
-        for (i in 0..<indexSize) {
+        for (i in 0 ..< indexSize) {
             b[i] = blockersPermutation(i, mask)
             attacks[i] = valueFunction(square, b[i])
         }
@@ -52,7 +70,7 @@ object Magic {
             used.fill(0L)
 
             var failed = false
-            for (i in 0..<indexSize) {
+            for (i in 0 ..< indexSize) {
                 val j = indexOf(b[i], magic, shift)
                 if (used[j].isEmpty()) used[j] = attacks[i]
                 else if (used[j] != attacks[i]) {
@@ -93,7 +111,7 @@ object Magic {
 
 @JvmRecord
 data class MagicLookup(val mask: Bitboard, val magic: Bitboard, val shift: Int, val values: BitboardArray) {
-    fun lookup(blockers: Bitboard): Bitboard {
+    inline fun lookup(blockers: Bitboard): Bitboard {
         val index = (((blockers and mask) * magic) shr shift).toInt()
         return values[index]
     }

@@ -1,3 +1,21 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 interface Makeable {
@@ -8,7 +26,7 @@ interface Makeable {
 }
 
 class DefaultMakeable(val board: StatefulBoard) : Makeable {
-    private val history: MutableList<HistoryElement> = emptyList<HistoryElement>().toMutableList()
+    val history = History()
     private val whiteMaker = MoveMaker(board.whiteSide, board.blackSide)
     private val blackMaker = MoveMaker(board.blackSide, board.whiteSide)
 
@@ -23,55 +41,41 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
     private inner class MoveMaker(val ownSide: BoardSide, val enemySide: BoardSide) {
 
         fun make(move: Move) {
-            val historyElement = when (move.type) {
-                MoveType.NORMAL -> makeNormal(move)
-                MoveType.PROMOTION -> makePromotion(move)
-                MoveType.EN_PASSANT -> makeEnPassant(move)
-                MoveType.CASTLING -> makeCastling(move)
-            }
+            val historyElement =
+                when (move.type) {
+                    MoveType.NORMAL -> makeNormal(move)
+                    MoveType.PROMOTION -> makePromotion(move)
+                    MoveType.EN_PASSANT -> makeEnPassant(move)
+                    MoveType.CASTLING -> makeCastling(move)
+                }
 
             history.add(historyElement)
 
-            if (historyElement.irreverible) {
-                board.halfMoveClock = 0
+            if (historyElement.reversable) {
+                board.incrementHalfMoveClock()
             } else {
-                board.halfMoveClock++
+                board.resetHalfMoveClock()
             }
 
             if (board.isBlackToMove()) {
-                board.fullMoveCount++
+                board.incrementFullMoveCount()
             }
 
             board.toggleColorToMove()
         }
 
         fun unmake() {
-            board.toggleColorToMove()
-
-            if (board.isBlackToMove()) {
-                board.fullMoveCount--
-            }
-
             val historyElement = history.removeLast()
+            board.fromStateValue(historyElement.stateValue)
+
             val move = historyElement.move
 
-            if (historyElement.irreverible) {
-                when (move.type) {
-                    MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
-                    MoveType.PROMOTION -> unmakePromotion(move, historyElement.capturedPiece)
-                    MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement)
-                    MoveType.CASTLING -> unmakeCastling(move)
-                }
-
-                board.castlingAbilities = historyElement.castlingAbilities
-                board.halfMoveClock = historyElement.halfMoveClock
-
-            } else {
-                board.halfMoveClock--
-                unmakeNormal(move)
+            when (move.type) {
+                MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
+                MoveType.PROMOTION -> unmakePromotion(move, historyElement.capturedPiece)
+                MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement.capturedPiece)
+                MoveType.CASTLING -> unmakeCastling(move)
             }
-
-            board.enPassantSquare = historyElement.enPassantSquare
         }
 
         private fun makeNormal(move: Move): HistoryElement {
@@ -80,7 +84,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             val movedPiece = board.getPiece(from) ?: throw IllegalArgumentException("No piece at from square!")
             val capturedPiece = board.getPiece(move.to)
 
-            val historyElement = createIrreversibleHistoryElement(move, capturedPiece)
+            val historyElement = createHistoryElement(move, capturedPiece)
 
             board.enPassantSquare = null
             board.removePiece(movedPiece, from)
@@ -98,15 +102,21 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
                 if (capturedPiece.type == PieceType.ROOK) {
                     removeCastlingAbilityIfRookIsAffected(enemySide, to)
                 }
-            } else {
-                board.placePiece(movedPiece, to)
-                when (movedPiece.type) {
-                    PieceType.QUEEN, PieceType.KNIGHT -> historyElement.irreverible = false
-                    PieceType.ROOK, PieceType.KING -> historyElement.irreverible =
-                        board.castlingAbilities != historyElement.castlingAbilities
 
-                    else -> {}
-                }
+                return historyElement
+            }
+
+            board.placePiece(movedPiece, to)
+
+            when (movedPiece.type) {
+                PieceType.QUEEN,
+                PieceType.KNIGHT -> return historyElement.makeReverable()
+                PieceType.ROOK,
+                PieceType.KING ->
+                    if (board.castlingAbilities != historyElement.stateValue.castlingAbilities) {
+                        return historyElement.makeReverable()
+                    }
+                else -> {}
             }
 
             return historyElement
@@ -137,13 +147,13 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             val movedPiece = board.getPiece(from) ?: throw IllegalArgumentException("No piece at $from!")
             val capturedPiece = board.getPiece(to)
 
-            val historyElement = createIrreversibleHistoryElement(move, capturedPiece)
+            val historyElement = createHistoryElement(move, capturedPiece)
 
             if (capturedPiece != null) {
                 board.removePiece(capturedPiece, to)
 
                 if (capturedPiece.type == PieceType.ROOK) {
-                    removeCastlingAbilityIfRookIsAffected(enemySide,to)
+                    removeCastlingAbilityIfRookIsAffected(enemySide, to)
                 }
             }
 
@@ -154,27 +164,25 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
         }
 
         private fun unmakePromotion(move: Move, capturedPiece: Piece?) {
-            board.placePiece(if (board.isWhiteToMove()) Piece.WHITE_PAWN else Piece.BLACK_PAWN, move.from)
+            board.placePiece(ownSide.pawnType, move.from)
             board.removePiece(move.promoteTo.color(board.colorToMove), move.to)
             capturedPiece?.let { board.placePiece(it, move.to) }
         }
 
         private fun makeEnPassant(move: Move): HistoryElement {
             board.movePiece(move.from, move.to)
-            val pawn = if (board.isWhiteToMove()) Piece.BLACK_PAWN else Piece.WHITE_PAWN
-            val historyElement = createIrreversibleHistoryElement(move, pawn)
+            val pawn = enemySide.pawnType
+            val historyElement = createHistoryElement(move, pawn)
             board.removePiece(pawn, ownSide.enPassantTarget ?: throw IllegalArgumentException("No en passant target!"))
             board.enPassantSquare = null
             return historyElement
         }
 
-        private fun unmakeEnPassant(move: Move, historyElement: HistoryElement) {
+        private fun unmakeEnPassant(move: Move, capturedPiece: Piece?) {
             board.movePiece(move.to, move.from)
             board.placePiece(
-                historyElement.capturedPiece ?: throw IllegalArgumentException("No en captured piece!"),
-                ownSide.pawnBackward(
-                    historyElement.enPassantSquare ?: throw IllegalArgumentException("No en passant target!")
-                )
+                capturedPiece ?: throw IllegalArgumentException("No en captured piece!"),
+                ownSide.pawnBackward(board.enPassantSquare ?: throw IllegalArgumentException("No en passant target!")),
             )
         }
 
@@ -185,7 +193,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
                 else -> throw IllegalArgumentException("Illegal castling square!")
             }
 
-            val historyElement = createIrreversibleHistoryElement(move, null)
+            val historyElement = createHistoryElement(move, null)
             board.enPassantSquare = null
             ownSide.removeCastlingRights()
             return historyElement
@@ -207,24 +215,96 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             }
         }
 
-        private fun createIrreversibleHistoryElement(move: Move, capturedPiece: Piece?): HistoryElement =
-            HistoryElement(
-                move,
-                board.enPassantSquare,
-                capturedPiece,
-                board.castlingAbilities,
-                board.halfMoveClock,
-                true
-            )
+        private inline fun createHistoryElement(move: Move, capturedPiece: Piece?): HistoryElement =
+            HistoryElement(board.toStateValue(), move, capturedPiece)
     }
 }
 
+@JvmInline
+value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
 
-private data class HistoryElement(
-    val move: Move,
-    val enPassantSquare: Square?,
-    val capturedPiece: Piece?,
-    val castlingAbilities: CastlingAbilities,
-    val halfMoveClock: Int,
-    var irreverible: Boolean
-)
+    constructor(
+        stateValue: StateValue,
+        move: Move,
+        capturedPiece: Piece?,
+    ) : this(
+        stateValue.data.toLong() or
+            ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
+            ((capturedPiece?.ordinal ?: CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
+    )
+
+    override inline fun compareTo(other: HistoryElement): Int = data.compareTo(other.data)
+
+    inline val stateValue: StateValue
+        get() = StateValue(data.toInt())
+
+    inline val move: Move
+        get() = Move((data ushr MOVE_SHIFT).toUShort())
+
+    inline val capturedPiece: Piece?
+        get() {
+            val ordinal = ((data ushr CAPTURED_PIECE_SHIFT) and CAPTURED_PIECE_MASK).toInt()
+            return if (ordinal < CAPTURED_PIECE_MASK) Piece[ordinal] else null
+        }
+
+    inline val reversable: Boolean
+        get() = (data and REVERSIBLE_BIT) != 0L
+
+    inline fun makeReverable() = HistoryElement(data or REVERSIBLE_BIT)
+
+    companion object {
+        const val MOVE_SHIFT = 32
+        const val CAPTURED_PIECE_SHIFT = 48
+        const val CAPTURED_PIECE_MASK = 0b1111L
+        const val REVERSIBLE_BIT = 1L shl 52
+    }
+}
+
+class History(val initialCapacity: Int = 50) : Collection<HistoryElement>, RandomAccess {
+    override var size = 0
+    var storage: LongArray = LongArray(initialCapacity)
+
+    operator fun get(index: Int): Bitboard = Bitboard(storage[index])
+
+    operator fun set(index: Int, value: Bitboard) {
+        storage[index] = value.toLong()
+    }
+
+    inline fun add(element: HistoryElement) {
+        if (size == storage.size) {
+            grow()
+        }
+        storage[size] = element.data
+        ++size
+    }
+
+    fun grow() {
+        val oldCapacity: Int = storage.size
+        val newCapacity = oldCapacity + initialCapacity
+        storage = storage.copyOf(newCapacity)
+    }
+
+    fun removeLast(): HistoryElement {
+        return HistoryElement(storage[--size])
+    }
+
+    override inline operator fun iterator(): Iterator<HistoryElement> = Iter()
+
+    inner class Iter : Iterator<HistoryElement> {
+        private var index = 0
+
+        override fun hasNext() = index < size
+
+        override fun next() = HistoryElement(storage[index++])
+    }
+
+    override inline fun contains(element: HistoryElement): Boolean {
+        return storage.contains(element.data)
+    }
+
+    override inline fun containsAll(elements: Collection<HistoryElement>): Boolean {
+        return elements.all { storage.contains(it.data) }
+    }
+
+    override inline fun isEmpty(): Boolean = this.size == 0
+}

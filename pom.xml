@@ -172,11 +172,11 @@
                             <maxWidth>119</maxWidth>
                             <trailingCommaManagementStrategy>COMPLETE</trailingCommaManagementStrategy>
                         </ktfmt>
-                        <importOrder/>
-                        <removeUnusedImports />
+                        <removeUnusedImports/>
 
                         <licenseHeader>
-                            <content>/*
+                            <content>
+                                /*
                                 * This file is part of Holt, an UCI chess engine written in Kotlin.
                                 *
                                 * Copyright (c) 2026-$YEAR. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
@@ -188,12 +188,13 @@
                                 *
                                 * This program is distributed in the hope that it will be useful,
                                 * but WITHOUT ANY WARRANTY; without even the implied warranty of
-                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
                                 * GNU General Public License for more details.
                                 *
                                 * You should have received a copy of the GNU General Public License
-                                * along with this program.  If not, see &lt;https://www.gnu.org/licenses/&gt;.
-                                */</content>
+                                * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+                                */
+                            </content>
                         </licenseHeader>
                     </kotlin>
                 </configuration>

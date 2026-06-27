@@ -1,3 +1,21 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 interface Board {
@@ -22,28 +40,54 @@ interface Board {
     val queens: Bitboard
     val king: Bitboard
 
-    val occupied: Bitboard get() = white or black
+    val occupied: Bitboard
+        get() = white or black
 
-    val whitePawns: Bitboard get() = white and pawns
-    val whiteKnights: Bitboard get() = white and knights
-    val whiteBishops: Bitboard get() = white and bishops
-    val whiteRooks: Bitboard get() = white and rooks
-    val whiteQueens: Bitboard get() = white and queens
-    val whiteKing: Bitboard get() = white and king
+    val whitePawns: Bitboard
+        get() = white and pawns
 
-    val blackPawns: Bitboard get() = black and pawns
-    val blackKnights: Bitboard get() = black and knights
-    val blackBishops: Bitboard get() = black and bishops
-    val blackRooks: Bitboard get() = black and rooks
-    val blackQueens: Bitboard get() = black and queens
-    val blackKing: Bitboard get() = black and king
+    val whiteKnights: Bitboard
+        get() = white and knights
+
+    val whiteBishops: Bitboard
+        get() = white and bishops
+
+    val whiteRooks: Bitboard
+        get() = white and rooks
+
+    val whiteQueens: Bitboard
+        get() = white and queens
+
+    val whiteKing: Bitboard
+        get() = white and king
+
+    val blackPawns: Bitboard
+        get() = black and pawns
+
+    val blackKnights: Bitboard
+        get() = black and knights
+
+    val blackBishops: Bitboard
+        get() = black and bishops
+
+    val blackRooks: Bitboard
+        get() = black and rooks
+
+    val blackQueens: Bitboard
+        get() = black and queens
+
+    val blackKing: Bitboard
+        get() = black and king
 
     fun getPiece(square: Square): Piece?
+
     fun placePiece(piece: Piece, square: Square)
+
     fun removePiece(piece: Piece, square: Square)
 }
 
 inline operator fun Board.get(square: Square): Piece? = getPiece(square)
+
 inline operator fun Board.set(square: Square, piece: Piece) = placePiece(piece, square)
 
 inline fun Board.movePiece(from: Square, to: Square) {
@@ -58,7 +102,7 @@ open class DefaultBoard(
     override var whiteKingSideRookSquare: Square = Square.H1,
     override var blackKingSideRookSquare: Square = Square.H8,
     override var whiteQueenSideRookSquare: Square = Square.A1,
-    override var blackQueenSideRookSquare: Square = Square.A8
+    override var blackQueenSideRookSquare: Square = Square.A8,
 ) : Board {
 
     override var white: Bitboard = Bitboard()
@@ -67,18 +111,25 @@ open class DefaultBoard(
 
     override val whiteKingSquare: Square
         get() = (white and king).toBit().square
+
     override val blackKingSquare: Square
         get() = (black and king).toBit().square
+
     override val pawns: Bitboard
         get() = pieceTypes[0]
+
     override val knights: Bitboard
         get() = pieceTypes[1]
+
     override val bishops: Bitboard
         get() = pieceTypes[2]
+
     override val rooks: Bitboard
         get() = pieceTypes[3]
+
     override val queens: Bitboard
         get() = pieceTypes[4]
+
     override val king: Bitboard
         get() = pieceTypes[5]
 
@@ -112,10 +163,7 @@ open class DefaultBoard(
         return null
     }
 
-    override fun placePiece(
-        piece: Piece,
-        square: Square
-    ) {
+    override fun placePiece(piece: Piece, square: Square) {
         val bit = square.bit
         if (piece.isWhite) {
             white = white or bit
@@ -126,10 +174,7 @@ open class DefaultBoard(
         pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] or bit
     }
 
-    override fun removePiece(
-        piece: Piece,
-        square: Square
-    ) {
+    override fun removePiece(piece: Piece, square: Square) {
         val mask = square.bit.inv()
         if (piece.isWhite) {
             white = white and mask
@@ -141,7 +186,7 @@ open class DefaultBoard(
     }
 }
 
-//open class DefaultBoard2 : Board {
+// open class DefaultBoard2 : Board {
 //
 //    override var white: Bitboard = Bitboard()
 //    override var black: Bitboard = Bitboard()
@@ -198,4 +243,4 @@ open class DefaultBoard(
 //    override fun hashCode(): Int {
 //        return squares.contentHashCode()
 //    }
-//}
+// }

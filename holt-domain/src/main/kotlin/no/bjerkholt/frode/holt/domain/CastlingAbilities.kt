@@ -1,3 +1,21 @@
+/*
+                                * This file is part of Holt, an UCI chess engine written in Kotlin.
+                                *
+                                * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
+                                *
+                                * This program is free software: you can redistribute it and/or modify
+                                * it under the terms of the GNU General Public License as published by
+                                * the Free Software Foundation, either version 3 of the License, or
+                                * (at your option) any later version.
+                                *
+                                * This program is distributed in the hope that it will be useful,
+                                * but WITHOUT ANY WARRANTY; without even the implied warranty of
+                                * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+                                * GNU General Public License for more details.
+                                *
+                                * You should have received a copy of the GNU General Public License
+                                * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+                                */
 package no.bjerkholt.frode.holt.domain
 
 @JvmInline
@@ -42,10 +60,12 @@ value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
     }
 
     companion object {
-        val NONE = CastlingAbilities (0)
+        val NONE = CastlingAbilities(0)
         val ALL = CastlingAbilities(0b1111)
         val WHITE = CastlingAbilities(0b0011)
         val BLACK = CastlingAbilities(0b1100)
+
+        inline fun difference(a: CastlingAbilities, b: CastlingAbilities): CastlingAbilities = CastlingAbilities(a.data xor b.data)
     }
 }
 
