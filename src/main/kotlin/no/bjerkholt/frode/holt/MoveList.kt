@@ -1,0 +1,61 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+@OptIn(ExperimentalUnsignedTypes::class)
+class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSize)) : Collection<Move>, RandomAccess {
+
+    override var size = 0
+
+    override fun isEmpty(): Boolean {
+        return storage.isEmpty()
+    }
+
+    override fun contains(element: Move): Boolean {
+        return storage.contains(element.data)
+    }
+
+    operator fun get(index: Int): Move {
+        return Move(storage[index])
+    }
+
+    override operator fun iterator(): Iterator<Move> = Iter()
+
+    override fun containsAll(elements: Collection<Move>): Boolean {
+        elements.forEach { if (!contains(it)) return false }
+
+        return true
+    }
+
+    inline fun add(move: Move) {
+        storage[size++] = move.data
+    }
+
+    fun clear() {
+        size = 0
+    }
+
+    private inner class Iter : Iterator<Move> {
+        private var index = 0
+
+        override fun hasNext() = index < size
+
+        override fun next() = Move(storage[index++])
+    }
+}
