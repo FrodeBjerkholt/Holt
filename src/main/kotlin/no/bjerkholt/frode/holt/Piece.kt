@@ -18,44 +18,83 @@
 */
 package no.bjerkholt.frode.holt
 
-enum class Piece(val color: Color, val type: PieceType, val symbol: Char, val letter: Char) {
-    BLACK_PAWN(Color.BLACK, PieceType.PAWN, '♟', 'p'),
-    WHITE_PAWN(Color.WHITE, PieceType.PAWN, '♙', 'P'),
-    BLACK_KNIGHT(Color.BLACK, PieceType.KNIGHT, '♞', 'n'),
-    WHITE_KNIGHT(Color.WHITE, PieceType.KNIGHT, '♘', 'N'),
-    BLACK_BISHOP(Color.BLACK, PieceType.BISHOP, '♝', 'b'),
-    WHITE_BISHOP(Color.WHITE, PieceType.BISHOP, '♗', 'B'),
-    BLACK_ROOK(Color.BLACK, PieceType.ROOK, '♜', 'r'),
-    WHITE_ROOK(Color.WHITE, PieceType.ROOK, '♖', 'R'),
-    BLACK_QUEEN(Color.BLACK, PieceType.QUEEN, '♛', 'q'),
-    WHITE_QUEEN(Color.WHITE, PieceType.QUEEN, '♕', 'Q'),
-    BLACK_KING(Color.BLACK, PieceType.KING, '♚', 'k'),
-    WHITE_KING(Color.WHITE, PieceType.KING, '♔', 'K');
+@JvmInline
+value class Piece(val index: Int) : Comparable<Piece> {
 
-    val isWhite: Boolean
-        inline get() = color === Color.WHITE
 
-    val typeIndex = type.ordinal
+    inline val isWhite: Boolean
+        inline get() = index % 2 == 1
+
+    inline fun toInt(): Int = index
+    inline fun toPieceType(): PieceType = PieceType[index shr 1]
+    inline override fun compareTo(other: Piece): Int = index.compareTo(other.index)
+
+    inline override fun toString(): String = if (index == -1) "-" else LETTERS[index].toString()
 
     companion object {
-        private val PIECES = entries.toTypedArray()
 
-        fun of(color: Color, pieceType: PieceType): Piece {
-            return PIECES[2 * pieceType.ordinal + color.ordinal]
-        }
+        val BLACK_PAWN = Piece(0)
+        val WHITE_PAWN = Piece(1)
+        val BLACK_KNIGHT = Piece(2)
+        val WHITE_KNIGHT = Piece(3)
+        val BLACK_BISHOP = Piece(4)
+        val WHITE_BISHOP = Piece(5)
+        val BLACK_ROOK = Piece(6)
+        val WHITE_ROOK = Piece(7)
+        val BLACK_QUEEN = Piece(8)
+        val WHITE_QUEEN = Piece(9)
+        val BLACK_KING = Piece(10)
+        val WHITE_KING = Piece(11)
+        val NO_PIECE = Piece(12)
+
+        const val LETTERS = "pPnNbBrRqQkK"
 
         operator fun get(index: Int): Piece {
-            return PIECES[index]
+            return Piece(index)
         }
 
         fun fromLetter(c: Char): Piece {
-            for (p in PIECES) {
-                if (p.letter == c) {
-                    return p
-                }
-            }
-
-            throw IllegalArgumentException("No such piece: $c")
+            val index = LETTERS.indexOf(c)
+            require(index >= 0) { "Invalid piece letter: $c" }
+            return Piece(index)
         }
     }
+}
+
+@JvmInline
+value class PieceArray(val storage: IntArray) : Collection<Piece> {
+
+    constructor(size: Int) : this(IntArray(size))
+
+    constructor(size: Int, init: (Int) -> Piece) : this(IntArray(size) { init(it).toInt() })
+
+    operator fun get(index: Int): Piece = Piece(storage[index])
+
+    operator fun set(index: Int, value: Piece) {
+        storage[index] = value.toInt()
+    }
+
+    override val size: Int
+        inline get() = storage.size
+
+    override operator fun iterator(): Iterator<Piece> = Iter(storage)
+
+    private class Iter(private val array: IntArray) : Iterator<Piece> {
+        private var index = 0
+
+        override fun hasNext() = index < array.size
+
+        override fun next() =
+            if (index < array.size) Piece(array[index++]) else throw NoSuchElementException(index.toString())
+    }
+
+    override fun contains(element: Piece): Boolean {
+        return storage.contains(element.toInt())
+    }
+
+    override fun containsAll(elements: Collection<Piece>): Boolean {
+        return elements.all { storage.contains(it.index) }
+    }
+
+    override fun isEmpty(): Boolean = this.storage.size == 0
 }

@@ -18,38 +18,42 @@
 */
 package no.bjerkholt.frode.holt
 
-enum class File {
-    A,
-    B,
-    C,
-    D,
-    E,
-    F,
-    G,
-    H;
+@JvmInline
+value class File(val index: Int) : Comparable<File> {
 
-    val bitboard: Bitboard = Bitboard(72340172838076673L shl ordinal)
-    val letter: Char = name[0].lowercaseChar()
+    inline fun toBitboard() = Bitboard(72340172838076673L shl index)
 
-    fun right(delta: Int): File {
-        return files[(ordinal + delta) % files.size]
+    inline override fun toString(): String = ('a' + index).toString()
+
+    inline operator fun plus(delta: Int): File {
+        return File(index + delta)
     }
 
-    fun right(): File {
-        return files[(ordinal + 1) % files.size]
-    }
+    override fun compareTo(other: File): Int = index.compareTo(other.index)
 
     companion object {
-        private val files: Array<File> = entries.toTypedArray()
 
-        operator fun get(index: Int): File = files[index]
+        val A = File(0)
+        val B = File(1)
+        val C = File(2)
+        val D = File(3)
+        val E = File(4)
+        val F = File(5)
+        val G = File(6)
+        val H = File(7)
+
+        inline operator fun get(index: Int): File = File(index)
+
+        inline operator fun get(char: Char): File {
+            return File(char.lowercaseChar() - 'a')
+        }
 
         operator fun get(letter: String?): File? {
             if (letter == null) {
                 return null
             }
 
-            return File.valueOf(letter.uppercase())
+            return File[letter[0]]
         }
     }
 }

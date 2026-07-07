@@ -18,17 +18,19 @@
 */
 package no.bjerkholt.frode.holt
 
-enum class MoveType {
+@JvmInline
+value class MoveType(val mask: Int) : Comparable<MoveType> {
 
-    NORMAL,
-    PROMOTION,
-    EN_PASSANT,
-    CASTLING;
-
-    val mask: Int = ordinal shl 14
+    inline override fun compareTo(other: MoveType): Int = mask.compareTo(other.mask)
 
     companion object {
-        val all = Square.entries.toTypedArray()
+
+        val NORMAL = MoveType(0)
+        val PROMOTION = MoveType(1 shl 14)
+        val EN_PASSANT = MoveType(2 shl 14)
+        val CASTLING = MoveType(3 shl 14)
+
+        inline operator fun get(mask: Int): MoveType = MoveType(mask and 0b111000000_00000000)
     }
 }
 
@@ -40,32 +42,25 @@ value class Move(val data: UShort) : Comparable<Move> {
         val NULL: Move = Move(65U)
         val NONE: Move = Move(0U)
 
-        inline fun enPassant(from: Int, to: Int): Move =
-            Move(((from shl 6) + to + MoveType.EN_PASSANT.mask).toUShort())
+        inline fun enPassant(from: Square, to: Square): Move =
+            Move(((from.toInt() shl 6) + to.toInt() + MoveType.EN_PASSANT.mask).toUShort())
 
-        inline fun enPassant(from: Square, to: Square): Move = enPassant(from.ordinal, to.ordinal)
+        inline fun castling(from: Square, to: Square): Move =
+            Move(((from.toInt() shl 6) + to.toInt() + MoveType.CASTLING.mask).toUShort())
 
-        inline fun castling(from: Int, to: Int): Move = Move(((from shl 6) + to + MoveType.CASTLING.mask).toUShort())
-
-        inline fun castling(from: Square, to: Square): Move = castling(from.ordinal, to.ordinal)
-
-        inline fun from(from: Square): Move = Move(((from.ordinal shl 6)).toUShort())
+        inline fun from(from: Square): Move = Move(((from.toInt() shl 6)).toUShort())
     }
 
-    constructor(from: Int, to: Int) : this(((from shl 6) + to).toUShort())
-
-    constructor(from: Square, to: Square) : this(((from.ordinal shl 6) + to.ordinal).toUShort())
+    constructor(from: Square, to: Square) : this(((from.toInt() shl 6) + to.toInt()).toUShort())
 
     constructor(
-        from: Int,
-        to: Int,
+        from: Square,
+        to: Square,
         promoteTo: PieceType,
     ) : this(
-        ((from shl 6) + to + ((promoteTo.ordinal - PieceType.KNIGHT.ordinal) shl 12) + MoveType.PROMOTION.mask)
+        ((from.toInt() shl 6) + to.toInt() + ((promoteTo.index - PieceType.KNIGHT.index) shl 12) + MoveType.PROMOTION.mask)
             .toUShort()
     )
-
-    constructor(from: Square, to: Square, promoteTo: PieceType) : this(from.ordinal, to.ordinal, promoteTo)
 
     val from: Square
         inline get() = Square[(data.toInt() ushr 6) and 63]
@@ -74,10 +69,10 @@ value class Move(val data: UShort) : Comparable<Move> {
         inline get() = Square[data.toInt() and 63]
 
     val promoteTo: PieceType
-        inline get() = PieceType.entries[(((data.toInt() ushr 12) and 3) + PieceType.KNIGHT.ordinal)]
+        inline get() = PieceType[(((data.toInt() ushr 12) and 3) + PieceType.KNIGHT.index)]
 
     val type: MoveType
-        inline get() = MoveType.entries[(data.toInt() ushr 14) and 3]
+        inline get() = MoveType[data.toInt()]
 
     fun isOk(): Boolean = this != NULL && this != NONE
 
@@ -94,8 +89,8 @@ value class Move(val data: UShort) : Comparable<Move> {
     override fun toString(): String {
         return when (type) {
             //            MoveType.CASTLING -> if(to.file == File.C) "0-0-0" else "0-0"
-            MoveType.PROMOTION -> "${from.fen}${to.fen}${promoteTo.letter}"
-            else -> "${from.fen}${to.fen}"
+            MoveType.PROMOTION -> "${from}${to}${promoteTo}"
+            else -> "${from}${to}"
         }
     }
 

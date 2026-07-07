@@ -53,7 +53,7 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline infix fun contains(other: Bitboard): Boolean = (data and other.data) != 0L
 
-    inline infix fun contains(other: Square): Boolean = (data and other.bitboard.data) != 0L
+    inline infix fun contains(other: Square): Boolean = (data and other.toBitboard().data) != 0L
 
     inline infix operator fun times(other: Bitboard): Bitboard = Bitboard(data * other.data)
 
@@ -95,7 +95,7 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     override inline fun iterator(): Iterator<Bitboard> = Iter(data)
 
-    inline fun first() : Bitboard = Bitboard(data and -data)
+    inline fun first(): Bitboard = Bitboard(data and -data)
 
     inline fun forEachBit(action: (Bitboard) -> Unit) {
         var d = data

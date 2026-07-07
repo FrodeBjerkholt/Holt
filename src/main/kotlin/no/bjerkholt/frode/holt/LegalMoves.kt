@@ -133,7 +133,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
         var ownPieces = Bitboard()
         var enemyPieces = Bitboard()
         var empty = Bitboard()
-        var ownKingSquare = Square.E1
+        var ownKingSquare = Square["e1"]
         var ownPawns = Bitboard()
         var enemyPawns = Bitboard()
         var enemyRooksAndQueens = Bitboard()
@@ -203,8 +203,8 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
                 ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or
                         (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
             enPassantTarget = own.enPassantTarget
-            enPassantTargetBit = enPassantTarget?.bitboard ?: Bitboard()
-            rankBeforePromotionBitboard = own.pawnsBeforePromotionRank.bitboard
+            enPassantTargetBit = enPassantTarget?.toBitboard() ?: Bitboard()
+            rankBeforePromotionBitboard = own.pawnsBeforePromotionRank.toBitboard()
         }
 
         private fun calculateChecks(): Bitboard {
@@ -214,7 +214,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
                 if (knightCheck.isNotEmpty()) {
                     knightCheck
                 } else {
-                    val kingBitboard = ownKingSquare.bitboard
+                    val kingBitboard = ownKingSquare.toBitboard()
 
                     if ((enemy.pawnsCapturesLeft(enemyPawns and notLeftFile) and kingBitboard).isNotEmpty()) {
                         own.pawnsCapturesRight(kingBitboard)
@@ -226,7 +226,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
                 }
 
             if (enemySlidersOnKingsPath.isNotEmpty() && enemySliderCaptures.isNotEmpty()) {
-                if(checks != NO_CHECK) return DOUBLE_CHECK
+                if (checks != NO_CHECK) return DOUBLE_CHECK
                 val first = enemySliderCaptures.first()
                 return if (first == enemySliderCaptures) ownKingSquare.pinBetween(first) else DOUBLE_CHECK
             }
@@ -238,7 +238,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
             if (enemyBishopsAndQueensOnKingsPath.isNotEmpty()) {
                 return calculatePinned(
                     ownKingSquare.bishopXRay(occupied) and enemyBishopsAndQueens,
-                    enPassantTarget?.let { ownPieces or it.bitboard } ?: ownPieces,
+                    enPassantTarget?.let { ownPieces or it.toBitboard() } ?: ownPieces,
                 )
             }
 
@@ -328,7 +328,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
             val pawnsThatCanWalkForward = ownPawns and diagonalPinInv
             val pawnsThatCanMoveForward = pawnsThatCanWalkForward and enemy.pawnsForward(empty)
 
-            pawnMoves(getPawnPushes(pawnsThatCanMoveForward and own.pawnsFirstRank.bitboard), own.pawnPushDelta)
+            pawnMoves(getPawnPushes(pawnsThatCanMoveForward and own.pawnsFirstRank.toBitboard()), own.pawnPushDelta)
             pawnMovesAndPromotions(getPawnForwardFromSquares(pawnsThatCanMoveForward), own.pawnForwardDelta)
 
             val pawnsThatCanWalkDiagonally = ownPawns and horizontalVerticalPinInv
@@ -397,11 +397,11 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
                 return false
             }
 
-            val enPassantRank = own.enPassantRank.bitboard
+            val enPassantRank = own.enPassantRank.toBitboard()
             val enemyRooksAndQueensOnEnPassantRank = enPassantRank and enemyRooksAndQueens
 
             if (
-                (enPassantRank and ownKingSquare.bitboard).isNotEmpty() &&
+                (enPassantRank and ownKingSquare.toBitboard()).isNotEmpty() &&
                 enemyRooksAndQueensOnEnPassantRank.isNotEmpty() &&
                 (enPassantRank and ownPawns).isNotEmpty()
             ) {
@@ -472,7 +472,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
 
         override inline fun pawnMoves(from: Bitboard, delta: Int) {
             from.forEachBit {
-                val from = it.index
+                val from = it.square
                 val to = from + delta
                 moveList.add(Move(from, to))
             }
@@ -480,7 +480,7 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
 
         override inline fun pawnPromotions(from: Bitboard, delta: Int) {
             from.forEachBit {
-                val from = it.index
+                val from = it.square
                 val to = from + delta
                 val move = Move(from, to)
                 moveList.add(move.withPromoteToQueen())
@@ -493,7 +493,6 @@ class IncrementalLegalMoves(board: StatefulBoard, val attackDefendMaps: AttackDe
         override inline fun castleKingSide() {
             moveList.add(kingSideCastleMove)
         }
-
 
         override inline fun castleQueenSide() {
             moveList.add(queenSideCastleMove)

@@ -18,18 +18,27 @@
 */
 package no.bjerkholt.frode.holt
 
-enum class Color(val fen: Char) {
-    BLACK('b'),
-    WHITE('w');
+@JvmInline
+value class Color(val white: Boolean) : Comparable<Color> {
+
+    inline fun toInt() = if (white) 1 else 0
+
+    inline val fen: Char get() = if (white) 'w' else 'b'
+
+    inline override fun compareTo(other: Color): Int = white.compareTo(other.white)
 
     companion object {
+
+        val BLACK = Color(false)
+        val WHITE = Color(true)
+
         fun fromFen(fen: String): Color {
             require(fen.length == 1) { "Invalid fen" }
-            return fromFen(fen[0])
+            return Color(fen == "w")
         }
 
         fun fromFen(fen: Char): Color {
-            return entries.find { it.fen == fen } ?: throw IllegalArgumentException("Unknown fen: $fen")
+            return Color(fen == 'w')
         }
     }
 }

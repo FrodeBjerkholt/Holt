@@ -41,13 +41,14 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
     private inner class MoveMaker(val ownSide: BoardSide, val enemySide: BoardSide) {
 
         fun make(move: Move) {
-            val historyElement =
-                when (move.type) {
-                    MoveType.NORMAL -> makeNormal(move)
-                    MoveType.PROMOTION -> makePromotion(move)
-                    MoveType.EN_PASSANT -> makeEnPassant(move)
-                    MoveType.CASTLING -> makeCastling(move)
-                }
+            val moveType = move.type
+
+            val historyElement = when (moveType) {
+                MoveType.NORMAL -> makeNormal(move)
+                MoveType.PROMOTION -> makePromotion(move)
+                MoveType.EN_PASSANT -> makeEnPassant(move)
+                else -> makeCastling(move)
+            }
 
             history.add(historyElement)
 
@@ -81,7 +82,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
         private fun makeNormal(move: Move): HistoryElement {
             val from = move.from
             val to = move.to
-            val movedPiece = board.getPiece(from) ?: throw IllegalArgumentException("No piece at from square!")
+            val movedPiece = board.getPiece(from)
             val capturedPiece = board.getPiece(move.to)
 
             val historyElement = createHistoryElement(move, capturedPiece)
@@ -89,17 +90,17 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             board.enPassantSquare = null
             board.removePiece(movedPiece, from)
 
-            when (movedPiece.type) {
+            when (movedPiece.toPieceType()) {
                 PieceType.PAWN -> setEnPassantSquareIfDoublePush(from, to)
                 PieceType.ROOK -> removeCastlingAbilityIfRookIsAffected(ownSide, from)
                 PieceType.KING -> ownSide.removeCastlingRights()
                 else -> {}
             }
 
-            if (capturedPiece != null) {
+            if (capturedPiece != Piece.NO_PIECE) {
                 board.removePiece(capturedPiece, to)
                 board.placePiece(movedPiece, to)
-                if (capturedPiece.type == PieceType.ROOK) {
+                if (capturedPiece.toPieceType() == PieceType.ROOK) {
                     removeCastlingAbilityIfRookIsAffected(enemySide, to)
                 }
 
@@ -108,23 +109,28 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
 
             board.placePiece(movedPiece, to)
 
-            when (movedPiece.type) {
+            when (movedPiece.toPieceType()) {
                 PieceType.QUEEN,
                 PieceType.KNIGHT -> return historyElement.makeReverable()
+
                 PieceType.ROOK,
                 PieceType.KING ->
                     if (board.castlingAbilities != historyElement.stateValue.castlingAbilities) {
                         return historyElement.makeReverable()
                     }
+
                 else -> {}
             }
 
             return historyElement
         }
 
-        private fun unmakeNormal(move: Move, capturedPiece: Piece?) {
+        private fun unmakeNormal(move: Move, capturedPiece: Piece) {
             unmakeNormal(move)
-            capturedPiece?.let { board.placePiece(it, move.to) }
+
+            if (capturedPiece != Piece.NO_PIECE) {
+                board.placePiece(capturedPiece, move.to)
+            }
         }
 
         private fun unmakeNormal(move: Move) {
@@ -149,10 +155,10 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
 
             val historyElement = createHistoryElement(move, capturedPiece)
 
-            if (capturedPiece != null) {
+            if (capturedPiece != Piece.NO_PIECE) {
                 board.removePiece(capturedPiece, to)
 
-                if (capturedPiece.type == PieceType.ROOK) {
+                if (capturedPiece.toPieceType() == PieceType.ROOK) {
                     removeCastlingAbilityIfRookIsAffected(enemySide, to)
                 }
             }
@@ -163,10 +169,12 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             return historyElement
         }
 
-        private fun unmakePromotion(move: Move, capturedPiece: Piece?) {
+        private fun unmakePromotion(move: Move, capturedPiece: Piece) {
             board.placePiece(ownSide.pawnType, move.from)
             board.removePiece(move.promoteTo.color(board.colorToMove), move.to)
-            capturedPiece?.let { board.placePiece(it, move.to) }
+            if (capturedPiece != Piece.NO_PIECE) {
+                board.placePiece(capturedPiece, move.to)
+            }
         }
 
         private fun makeEnPassant(move: Move): HistoryElement {
@@ -178,10 +186,10 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             return historyElement
         }
 
-        private fun unmakeEnPassant(move: Move, capturedPiece: Piece?) {
+        private fun unmakeEnPassant(move: Move, capturedPiece: Piece) {
             board.movePiece(move.to, move.from)
             board.placePiece(
-                capturedPiece ?: throw IllegalArgumentException("No en captured piece!"),
+                capturedPiece,
                 ownSide.pawnBackward(board.enPassantSquare ?: throw IllegalArgumentException("No en passant target!")),
             )
         }
@@ -193,7 +201,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
                 else -> throw IllegalArgumentException("Illegal castling square!")
             }
 
-            val historyElement = createHistoryElement(move, null)
+            val historyElement = createHistoryElement(move, Piece.NO_PIECE)
             board.enPassantSquare = null
             ownSide.removeCastlingRights()
             return historyElement
@@ -215,7 +223,7 @@ class DefaultMakeable(val board: StatefulBoard) : Makeable {
             }
         }
 
-        private inline fun createHistoryElement(move: Move, capturedPiece: Piece?): HistoryElement =
+        private inline fun createHistoryElement(move: Move, capturedPiece: Piece): HistoryElement =
             HistoryElement(board.toStateValue(), move, capturedPiece)
     }
 }
@@ -226,11 +234,11 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
     constructor(
         stateValue: StateValue,
         move: Move,
-        capturedPiece: Piece?,
+        capturedPiece: Piece,
     ) : this(
         stateValue.data.toLong() or
-            ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
-            ((capturedPiece?.ordinal ?: CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
+                ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
+                ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
     )
 
     override inline fun compareTo(other: HistoryElement): Int = data.compareTo(other.data)
@@ -241,10 +249,10 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
     inline val move: Move
         inline get() = Move((data ushr MOVE_SHIFT).toUShort())
 
-    inline val capturedPiece: Piece?
+    inline val capturedPiece: Piece
         get() {
-            val ordinal = ((data ushr CAPTURED_PIECE_SHIFT) and CAPTURED_PIECE_MASK).toInt()
-            return if (ordinal < CAPTURED_PIECE_MASK) Piece[ordinal] else null
+            val index = (data ushr CAPTURED_PIECE_SHIFT).toInt() and CAPTURED_PIECE_MASK
+            return Piece[index]
         }
 
     inline val reversable: Boolean
@@ -255,7 +263,7 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
     companion object {
         const val MOVE_SHIFT = 32
         const val CAPTURED_PIECE_SHIFT = 48
-        const val CAPTURED_PIECE_MASK = 0b1111L
+        const val CAPTURED_PIECE_MASK = 0b1111
         const val REVERSIBLE_BIT = 1L shl 52
     }
 }

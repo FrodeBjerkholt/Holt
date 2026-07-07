@@ -24,7 +24,7 @@ value class FEN(val string: String) : Comparable<FEN> {
     constructor(
         board: StatefulBoard
     ) : this(
-        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.fen ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}"
+        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.toString() ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}"
     )
 
     fun fill(board: StatefulBoard) {
@@ -48,7 +48,7 @@ value class FEN(val string: String) : Comparable<FEN> {
     override fun compareTo(other: FEN): Int = string.compareTo(other.string)
 
     override fun toString(): String {
-        return Lichess.editorURI(this).toString()
+        return Lichess.editorURI(this)
     }
 
     companion object {
@@ -57,16 +57,16 @@ value class FEN(val string: String) : Comparable<FEN> {
         private fun castlingAbility(castlingAbilities: CastlingAbilities): String {
             val sb = StringBuilder()
             if (castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)) {
-                sb.append(Piece.WHITE_KING.letter)
+                sb.append(Piece.WHITE_KING)
             }
             if (castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)) {
-                sb.append(Piece.WHITE_QUEEN.letter)
+                sb.append(Piece.WHITE_QUEEN)
             }
             if (castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)) {
-                sb.append(Piece.BLACK_KING.letter)
+                sb.append(Piece.BLACK_KING)
             }
             if (castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)) {
-                sb.append(Piece.BLACK_QUEEN.letter)
+                sb.append(Piece.BLACK_QUEEN)
             }
 
             if (sb.isEmpty()) {
@@ -81,25 +81,28 @@ value class FEN(val string: String) : Comparable<FEN> {
 
             var emptySquareCount = 0
 
-            for (square in Square.squaresFromTopLeft) {
-                val piece = board.getPiece(square)
+            for (r in 7 downTo 0) {
+                for (f in 0 until 8) {
+                    val square = Square.from(File[f], Rank[r])
+                    val piece = board.getPiece(square)
 
-                if (piece != null) {
-                    if (emptySquareCount != 0) {
-                        sb.append(emptySquareCount)
-                        emptySquareCount = 0
+                    if (piece != Piece.NO_PIECE) {
+                        if (emptySquareCount != 0) {
+                            sb.append(emptySquareCount)
+                            emptySquareCount = 0
+                        }
+                        sb.append(piece)
+                    } else {
+                        ++emptySquareCount
                     }
-                    sb.append(piece.letter)
-                } else {
-                    ++emptySquareCount
-                }
 
-                if (square.file === File.H) {
-                    if (emptySquareCount != 0) {
-                        sb.append(emptySquareCount)
-                        emptySquareCount = 0
+                    if (square.file == File.H) {
+                        if (emptySquareCount != 0) {
+                            sb.append(emptySquareCount)
+                            emptySquareCount = 0
+                        }
+                        sb.append('/')
                     }
-                    sb.append('/')
                 }
             }
 
@@ -110,23 +113,23 @@ value class FEN(val string: String) : Comparable<FEN> {
 
         private fun toEnPassantSquare(enPassantSquare: String): Square? {
             return if (enPassantSquare != "-") {
-                Square.valueOf(enPassantSquare.uppercase())
+                Square[enPassantSquare]
             } else null
         }
 
         private fun toCastlingAbilities(castlingAbility: String): CastlingAbilities {
             var abilities = CastlingAbilities.NONE
 
-            if (castlingAbility.indexOf(Piece.WHITE_KING.letter) != -1) {
+            if (castlingAbility.indexOf("K") != -1) {
                 abilities = abilities plus CastlingAbility.WHITE_KING_SIDE
             }
-            if (castlingAbility.indexOf(Piece.WHITE_QUEEN.letter) != -1) {
+            if (castlingAbility.indexOf("Q") != -1) {
                 abilities = abilities plus CastlingAbility.WHITE_QUEEN_SIDE
             }
-            if (castlingAbility.indexOf(Piece.BLACK_KING.letter) != -1) {
+            if (castlingAbility.indexOf("k") != -1) {
                 abilities = abilities plus CastlingAbility.BLACK_KING_SIDE
             }
-            if (castlingAbility.indexOf(Piece.BLACK_QUEEN.letter) != -1) {
+            if (castlingAbility.indexOf("q") != -1) {
                 abilities = abilities plus CastlingAbility.BLACK_QUEEN_SIDE
             }
             return abilities
@@ -137,20 +140,24 @@ value class FEN(val string: String) : Comparable<FEN> {
 
             require(fenRanks.size == 8) { "Expected 8 ranks, got " + fenRanks.size }
 
-            for (rank in Rank.ranksReversed) {
-                val fenRank = fenRanks[7 - rank.ordinal]
+            for (r in 7 downTo 0) {
+                val fenRank = fenRanks[7 - r]
                 var file = File.A
+                val rank = Rank[r]
                 for (c in fenRank.toCharArray()) {
                     if (c.isDigit()) {
                         var count = c.digitToInt()
                         while (count-- > 0) {
                             val square = Square.from(file, rank)
-                            board.getPiece(square)?.let { board.removePiece(it, square) }
-                            file = file.right()
+                            val piece = board.getPiece(square)
+                            if (piece != Piece.NO_PIECE) {
+                                board.removePiece(piece, square)
+                            }
+                            file += 1
                         }
                     } else {
                         board.placePiece(Piece.fromLetter(c), Square.from(file, rank))
-                        file = file.right()
+                        file += 1
                     }
                 }
             }

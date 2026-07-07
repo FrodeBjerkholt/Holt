@@ -16,141 +16,82 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE")
+
 package no.bjerkholt.frode.holt
 
 import kotlin.math.absoluteValue
 
-enum class Square {
-    A1,
-    B1,
-    C1,
-    D1,
-    E1,
-    F1,
-    G1,
-    H1,
-    A2,
-    B2,
-    C2,
-    D2,
-    E2,
-    F2,
-    G2,
-    H2,
-    A3,
-    B3,
-    C3,
-    D3,
-    E3,
-    F3,
-    G3,
-    H3,
-    A4,
-    B4,
-    C4,
-    D4,
-    E4,
-    F4,
-    G4,
-    H4,
-    A5,
-    B5,
-    C5,
-    D5,
-    E5,
-    F5,
-    G5,
-    H5,
-    A6,
-    B6,
-    C6,
-    D6,
-    E6,
-    F6,
-    G6,
-    H6,
-    A7,
-    B7,
-    C7,
-    D7,
-    E7,
-    F7,
-    G7,
-    H7,
-    A8,
-    B8,
-    C8,
-    D8,
-    E8,
-    F8,
-    G8,
-    H8;
+@JvmInline
+value class Square(val index: Int) : Comparable<Square> {
 
-    val bitboard = Bitboard(1L shl ordinal)
-    val bitboardInv = bitboard.inv()
+    inline fun toInt() = index
 
-    val file: File = File[ordinal % 8]
-    val rank: Rank = Rank[ordinal / 8]
-    val fen: String = name.lowercase()
+    inline fun toBitboard() = Bitboard(1L shl index)
+
+    inline val file: File inline get() = File[index % 8]
+    inline val rank: Rank inline get() = Rank[index / 8]
 
     inline val blackPawnForward: Square
-        inline get() = squares[ordinal - 8]
+        inline get() = Square(index - 8)
 
     inline val whitePawnForward: Square
-        inline get() = squares[ordinal + 8]
+        inline get() = Square(index + 8)
 
     inline val blackPawnCapturesLeft: Square
-        inline get() = squares[ordinal - 9]
+        inline get() = Square(index - 9)
 
     inline val blackPawnCapturesRight: Square
-        inline get() = squares[ordinal - 7]
+        inline get() = Square(index - 7)
 
     inline val whitePawnCapturesLeft: Square
-        inline get() = squares[ordinal + 7]
+        inline get() = Square(index + 7)
 
     inline val whitePawnCapturesRight: Square
-        inline get() = squares[ordinal + 9]
+        inline get() = Square(index + 9)
 
     inline val blackPawnPush: Square
-        inline get() = squares[ordinal - 16]
+        inline get() = Square(index - 16)
 
     inline val whitePawnPush: Square
-        inline get() = squares[ordinal + 16]
+        inline get() = Square(index + 16)
 
-    fun down(): Square? = if (rank === Rank.ONE) null else squares[ordinal - 8]
+    inline operator fun plus(delta: Int) = Square(index + delta)
 
-    fun up(): Square? = if (rank === Rank.EIGHT) null else squares[ordinal + 8]
+    fun down(): Square? = if (rank == Rank.ONE) null else Square(index - 8)
 
-    fun left(): Square? = if (file === File.A) null else squares[ordinal - 1]
+    fun up(): Square? = if (rank == Rank.EIGHT) null else Square(index + 8)
 
-    fun right(): Square? = if (file === File.H) null else squares[ordinal + 1]
+    fun left(): Square? = if (file == File.A) null else Square(index - 1)
 
-    fun leftDown(): Square? = if (file === File.A || rank === Rank.ONE) null else squares[ordinal - 9]
+    fun right(): Square? = if (file == File.H) null else Square(index + 1)
 
-    fun leftUp(): Square? = if (file === File.A || rank === Rank.EIGHT) null else squares[ordinal + 7]
+    fun leftDown(): Square? = if (file == File.A || rank == Rank.ONE) null else Square(index - 9)
 
-    fun rightDown(): Square? = if (file === File.H || rank === Rank.ONE) null else squares[ordinal - 7]
+    fun leftUp(): Square? = if (file == File.A || rank == Rank.EIGHT) null else Square(index + 7)
 
-    fun rightUp(): Square? = if (file === File.H || rank === Rank.EIGHT) null else squares[ordinal + 9]
+    fun rightDown(): Square? = if (file == File.H || rank == Rank.ONE) null else Square(index - 7)
+
+    fun rightUp(): Square? = if (file == File.H || rank == Rank.EIGHT) null else Square(index + 9)
 
     fun moveRight(deltaFile: Int): Square? {
-        val f: Int = file.ordinal + deltaFile
-        return if (f !in 0..7) null else squares[ordinal + deltaFile]
+        val f: Int = file.index + deltaFile
+        return if (f !in 0..7) null else Square(index + deltaFile)
     }
 
     fun moveUp(deltaRank: Int): Square? {
-        val r: Int = rank.ordinal + deltaRank
-        return if (r !in 0..7) null else squares[ordinal + 8 * deltaRank]
+        val r: Int = rank.index + deltaRank
+        return if (r !in 0..7) null else Square(index + 8 * deltaRank)
     }
 
     fun moveDown(deltaRank: Int): Square? {
-        val r: Int = rank.ordinal - deltaRank
-        return if (r !in 0..7) null else squares[ordinal - 8 * deltaRank]
+        val r: Int = rank.index - deltaRank
+        return if (r !in 0..7) null else Square(index - 8 * deltaRank)
     }
 
     fun move(deltaFile: Int, deltaRank: Int): Square? {
-        val f: Int = file.ordinal + deltaFile
-        val r: Int = rank.ordinal + deltaRank
+        val f: Int = file.index + deltaFile
+        val r: Int = rank.index + deltaRank
         return if (f !in 0..7 || r < 0 || r > 7) null else from(f, r)
     }
 
@@ -158,7 +99,7 @@ enum class Square {
         var mask = Bitboard()
         var square: Square? = operator(this)
         while (square != null) {
-            mask = mask or square.bitboard
+            mask = mask or square.toBitboard()
             square = operator(square)
         }
 
@@ -170,7 +111,7 @@ enum class Square {
         var square: Square? = operator(this)
 
         while (square != null) {
-            mask = mask or square.bitboard
+            mask = mask or square.toBitboard()
             if (blockers contains square) {
                 break
             }
@@ -186,7 +127,7 @@ enum class Square {
         var square: Square? = operator(this)
 
         while (square != null) {
-            mask = mask or square.bitboard
+            mask = mask or square.toBitboard()
             if (blockers contains square) {
                 if (firstBlockerEncountered) {
                     break
@@ -206,7 +147,7 @@ enum class Square {
             if (blockers contains square) {
                 break
             }
-            mask = mask or square.bitboard
+            mask = mask or square.toBitboard()
             square = operator(square)
         }
 
@@ -219,7 +160,7 @@ enum class Square {
         for (operator in operators) {
             val after = operator(this)
             if (after != null) {
-                mask = mask or after.bitboard
+                mask = mask or after.toBitboard()
             }
         }
 
@@ -227,8 +168,8 @@ enum class Square {
     }
 
     fun getMoveDirection(other: Square): ((Square) -> Square?)? {
-        val df: Int = other.file.ordinal - file.ordinal
-        val dr: Int = other.rank.ordinal - rank.ordinal
+        val df: Int = other.file.index - file.index
+        val dr: Int = other.rank.index - rank.index
 
         if (df == 0) {
             if (dr == 0) {
@@ -253,36 +194,28 @@ enum class Square {
         return if (dr > 0) Square::leftUp else Square::leftDown
     }
 
+    inline override fun compareTo(other: Square): Int = index.compareTo(other.index)
+
+    inline override fun toString(): String = "${file}${rank}"
+
     companion object {
-        val squares = entries.toTypedArray()
-        val squaresFromTopLeft: Array<Square> =
-            Array(squares.size) {
-                val square = squares[it]
-                squares[(7 - square.rank.ordinal) * 8 + square.file.ordinal]
-            }
 
-        private val fenToSquare: Map<String, Square> = squares.associateBy { it.fen }
-
-        fun fromFen(fen: String): Square? {
-            return fenToSquare[fen]
+        inline operator fun get(index: Int): Square {
+            return Square(index)
         }
 
-        fun from(file: File, rank: Rank): Square {
-            return squares[rank.ordinal * 8 + file.ordinal]
+        inline operator fun get(name: String): Square {
+            val file = File[name[0]]
+            val rank = Rank[name[1]]
+            return from(file, rank)
         }
 
-        fun from(file: Int, rank: Int): Square {
-            return squares[rank * 8 + file]
+        inline fun from(file: File, rank: Rank): Square {
+            return Square(rank.index * 8 + file.index)
         }
 
-        operator fun get(index: Int): Square = squares[index]
-
-        fun bitboard(vararg squares: Square): Bitboard {
-            var mask = Bitboard()
-            for (square in squares) {
-                mask = mask or square.bitboard
-            }
-            return mask
+        inline fun from(file: Int, rank: Int): Square {
+            return Square(rank * 8 + file)
         }
     }
 }

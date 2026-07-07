@@ -43,8 +43,8 @@ object Knight {
     }
 }
 
-inline fun Square.countKnightMoves() = Knight.moveCounts[ordinal]
+inline fun Square.countKnightMoves() = Knight.moveCounts[index]
 
 inline fun Bitboard.knightMoves() = Knight.moves[index]
 
-inline fun Square.knightMoves() = Knight.moves[ordinal]
+inline fun Square.knightMoves() = Knight.moves[index]

@@ -20,12 +20,21 @@ package no.bjerkholt.frode.holt
 
 interface Board {
 
-    var whiteKingStartingSquare: Square
-    var blackKingStartingSquare: Square
-    var whiteKingSideRookSquare: Square
-    var blackKingSideRookSquare: Square
-    var whiteQueenSideRookSquare: Square
-    var blackQueenSideRookSquare: Square
+    val whiteKingStartingSquare: Square
+    val blackKingStartingSquare: Square
+    val whiteKingSideRookSquare: Square
+    val blackKingSideRookSquare: Square
+    val whiteQueenSideRookSquare: Square
+    val blackQueenSideRookSquare: Square
+
+    val whiteCastleQueenSideOccupied: Bitboard
+    val blackCastleQueenSideOccupied: Bitboard
+    val whiteCastleQueenSideAttacked: Bitboard
+    val blackCastleQueenSideAttacked: Bitboard
+    val whiteCastleKingSideOccupied: Bitboard
+    val blackCastleKingSideOccupied: Bitboard
+    val whiteCastleKingSideAttacked: Bitboard
+    val blackCastleKingSideAttacked: Bitboard
 
     val white: Bitboard
     val black: Bitboard
@@ -79,36 +88,67 @@ interface Board {
     val blackKing: Bitboard
         get() = black and king
 
-    fun getPiece(square: Square): Piece?
+    fun getPiece(square: Square): Piece
 
     fun placePiece(piece: Piece, square: Square)
 
     fun removePiece(piece: Piece, square: Square)
+
+    companion object {
+
+        val whiteCastleKingSideKingDestination = Square["g1"]
+        val blackCastleKingSideKingDestination = Square["g8"]
+        val whiteCastleKingSideRookDestination = Square["f1"]
+        val blackCastleKingSideRookDestination = Square["f8"]
+        val whiteCastleQueenSideKingDestination = Square["c1"]
+        val blackCastleQueenSideKingDestination = Square["c8"]
+        val whiteCastleQueenSideRookDestination = Square["d1"]
+        val blackCastleQueenSideRookDestination = Square["d8"]
+    }
 }
 
-inline operator fun Board.get(square: Square): Piece? = getPiece(square)
+inline operator fun Board.get(square: Square): Piece = getPiece(square)
 
 inline operator fun Board.set(square: Square, piece: Piece) = placePiece(piece, square)
 
 inline fun Board.movePiece(from: Square, to: Square) {
-    val movedPiece = getPiece(from) ?: throw IllegalArgumentException("No piece at from square!")
+    val movedPiece = getPiece(from)
     removePiece(movedPiece, from)
     placePiece(movedPiece, to)
 }
 
 open class DefaultBoard(
-    override var whiteKingStartingSquare: Square = Square.E1,
-    override var blackKingStartingSquare: Square = Square.E8,
-    override var whiteKingSideRookSquare: Square = Square.H1,
-    override var blackKingSideRookSquare: Square = Square.H8,
-    override var whiteQueenSideRookSquare: Square = Square.A1,
-    override var blackQueenSideRookSquare: Square = Square.A8,
+    override val whiteKingStartingSquare: Square = Square["e1"],
+    override val blackKingStartingSquare: Square = Square["e8"],
+    override val whiteKingSideRookSquare: Square = Square["h1"],
+    override val blackKingSideRookSquare: Square = Square["h8"],
+    override val whiteQueenSideRookSquare: Square = Square["a1"],
+    override val blackQueenSideRookSquare: Square = Square["a8"],
 ) : Board {
+
+    override val whiteCastleQueenSideOccupied: Bitboard =
+        whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
+    override val blackCastleQueenSideOccupied: Bitboard =
+        blackQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, blackKingStartingSquare.toBitboard())
+    override val whiteCastleQueenSideAttacked: Bitboard =
+        whiteQueenSideRookSquare.right()!!
+            .traceUntilBlockerInclusive(Square::right, whiteKingStartingSquare.toBitboard())
+    override val blackCastleQueenSideAttacked: Bitboard =
+        blackQueenSideRookSquare.right()!!
+            .traceUntilBlockerInclusive(Square::right, blackKingStartingSquare.toBitboard())
+    override val whiteCastleKingSideOccupied: Bitboard =
+        whiteKingStartingSquare.traceUntilBlockerExclusive(Square::right, whiteKingSideRookSquare.toBitboard())
+    override val blackCastleKingSideOccupied: Bitboard =
+        blackKingStartingSquare.traceUntilBlockerExclusive(Square::right, blackKingSideRookSquare.toBitboard())
+    override val whiteCastleKingSideAttacked: Bitboard =
+        whiteKingSideRookSquare.traceUntilBlockerInclusive(Square::left, whiteKingStartingSquare.toBitboard())
+    override val blackCastleKingSideAttacked: Bitboard =
+        blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
 
     override var white: Bitboard = Bitboard()
     override var black: Bitboard = Bitboard()
     val pieceTypes: BitboardArray = BitboardArray(6)
-    val pieces: Array<Piece?> = Array(64) { null }
+    val pieces: PieceArray = PieceArray(64) { Piece.NO_PIECE }
 
     final override val whiteKingSquare: Square
         inline get() = (white and king).square
@@ -134,31 +174,31 @@ open class DefaultBoard(
     final override val king: Bitboard
         inline get() = pieceTypes[5]
 
-    override fun getPiece(square: Square): Piece? {
-        return pieces[square.ordinal]
+    override fun getPiece(square: Square): Piece {
+        return pieces[square.toInt()]
     }
 
     override fun placePiece(piece: Piece, square: Square) {
-        val bitboard = square.bitboard
+        val bitboard = square.toBitboard()
         if (piece.isWhite) {
             white = white or bitboard
         } else {
             black = black or bitboard
         }
-        val pieceTypeIndex = piece.typeIndex
+        val pieceTypeIndex = piece.toPieceType().index
         pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] or bitboard
-        pieces[square.ordinal] = piece
+        pieces[square.toInt()] = piece
     }
 
     override fun removePiece(piece: Piece, square: Square) {
-        val mask = square.bitboardInv
+        val mask = square.toBitboard().inv()
         if (piece.isWhite) {
             white = white and mask
         } else {
             black = black and mask
         }
-        val pieceTypeIndex = piece.typeIndex
+        val pieceTypeIndex = piece.toPieceType().index
         pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] and mask
-        pieces[square.ordinal] = null
+        pieces[square.toInt()] = Piece.NO_PIECE
     }
 }

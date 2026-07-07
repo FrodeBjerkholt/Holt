@@ -56,29 +56,29 @@ object King {
 
     private fun createPinBetween(king: Square, enemy: Square): Bitboard {
         val moveDirection: (Square) -> Square? = king.getMoveDirection(enemy) ?: return Bitboard.empty
-        return king.traceUntilBlockerInclusive(moveDirection, enemy.bitboard)
+        return king.traceUntilBlockerInclusive(moveDirection, enemy.toBitboard())
     }
 
     private fun createCheckBetween(king: Square, enemy: Square): Bitboard {
         val moveDirection: (Square) -> Square? = enemy.getMoveDirection(king) ?: return Bitboard.empty
-        val mask = enemy.traceUntilBlockerInclusive(moveDirection, king.bitboard)
+        val mask = enemy.traceUntilBlockerInclusive(moveDirection, king.toBitboard())
         val behindKing = moveDirection(king)
-        return if (behindKing != null) mask xor behindKing.bitboard else mask
+        return if (behindKing != null) mask xor behindKing.toBitboard() else mask
     }
 }
 
-inline fun Square.countKingMoves() = King.moveCounts[ordinal]
+inline fun Square.countKingMoves() = King.moveCounts[index]
 
-inline fun Square.kingMoves() = King.moves[ordinal]
-
-/// Path between King and Enemy including the Enemy. Zero if not a slider
-inline fun Square.pinBetween(enemy: Square) = King.pinBetween[ordinal * 64 + enemy.ordinal]
+inline fun Square.kingMoves() = King.moves[index]
 
 /// Path between King and Enemy including the Enemy. Zero if not a slider
-inline fun Square.pinBetween(enemy: Bitboard) = King.pinBetween[ordinal * 64 + enemy.index]
+inline fun Square.pinBetween(enemy: Square) = King.pinBetween[index * 64 + enemy.index]
+
+/// Path between King and Enemy including the Enemy. Zero if not a slider
+inline fun Square.pinBetween(enemy: Bitboard) = King.pinBetween[index * 64 + enemy.index]
 
 /// Path from Enemy to including King + square behind king + excluding enemy
-inline fun Square.checkBetween(enemy: Square) = King.checkBetween[ordinal * 64 + enemy.ordinal]
+inline fun Square.checkBetween(enemy: Square) = King.checkBetween[index * 64 + enemy.index]
 
 /// Path from Enemy to including King + square behind king + excluding enemy
-inline fun Square.checkBetween(enemy: Bitboard) = King.checkBetween[ordinal * 64 + enemy.index]
+inline fun Square.checkBetween(enemy: Bitboard) = King.checkBetween[index * 64 + enemy.index]

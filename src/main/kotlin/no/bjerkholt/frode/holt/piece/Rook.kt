@@ -20,68 +20,64 @@
 
 package no.bjerkholt.frode.holt.piece
 
-import no.bjerkholt.frode.holt.Bitboard
-import no.bjerkholt.frode.holt.BitboardArray
-import no.bjerkholt.frode.holt.File
-import no.bjerkholt.frode.holt.Rank
-import no.bjerkholt.frode.holt.Square
-import no.bjerkholt.frode.holt.index
+import no.bjerkholt.frode.holt.*
 
 object Rook {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
     val moveCounts = IntArray(64) { index -> moves[index].countOneBits() }
     val attacks =
         Array(64) { index ->
-            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
-                square: Square,
+            Magic.createMagicLookup(
+                Square.Companion[index],
+                relevantBlockers(Square.Companion[index])
+            ) { square: Square,
                 blockers: Bitboard ->
                 createAttack(square, blockers)
             }
         }
     val xrays =
         Array(64) { index ->
-            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
-                square,
-                blockers ->
+            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) { square,
+                                                                                                          blockers ->
                 createXray(square, blockers)
             }
         }
 
     private fun createMoveMask(square: Square): Bitboard {
-        return (square.trace(Square::up) or
-            square.trace(Square::down) or
-            square.trace(Square::left) or
-            square.trace(Square::right))
+        return square.trace(Square::up) or
+                square.trace(Square::down) or
+                square.trace(Square::left) or
+                square.trace(Square::right)
     }
 
     private fun relevantBlockers(square: Square): Bitboard {
-        return (square.traceUntilBlockerExclusive(Square::up, Rank.EIGHT.bitboard) or
-            square.traceUntilBlockerExclusive(Square::down, Rank.ONE.bitboard) or
-            square.traceUntilBlockerExclusive(Square::left, File.A.bitboard) or
-            square.traceUntilBlockerExclusive(Square::right, File.H.bitboard))
+        return (square.traceUntilBlockerExclusive(Square::up, Rank.EIGHT.toBitboard()) or
+                square.traceUntilBlockerExclusive(Square::down, Rank.ONE.toBitboard()) or
+                square.traceUntilBlockerExclusive(Square::left, File.A.toBitboard()) or
+                square.traceUntilBlockerExclusive(Square::right, File.H.toBitboard()))
     }
 
     private fun createAttack(square: Square, blockers: Bitboard): Bitboard {
         return (square.traceUntilBlockerInclusive(Square::up, blockers) or
-            square.traceUntilBlockerInclusive(Square::down, blockers) or
-            square.traceUntilBlockerInclusive(Square::left, blockers) or
-            square.traceUntilBlockerInclusive(Square::right, blockers))
+                square.traceUntilBlockerInclusive(Square::down, blockers) or
+                square.traceUntilBlockerInclusive(Square::left, blockers) or
+                square.traceUntilBlockerInclusive(Square::right, blockers))
     }
 
     private fun createXray(square: Square, blockers: Bitboard): Bitboard {
         return (square.traceUntilSecondBlockerInclusive(Square::up, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::down, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::left, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::right, blockers))
+                square.traceUntilSecondBlockerInclusive(Square::down, blockers) or
+                square.traceUntilSecondBlockerInclusive(Square::left, blockers) or
+                square.traceUntilSecondBlockerInclusive(Square::right, blockers))
     }
 }
 
-inline fun Square.countRookMoves() = Rook.moveCounts[ordinal]
+inline fun Square.countRookMoves() = Rook.moveCounts[index]
 
-inline fun Square.rookMoves() = Rook.moves[ordinal]
+inline fun Square.rookMoves() = Rook.moves[index]
 
-inline fun Square.rookAttacks(blockers: Bitboard) = Rook.attacks[ordinal].lookup(blockers)
+inline fun Square.rookAttacks(blockers: Bitboard) = Rook.attacks[index].lookup(blockers)
 
 inline fun Bitboard.rookAttacks(blockers: Bitboard) = Rook.attacks[index].lookup(blockers)
 
-inline fun Square.rookXRay(blockers: Bitboard) = Rook.xrays[ordinal].lookup(blockers)
+inline fun Square.rookXRay(blockers: Bitboard) = Rook.xrays[index].lookup(blockers)

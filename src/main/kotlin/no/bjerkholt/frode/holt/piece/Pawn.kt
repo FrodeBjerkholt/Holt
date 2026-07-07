@@ -18,11 +18,7 @@
 */
 package no.bjerkholt.frode.holt.piece
 
-import no.bjerkholt.frode.holt.Bitboard
-import no.bjerkholt.frode.holt.BitboardArray
-import no.bjerkholt.frode.holt.Color
-import no.bjerkholt.frode.holt.Rank
-import no.bjerkholt.frode.holt.Square
+import no.bjerkholt.frode.holt.*
 
 object Pawn {
     val whiteMoves = BitboardArray(LongArray(64) { index -> createWhiteMoves(Square.Companion[index]).toLong() })
@@ -56,20 +52,20 @@ object Pawn {
 inline fun Square.countPawns(colorToMove: Color) =
     if (colorToMove == Color.WHITE) countWhitePawnMoves() else countBlackPawnMoves()
 
-inline fun Square.countWhitePawnMoves() = Pawn.whiteMoveCounts[ordinal]
+inline fun Square.countWhitePawnMoves() = Pawn.whiteMoveCounts[index]
 
-inline fun Square.countBlackPawnMoves() = Pawn.blackMoveCounts[ordinal]
+inline fun Square.countBlackPawnMoves() = Pawn.blackMoveCounts[index]
 
 inline fun Square.pawnMoves(colorToMove: Color) =
     if (colorToMove == Color.WHITE) whitePawnMoves() else blackPawnMoves()
 
-inline fun Square.whitePawnMoves() = Pawn.whiteMoves[ordinal]
+inline fun Square.whitePawnMoves() = Pawn.whiteMoves[index]
 
-inline fun Square.blackPawnMoves() = Pawn.blackMoves[ordinal]
+inline fun Square.blackPawnMoves() = Pawn.blackMoves[index]
 
 inline fun Square.pawnAttacks(colorToMove: Color) =
     if (colorToMove == Color.WHITE) whitePawnAttacks() else blackPawnAttacks()
 
-inline fun Square.whitePawnAttacks() = Pawn.whiteAttacks[ordinal]
+inline fun Square.whitePawnAttacks() = Pawn.whiteAttacks[index]
 
-inline fun Square.blackPawnAttacks() = Pawn.blackAttacks[ordinal]
+inline fun Square.blackPawnAttacks() = Pawn.blackAttacks[index]

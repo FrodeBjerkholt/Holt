@@ -25,7 +25,8 @@ interface State {
     val enPassantSquare: Square?
     val halfMoveClock: Int
     val fullMoveCount: Int
-    val plies: Int get() = fullMoveCount * 2 + if(isBlackToMove()) 1 else 0
+    val plies: Int
+        get() = fullMoveCount * 2 + if (isBlackToMove()) 1 else 0
 
     fun isWhiteToMove(): Boolean
 
@@ -130,7 +131,7 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     ) : this(
         (if (state.isWhiteToMove()) COLOR_TO_MOVE_BIT else 0) or
             state.castlingAbilities.data or
-            ((state.enPassantSquare?.ordinal ?: 0) shl EN_PASSANT_SQUARE_SHIFT) or
+            ((state.enPassantSquare?.toInt() ?: 0) shl EN_PASSANT_SQUARE_SHIFT) or
             (state.halfMoveClock shl HALF_MOVE_CLOCK_SHIFT) or
             (state.fullMoveCount shl FULL_MOVE_COUNT_SHIFT)
     )
@@ -169,7 +170,7 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
 
     inline fun withEnPassantSquare(enPassantSquare: Square?): StateValue =
         StateValue(
-            (data and EN_PASSANT_SQUARE_MASK_INV) or ((enPassantSquare?.ordinal ?: 0) shl EN_PASSANT_SQUARE_SHIFT)
+            (data and EN_PASSANT_SQUARE_MASK_INV) or ((enPassantSquare?.toInt() ?: 0) shl EN_PASSANT_SQUARE_SHIFT)
         )
 
     inline fun withHalfMoveClock(halfMoveClock: Int): StateValue =

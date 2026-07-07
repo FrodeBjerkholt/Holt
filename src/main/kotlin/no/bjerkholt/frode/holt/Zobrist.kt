@@ -25,10 +25,10 @@ value class Polyglot(val key: Long = 0) {
     inline fun toggleColor() = Polyglot(key xor RANDOM_WHITE_TO_MOVE)
 
     inline fun togglePiece(square: Square, piece: Piece) =
-        Polyglot(key xor RANDOM_PIECE[piece.ordinal * 64 + square.ordinal])
+        Polyglot(key xor RANDOM_PIECE[piece.index * 64 + square.toInt()])
 
     inline fun toggleEnPassant(enPassantSquare: Square) =
-        Polyglot(key xor RANDOM_EN_PASSANT[enPassantSquare.file.ordinal])
+        Polyglot(key xor RANDOM_EN_PASSANT[enPassantSquare.file.index])
 
     inline fun toggleCastlingAbility(castlingAbility: CastlingAbility) =
         Polyglot(key xor RANDOM_CASTLING_ABILITY[castlingAbility.ordinal])

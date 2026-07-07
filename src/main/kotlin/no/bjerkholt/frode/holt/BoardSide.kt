@@ -147,23 +147,23 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
     override inline val queenSideRookSquare: Square
         inline get() = board.whiteQueenSideRookSquare
 
-    override inline val castleQueenSideOccupied: Bitboard
-        inline get() = Square.B1.bitboard or Square.C1.bitboard or Square.D1.bitboard
+    override val castleQueenSideOccupied: Bitboard
+        inline get() = board.whiteCastleQueenSideOccupied
 
     override inline val castleQueenSideAttacked: Bitboard
-        inline get() = Square.C1.bitboard or Square.D1.bitboard or Square.E1.bitboard
+        inline get() = board.whiteCastleQueenSideAttacked
 
     override inline val castleKingSideOccupied: Bitboard
-        inline get() = Square.F1.bitboard or Square.G1.bitboard
+        inline get() = board.whiteCastleKingSideOccupied
 
     override inline val castleKingSideAttacked: Bitboard
-        inline get() = Square.E1.bitboard or Square.F1.bitboard or Square.G1.bitboard
+        inline get() = board.whiteCastleKingSideAttacked
 
     override inline val castleKingSideDestination: Square
-        inline get() = Square.G1
+        inline get() = Board.whiteCastleKingSideKingDestination
 
     override inline val castleQueenSideDestination: Square
-        inline get() = Square.C1
+        inline get() = Board.whiteCastleQueenSideKingDestination
 
     override inline val pawnType: Piece
         inline get() = Piece.WHITE_PAWN
@@ -182,29 +182,29 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
 
     override fun castleKingSide() {
         board.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.placePiece(Piece.WHITE_KING, Square.G1)
+        board.placePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
         board.removePiece(Piece.WHITE_ROOK, kingSideRookSquare)
-        board.placePiece(Piece.WHITE_ROOK, Square.F1)
+        board.placePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
         board.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.placePiece(Piece.WHITE_KING, Square.C1)
+        board.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
         board.removePiece(Piece.WHITE_ROOK, queenSideRookSquare)
-        board.placePiece(Piece.WHITE_ROOK, Square.D1)
+        board.placePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
-        board.removePiece(Piece.WHITE_KING, Square.G1)
+        board.removePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
         board.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.removePiece(Piece.WHITE_ROOK, Square.F1)
+        board.removePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
         board.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
-        board.removePiece(Piece.WHITE_KING, Square.C1)
+        board.removePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
         board.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.removePiece(Piece.WHITE_ROOK, Square.D1)
+        board.removePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
         board.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
@@ -298,23 +298,23 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
     override inline val queenSideRookSquare: Square
         inline get() = board.blackQueenSideRookSquare
 
-    override inline val castleQueenSideOccupied: Bitboard
-        inline get() = Square.B8.bitboard or Square.C8.bitboard or Square.D8.bitboard
+    override val castleQueenSideOccupied: Bitboard
+        inline get() = board.blackCastleQueenSideOccupied
 
     override inline val castleQueenSideAttacked: Bitboard
-        inline get() = Square.C8.bitboard or Square.D8.bitboard or Square.E8.bitboard
+        inline get() = board.blackCastleQueenSideAttacked
 
     override inline val castleKingSideOccupied: Bitboard
-        inline get() = Square.F8.bitboard or Square.G8.bitboard
+        inline get() = board.blackCastleKingSideOccupied
 
     override inline val castleKingSideAttacked: Bitboard
-        inline get() = Square.E8.bitboard or Square.F8.bitboard or Square.G8.bitboard
+        inline get() = board.blackCastleKingSideAttacked
 
     override inline val castleKingSideDestination: Square
-        inline get() = Square.G8
+        inline get() = Board.blackCastleKingSideKingDestination
 
     override inline val castleQueenSideDestination: Square
-        inline get() = Square.C8
+        inline get() = Board.blackCastleQueenSideKingDestination
 
     override inline val pawnType: Piece
         inline get() = Piece.BLACK_PAWN
@@ -333,29 +333,29 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
 
     override fun castleKingSide() {
         board.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.placePiece(Piece.BLACK_KING, Square.G8)
+        board.placePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
         board.removePiece(Piece.BLACK_ROOK, kingSideRookSquare)
-        board.placePiece(Piece.BLACK_ROOK, Square.F8)
+        board.placePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
         board.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.placePiece(Piece.BLACK_KING, Square.C8)
+        board.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
         board.removePiece(Piece.BLACK_ROOK, queenSideRookSquare)
-        board.placePiece(Piece.BLACK_ROOK, Square.D8)
+        board.placePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
-        board.removePiece(Piece.BLACK_KING, Square.G8)
+        board.removePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
         board.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.removePiece(Piece.BLACK_ROOK, Square.F8)
+        board.removePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
         board.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
-        board.removePiece(Piece.BLACK_KING, Square.C8)
+        board.removePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
         board.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.removePiece(Piece.BLACK_ROOK, Square.D8)
+        board.removePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
         board.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
     }
 
