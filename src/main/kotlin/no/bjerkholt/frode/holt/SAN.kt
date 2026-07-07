@@ -25,11 +25,11 @@ value class SAN(val move: String) : Comparable<SAN> {
         val regex =
             Regex(
                 "^(?<piece>[KQRBN])?" +
-                    "(?:(?<fromFile>[a-h])?(?<fromRank>[1-8])?)?" +
-                    "(x)?" +
-                    "(?<toFile>[a-h])(?<toRank>[1-8])" +
-                    "(?:=?(?<promotion>[QRBN]))?" +
-                    "(?<check>[+#])?$"
+                        "(?:(?<fromFile>[a-h])?(?<fromRank>[1-8])?)?" +
+                        "(x)?" +
+                        "(?<toFile>[a-h])(?<toRank>[1-8])" +
+                        "(?:=?(?<promotion>[QRBN]))?" +
+                        "(?<check>[+#])?$"
             )
     }
 
@@ -89,12 +89,10 @@ fun Move.toSAN(board: Board): SAN {
     }
 
     with(StringBuilder()) {
-        val pieceType = board.getPiece(from)?.type ?: throw IllegalArgumentException("No piece found at $from square!")
-
-        if (pieceType != PieceType.PAWN) {
-            append(pieceType.letter)
-        }
-
+        val piece = board.getPiece(from)
+        val pieceType =
+            if (piece != Piece.NO_PIECE) piece.toPieceType() else throw IllegalArgumentException("No piece found at $from square!")
+        append(pieceType.toString())
         return SAN(this.toString())
     }
 }
@@ -114,27 +112,27 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
 
     val movedPiece = board.getPiece(from)
 
-    if (movedPiece?.type !== info.pieceType) {
+    if (movedPiece.toPieceType() != info.pieceType) {
         return false
     }
 
-    if (info.toFile != null && info.toFile !== to.file) {
+    if (info.toFile != null && info.toFile != to.file) {
         return false
     }
 
-    if (info.toRank != null && info.toRank !== to.rank) {
+    if (info.toRank != null && info.toRank != to.rank) {
         return false
     }
 
-    if (info.fromFile != null && info.fromFile !== from.file) {
+    if (info.fromFile != null && info.fromFile != from.file) {
         return false
     }
 
-    if (info.fromRank != null && info.fromRank !== from.rank) {
+    if (info.fromRank != null && info.fromRank != from.rank) {
         return false
     }
 
-    val capturedPiece = if (type == MoveType.EN_PASSANT) PieceType.PAWN else board.getPiece(to)?.type
+    val capturedPiece = if (type == MoveType.EN_PASSANT) PieceType.PAWN else board.getPiece(to)?.toPieceType()
 
     if (info.capture && capturedPiece == null) {
         return false
@@ -145,7 +143,7 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
             return false
         }
 
-        return info.promotion === promoteTo
+        return info.promotion == promoteTo
     }
 
     return true

@@ -18,53 +18,27 @@
 */
 package no.bjerkholt.frode.holt
 
-enum class Rank : Iterable<Square> {
-    ONE,
-    TWO,
-    THREE,
-    FOUR,
-    FIVE,
-    SIX,
-    SEVEN,
-    EIGHT;
+@JvmInline
+value class Rank(val index: Int) {
 
-    val bitboard = Bitboard(255L shl (ordinal * 8))
-    val digit: Char = (ordinal + 1).digitToChar()
+    inline fun toBitboard() = Bitboard(255L shl (index * 8))
 
-    fun up(): Rank {
-        return ranks[(ordinal + 7) % ranks.size]
-    }
-
-    inline operator fun get(index: Int): Square = Square.from(File[index], this)
-
-    override fun iterator(): Iterator<Square> = Iter(this[0])
-
-    private class Iter(var square: Square?) : Iterator<Square> {
-        inline override fun next(): Square {
-            val result = square
-            square = square?.up()
-            return result ?: throw NoSuchElementException()
-        }
-
-        inline override fun hasNext(): Boolean {
-            return square != null
-        }
+    inline override fun toString(): String {
+        return (index + 1).toString()
     }
 
     companion object {
-        val ranks = entries.toTypedArray()
-        val ranksReversed: Array<Rank> = ranks.reversedArray()
 
-        inline operator fun get(index: Int): Rank = ranks[index]
+        val ONE = Rank(0)
+        val TWO = Rank(1)
+        val THREE = Rank(2)
+        val FOUR = Rank(3)
+        val FIVE = Rank(4)
+        val SIX = Rank(5)
+        val SEVEN = Rank(6)
+        val EIGHT = Rank(7)
 
-        inline operator fun get(digit: Char): Rank {
-            for (rank in ranks) {
-                if (rank.digit == digit) {
-                    return rank
-                }
-            }
-
-            throw IllegalArgumentException("No such rank: $digit")
-        }
+        inline operator fun get(index: Int) = Rank(index)
+        inline operator fun get(digit: Char) = Rank(digit.digitToInt() - 1)
     }
 }
