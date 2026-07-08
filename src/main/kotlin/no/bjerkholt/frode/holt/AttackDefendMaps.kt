@@ -18,12 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
-import no.bjerkholt.frode.holt.piece.bishopAttacks
-import no.bjerkholt.frode.holt.piece.kingMoves
-import no.bjerkholt.frode.holt.piece.knightMoves
-import no.bjerkholt.frode.holt.piece.pawnAttacks
-import no.bjerkholt.frode.holt.piece.queenAttacks
-import no.bjerkholt.frode.holt.piece.rookAttacks
+import no.bjerkholt.frode.holt.piece.*
 
 interface AttackDefendMaps {
 
@@ -44,13 +39,13 @@ class DefaultIncrementalAttackDefendMaps(val board: StatefulBoard) : Incremental
     private val squareAttacks: Array<Attacks> = Array(64) { Attacks() }
 
     override fun placePiece(piece: Piece, square: Square) {
-        val attacks = squareAttacks[square.toInt()]
+        val attacks = squareAttacks[square.index]
         attacks.to = getAttacksTo(piece, square)
         updateAffected(attacks, square)
     }
 
     override fun removePiece(piece: Piece, square: Square) {
-        val attacks = squareAttacks[square.toInt()]
+        val attacks = squareAttacks[square.index]
         updateAffected(attacks, square)
         attacks.to = Bitboard()
     }
@@ -58,7 +53,7 @@ class DefaultIncrementalAttackDefendMaps(val board: StatefulBoard) : Incremental
     private fun updateAffected(attacks: Attacks, square: Square) {
         ((attacks.from or attacks.to) and board.occupied).forEachBit { bit ->
             val sq = bit.square
-            val index = sq.toInt()
+            val index = sq.index
             val attacks = squareAttacks[index]
             val after = getAttacksTo(board[square], sq)
             val diff = attacks.to xor after
@@ -76,23 +71,25 @@ class DefaultIncrementalAttackDefendMaps(val board: StatefulBoard) : Incremental
     }
 
     private fun getAttacksTo(piece: Piece, square: Square): Bitboard {
-        return when (val pieceType = piece.toPieceType()) {
+        return when (val pieceType = piece.type) {
             PieceType.PAWN -> square.pawnAttacks(board.colorToMove)
             PieceType.KNIGHT -> square.knightMoves()
             PieceType.BISHOP -> square.bishopAttacks(board.occupied)
             PieceType.ROOK -> square.rookAttacks(board.occupied)
             PieceType.QUEEN -> square.queenAttacks(board.occupied)
             PieceType.KING -> square.kingMoves()
-            else -> { throw IllegalArgumentException("Unknown piece type: $pieceType")}
+            else -> {
+                throw IllegalArgumentException("Unknown piece type: $pieceType")
+            }
         }
     }
 
     override fun getAttacksFrom(square: Square): Bitboard {
-        return squareAttacks[square.toInt()].from
+        return squareAttacks[square.index].from
     }
 
     override fun getAttacksTo(square: Square): Bitboard {
-        return squareAttacks[square.toInt()].to
+        return squareAttacks[square.index].to
     }
 
     private class Attacks(var to: Bitboard = Bitboard(), var from: Bitboard = Bitboard())

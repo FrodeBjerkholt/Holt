@@ -135,12 +135,22 @@ class DefaultChess : DefaultMakeableBoard(), Game {
             super.castlingAbilities = value
         }
 
-    override var enPassantSquare: Square?
+    override var enPassantSquare: Square
         get() = super.enPassantSquare
         set(value) {
-            super.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
-            super.enPassantSquare = value
-            super.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
+            val old = super.enPassantSquare
+
+            if (value != old) {
+                if (old != Square.NONE) {
+                    polyglot = polyglot.toggleEnPassant(old)
+                }
+                super.enPassantSquare = value
+                val new = super.enPassantSquare
+
+                if (new != Square.NONE) {
+                    polyglot = polyglot.toggleEnPassant(new)
+                }
+            }
         }
 
     override fun fromStateValue(value: StateValue) {
@@ -153,9 +163,12 @@ class DefaultChess : DefaultMakeableBoard(), Game {
             polyglot = polyglot.toggleCastlingAbility(it)
         }
 
-        if (value.enPassantSquare != super.enPassantSquare) {
-            value.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
-            super.enPassantSquare?.let { polyglot = polyglot.toggleEnPassant(it) }
+        val old = super.enPassantSquare
+        val new = value.enPassantSquare
+
+        if (new != old) {
+            if(new != Square.NONE) { polyglot = polyglot.toggleEnPassant(new) }
+            if(old != Square.NONE) { polyglot = polyglot.toggleEnPassant(old) }
         }
 
         super.fromStateValue(value)

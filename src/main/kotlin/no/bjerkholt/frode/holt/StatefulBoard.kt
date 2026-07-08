@@ -34,12 +34,12 @@ open class DefaultStatefulBoard(private val state: DefaultState = DefaultState()
     override val whiteSide = WhiteBoardSide(this)
     override val blackSide = BlackBoardSide(this)
 
-    override var enPassantSquare: Square?
+    override var enPassantSquare: Square
         get() = state.enPassantSquare
         set(value) {
-            var new: Square? = null
+            var new = Square.NONE
 
-            if (value != null) {
+            if (value != Square.NONE) {
                 if (value.rank == Rank.THREE) {
                     val to = value.up()
                     if (to != null && pawnCanEnPassantCapture(to, Piece.BLACK_PAWN)) {

@@ -96,14 +96,14 @@ interface Board {
 
     companion object {
 
-        val whiteCastleKingSideKingDestination = Square["g1"]
-        val blackCastleKingSideKingDestination = Square["g8"]
-        val whiteCastleKingSideRookDestination = Square["f1"]
-        val blackCastleKingSideRookDestination = Square["f8"]
-        val whiteCastleQueenSideKingDestination = Square["c1"]
-        val blackCastleQueenSideKingDestination = Square["c8"]
-        val whiteCastleQueenSideRookDestination = Square["d1"]
-        val blackCastleQueenSideRookDestination = Square["d8"]
+        val whiteCastleKingSideKingDestination = Square.g1
+        val blackCastleKingSideKingDestination = Square.g8
+        val whiteCastleKingSideRookDestination = Square.f1
+        val blackCastleKingSideRookDestination = Square.f8
+        val whiteCastleQueenSideKingDestination = Square.c1
+        val blackCastleQueenSideKingDestination = Square.c8
+        val whiteCastleQueenSideRookDestination = Square.d1
+        val blackCastleQueenSideRookDestination = Square.d8
     }
 }
 
@@ -118,12 +118,12 @@ inline fun Board.movePiece(from: Square, to: Square) {
 }
 
 open class DefaultBoard(
-    override val whiteKingStartingSquare: Square = Square["e1"],
-    override val blackKingStartingSquare: Square = Square["e8"],
-    override val whiteKingSideRookSquare: Square = Square["h1"],
-    override val blackKingSideRookSquare: Square = Square["h8"],
-    override val whiteQueenSideRookSquare: Square = Square["a1"],
-    override val blackQueenSideRookSquare: Square = Square["a8"],
+    override val whiteKingStartingSquare: Square = Square.e1,
+    override val blackKingStartingSquare: Square = Square.e8,
+    override val whiteKingSideRookSquare: Square = Square.h1,
+    override val blackKingSideRookSquare: Square = Square.h8,
+    override val whiteQueenSideRookSquare: Square = Square.a1,
+    override val blackQueenSideRookSquare: Square = Square.a8,
 ) : Board {
 
     override val whiteCastleQueenSideOccupied: Bitboard =
@@ -148,7 +148,7 @@ open class DefaultBoard(
     override var white: Bitboard = Bitboard()
     override var black: Bitboard = Bitboard()
     val pieceTypes: BitboardArray = BitboardArray(6)
-    val pieces: PieceArray = PieceArray(64) { Piece.NO_PIECE }
+    val pieces: PieceArray = PieceArray(64) { Piece.NONE }
 
     final override val whiteKingSquare: Square
         inline get() = (white and king).square
@@ -175,7 +175,7 @@ open class DefaultBoard(
         inline get() = pieceTypes[5]
 
     override fun getPiece(square: Square): Piece {
-        return pieces[square.toInt()]
+        return pieces[square.index]
     }
 
     override fun placePiece(piece: Piece, square: Square) {
@@ -185,9 +185,9 @@ open class DefaultBoard(
         } else {
             black = black or bitboard
         }
-        val pieceTypeIndex = piece.toPieceType().index
+        val pieceTypeIndex = piece.type.index
         pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] or bitboard
-        pieces[square.toInt()] = piece
+        pieces[square.index] = piece
     }
 
     override fun removePiece(piece: Piece, square: Square) {
@@ -197,8 +197,121 @@ open class DefaultBoard(
         } else {
             black = black and mask
         }
-        val pieceTypeIndex = piece.toPieceType().index
+        val pieceTypeIndex = piece.type.index
         pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] and mask
-        pieces[square.toInt()] = Piece.NO_PIECE
+        pieces[square.index] = Piece.NONE
+    }
+}
+
+open class DefaultBoard2(
+    override val whiteKingStartingSquare: Square = Square.e1,
+    override val blackKingStartingSquare: Square = Square.e8,
+    override val whiteKingSideRookSquare: Square = Square.h1,
+    override val blackKingSideRookSquare: Square = Square.h8,
+    override val whiteQueenSideRookSquare: Square = Square.a1,
+    override val blackQueenSideRookSquare: Square = Square.a8,
+) : Board {
+
+    override val whiteCastleQueenSideOccupied: Bitboard =
+        whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
+    override val blackCastleQueenSideOccupied: Bitboard =
+        blackQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, blackKingStartingSquare.toBitboard())
+    override val whiteCastleQueenSideAttacked: Bitboard =
+        whiteQueenSideRookSquare.right()!!
+            .traceUntilBlockerInclusive(Square::right, whiteKingStartingSquare.toBitboard())
+    override val blackCastleQueenSideAttacked: Bitboard =
+        blackQueenSideRookSquare.right()!!
+            .traceUntilBlockerInclusive(Square::right, blackKingStartingSquare.toBitboard())
+    override val whiteCastleKingSideOccupied: Bitboard =
+        whiteKingStartingSquare.traceUntilBlockerExclusive(Square::right, whiteKingSideRookSquare.toBitboard())
+    override val blackCastleKingSideOccupied: Bitboard =
+        blackKingStartingSquare.traceUntilBlockerExclusive(Square::right, blackKingSideRookSquare.toBitboard())
+    override val whiteCastleKingSideAttacked: Bitboard =
+        whiteKingSideRookSquare.traceUntilBlockerInclusive(Square::left, whiteKingStartingSquare.toBitboard())
+    override val blackCastleKingSideAttacked: Bitboard =
+        blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
+
+    val colors: BitboardArray = BitboardArray(2)
+    val bitboards: BitboardArray = BitboardArray(12)
+    val pieces: PieceArray = PieceArray(64) { Piece.NONE }
+
+    final override val white: Bitboard
+        inline get() = colors[1]
+    final override val black: Bitboard
+        inline get() = colors[0]
+
+    final override val whiteKingSquare: Square
+        inline get() = whiteKing.square
+
+    final override val blackKingSquare: Square
+        inline get() = blackKing.square
+
+    final override val pawns: Bitboard
+        inline get() = whitePawns or blackPawns
+    final override val knights: Bitboard
+        inline get() = whiteKnights or blackKnights
+    final override val bishops: Bitboard
+        inline get() = whiteBishops or blackBishops
+    final override val rooks: Bitboard
+        inline get() = whiteRooks or blackRooks
+    final override val queens: Bitboard
+        inline get() = whiteQueens or blackQueens
+    final override val king: Bitboard
+        inline get() = whiteKing or blackKing
+
+    final override val whitePawns: Bitboard
+        inline get() = bitboards[1]
+
+    final override val whiteKnights: Bitboard
+        inline get() = bitboards[3]
+
+    final override val whiteBishops: Bitboard
+        inline get() = bitboards[5]
+
+    final override val whiteRooks: Bitboard
+        inline get() = bitboards[7]
+
+    final override val whiteQueens: Bitboard
+        inline get() = bitboards[9]
+
+    final override val whiteKing: Bitboard
+        inline get() = bitboards[11]
+
+    final override val blackPawns: Bitboard
+        inline get() = bitboards[0]
+
+    final override val blackKnights: Bitboard
+        inline get() = bitboards[2]
+
+    final override val blackBishops: Bitboard
+        inline get() = bitboards[4]
+
+    final override val blackRooks: Bitboard
+        inline get() = bitboards[6]
+
+    final override val blackQueens: Bitboard
+        inline get() = bitboards[8]
+
+    final override val blackKing: Bitboard
+        inline get() = bitboards[10]
+
+    override fun getPiece(square: Square): Piece {
+        return pieces[square.index]
+    }
+
+    override fun placePiece(piece: Piece, square: Square) {
+        val bitboard = square.toBitboard()
+        val color = piece.color
+        colors[color.index] = colors[color.index] or bitboard
+        bitboards[piece.index] = bitboards[piece.index] or bitboard
+        pieces[square.index] = piece
+    }
+
+    override fun removePiece(piece: Piece, square: Square) {
+        val mask = square.toBitboard().inv()
+        val color = piece.color
+        colors[color.index] = colors[color.index] and mask
+        bitboards[piece.index] = bitboards[piece.index] and mask
+        pieces[square.index] = Piece.NONE
     }
 }

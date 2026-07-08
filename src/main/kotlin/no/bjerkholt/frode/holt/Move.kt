@@ -43,22 +43,22 @@ value class Move(val data: UShort) : Comparable<Move> {
         val NONE: Move = Move(0U)
 
         inline fun enPassant(from: Square, to: Square): Move =
-            Move(((from.toInt() shl 6) + to.toInt() + MoveType.EN_PASSANT.mask).toUShort())
+            Move(((from.index shl 6) + to.index + MoveType.EN_PASSANT.mask).toUShort())
 
         inline fun castling(from: Square, to: Square): Move =
-            Move(((from.toInt() shl 6) + to.toInt() + MoveType.CASTLING.mask).toUShort())
+            Move(((from.index shl 6) + to.index + MoveType.CASTLING.mask).toUShort())
 
-        inline fun from(from: Square): Move = Move(((from.toInt() shl 6)).toUShort())
+        inline fun from(from: Square): Move = Move(((from.index shl 6)).toUShort())
     }
 
-    constructor(from: Square, to: Square) : this(((from.toInt() shl 6) + to.toInt()).toUShort())
+    constructor(from: Square, to: Square) : this(((from.index shl 6) + to.index).toUShort())
 
     constructor(
         from: Square,
         to: Square,
         promoteTo: PieceType,
     ) : this(
-        ((from.toInt() shl 6) + to.toInt() + ((promoteTo.index - PieceType.KNIGHT.index) shl 12) + MoveType.PROMOTION.mask)
+        ((from.index shl 6) + to.index + ((promoteTo.index - PieceType.KNIGHT.index) shl 12) + MoveType.PROMOTION.mask)
             .toUShort()
     )
 

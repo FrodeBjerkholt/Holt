@@ -28,7 +28,7 @@ class StateValueTest :
             stateValue.data shouldBe 0
             stateValue.colorToMove shouldBe Color.BLACK
             stateValue.castlingAbilities shouldBe CastlingAbilities.NONE
-            stateValue.enPassantSquare shouldBe null
+            stateValue.enPassantSquare shouldBe Square.NONE
             stateValue.halfMoveClock shouldBe 0
             stateValue.fullMoveCount shouldBe 0
         }
@@ -55,12 +55,12 @@ class StateValueTest :
         }
 
         test("StateValue withEnPassantSquare should correctly update en passant square") {
-            val square = Square["e3"]
+            val square = Square.e3
             val stateValue = StateValue().withEnPassantSquare(square)
             stateValue.enPassantSquare shouldBe square
 
-            val none = stateValue.withEnPassantSquare(null)
-            none.enPassantSquare shouldBe null
+            val none = stateValue.withEnPassantSquare(Square.NONE)
+            none.enPassantSquare shouldBe Square.NONE
         }
 
         test("StateValue withHalfMoveClock should correctly update half-move clock") {
@@ -108,13 +108,13 @@ class StateValueTest :
                 StateValue()
                     .withColorToMove(Color.WHITE)
                     .withCastlingAbilities(CastlingAbilities.WHITE)
-                    .withEnPassantSquare(Square["a3"])
+                    .withEnPassantSquare(Square.a3)
                     .withHalfMoveClock(5)
                     .withFullMoveCount(10)
 
-            val updated = initial.withEnPassantSquare(Square["b6"])
+            val updated = initial.withEnPassantSquare(Square.b6)
 
-            updated.enPassantSquare shouldBe Square["b6"]
+            updated.enPassantSquare shouldBe Square.b6
             updated.colorToMove shouldBe Color.WHITE
             updated.castlingAbilities shouldBe CastlingAbilities.WHITE
             updated.halfMoveClock shouldBe 5
@@ -137,7 +137,7 @@ class StateValueTest :
                 object : State {
                     override val colorToMove: Color = Color.WHITE
                     override val castlingAbilities: CastlingAbilities = CastlingAbilities.BLACK
-                    override val enPassantSquare = Square["c6"]
+                    override val enPassantSquare = Square.c6
                     override val halfMoveClock: Int = 12
                     override val fullMoveCount: Int = 42
 

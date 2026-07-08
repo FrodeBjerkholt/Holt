@@ -21,12 +21,13 @@ package no.bjerkholt.frode.holt
 @JvmInline
 value class Piece(val index: Int) : Comparable<Piece> {
 
+    inline val color: Color inline get() = Color(index % 2)
 
     inline val isWhite: Boolean
         inline get() = index % 2 == 1
 
-    inline fun toInt(): Int = index
-    inline fun toPieceType(): PieceType = PieceType[index shr 1]
+    inline val type: PieceType inline get() = PieceType[index shr 1]
+
     inline override fun compareTo(other: Piece): Int = index.compareTo(other.index)
 
     inline override fun toString(): String = if (index == -1) "-" else LETTERS[index].toString()
@@ -45,7 +46,7 @@ value class Piece(val index: Int) : Comparable<Piece> {
         val WHITE_QUEEN = Piece(9)
         val BLACK_KING = Piece(10)
         val WHITE_KING = Piece(11)
-        val NO_PIECE = Piece(12)
+        val NONE = Piece(12)
 
         const val LETTERS = "pPnNbBrRqQkK"
 
@@ -66,12 +67,12 @@ value class PieceArray(val storage: IntArray) : Collection<Piece> {
 
     constructor(size: Int) : this(IntArray(size))
 
-    constructor(size: Int, init: (Int) -> Piece) : this(IntArray(size) { init(it).toInt() })
+    constructor(size: Int, init: (Int) -> Piece) : this(IntArray(size) { init(it).index })
 
     operator fun get(index: Int): Piece = Piece(storage[index])
 
     operator fun set(index: Int, value: Piece) {
-        storage[index] = value.toInt()
+        storage[index] = value.index
     }
 
     override val size: Int
@@ -89,7 +90,7 @@ value class PieceArray(val storage: IntArray) : Collection<Piece> {
     }
 
     override fun contains(element: Piece): Boolean {
-        return storage.contains(element.toInt())
+        return storage.contains(element.index)
     }
 
     override fun containsAll(elements: Collection<Piece>): Boolean {

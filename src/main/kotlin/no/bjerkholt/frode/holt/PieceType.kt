@@ -21,16 +21,16 @@ package no.bjerkholt.frode.holt
 @JvmInline
 value class PieceType(val index: Int) : Comparable<PieceType> {
 
-    inline fun toPiece(color: Color) = Piece[index * 2 + color.toInt()]
+    inline fun toPiece(color: Color) = Piece[index * 2 + color.index]
     inline fun toWhitePiece(): Piece = Piece[index * 2 + 1]
     inline fun toBlackPiece(): Piece = Piece[index * 2]
 
-    inline infix fun color(color: Color): Piece = Piece[index * 2 + color.toInt()]
+    inline infix fun color(color: Color): Piece = Piece[index * 2 + color.index]
 
     inline override fun compareTo(other: PieceType): Int = index.compareTo(other.index)
 
     override fun toString(): String {
-        return if(index == 0) "" else LETTERS[index].toString()
+        return if (index == 0) "" else LETTERS[index].toString()
     }
 
     companion object {
@@ -41,6 +41,7 @@ value class PieceType(val index: Int) : Comparable<PieceType> {
         val ROOK = PieceType(3)
         val QUEEN = PieceType(4)
         val KING = PieceType(5)
+        val NONE = PieceType(6)
         const val LETTERS = " NBRQK"
 
         inline operator fun get(index: Int): PieceType = PieceType(index)

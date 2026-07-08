@@ -22,7 +22,7 @@ interface State {
 
     val colorToMove: Color
     val castlingAbilities: CastlingAbilities
-    val enPassantSquare: Square?
+    val enPassantSquare: Square
     val halfMoveClock: Int
     val fullMoveCount: Int
     val plies: Int
@@ -39,7 +39,7 @@ interface MutableState : State {
 
     override var colorToMove: Color
     override var castlingAbilities: CastlingAbilities
-    override var enPassantSquare: Square?
+    override var enPassantSquare: Square
     override var halfMoveClock: Int
     override var fullMoveCount: Int
 
@@ -60,31 +60,31 @@ class DefaultState(var stateValue: StateValue = StateValue()) : MutableState {
 
     override inline var colorToMove: Color
         inline get() = stateValue.colorToMove
-        set(value) {
+        inline set(value) {
             stateValue = stateValue.withColorToMove(value)
         }
 
     override inline var castlingAbilities: CastlingAbilities
         inline get() = stateValue.castlingAbilities
-        set(value) {
+        inline set(value) {
             stateValue = stateValue.withCastlingAbilities(value)
         }
 
-    override inline var enPassantSquare: Square?
+    override inline var enPassantSquare: Square
         inline get() = stateValue.enPassantSquare
-        set(value) {
+        inline set(value) {
             stateValue = stateValue.withEnPassantSquare(value)
         }
 
     override inline var halfMoveClock: Int
         inline get() = stateValue.halfMoveClock
-        set(value) {
+        inline set(value) {
             stateValue = stateValue.withHalfMoveClock(value)
         }
 
     override inline var fullMoveCount: Int
         inline get() = stateValue.fullMoveCount
-        set(value) {
+        inline set(value) {
             stateValue = stateValue.withFullMoveCount(value)
         }
 
@@ -108,7 +108,7 @@ class DefaultState(var stateValue: StateValue = StateValue()) : MutableState {
         stateValue = stateValue.incrementFullMoveCount()
     }
 
-    override fun fromStateValue(value: StateValue) {
+    override inline fun fromStateValue(value: StateValue) {
         stateValue = value
     }
 
@@ -131,7 +131,7 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     ) : this(
         (if (state.isWhiteToMove()) COLOR_TO_MOVE_BIT else 0) or
             state.castlingAbilities.data or
-            ((state.enPassantSquare?.toInt() ?: 0) shl EN_PASSANT_SQUARE_SHIFT) or
+            ((state.enPassantSquare.index and 63) shl EN_PASSANT_SQUARE_SHIFT) or
             (state.halfMoveClock shl HALF_MOVE_CLOCK_SHIFT) or
             (state.fullMoveCount shl FULL_MOVE_COUNT_SHIFT)
     )
@@ -144,10 +144,10 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     override inline val castlingAbilities: CastlingAbilities
         inline get() = CastlingAbilities(data and CASTLING_ABILITIES_MASK)
 
-    override inline val enPassantSquare: Square?
-        get() {
+    override inline val enPassantSquare: Square
+        inline get() {
             val ordinal = (data and EN_PASSANT_SQUARE_MASK) ushr EN_PASSANT_SQUARE_SHIFT
-            return if (ordinal != 0) Square[ordinal] else null
+            return if (ordinal != 0) Square[ordinal] else Square.NONE
         }
 
     override inline val halfMoveClock: Int
@@ -168,9 +168,9 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     inline fun withCastlingAbilities(castlingAbilities: CastlingAbilities): StateValue =
         StateValue((data and CASTLING_ABILITIES_MASK_INV) or castlingAbilities.data)
 
-    inline fun withEnPassantSquare(enPassantSquare: Square?): StateValue =
+    inline fun withEnPassantSquare(enPassantSquare: Square): StateValue =
         StateValue(
-            (data and EN_PASSANT_SQUARE_MASK_INV) or ((enPassantSquare?.toInt() ?: 0) shl EN_PASSANT_SQUARE_SHIFT)
+            (data and EN_PASSANT_SQUARE_MASK_INV) or ((enPassantSquare.index and 63) shl EN_PASSANT_SQUARE_SHIFT)
         )
 
     inline fun withHalfMoveClock(halfMoveClock: Int): StateValue =

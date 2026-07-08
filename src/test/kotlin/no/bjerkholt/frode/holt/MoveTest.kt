@@ -20,14 +20,28 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import no.bjerkholt.frode.holt.Square.Companion.a1
+import no.bjerkholt.frode.holt.Square.Companion.a2
+import no.bjerkholt.frode.holt.Square.Companion.a4
+import no.bjerkholt.frode.holt.Square.Companion.b1
+import no.bjerkholt.frode.holt.Square.Companion.c2
+import no.bjerkholt.frode.holt.Square.Companion.c4
+import no.bjerkholt.frode.holt.Square.Companion.d6
+import no.bjerkholt.frode.holt.Square.Companion.e1
+import no.bjerkholt.frode.holt.Square.Companion.e2
+import no.bjerkholt.frode.holt.Square.Companion.e4
+import no.bjerkholt.frode.holt.Square.Companion.e5
+import no.bjerkholt.frode.holt.Square.Companion.e7
+import no.bjerkholt.frode.holt.Square.Companion.e8
+import no.bjerkholt.frode.holt.Square.Companion.g1
 
 class MoveTest :
     FunSpec({
         test("Move should pack and unpack a normal move") {
-            val move = Move(Square["e2"], Square["e4"])
+            val move = Move(e2, e4)
 
-            move.from shouldBe Square["e2"]
-            move.to shouldBe Square["e4"]
+            move.from shouldBe e2
+            move.to shouldBe e4
             move.type shouldBe MoveType.NORMAL
             move.toString() shouldBe "e2e4"
             move.isOk() shouldBe true
@@ -36,15 +50,15 @@ class MoveTest :
         test("Move should pack and unpack promotion moves") {
             val cases =
                 listOf(
-                    Triple(PieceType.KNIGHT, "e7e8N", Move(Square["e7"], Square["e8"], PieceType.KNIGHT)),
-                    Triple(PieceType.BISHOP, "e7e8B", Move(Square["e7"], Square["e8"], PieceType.BISHOP)),
-                    Triple(PieceType.ROOK, "e7e8R", Move(Square["e7"], Square["e8"], PieceType.ROOK)),
-                    Triple(PieceType.QUEEN, "e7e8Q", Move(Square["e7"], Square["e8"], PieceType.QUEEN)),
+                    Triple(PieceType.KNIGHT, "e7e8N", Move(e7, e8, PieceType.KNIGHT)),
+                    Triple(PieceType.BISHOP, "e7e8B", Move(e7, e8, PieceType.BISHOP)),
+                    Triple(PieceType.ROOK, "e7e8R", Move(e7, e8, PieceType.ROOK)),
+                    Triple(PieceType.QUEEN, "e7e8Q", Move(e7, e8, PieceType.QUEEN)),
                 )
 
             cases.forEach { (promoteTo, notation, move) ->
-                move.from shouldBe Square["e7"]
-                move.to shouldBe Square["e8"]
+                move.from shouldBe e7
+                move.to shouldBe e8
                 move.promoteTo shouldBe promoteTo
                 move.type shouldBe MoveType.PROMOTION
                 move.toString() shouldBe notation
@@ -52,64 +66,64 @@ class MoveTest :
         }
 
         test("Move helper constructors should set the expected type") {
-            val enPassant = Move.enPassant(Square["e5"], Square["d6"])
-            val castling = Move.castling(Square["e1"], Square["g1"])
-            val template = Move.from(Square["b1"])
+            val enPassant = Move.enPassant(e5, d6)
+            val castling = Move.castling(e1, g1)
+            val template = Move.from(b1)
 
             enPassant.type shouldBe MoveType.EN_PASSANT
-            enPassant.from shouldBe Square["e5"]
-            enPassant.to shouldBe Square["d6"]
+            enPassant.from shouldBe e5
+            enPassant.to shouldBe d6
 
             castling.type shouldBe MoveType.CASTLING
-            castling.from shouldBe Square["e1"]
-            castling.to shouldBe Square["g1"]
+            castling.from shouldBe e1
+            castling.to shouldBe g1
 
             template.type shouldBe MoveType.NORMAL
-            template.from shouldBe Square["b1"]
-            template.to shouldBe Square["a1"]
+            template.from shouldBe b1
+            template.to shouldBe a1
         }
 
         test("Move helper withPromoteToKnight should set the expected properties") {
-            val move = Move(Square["e7"], Square["e8"]).withPromoteToKnight()
+            val move = Move(e7, e8).withPromoteToKnight()
             move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe Square["e7"]
-            move.to shouldBe Square["e8"]
+            move.from shouldBe e7
+            move.to shouldBe e8
             move.promoteTo shouldBe PieceType.KNIGHT
         }
 
         test("Move helper withPromoteToBishop should set the expected properties") {
-            val move = Move(Square["e7"], Square["e8"]).withPromoteToBishop()
+            val move = Move(e7, e8).withPromoteToBishop()
             move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe Square["e7"]
-            move.to shouldBe Square["e8"]
+            move.from shouldBe e7
+            move.to shouldBe e8
             move.promoteTo shouldBe PieceType.BISHOP
         }
 
         test("Move helper withPromoteToRook should set the expected properties") {
-            val move = Move(Square["e7"], Square["e8"]).withPromoteToRook()
+            val move = Move(e7, e8).withPromoteToRook()
             move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe Square["e7"]
-            move.to shouldBe Square["e8"]
+            move.from shouldBe e7
+            move.to shouldBe e8
             move.promoteTo shouldBe PieceType.ROOK
         }
 
         test("Move helper withPromoteToQueen should set the expected properties") {
-            val move = Move(Square["e7"], Square["e8"]).withPromoteToQueen()
+            val move = Move(e7, e8).withPromoteToQueen()
             move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe Square["e7"]
-            move.to shouldBe Square["e8"]
+            move.from shouldBe e7
+            move.to shouldBe e8
             move.promoteTo shouldBe PieceType.QUEEN
         }
 
         test("Move null and none values should not be ok") {
             Move.NULL.isOk() shouldBe false
             Move.NONE.isOk() shouldBe false
-            Move(Square["a2"], Square["a4"]).isOk() shouldBe true
+            Move(a2, a4).isOk() shouldBe true
         }
 
         test("Move compareTo should treat equal moves as equal") {
-            val first = Move(Square["c2"], Square["c4"])
-            val second = Move(Square["c2"], Square["c4"])
+            val first = Move(c2, c4)
+            val second = Move(c2, c4)
 
             first.compareTo(second) shouldBe 0
             first shouldBe second

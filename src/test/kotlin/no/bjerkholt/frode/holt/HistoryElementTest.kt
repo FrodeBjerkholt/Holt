@@ -25,7 +25,7 @@ class HistoryElementTest :
     FunSpec({
         test("HistoryElement should correctly pack and unpack values") {
             val stateValue = StateValue(12345)
-            val move = Move(Square["e2"], Square["e4"])
+            val move = Move(Square.e2, Square.e4)
             val capturedPiece = Piece.BLACK_PAWN
 
             val historyElement = HistoryElement(stateValue, move, capturedPiece)
@@ -37,20 +37,20 @@ class HistoryElementTest :
 
         test("HistoryElement should handle null captured piece") {
             val stateValue = StateValue(54321)
-            val move = Move(Square["g1"], Square["f3"])
-            val capturedPiece = Piece.NO_PIECE
+            val move = Move(Square.g1, Square.f3)
+            val capturedPiece = Piece.NONE
 
             val historyElement = HistoryElement(stateValue, move, capturedPiece)
 
             historyElement.stateValue shouldBe stateValue
             historyElement.move shouldBe move
-            historyElement.capturedPiece shouldBe Piece.NO_PIECE
+            historyElement.capturedPiece shouldBe Piece.NONE
         }
 
         test("HistoryElement reversable property") {
             val stateValue = StateValue(1)
-            val move = Move(Square["a1"], Square["a2"])
-            val historyElement = HistoryElement(stateValue, move, Piece.NO_PIECE)
+            val move = Move(Square.a1, Square.a2)
+            val historyElement = HistoryElement(stateValue, move, Piece.NONE)
 
             historyElement.reversable shouldBe false
 
@@ -60,14 +60,14 @@ class HistoryElementTest :
             // Ensure other values are preserved
             reversibleElement.stateValue shouldBe stateValue
             reversibleElement.move shouldBe move
-            reversibleElement.capturedPiece shouldBe Piece.NO_PIECE
+            reversibleElement.capturedPiece shouldBe Piece.NONE
         }
 
         test("HistoryElement should correctly extract different captured pieces") {
             val stateValue = StateValue(0)
-            val move = Move(Square["b1"], Square["c3"])
+            val move = Move(Square.b1, Square.c3)
 
-            for(i in 0 until 11) {
+            for (i in 0 until 11) {
                 val piece = Piece[i]
                 val element = HistoryElement(stateValue, move, piece)
                 element.capturedPiece shouldBe piece

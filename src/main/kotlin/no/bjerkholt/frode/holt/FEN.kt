@@ -24,7 +24,7 @@ value class FEN(val string: String) : Comparable<FEN> {
     constructor(
         board: StatefulBoard
     ) : this(
-        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare?.toString() ?: "-"} ${board.halfMoveClock} ${board.fullMoveCount}"
+        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare} ${board.halfMoveClock} ${board.fullMoveCount}"
     )
 
     fun fill(board: StatefulBoard) {
@@ -86,7 +86,7 @@ value class FEN(val string: String) : Comparable<FEN> {
                     val square = Square.from(File[f], Rank[r])
                     val piece = board.getPiece(square)
 
-                    if (piece != Piece.NO_PIECE) {
+                    if (piece != Piece.NONE) {
                         if (emptySquareCount != 0) {
                             sb.append(emptySquareCount)
                             emptySquareCount = 0
@@ -111,10 +111,10 @@ value class FEN(val string: String) : Comparable<FEN> {
             return sb.toString()
         }
 
-        private fun toEnPassantSquare(enPassantSquare: String): Square? {
+        private fun toEnPassantSquare(enPassantSquare: String): Square {
             return if (enPassantSquare != "-") {
                 Square[enPassantSquare]
-            } else null
+            } else Square.NONE
         }
 
         private fun toCastlingAbilities(castlingAbility: String): CastlingAbilities {
@@ -150,7 +150,7 @@ value class FEN(val string: String) : Comparable<FEN> {
                         while (count-- > 0) {
                             val square = Square.from(file, rank)
                             val piece = board.getPiece(square)
-                            if (piece != Piece.NO_PIECE) {
+                            if (piece != Piece.NONE) {
                                 board.removePiece(piece, square)
                             }
                             file += 1

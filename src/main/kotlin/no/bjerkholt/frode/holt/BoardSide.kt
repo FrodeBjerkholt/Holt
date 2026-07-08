@@ -36,7 +36,7 @@ interface BoardSide {
     val pawnsPromotionRank: Rank
 
     val enPassantRank: Rank
-    val enPassantTarget: Square?
+    val enPassantTarget: Square
 
     val kingStartingSquare: Square
     val kingSideRookSquare: Square
@@ -135,8 +135,8 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
     override inline val enPassantRank: Rank
         inline get() = Rank.FIVE
 
-    override inline val enPassantTarget: Square?
-        inline get() = board.enPassantSquare?.blackPawnForward
+    override inline val enPassantTarget: Square
+        inline get() = if(board.enPassantSquare != Square.NONE) board.enPassantSquare.blackPawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
         inline get() = board.whiteKingStartingSquare
@@ -286,8 +286,8 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
     override inline val enPassantRank: Rank
         inline get() = Rank.FOUR
 
-    override inline val enPassantTarget: Square?
-        inline get() = board.enPassantSquare?.whitePawnForward
+    override inline val enPassantTarget: Square
+        inline get() = if(board.enPassantSquare != Square.NONE) board.enPassantSquare.whitePawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
         inline get() = board.blackKingStartingSquare

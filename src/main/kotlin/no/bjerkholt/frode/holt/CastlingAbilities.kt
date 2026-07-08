@@ -70,15 +70,19 @@ value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
     }
 }
 
-enum class CastlingAbility {
-    WHITE_KING_SIDE,
-    WHITE_QUEEN_SIDE,
-    BLACK_KING_SIDE,
-    BLACK_QUEEN_SIDE;
+@JvmInline
+value class CastlingAbility(val index: Int) : Comparable<CastlingAbility> {
 
-    val mask: Int = 1 shl this.ordinal
+    inline val mask: Int inline get() = 1 shl index
+
+    inline override fun compareTo(other: CastlingAbility): Int = index.compareTo(other.index)
 
     companion object {
-        infix operator fun get(index: Int): CastlingAbility = entries[index]
+        val WHITE_KING_SIDE = CastlingAbility(0)
+        val WHITE_QUEEN_SIDE = CastlingAbility(1)
+        val BLACK_KING_SIDE = CastlingAbility(2)
+        val BLACK_QUEEN_SIDE = CastlingAbility(3)
+
+        infix operator fun get(index: Int): CastlingAbility = CastlingAbility(index)
     }
 }

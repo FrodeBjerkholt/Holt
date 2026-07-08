@@ -19,18 +19,18 @@
 package no.bjerkholt.frode.holt
 
 @JvmInline
-value class Color(val white: Boolean) : Comparable<Color> {
+value class Color(val index: Int) : Comparable<Color> {
 
-    inline fun toInt() = if (white) 1 else 0
+    constructor(white: Boolean) : this(if (white) 1 else 0)
 
-    inline val fen: Char get() = if (white) 'w' else 'b'
+    inline val fen: Char get() = if (index == 1) 'w' else 'b'
 
-    inline override fun compareTo(other: Color): Int = white.compareTo(other.white)
+    inline override fun compareTo(other: Color): Int = index.compareTo(other.index)
 
     companion object {
 
-        val BLACK = Color(false)
-        val WHITE = Color(true)
+        val BLACK = Color(0)
+        val WHITE = Color(1)
 
         fun fromFen(fen: String): Color {
             require(fen.length == 1) { "Invalid fen" }

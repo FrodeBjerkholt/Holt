@@ -91,7 +91,7 @@ fun Move.toSAN(board: Board): SAN {
     with(StringBuilder()) {
         val piece = board.getPiece(from)
         val pieceType =
-            if (piece != Piece.NO_PIECE) piece.toPieceType() else throw IllegalArgumentException("No piece found at $from square!")
+            if (piece != Piece.NONE) piece.type else throw IllegalArgumentException("No piece found at $from square!")
         append(pieceType.toString())
         return SAN(this.toString())
     }
@@ -112,7 +112,7 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
 
     val movedPiece = board.getPiece(from)
 
-    if (movedPiece.toPieceType() != info.pieceType) {
+    if (movedPiece.type != info.pieceType) {
         return false
     }
 
@@ -132,9 +132,9 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
         return false
     }
 
-    val capturedPiece = if (type == MoveType.EN_PASSANT) PieceType.PAWN else board.getPiece(to)?.toPieceType()
+    val capturedPiece = if (type == MoveType.EN_PASSANT) PieceType.PAWN else board.getPiece(to).type
 
-    if (info.capture && capturedPiece == null) {
+    if (info.capture && capturedPiece == PieceType.NONE) {
         return false
     }
 
