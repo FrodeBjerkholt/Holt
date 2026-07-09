@@ -16,21 +16,25 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
 value class Piece(val index: Int) : Comparable<Piece> {
 
-    inline val color: Color inline get() = Color(index % 2)
+    inline val color: Color
+        inline get() = Color(index % 2)
 
     inline val isWhite: Boolean
         inline get() = index % 2 == 1
 
-    inline val type: PieceType inline get() = PieceType[index shr 1]
+    inline val type: PieceType
+        inline get() = PieceType[index shr 1]
 
-    inline override fun compareTo(other: Piece): Int = index.compareTo(other.index)
+    override inline fun compareTo(other: Piece): Int = index.compareTo(other.index)
 
-    inline override fun toString(): String = if (index == -1) "-" else LETTERS[index].toString()
+    override inline fun toString(): String = if (index == -1) "-" else LETTERS[index].toString()
 
     companion object {
 

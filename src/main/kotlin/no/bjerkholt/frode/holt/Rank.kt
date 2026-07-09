@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
@@ -23,7 +25,7 @@ value class Rank(val index: Int) {
 
     inline fun toBitboard() = Bitboard(255L shl (index * 8))
 
-    inline override fun toString(): String {
+    override inline fun toString(): String {
         return (index + 1).toString()
     }
 
@@ -37,8 +39,10 @@ value class Rank(val index: Int) {
         val SIX = Rank(5)
         val SEVEN = Rank(6)
         val EIGHT = Rank(7)
+        val NONE = Rank(8)
 
         inline operator fun get(index: Int) = Rank(index)
+
         inline operator fun get(digit: Char) = Rank(digit.digitToInt() - 1)
     }
 }

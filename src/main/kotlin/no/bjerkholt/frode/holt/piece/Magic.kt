@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE")
+
 package no.bjerkholt.frode.holt.piece
 
 import kotlin.random.Random
@@ -60,11 +62,11 @@ object Magic {
 
         val used = BitboardArray(indexSize)
 
-        for (k in 0..99999999) {
+        (0..99999999).forEach { _ ->
             val magic = randomLongFewBits()
 
             if (((mask * magic) and -0x100000000000000L).countOneBits() < 6) {
-                continue
+                return@forEach
             }
 
             used.fill(0L)
@@ -109,9 +111,6 @@ object Magic {
     typealias ValueFunction = (Square, Bitboard) -> Bitboard
 }
 
-data class MagicLookup(val mask: Bitboard, val magic: Bitboard, val shift: Int, val values: BitboardArray) {
-    inline fun lookup(blockers: Bitboard): Bitboard {
-        val index = (((blockers and mask) * magic) shr shift).toInt()
-        return values[index]
-    }
+class MagicLookup(val mask: Bitboard, val magic: Bitboard, val shift: Int, val values: BitboardArray) {
+    inline fun lookup(blockers: Bitboard): Bitboard = values[(((blockers and mask) * magic) shr shift).toInt()]
 }

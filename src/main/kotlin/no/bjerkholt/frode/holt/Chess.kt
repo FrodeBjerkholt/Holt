@@ -16,11 +16,11 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
-interface Game : Makeable, StatefulBoard {
-
-    val legalMoves: LegalMoves
+interface Game : Position {
 
     fun isFinished(): Boolean
 
@@ -48,7 +48,7 @@ enum class GameEndReason {
     AGREEMENT
 }
 
-class DefaultChess : DefaultMakeableBoard(), Game {
+class DefaultChess : DefaultPosition(), Game {
 
     private var finished = false
     var polyglot = Polyglot()
@@ -66,7 +66,8 @@ class DefaultChess : DefaultMakeableBoard(), Game {
 
     private fun checkGameResult() {
         if (legalMoves.isEmpty()) {
-            if (legalMoves.checks.isEmpty()) {
+            val checks = if (isWhiteToMove()) whiteChecks else blackChecks
+            if (checks.isEmpty()) {
                 setGameEnded(GameResult.DRAW, GameEndReason.STALEMATE)
             } else {
                 setGameEnded(
@@ -167,8 +168,12 @@ class DefaultChess : DefaultMakeableBoard(), Game {
         val new = value.enPassantSquare
 
         if (new != old) {
-            if(new != Square.NONE) { polyglot = polyglot.toggleEnPassant(new) }
-            if(old != Square.NONE) { polyglot = polyglot.toggleEnPassant(old) }
+            if (new != Square.NONE) {
+                polyglot = polyglot.toggleEnPassant(new)
+            }
+            if (old != Square.NONE) {
+                polyglot = polyglot.toggleEnPassant(old)
+            }
         }
 
         super.fromStateValue(value)

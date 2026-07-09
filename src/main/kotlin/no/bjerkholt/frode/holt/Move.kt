@@ -16,12 +16,14 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
 value class MoveType(val mask: Int) : Comparable<MoveType> {
 
-    inline override fun compareTo(other: MoveType): Int = mask.compareTo(other.mask)
+    override inline fun compareTo(other: MoveType): Int = mask.compareTo(other.mask)
 
     companion object {
 
@@ -62,19 +64,19 @@ value class Move(val data: UShort) : Comparable<Move> {
             .toUShort()
     )
 
-    val from: Square
+    inline val from: Square
         inline get() = Square[(data.toInt() ushr 6) and 63]
 
-    val to: Square
+    inline val to: Square
         inline get() = Square[data.toInt() and 63]
 
-    val promoteTo: PieceType
+    inline val promoteTo: PieceType
         inline get() = PieceType[(((data.toInt() ushr 12) and 3) + PieceType.KNIGHT.index)]
 
-    val type: MoveType
+    inline val type: MoveType
         inline get() = MoveType[data.toInt()]
 
-    fun isOk(): Boolean = this != NULL && this != NONE
+    inline fun isOk(): Boolean = this != NULL && this != NONE
 
     inline fun withTo(to: Int): Move = Move((data.toInt() + to).toUShort())
 

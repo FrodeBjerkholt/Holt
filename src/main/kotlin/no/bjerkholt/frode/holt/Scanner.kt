@@ -24,8 +24,6 @@ class Scanner(data: String) : Iterator<String> {
 
     fun nextInt(): Int = next().toInt()
 
-    fun nextDouble(): Double = next().toDouble()
-
     fun hasNextInt() = tokens.getOrNull(index)?.toIntOrNull() != null
 
     override fun next(): String {

@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @OptIn(ExperimentalUnsignedTypes::class)
@@ -49,6 +51,22 @@ class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSiz
 
     fun clear() {
         size = 0
+    }
+
+    fun get(san: SAN, board: Board): Move {
+        val info = san.toInfo()
+
+        for (move in this) {
+            if (move.matches(info, board)) {
+                return move
+            }
+        }
+
+        throw IllegalArgumentException("No legal move found for $san. Legal moves are $this")
+    }
+
+    override fun toString(): String {
+        return this.sorted().joinToString(separator = ", ", prefix = "[", postfix = "]") { it.toString() }
     }
 
     private inner class Iter : Iterator<Move> {

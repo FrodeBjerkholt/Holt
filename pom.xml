@@ -28,7 +28,7 @@
         <kotlin.code.style>official</kotlin.code.style>
         <kotlin.compiler.jvmTarget>25</kotlin.compiler.jvmTarget>
         <kotlin.version>2.4.0</kotlin.version>
-        <kotest.version>6.2.1</kotest.version>
+        <kotest.version>6.2.2</kotest.version>
     </properties>
 
     <dependencyManagement>
@@ -46,17 +46,6 @@
                 <version>${kotest.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-
-            <dependency>
-                <groupId>no.bjerkholt.frode.holt</groupId>
-                <artifactId>holt-domain</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>no.bjerkholt.frode.holt</groupId>
-                <artifactId>holt-move-generator</artifactId>
-                <version>${project.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

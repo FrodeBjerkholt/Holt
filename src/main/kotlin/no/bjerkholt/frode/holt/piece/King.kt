@@ -23,7 +23,6 @@ package no.bjerkholt.frode.holt.piece
 import no.bjerkholt.frode.holt.Bitboard
 import no.bjerkholt.frode.holt.BitboardArray
 import no.bjerkholt.frode.holt.Square
-import no.bjerkholt.frode.holt.index
 
 object King {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
@@ -55,15 +54,17 @@ object King {
     }
 
     private fun createPinBetween(king: Square, enemy: Square): Bitboard {
-        val moveDirection: (Square) -> Square? = king.getMoveDirection(enemy) ?: return Bitboard.empty
+        val moveDirection: (Square) -> Square = king.getMoveDirection(enemy)
+        if (moveDirection == Square::self) return Bitboard()
         return king.traceUntilBlockerInclusive(moveDirection, enemy.toBitboard())
     }
 
     private fun createCheckBetween(king: Square, enemy: Square): Bitboard {
-        val moveDirection: (Square) -> Square? = enemy.getMoveDirection(king) ?: return Bitboard.empty
+        val moveDirection: (Square) -> Square = enemy.getMoveDirection(king)
+        if (moveDirection == Square::self) return Bitboard()
         val mask = enemy.traceUntilBlockerInclusive(moveDirection, king.toBitboard())
         val behindKing = moveDirection(king)
-        return if (behindKing != null) mask xor behindKing.toBitboard() else mask
+        return if (behindKing != Square.NONE) mask xor behindKing.toBitboard() else mask
     }
 }
 

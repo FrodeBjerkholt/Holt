@@ -30,13 +30,13 @@ object Queen {
 
     private fun createMoveMask(square: Square): Bitboard {
         return square.trace(Square::up) or
-                square.trace(Square::rightUp) or
-                square.trace(Square::right) or
-                square.trace(Square::rightDown) or
-                square.trace(Square::down) or
-                square.trace(Square::leftDown) or
-                square.trace(Square::left) or
-                square.trace(Square::leftUp)
+            square.trace(Square::rightUp) or
+            square.trace(Square::right) or
+            square.trace(Square::rightDown) or
+            square.trace(Square::down) or
+            square.trace(Square::leftDown) or
+            square.trace(Square::left) or
+            square.trace(Square::leftUp)
     }
 }
 

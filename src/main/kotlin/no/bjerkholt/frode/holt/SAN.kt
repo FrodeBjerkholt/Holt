@@ -25,11 +25,11 @@ value class SAN(val move: String) : Comparable<SAN> {
         val regex =
             Regex(
                 "^(?<piece>[KQRBN])?" +
-                        "(?:(?<fromFile>[a-h])?(?<fromRank>[1-8])?)?" +
-                        "(x)?" +
-                        "(?<toFile>[a-h])(?<toRank>[1-8])" +
-                        "(?:=?(?<promotion>[QRBN]))?" +
-                        "(?<check>[+#])?$"
+                    "(?:(?<fromFile>[a-h])?(?<fromRank>[1-8])?)?" +
+                    "(x)?" +
+                    "(?<toFile>[a-h])(?<toRank>[1-8])" +
+                    "(?:=?(?<promotion>[QRBN]))?" +
+                    "(?<check>[+#])?$"
             )
     }
 
@@ -56,12 +56,12 @@ value class SAN(val move: String) : Comparable<SAN> {
         return Info(
             san = this,
             pieceType = result.groups["piece"]?.let { PieceType.fromLetter(it.value.first()) } ?: PieceType.PAWN,
-            fromFile = result.groups["fromFile"]?.let { File[it.value] },
-            fromRank = result.groups["fromRank"]?.let { Rank[it.value.first()] },
-            toFile = result.groups["toFile"]?.let { File[it.value] },
-            toRank = result.groups["toRank"]?.let { Rank[it.value.first()] },
+            fromFile = result.groups["fromFile"]?.let { File[it.value] } ?: File.NONE,
+            fromRank = result.groups["fromRank"]?.let { Rank[it.value.first()] } ?: Rank.NONE,
+            toFile = result.groups["toFile"]?.let { File[it.value] } ?: File.NONE,
+            toRank = result.groups["toRank"]?.let { Rank[it.value.first()] } ?: Rank.NONE,
             capture = move.contains("x"),
-            promotion = result.groups["promotion"]?.let { PieceType.fromLetter(it.value.first()) },
+            promotion = result.groups["promotion"]?.let { PieceType.fromLetter(it.value.first()) } ?: PieceType.NONE,
             check = "+" == result.groups["check"]?.value,
             mate = "#" == result.groups["check"]?.value,
         )
@@ -71,13 +71,13 @@ value class SAN(val move: String) : Comparable<SAN> {
         val san: SAN,
         val castleQueenSide: Boolean = false,
         val castleKingSide: Boolean = false,
-        val pieceType: PieceType? = null,
-        val fromFile: File? = null,
-        val fromRank: Rank? = null,
-        val toFile: File? = null,
-        val toRank: Rank? = null,
+        val pieceType: PieceType = PieceType.NONE,
+        val fromFile: File = File.NONE,
+        val fromRank: Rank = Rank.NONE,
+        val toFile: File = File.NONE,
+        val toRank: Rank = Rank.NONE,
         val capture: Boolean = false,
-        val promotion: PieceType? = null,
+        val promotion: PieceType = PieceType.NONE,
         val check: Boolean = false,
         val mate: Boolean = false,
     )
@@ -116,19 +116,19 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
         return false
     }
 
-    if (info.toFile != null && info.toFile != to.file) {
+    if (info.toFile != File.NONE && info.toFile != to.file) {
         return false
     }
 
-    if (info.toRank != null && info.toRank != to.rank) {
+    if (info.toRank != Rank.NONE && info.toRank != to.rank) {
         return false
     }
 
-    if (info.fromFile != null && info.fromFile != from.file) {
+    if (info.fromFile != File.NONE && info.fromFile != from.file) {
         return false
     }
 
-    if (info.fromRank != null && info.fromRank != from.rank) {
+    if (info.fromRank != Rank.NONE && info.fromRank != from.rank) {
         return false
     }
 
@@ -138,7 +138,7 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
         return false
     }
 
-    if (info.promotion != null) {
+    if (info.promotion != PieceType.NONE) {
         if (type != MoveType.PROMOTION) {
             return false
         }

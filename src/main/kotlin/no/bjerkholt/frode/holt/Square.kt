@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:Suppress("NOTHING_TO_INLINE")
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
 
 package no.bjerkholt.frode.holt
 
@@ -27,8 +27,11 @@ value class Square(val index: Int) : Comparable<Square> {
 
     inline fun toBitboard() = Bitboard(1L shl index)
 
-    inline val file: File inline get() = File[index % 8]
-    inline val rank: Rank inline get() = Rank[index / 8]
+    inline val file: File
+        inline get() = File[index % 8]
+
+    inline val rank: Rank
+        inline get() = Rank[index / 8]
 
     inline val blackPawnForward: Square
         inline get() = Square(index - 8)
@@ -56,47 +59,49 @@ value class Square(val index: Int) : Comparable<Square> {
 
     inline operator fun plus(delta: Int) = Square(index + delta)
 
-    fun down(): Square? = if (rank == Rank.ONE) null else Square(index - 8)
+    fun self(): Square = this
 
-    fun up(): Square? = if (rank == Rank.EIGHT) null else Square(index + 8)
+    fun down(): Square = if (rank == Rank.ONE) NONE else Square(index - 8)
 
-    fun left(): Square? = if (file == File.A) null else Square(index - 1)
+    fun up(): Square = if (rank == Rank.EIGHT) NONE else Square(index + 8)
 
-    fun right(): Square? = if (file == File.H) null else Square(index + 1)
+    fun left(): Square = if (file == File.A) NONE else Square(index - 1)
 
-    fun leftDown(): Square? = if (file == File.A || rank == Rank.ONE) null else Square(index - 9)
+    fun right(): Square = if (file == File.H) NONE else Square(index + 1)
 
-    fun leftUp(): Square? = if (file == File.A || rank == Rank.EIGHT) null else Square(index + 7)
+    fun leftDown(): Square = if (file == File.A || rank == Rank.ONE) NONE else Square(index - 9)
 
-    fun rightDown(): Square? = if (file == File.H || rank == Rank.ONE) null else Square(index - 7)
+    fun leftUp(): Square = if (file == File.A || rank == Rank.EIGHT) NONE else Square(index + 7)
 
-    fun rightUp(): Square? = if (file == File.H || rank == Rank.EIGHT) null else Square(index + 9)
+    fun rightDown(): Square = if (file == File.H || rank == Rank.ONE) NONE else Square(index - 7)
 
-    fun moveRight(deltaFile: Int): Square? {
+    fun rightUp(): Square = if (file == File.H || rank == Rank.EIGHT) NONE else Square(index + 9)
+
+    fun moveRight(deltaFile: Int): Square {
         val f: Int = file.index + deltaFile
-        return if (f !in 0..7) null else Square(index + deltaFile)
+        return if (f !in 0..7) NONE else Square(index + deltaFile)
     }
 
-    fun moveUp(deltaRank: Int): Square? {
+    fun moveUp(deltaRank: Int): Square {
         val r: Int = rank.index + deltaRank
-        return if (r !in 0..7) null else Square(index + 8 * deltaRank)
+        return if (r !in 0..7) NONE else Square(index + 8 * deltaRank)
     }
 
-    fun moveDown(deltaRank: Int): Square? {
+    fun moveDown(deltaRank: Int): Square {
         val r: Int = rank.index - deltaRank
-        return if (r !in 0..7) null else Square(index - 8 * deltaRank)
+        return if (r !in 0..7) NONE else Square(index - 8 * deltaRank)
     }
 
-    fun move(deltaFile: Int, deltaRank: Int): Square? {
+    fun move(deltaFile: Int, deltaRank: Int): Square {
         val f: Int = file.index + deltaFile
         val r: Int = rank.index + deltaRank
-        return if (f !in 0..7 || r < 0 || r > 7) null else from(f, r)
+        return if (f !in 0..7 || r < 0 || r > 7) NONE else from(f, r)
     }
 
-    fun trace(operator: (Square) -> Square?): Bitboard {
+    fun trace(operator: (Square) -> Square): Bitboard {
         var mask = Bitboard()
-        var square: Square? = operator(this)
-        while (square != null) {
+        var square: Square = operator(this)
+        while (square != NONE) {
             mask = mask or square.toBitboard()
             square = operator(square)
         }
@@ -104,11 +109,11 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun traceUntilBlockerInclusive(operator: (Square) -> Square?, blockers: Bitboard): Bitboard {
+    fun traceUntilBlockerInclusive(operator: (Square) -> Square, blockers: Bitboard): Bitboard {
         var mask = Bitboard()
-        var square: Square? = operator(this)
+        var square: Square = operator(this)
 
-        while (square != null) {
+        while (square != NONE) {
             mask = mask or square.toBitboard()
             if (blockers contains square) {
                 break
@@ -119,12 +124,12 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun traceUntilSecondBlockerInclusive(operator: (Square) -> Square?, blockers: Bitboard): Bitboard {
+    fun traceUntilSecondBlockerInclusive(operator: (Square) -> Square, blockers: Bitboard): Bitboard {
         var mask = Bitboard()
         var firstBlockerEncountered = false
-        var square: Square? = operator(this)
+        var square: Square = operator(this)
 
-        while (square != null) {
+        while (square != NONE) {
             mask = mask or square.toBitboard()
             if (blockers contains square) {
                 if (firstBlockerEncountered) {
@@ -138,10 +143,10 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun traceUntilBlockerExclusive(operator: (Square) -> Square?, blockers: Bitboard): Bitboard {
+    fun traceUntilBlockerExclusive(operator: (Square) -> Square, blockers: Bitboard): Bitboard {
         var mask = Bitboard()
-        var square: Square? = operator(this)
-        while (square != null) {
+        var square: Square = operator(this)
+        while (square != NONE) {
             if (blockers contains square) {
                 break
             }
@@ -152,12 +157,12 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun merge(vararg operators: (Square) -> Square?): Bitboard {
+    fun merge(vararg operators: (Square) -> Square): Bitboard {
         var mask = Bitboard()
 
         for (operator in operators) {
             val after = operator(this)
-            if (after != null) {
+            if (after != NONE) {
                 mask = mask or after.toBitboard()
             }
         }
@@ -165,13 +170,13 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun getMoveDirection(other: Square): ((Square) -> Square?)? {
+    fun getMoveDirection(other: Square): (Square) -> Square {
         val df: Int = other.file.index - file.index
         val dr: Int = other.rank.index - rank.index
 
         if (df == 0) {
             if (dr == 0) {
-                return null
+                return Square::self
             }
 
             return if (dr > 0) Square::up else Square::down
@@ -182,7 +187,7 @@ value class Square(val index: Int) : Comparable<Square> {
         }
 
         if (dr.absoluteValue != df.absoluteValue) {
-            return null
+            return Square::self
         }
 
         if (df > 0) {
@@ -192,7 +197,7 @@ value class Square(val index: Int) : Comparable<Square> {
         return if (dr > 0) Square::leftUp else Square::leftDown
     }
 
-    inline override fun compareTo(other: Square): Int = index.compareTo(other.index)
+    override inline fun compareTo(other: Square): Int = index.compareTo(other.index)
 
     override fun toString(): String = if (this != NONE) file.toString() + rank.toString() else "-"
 

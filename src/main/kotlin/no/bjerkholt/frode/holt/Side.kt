@@ -16,9 +16,11 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
-interface BoardSide {
+interface Side {
 
     val kingSquare: Square
 
@@ -56,6 +58,8 @@ interface BoardSide {
     val pawnPushDelta: Int
     val pawnCapturesLeftDelta: Int
     val pawnCapturesRightDelta: Int
+
+    val checks: Bitboard
 
     fun castleKingSide()
 
@@ -95,7 +99,7 @@ interface BoardSide {
 }
 
 @JvmInline
-value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
+value class WhiteSide(val board: Position) : Side {
     override inline val kingSquare
         inline get() = board.whiteKingSquare
 
@@ -136,7 +140,8 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
         inline get() = Rank.FIVE
 
     override inline val enPassantTarget: Square
-        inline get() = if(board.enPassantSquare != Square.NONE) board.enPassantSquare.blackPawnForward else Square.NONE
+        inline get() =
+            if (board.enPassantSquare != Square.NONE) board.enPassantSquare.blackPawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
         inline get() = board.whiteKingStartingSquare
@@ -179,6 +184,9 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
 
     override inline val pawnCapturesRightDelta: Int
         inline get() = 9
+
+    override val checks: Bitboard
+        inline get() = board.whiteChecks
 
     override fun castleKingSide() {
         board.removePiece(Piece.WHITE_KING, kingStartingSquare)
@@ -246,7 +254,7 @@ value class WhiteBoardSide(val board: StatefulBoard) : BoardSide {
 }
 
 @JvmInline
-value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
+value class BlackSide(val board: Position) : Side {
     override inline val kingSquare
         inline get() = board.blackKingSquare
 
@@ -287,7 +295,8 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
         inline get() = Rank.FOUR
 
     override inline val enPassantTarget: Square
-        inline get() = if(board.enPassantSquare != Square.NONE) board.enPassantSquare.whitePawnForward else Square.NONE
+        inline get() =
+            if (board.enPassantSquare != Square.NONE) board.enPassantSquare.whitePawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
         inline get() = board.blackKingStartingSquare
@@ -330,6 +339,9 @@ value class BlackBoardSide(val board: StatefulBoard) : BoardSide {
 
     override inline val pawnCapturesRightDelta: Int
         inline get() = -7
+
+    override val checks: Bitboard
+        inline get() = board.blackChecks
 
     override fun castleKingSide() {
         board.removePiece(Piece.BLACK_KING, kingStartingSquare)

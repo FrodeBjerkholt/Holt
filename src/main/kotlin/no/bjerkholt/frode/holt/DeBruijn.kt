@@ -101,9 +101,3 @@ object DeBruijn {
 
     inline fun toMagicIndex(bit: Bitboard): Int = ((bit * 0x03f79d71b4cb0a89L) shr 58).toInt()
 }
-
-inline val Bitboard.index: Int
-    inline get() = DeBruijn.toIndex(this)
-
-inline val Bitboard.square: Square
-    inline get() = DeBruijn.toSquare(this)

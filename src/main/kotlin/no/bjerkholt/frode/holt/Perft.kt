@@ -18,11 +18,11 @@
 */
 package no.bjerkholt.frode.holt
 
-class Perft : DefaultMakeableBoard() {
+class Perft : DefaultPosition() {
 
     fun run(depth: Int): Long {
         if (depth == 1) {
-            return legalMoves.count
+            return legalMovesCount
         }
 
         var nodes = 0L

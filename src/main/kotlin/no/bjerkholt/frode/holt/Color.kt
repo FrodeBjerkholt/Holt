@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
@@ -23,9 +25,10 @@ value class Color(val index: Int) : Comparable<Color> {
 
     constructor(white: Boolean) : this(if (white) 1 else 0)
 
-    inline val fen: Char get() = if (index == 1) 'w' else 'b'
+    inline val fen: Char
+        get() = if (index == 1) 'w' else 'b'
 
-    inline override fun compareTo(other: Color): Int = index.compareTo(other.index)
+    override inline fun compareTo(other: Color): Int = index.compareTo(other.index)
 
     companion object {
 

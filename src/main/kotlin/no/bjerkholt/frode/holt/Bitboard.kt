@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:Suppress("NOTHING_TO_INLINE")
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
 
 package no.bjerkholt.frode.holt
 
@@ -32,6 +32,12 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
         val notRightFile: Bitboard =
             Bitboard(0b01111111_01111111_01111111_01111111_01111111_01111111_01111111_01111111UL.toLong())
     }
+
+    inline val index: Int
+        inline get() = DeBruijn.toIndex(this)
+
+    inline val square: Square
+        inline get() = DeBruijn.toSquare(this)
 
     inline fun toInt(): Int = data.toInt()
 
@@ -77,9 +83,13 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline fun pushUp(): Bitboard = Bitboard(data shl 16)
 
+    inline fun right(): Bitboard = Bitboard(data ushr 1)
+
     inline fun rightUp(): Bitboard = Bitboard(data shl 9)
 
     inline fun rightDown(): Bitboard = Bitboard(data ushr 7)
+
+    inline fun left(): Bitboard = Bitboard(data shl 1)
 
     inline fun leftUp(): Bitboard = Bitboard(data shl 7)
 

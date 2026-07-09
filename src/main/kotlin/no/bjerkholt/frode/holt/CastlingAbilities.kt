@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
@@ -73,9 +75,10 @@ value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
 @JvmInline
 value class CastlingAbility(val index: Int) : Comparable<CastlingAbility> {
 
-    inline val mask: Int inline get() = 1 shl index
+    inline val mask: Int
+        inline get() = 1 shl index
 
-    inline override fun compareTo(other: CastlingAbility): Int = index.compareTo(other.index)
+    override inline fun compareTo(other: CastlingAbility): Int = index.compareTo(other.index)
 
     companion object {
         val WHITE_KING_SIDE = CastlingAbility(0)

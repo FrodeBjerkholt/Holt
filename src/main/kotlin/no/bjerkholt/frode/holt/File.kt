@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+
 package no.bjerkholt.frode.holt
 
 @JvmInline
@@ -41,6 +43,7 @@ value class File(val index: Int) : Comparable<File> {
         val F = File(5)
         val G = File(6)
         val H = File(7)
+        val NONE = File(8)
 
         inline operator fun get(index: Int): File = File(index)
 

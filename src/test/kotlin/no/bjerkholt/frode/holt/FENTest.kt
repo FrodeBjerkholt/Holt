@@ -43,7 +43,7 @@ internal class FENTest :
                 FEN("8/5k2/4p2p/4P3/B1np1KP1/3b4/8/2B5 b - - 0 1"),
             ),
         ) { fen ->
-            val board = DefaultStatefulBoard()
+            val board = DefaultPosition()
             board.load(fen)
             board.toFEN() shouldEqual fen
         }

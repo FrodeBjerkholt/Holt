@@ -34,7 +34,7 @@ interface IncrementalAttackDefendMaps : AttackDefendMaps {
     fun removePiece(piece: Piece, square: Square)
 }
 
-class DefaultIncrementalAttackDefendMaps(val board: StatefulBoard) : IncrementalAttackDefendMaps {
+class DefaultIncrementalAttackDefendMaps(val board: Position) : IncrementalAttackDefendMaps {
 
     private val squareAttacks: Array<Attacks> = Array(64) { Attacks() }
 

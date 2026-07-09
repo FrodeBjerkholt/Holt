@@ -22,12 +22,12 @@ package no.bjerkholt.frode.holt
 value class FEN(val string: String) : Comparable<FEN> {
 
     constructor(
-        board: StatefulBoard
+        board: Position
     ) : this(
         "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare} ${board.halfMoveClock} ${board.fullMoveCount}"
     )
 
-    fun fill(board: StatefulBoard) {
+    fun fill(board: Position) {
         val scanner = Scanner(string)
         piecePlacement(scanner.next(), board)
         board.colorToMove = Color.fromFen(scanner.next().lowercase())
@@ -165,10 +165,10 @@ value class FEN(val string: String) : Comparable<FEN> {
     }
 }
 
-fun StatefulBoard.load(fen: FEN) {
+fun Position.load(fen: FEN) {
     fen.fill(this)
 }
 
-fun StatefulBoard.toFEN(): FEN {
+fun Position.toFEN(): FEN {
     return FEN(this)
 }

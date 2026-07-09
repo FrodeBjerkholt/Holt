@@ -27,48 +27,47 @@ object Rook {
     val moveCounts = IntArray(64) { index -> moves[index].countOneBits() }
     val attacks =
         Array(64) { index ->
-            Magic.createMagicLookup(
-                Square.Companion[index],
-                relevantBlockers(Square.Companion[index])
-            ) { square: Square,
+            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
+                square: Square,
                 blockers: Bitboard ->
                 createAttack(square, blockers)
             }
         }
     val xrays =
         Array(64) { index ->
-            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) { square,
-                                                                                                          blockers ->
+            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
+                square,
+                blockers ->
                 createXray(square, blockers)
             }
         }
 
     private fun createMoveMask(square: Square): Bitboard {
         return square.trace(Square::up) or
-                square.trace(Square::down) or
-                square.trace(Square::left) or
-                square.trace(Square::right)
+            square.trace(Square::down) or
+            square.trace(Square::left) or
+            square.trace(Square::right)
     }
 
     private fun relevantBlockers(square: Square): Bitboard {
         return (square.traceUntilBlockerExclusive(Square::up, Rank.EIGHT.toBitboard()) or
-                square.traceUntilBlockerExclusive(Square::down, Rank.ONE.toBitboard()) or
-                square.traceUntilBlockerExclusive(Square::left, File.A.toBitboard()) or
-                square.traceUntilBlockerExclusive(Square::right, File.H.toBitboard()))
+            square.traceUntilBlockerExclusive(Square::down, Rank.ONE.toBitboard()) or
+            square.traceUntilBlockerExclusive(Square::left, File.A.toBitboard()) or
+            square.traceUntilBlockerExclusive(Square::right, File.H.toBitboard()))
     }
 
     private fun createAttack(square: Square, blockers: Bitboard): Bitboard {
         return (square.traceUntilBlockerInclusive(Square::up, blockers) or
-                square.traceUntilBlockerInclusive(Square::down, blockers) or
-                square.traceUntilBlockerInclusive(Square::left, blockers) or
-                square.traceUntilBlockerInclusive(Square::right, blockers))
+            square.traceUntilBlockerInclusive(Square::down, blockers) or
+            square.traceUntilBlockerInclusive(Square::left, blockers) or
+            square.traceUntilBlockerInclusive(Square::right, blockers))
     }
 
     private fun createXray(square: Square, blockers: Bitboard): Bitboard {
         return (square.traceUntilSecondBlockerInclusive(Square::up, blockers) or
-                square.traceUntilSecondBlockerInclusive(Square::down, blockers) or
-                square.traceUntilSecondBlockerInclusive(Square::left, blockers) or
-                square.traceUntilSecondBlockerInclusive(Square::right, blockers))
+            square.traceUntilSecondBlockerInclusive(Square::down, blockers) or
+            square.traceUntilSecondBlockerInclusive(Square::left, blockers) or
+            square.traceUntilSecondBlockerInclusive(Square::right, blockers))
     }
 }
 
