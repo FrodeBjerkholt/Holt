@@ -34,7 +34,7 @@ interface IncrementalAttackDefendMaps : AttackDefendMaps {
     fun removePiece(piece: Piece, square: Square)
 }
 
-class DefaultIncrementalAttackDefendMaps(val board: Position) : IncrementalAttackDefendMaps {
+class DefaultIncrementalAttackDefendMaps(val position: Position) : IncrementalAttackDefendMaps {
 
     private val squareAttacks: Array<Attacks> = Array(64) { Attacks() }
 
@@ -51,11 +51,11 @@ class DefaultIncrementalAttackDefendMaps(val board: Position) : IncrementalAttac
     }
 
     private fun updateAffected(attacks: Attacks, square: Square) {
-        ((attacks.from or attacks.to) and board.occupied).forEachBit { bit ->
+        ((attacks.from or attacks.to) and position.occupied).forEachBit { bit ->
             val sq = bit.square
             val index = sq.index
             val attacks = squareAttacks[index]
-            val after = getAttacksTo(board[square], sq)
+            val after = getAttacksTo(position[square], sq)
             val diff = attacks.to xor after
             diff.forEach { toggleAttackFrom(it, sq) }
             attacks.to = after
@@ -72,11 +72,11 @@ class DefaultIncrementalAttackDefendMaps(val board: Position) : IncrementalAttac
 
     private fun getAttacksTo(piece: Piece, square: Square): Bitboard {
         return when (val pieceType = piece.type) {
-            PieceType.PAWN -> square.pawnAttacks(board.colorToMove)
+            PieceType.PAWN -> square.pawnAttacks(position.colorToMove)
             PieceType.KNIGHT -> square.knightMoves()
-            PieceType.BISHOP -> square.bishopAttacks(board.occupied)
-            PieceType.ROOK -> square.rookAttacks(board.occupied)
-            PieceType.QUEEN -> square.queenAttacks(board.occupied)
+            PieceType.BISHOP -> square.bishopAttacks(position.occupied)
+            PieceType.ROOK -> square.rookAttacks(position.occupied)
+            PieceType.QUEEN -> square.queenAttacks(position.occupied)
             PieceType.KING -> square.kingMoves()
             else -> {
                 throw IllegalArgumentException("Unknown piece type: $pieceType")

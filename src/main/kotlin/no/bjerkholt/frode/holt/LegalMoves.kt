@@ -60,8 +60,8 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         private val moveLists: Array<MoveList?> = Array(1000) { null }
 
         @OptIn(ExperimentalUnsignedTypes::class)
-        private fun getMoveList(board: Position): MoveList {
-            val plies = board.plies
+        private fun getMoveList(position: Position): MoveList {
+            val plies = position.plies
             var moveList = moveLists[plies]
 
             if (moveList == null) {

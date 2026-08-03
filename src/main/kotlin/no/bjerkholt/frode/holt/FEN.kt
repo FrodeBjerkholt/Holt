@@ -22,25 +22,25 @@ package no.bjerkholt.frode.holt
 value class FEN(val string: String) : Comparable<FEN> {
 
     constructor(
-        board: Position
+        position: Position
     ) : this(
-        "${piecePlacement(board)} ${board.colorToMove.fen} ${castlingAbility(board.castlingAbilities)} ${board.enPassantSquare} ${board.halfMoveClock} ${board.fullMoveCount}"
+        "${piecePlacement(position)} ${position.colorToMove.fen} ${castlingAbility(position.castlingAbilities)} ${position.enPassantSquare} ${position.halfMoveClock} ${position.fullMoveCount}"
     )
 
-    fun fill(board: Position) {
+    fun fill(position: Position) {
         val scanner = Scanner(string)
-        piecePlacement(scanner.next(), board)
-        board.colorToMove = Color.fromFen(scanner.next().lowercase())
-        board.castlingAbilities = toCastlingAbilities(scanner.next())
-        board.enPassantSquare = toEnPassantSquare(scanner.next())
-        board.halfMoveClock = 0
-        board.fullMoveCount = 1
+        piecePlacement(scanner.next(), position)
+        position.colorToMove = Color.fromFen(scanner.next().lowercase())
+        position.castlingAbilities = toCastlingAbilities(scanner.next())
+        position.enPassantSquare = toEnPassantSquare(scanner.next())
+        position.halfMoveClock = 0
+        position.fullMoveCount = 1
 
         if (scanner.hasNextInt()) {
-            board.halfMoveClock = scanner.nextInt()
+            position.halfMoveClock = scanner.nextInt()
 
             if (scanner.hasNextInt()) {
-                board.fullMoveCount = scanner.nextInt()
+                position.fullMoveCount = scanner.nextInt()
             }
         }
     }

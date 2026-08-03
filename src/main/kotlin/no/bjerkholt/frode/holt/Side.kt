@@ -99,30 +99,30 @@ interface Side {
 }
 
 @JvmInline
-value class WhiteSide(val board: Position) : Side {
+value class WhiteSide(val position: Position) : Side {
     override inline val kingSquare
-        inline get() = board.whiteKingSquare
+        inline get() = position.whiteKingSquare
 
     override inline val occupied
-        inline get() = board.white
+        inline get() = position.white
 
     override inline val pawns
-        inline get() = board.whitePawns
+        inline get() = position.whitePawns
 
     override inline val knights
-        inline get() = board.whiteKnights
+        inline get() = position.whiteKnights
 
     override inline val bishops
-        inline get() = board.whiteBishops
+        inline get() = position.whiteBishops
 
     override inline val rooks
-        inline get() = board.whiteRooks
+        inline get() = position.whiteRooks
 
     override inline val queens
-        inline get() = board.whiteQueens
+        inline get() = position.whiteQueens
 
     override inline val king
-        inline get() = board.whiteKing
+        inline get() = position.whiteKing
 
     override inline val pawnsFirstRank: Rank
         inline get() = Rank.TWO
@@ -141,28 +141,28 @@ value class WhiteSide(val board: Position) : Side {
 
     override inline val enPassantTarget: Square
         inline get() =
-            if (board.enPassantSquare != Square.NONE) board.enPassantSquare.blackPawnForward else Square.NONE
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.blackPawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
-        inline get() = board.whiteKingStartingSquare
+        inline get() = position.whiteKingStartingSquare
 
     override inline val kingSideRookSquare: Square
-        inline get() = board.whiteKingSideRookSquare
+        inline get() = position.whiteKingSideRookSquare
 
     override inline val queenSideRookSquare: Square
-        inline get() = board.whiteQueenSideRookSquare
+        inline get() = position.whiteQueenSideRookSquare
 
     override val castleQueenSideOccupied: Bitboard
-        inline get() = board.whiteCastleQueenSideOccupied
+        inline get() = position.whiteCastleQueenSideOccupied
 
     override inline val castleQueenSideAttacked: Bitboard
-        inline get() = board.whiteCastleQueenSideAttacked
+        inline get() = position.whiteCastleQueenSideAttacked
 
     override inline val castleKingSideOccupied: Bitboard
-        inline get() = board.whiteCastleKingSideOccupied
+        inline get() = position.whiteCastleKingSideOccupied
 
     override inline val castleKingSideAttacked: Bitboard
-        inline get() = board.whiteCastleKingSideAttacked
+        inline get() = position.whiteCastleKingSideAttacked
 
     override inline val castleKingSideDestination: Square
         inline get() = Board.whiteCastleKingSideKingDestination
@@ -186,52 +186,52 @@ value class WhiteSide(val board: Position) : Side {
         inline get() = 9
 
     override val checks: Bitboard
-        inline get() = board.whiteChecks
+        inline get() = position.whiteChecks
 
     override fun castleKingSide() {
-        board.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.placePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
-        board.removePiece(Piece.WHITE_ROOK, kingSideRookSquare)
-        board.placePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
+        position.removePiece(Piece.WHITE_KING, kingStartingSquare)
+        position.placePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
+        position.removePiece(Piece.WHITE_ROOK, kingSideRookSquare)
+        position.placePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
-        board.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
-        board.removePiece(Piece.WHITE_ROOK, queenSideRookSquare)
-        board.placePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
+        position.removePiece(Piece.WHITE_KING, kingStartingSquare)
+        position.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
+        position.removePiece(Piece.WHITE_ROOK, queenSideRookSquare)
+        position.placePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
-        board.removePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
-        board.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.removePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
-        board.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
+        position.removePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
+        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
+        position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
+        position.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
-        board.removePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
-        board.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        board.removePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
-        board.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
+        position.removePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
+        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
+        position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
+        position.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
     override inline fun canCastleKingSide(): Boolean =
-        board.castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)
+        position.castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)
 
     override inline fun canCastleQueenSide(): Boolean =
-        board.castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)
+        position.castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)
 
     override inline fun removeCastlingRights() {
-        board.castlingAbilities -= CastlingAbilities.WHITE
+        position.castlingAbilities -= CastlingAbilities.WHITE
     }
 
     override inline fun removeKingSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.WHITE_KING_SIDE
+        position.castlingAbilities -= CastlingAbility.WHITE_KING_SIDE
     }
 
     override inline fun removeQueenSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.WHITE_QUEEN_SIDE
+        position.castlingAbilities -= CastlingAbility.WHITE_QUEEN_SIDE
     }
 
     override inline fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftUp()
@@ -254,30 +254,30 @@ value class WhiteSide(val board: Position) : Side {
 }
 
 @JvmInline
-value class BlackSide(val board: Position) : Side {
+value class BlackSide(val position: Position) : Side {
     override inline val kingSquare
-        inline get() = board.blackKingSquare
+        inline get() = position.blackKingSquare
 
     override inline val occupied
-        inline get() = board.black
+        inline get() = position.black
 
     override inline val pawns
-        inline get() = board.blackPawns
+        inline get() = position.blackPawns
 
     override inline val knights
-        inline get() = board.blackKnights
+        inline get() = position.blackKnights
 
     override inline val bishops
-        inline get() = board.blackBishops
+        inline get() = position.blackBishops
 
     override inline val rooks
-        inline get() = board.blackRooks
+        inline get() = position.blackRooks
 
     override inline val queens
-        inline get() = board.blackQueens
+        inline get() = position.blackQueens
 
     override inline val king
-        inline get() = board.blackKing
+        inline get() = position.blackKing
 
     override inline val pawnsFirstRank: Rank
         inline get() = Rank.SEVEN
@@ -296,28 +296,28 @@ value class BlackSide(val board: Position) : Side {
 
     override inline val enPassantTarget: Square
         inline get() =
-            if (board.enPassantSquare != Square.NONE) board.enPassantSquare.whitePawnForward else Square.NONE
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.whitePawnForward else Square.NONE
 
     override inline val kingStartingSquare: Square
-        inline get() = board.blackKingStartingSquare
+        inline get() = position.blackKingStartingSquare
 
     override inline val kingSideRookSquare: Square
-        inline get() = board.blackKingSideRookSquare
+        inline get() = position.blackKingSideRookSquare
 
     override inline val queenSideRookSquare: Square
-        inline get() = board.blackQueenSideRookSquare
+        inline get() = position.blackQueenSideRookSquare
 
     override val castleQueenSideOccupied: Bitboard
-        inline get() = board.blackCastleQueenSideOccupied
+        inline get() = position.blackCastleQueenSideOccupied
 
     override inline val castleQueenSideAttacked: Bitboard
-        inline get() = board.blackCastleQueenSideAttacked
+        inline get() = position.blackCastleQueenSideAttacked
 
     override inline val castleKingSideOccupied: Bitboard
-        inline get() = board.blackCastleKingSideOccupied
+        inline get() = position.blackCastleKingSideOccupied
 
     override inline val castleKingSideAttacked: Bitboard
-        inline get() = board.blackCastleKingSideAttacked
+        inline get() = position.blackCastleKingSideAttacked
 
     override inline val castleKingSideDestination: Square
         inline get() = Board.blackCastleKingSideKingDestination
@@ -341,52 +341,52 @@ value class BlackSide(val board: Position) : Side {
         inline get() = -7
 
     override val checks: Bitboard
-        inline get() = board.blackChecks
+        inline get() = position.blackChecks
 
     override fun castleKingSide() {
-        board.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.placePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
-        board.removePiece(Piece.BLACK_ROOK, kingSideRookSquare)
-        board.placePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
+        position.removePiece(Piece.BLACK_KING, kingStartingSquare)
+        position.placePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
+        position.removePiece(Piece.BLACK_ROOK, kingSideRookSquare)
+        position.placePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
-        board.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
-        board.removePiece(Piece.BLACK_ROOK, queenSideRookSquare)
-        board.placePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
+        position.removePiece(Piece.BLACK_KING, kingStartingSquare)
+        position.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
+        position.removePiece(Piece.BLACK_ROOK, queenSideRookSquare)
+        position.placePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
-        board.removePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
-        board.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.removePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
-        board.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
+        position.removePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
+        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
+        position.removePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
+        position.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
-        board.removePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
-        board.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        board.removePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
-        board.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
+        position.removePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
+        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
+        position.removePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
+        position.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
     }
 
     override inline fun canCastleKingSide(): Boolean =
-        board.castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)
+        position.castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)
 
     override inline fun canCastleQueenSide(): Boolean =
-        board.castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)
+        position.castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)
 
     override inline fun removeCastlingRights() {
-        board.castlingAbilities -= CastlingAbilities.BLACK
+        position.castlingAbilities -= CastlingAbilities.BLACK
     }
 
     override inline fun removeKingSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.BLACK_KING_SIDE
+        position.castlingAbilities -= CastlingAbility.BLACK_KING_SIDE
     }
 
     override inline fun removeQueenSideCastlingRights() {
-        board.castlingAbilities -= CastlingAbility.BLACK_QUEEN_SIDE
+        position.castlingAbilities -= CastlingAbility.BLACK_QUEEN_SIDE
     }
 
     override inline fun pawnsCapturesLeft(pawns: Bitboard): Bitboard = pawns.leftDown()
