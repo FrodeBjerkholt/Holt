@@ -20,11 +20,18 @@
 
 package no.bjerkholt.frode.holt
 
-interface Position : Board, MutableState {
+interface Position : Board, MutableState, LegalMovesSupplier {
 
     val history: History
-    val legalMoves: MoveList
-    val legalMovesCount: Long
+
+    val whiteChecks: Checks
+    val blackChecks: Checks
+
+    val whitePins: Pins
+    val blackPins: Pins
+
+    val whiteKingBanned: KingBanned
+    val blackKingBanned: KingBanned
 
     fun make(move: Move)
 
@@ -39,13 +46,33 @@ open class DefaultPosition(
     final override val history = History()
     private val whiteMaker = MoveMaker(WhiteSide(this), BlackSide(this))
     private val blackMaker = MoveMaker(BlackSide(this), WhiteSide(this))
-    val legalMovesSupplier = IncrementalLegalMovesSupplier(this)
 
-    final override inline val legalMoves: MoveList
-        inline get() = legalMovesSupplier.getLegalMoves()
+    final override val whiteChecks = DefaultChecks(this, WhiteSide(this), BlackSide(this))
+    final override val blackChecks = DefaultChecks(this, BlackSide(this), WhiteSide(this))
 
-    final override inline val legalMovesCount: Long
-        inline get() = legalMovesSupplier.getLegalMovesCount()
+    final override val whitePins = DefaultIncrementalPins(this, WhiteSide(this), BlackSide(this))
+    final override val blackPins = DefaultIncrementalPins(this, BlackSide(this), WhiteSide(this))
+    final override val whiteKingBanned = DefaultIncrementalKingBanned(this, WhiteSide(this), BlackSide(this))
+    final override val blackKingBanned = DefaultIncrementalKingBanned(this, BlackSide(this), WhiteSide(this))
+
+    private val whiteLegalMovesSupplier = DefaultIncrementalLegalMovesSupplier(this, WhiteSide(this), BlackSide(this))
+    private val blackLegalMovesSupplier = DefaultIncrementalLegalMovesSupplier(this, BlackSide(this), WhiteSide(this))
+
+    override fun placePiece(piece: Piece, square: Square) {
+        board.placePiece(piece, square)
+        whitePins.placePiece(piece, square)
+        blackPins.placePiece(piece, square)
+        whiteKingBanned.placePiece(piece, square)
+        blackKingBanned.placePiece(piece, square)
+    }
+
+    override fun removePiece(piece: Piece, square: Square) {
+        board.removePiece(piece, square)
+        whitePins.removePiece(piece, square)
+        blackPins.removePiece(piece, square)
+        whiteKingBanned.removePiece(piece, square)
+        blackKingBanned.removePiece(piece, square)
+    }
 
     override fun make(move: Move) {
         if (isWhiteToMove()) whiteMaker.make(move) else blackMaker.make(move)
@@ -77,11 +104,33 @@ open class DefaultPosition(
 
     private fun pawnCanEnPassantCapture(square: Square, piece: Piece): Boolean {
         return (square.file != File.A && getPiece(square.left()) == piece) ||
-            (square.file != File.H && getPiece(square.right()) == piece)
+                (square.file != File.H && getPiece(square.right()) == piece)
     }
 
     override fun toString(): String {
         return Lichess.editorURI(FEN(this))
+    }
+
+    final override inline fun getLegalMoves(): MoveList {
+        return getLegalMoveSupplier().getLegalMoves()
+    }
+
+    final override inline fun getLegalMovesCount(): Long {
+        return getLegalMoveSupplier().getLegalMovesCount()
+    }
+
+    final override inline fun isStale(): Boolean {
+        return getLegalMoveSupplier().isStale()
+    }
+
+    fun getLegalMoveSupplier(): LegalMovesSupplier {
+        return if (isWhiteToMove()) {
+            whiteChecks.calculate()
+            whiteLegalMovesSupplier
+        } else {
+            blackChecks.calculate()
+            blackLegalMovesSupplier
+        }
     }
 
     private inner class MoveMaker(val ownSide: Side, val enemySide: Side) {
@@ -159,11 +208,13 @@ open class DefaultPosition(
             when (movedPiece.type) {
                 PieceType.QUEEN,
                 PieceType.KNIGHT -> return historyElement.makeReverable()
+
                 PieceType.ROOK,
                 PieceType.KING ->
                     if (castlingAbilities != historyElement.stateValue.castlingAbilities) {
                         return historyElement.makeReverable()
                     }
+
                 else -> {}
             }
 

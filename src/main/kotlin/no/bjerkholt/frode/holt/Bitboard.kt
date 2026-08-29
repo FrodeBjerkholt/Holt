@@ -27,10 +27,16 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     companion object {
         val empty: Bitboard = Bitboard()
+        val full: Bitboard = Bitboard(0xFFFFFFFFFFFFFFFFUL.toLong())
         val notLeftFile: Bitboard =
             Bitboard(0b11111110_11111110_11111110_11111110_11111110_11111110_11111110_11111110UL.toLong())
         val notRightFile: Bitboard =
             Bitboard(0b01111111_01111111_01111111_01111111_01111111_01111111_01111111_01111111UL.toLong())
+
+        val lightSquares: Bitboard =
+            Bitboard(0b10101010_10101010_10101010_10101010_10101010_10101010_10101010_10101010UL.toLong())
+        val darkSquares: Bitboard =
+            Bitboard(0b01010101_01010101_01010101_01010101_01010101_01010101_01010101_01010101UL.toLong())
     }
 
     inline val index: Int
@@ -42,6 +48,8 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
     inline fun toInt(): Int = data.toInt()
 
     inline fun toLong(): Long = data
+
+    inline fun toULong(): ULong = data.toULong()
 
     inline fun isEmpty(): Boolean = data == 0L
 
@@ -116,6 +124,15 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
         }
     }
 
+    inline fun forEachSquare(action: (Square) -> Unit) {
+        var d = data
+        while (d != 0L) {
+            val lastReturned = d and -d
+            d -= lastReturned
+            action.invoke(Bitboard(lastReturned).square)
+        }
+    }
+
     inline fun merge(action: (Bitboard) -> Bitboard): Bitboard {
         var result = Bitboard()
         var d = data
@@ -148,8 +165,14 @@ value class BitboardArray(val storage: LongArray) : Collection<Bitboard> {
 
     operator fun get(index: Int): Bitboard = Bitboard(storage[index])
 
+    operator fun get(square: Square): Bitboard = Bitboard(storage[square.index])
+
     operator fun set(index: Int, value: Bitboard) {
         storage[index] = value.toLong()
+    }
+
+    operator fun set(square: Square, value: Bitboard) {
+        storage[square.index] = value.toLong()
     }
 
     override val size: Int

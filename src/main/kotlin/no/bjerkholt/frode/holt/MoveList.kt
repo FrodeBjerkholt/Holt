@@ -23,6 +23,8 @@ package no.bjerkholt.frode.holt
 @OptIn(ExperimentalUnsignedTypes::class)
 class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSize)) : Collection<Move>, RandomAccess {
 
+    constructor(moves: Collection<Move>) : this(moves.size) { moves.forEach { add(it) }}
+
     override var size = 0
 
     override fun isEmpty(): Boolean {
@@ -66,7 +68,7 @@ class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSiz
     }
 
     override fun toString(): String {
-        return this.sorted().joinToString(separator = ", ", prefix = "[", postfix = "]") { it.toString() }
+        return this.joinToString(separator = ", ", prefix = "[", postfix = "]") { it.toString() }
     }
 
     private inner class Iter : Iterator<Move> {

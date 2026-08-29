@@ -25,7 +25,7 @@ value class File(val index: Int) : Comparable<File> {
 
     inline fun toBitboard() = Bitboard(72340172838076673L shl index)
 
-    inline override fun toString(): String = ('a' + index).toString()
+    override inline fun toString(): String = ('a' + index).toString()
 
     inline operator fun plus(delta: Int): File {
         return File(index + delta)

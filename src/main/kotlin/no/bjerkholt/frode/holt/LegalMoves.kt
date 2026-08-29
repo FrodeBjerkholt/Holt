@@ -29,32 +29,41 @@ interface LegalMovesSupplier {
     fun getLegalMoves(): MoveList
 
     fun getLegalMovesCount(): Long
+
+    fun isStale(): Boolean
 }
 
-class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier {
+class DefaultIncrementalLegalMovesSupplier(val position: Position, ownSide: Side, enemySide: Side) :
+    LegalMovesSupplier {
 
-    private val whiteFillMoveListListener = FillMoveListListener(WhiteSide(position))
-    private val blackFillMoveListListener = FillMoveListListener(BlackSide(position))
-    private val whiteLegalMoveGenerator =
-        MoveGenerator(WhiteSide(position), BlackSide(position), whiteFillMoveListListener)
-    private val blackLegalMoveGenerator =
-        MoveGenerator(BlackSide(position), WhiteSide(position), blackFillMoveListListener)
+    private val fillMoveListListener = FillMoveListListener(ownSide)
+    private val legalMoveGenerator =
+        MoveGenerator(
+            position,
+            ownSide,
+            enemySide,
+            fillMoveListListener
+        )
     private val countMovesListener = CountMovesListener()
-    private val whiteLegalMoveCounter = MoveGenerator(WhiteSide(position), BlackSide(position), countMovesListener)
-    private val blackLegalMoveCounter = MoveGenerator(BlackSide(position), WhiteSide(position), countMovesListener)
+    private val legalMoveCounter = MoveGenerator(
+        position,
+        ownSide,
+        enemySide,
+        countMovesListener
+    )
 
     override fun getLegalMoves(): MoveList {
         val moveList = getMoveList(position)
-        val generator = if (position.isWhiteToMove()) whiteLegalMoveGenerator else blackLegalMoveGenerator
-        generator.generate(moveList)
+        legalMoveGenerator.generate(moveList)
         return moveList
     }
 
     override fun getLegalMovesCount(): Long {
-        val generator = if (position.isWhiteToMove()) whiteLegalMoveCounter else blackLegalMoveCounter
-        generator.generate(0L)
+        legalMoveCounter.generate(0L)
         return countMovesListener.moveCount
     }
+
+    override fun isStale(): Boolean = getLegalMovesCount() == 0L
 
     companion object {
         private val moveLists: Array<MoveList?> = Array(1000) { null }
@@ -90,48 +99,44 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         fun castleQueenSide()
     }
 
-    private class MoveGenerator<T>(var own: Side, var enemy: Side, listener: MoveGeneratorListener<T>) :
+    private class MoveGenerator<T>(
+        private val position: Position,
+        private val own: Side,
+        private val enemy: Side,
+        listener: MoveGeneratorListener<T>
+    ) :
         MoveGeneratorListener<T> by listener {
-
-        var occupied = Bitboard()
-        var ownPieces = Bitboard()
-        var enemyPieces = Bitboard()
-        var empty = Bitboard()
-        var ownKingSquare = Square.e1
-        var ownPawns = Bitboard()
-        var enemyPawns = Bitboard()
-        var enemyRooksAndQueens = Bitboard()
-        var enemyBishopsAndQueens = Bitboard()
-        var enemyRooksAndQueensOnKingsPath = Bitboard()
-        var enemyBishopsAndQueensOnKingsPath = Bitboard()
-        var enemySlidersOnKingsPath = Bitboard()
-        var enemySliderCaptures = Bitboard()
-        var enPassantTarget = Square.NONE
-        var enPassantTargetBit = Bitboard()
-        var rankBeforePromotionBitboard = Bitboard()
-        var checkMask = Bitboard()
-        var moveableSquares = Bitboard()
-        var horizontalVerticalPin = Bitboard()
-        var horizontalVerticalPinInv = Bitboard()
-        var diagonalPin = Bitboard()
-        var diagonalPinInv = Bitboard()
-        var notPinned = Bitboard()
 
         fun generate(initial: T) {
             init(initial)
-            prepare()
 
-            if (checkMask == DOUBLE_CHECK) {
-                kingMoves()
+            val targetSquares = own.pieces.inv()
+
+            if (own.checks.checkers.countOneBits() >= 2) {
+                kingMoves(targetSquares)
             } else {
-                moveableSquares = ownPieces.inv() and checkMask
-                horizontalVerticalPin = calculateHorizontalVerticalPinnedPieces()
-                horizontalVerticalPinInv = horizontalVerticalPin.inv()
-                diagonalPin = calculateDiagonallyPinnedPieces()
-                diagonalPinInv = diagonalPin.inv()
-                notPinned = (horizontalVerticalPin or diagonalPin).inv()
-
                 pawnMoves()
+
+                val moveableSquares = targetSquares and own.checks.mask
+                val occupied = position.occupied
+
+                val diagonalPin = own.pins.diagonal
+
+                if (diagonalPin.isNotEmpty()) {
+                    normalMoves((own.bishops or own.queens) and diagonalPin) {
+                        it.bishopAttacks(occupied) and moveableSquares and diagonalPin
+                    }
+                }
+
+                val straightPins = own.pins.straight
+
+                if (straightPins.isNotEmpty()) {
+                    normalMoves((own.rooks or own.queens) and straightPins) {
+                        it.rookAttacks(occupied) and moveableSquares and straightPins
+                    }
+                }
+
+                val notPinned = (straightPins or diagonalPin).inv()
 
                 if (notPinned.isNotEmpty()) {
                     normalMoves(own.knights and notPinned) { it.knightMoves() and moveableSquares }
@@ -140,79 +145,19 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
                     normalMoves(own.queens and notPinned) { it.queenAttacks(occupied) and moveableSquares }
                 }
 
-                if (diagonalPin.isNotEmpty()) {
-                    normalMoves((own.bishops or own.queens) and diagonalPin) {
-                        it.bishopAttacks(occupied) and moveableSquares and diagonalPin
-                    }
-                }
-
-                if (horizontalVerticalPin.isNotEmpty()) {
-                    normalMoves((own.rooks or own.queens) and horizontalVerticalPin) {
-                        it.rookAttacks(occupied) and moveableSquares and horizontalVerticalPin
-                    }
-                }
-
-                kingMoves()
+                kingMoves(targetSquares)
             }
         }
 
-        private fun prepare() {
-            ownPieces = own.occupied
-            enemyPieces = enemy.occupied
-            occupied = ownPieces or enemyPieces
-            empty = occupied.inv()
-            ownKingSquare = own.kingSquare
-            ownPawns = own.pawns
-            enemyPawns = enemy.pawns
-            enemyRooksAndQueens = enemy.rooks or enemy.queens
-            enemyBishopsAndQueens = enemy.bishops or enemy.queens
-            enemyRooksAndQueensOnKingsPath = ownKingSquare.rookMoves() and enemyRooksAndQueens
-            enemyBishopsAndQueensOnKingsPath = ownKingSquare.bishopMoves() and enemyBishopsAndQueens
-            enemySlidersOnKingsPath = enemyRooksAndQueensOnKingsPath or enemyBishopsAndQueensOnKingsPath
-            enemySliderCaptures =
-                ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or
-                    (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
-            enPassantTarget = own.enPassantTarget
-            enPassantTargetBit = if (enPassantTarget != Square.NONE) enPassantTarget.toBitboard() else Bitboard()
-            rankBeforePromotionBitboard = own.pawnsBeforePromotionRank.toBitboard()
-            checkMask = own.checks
-        }
-
-        private fun calculateDiagonallyPinnedPieces(): Bitboard {
-            if (enemyBishopsAndQueensOnKingsPath.isNotEmpty()) {
-                return calculatePinned(
-                    ownKingSquare.bishopXRay(occupied) and enemyBishopsAndQueens,
-                    ownPieces or enPassantTargetBit,
-                )
-            }
-
-            return Bitboard()
-        }
-
-        private fun calculateHorizontalVerticalPinnedPieces(): Bitboard {
-            if (enemyRooksAndQueensOnKingsPath.isNotEmpty()) {
-                return calculatePinned(ownKingSquare.rookXRay(occupied) and enemyRooksAndQueens, ownPieces)
-            }
-
-            return Bitboard()
-        }
-
-        private fun calculatePinned(bitboard: Bitboard, ownPieces: Bitboard): Bitboard {
-            return bitboard.merge {
-                val pin = ownKingSquare.pinBetween(it)
-                if ((pin and ownPieces).isNotEmpty()) pin else Bitboard()
-            }
-        }
-
-        private fun kingMoves() {
+        private fun kingMoves(targetSquares: Bitboard) {
             val enemyKingMoves = enemy.kingSquare.kingMoves()
-            val ownKingMoves = ownKingSquare.kingMoves() and ownPieces.inv() and enemyKingMoves.inv()
+            val ownKingMoves = own.kingSquare.kingMoves() and targetSquares and enemyKingMoves.inv()
 
             if (ownKingMoves.isNotEmpty()) {
-                val ownKingBanned = getOwnKingBanned(enemyKingMoves, ownKingMoves)
-                normalMoves(ownKingSquare, ownKingMoves and ownKingBanned.inv())
+                val ownKingBanned = own.kingBanned.bitboard
+                normalMoves(own.kingSquare, ownKingMoves and ownKingBanned.inv())
 
-                if (checkMask == NO_CHECK) {
+                if (own.checks.checkers.isEmpty()) {
                     castling(ownKingBanned)
                 }
             }
@@ -221,61 +166,29 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         private fun castling(ownKingBanned: Bitboard) {
             if (
                 own.canCastleQueenSide() &&
-                    (occupied and own.castleQueenSideOccupied).isEmpty() &&
-                    (ownKingBanned and own.castleQueenSideAttacked).isEmpty()
+                (position.occupied and own.castleQueenSideOccupied).isEmpty() &&
+                (ownKingBanned and own.castleQueenSideAttacked).isEmpty()
             ) {
                 castleQueenSide()
             }
 
             if (
                 own.canCastleKingSide() &&
-                    (occupied and own.castleKingSideOccupied).isEmpty() &&
-                    (ownKingBanned and own.castleKingSideAttacked).isEmpty()
+                (position.occupied and own.castleKingSideOccupied).isEmpty() &&
+                (ownKingBanned and own.castleKingSideAttacked).isEmpty()
             ) {
                 castleKingSide()
             }
         }
 
-        private fun getOwnKingBanned(enemyKingMoves: Bitboard, ownKingMoves: Bitboard): Bitboard {
-            var ownKingBanned = enemyKingMoves
-
-            if (ownKingMoves.isNotEmpty()) {
-                ownKingBanned =
-                    ownKingBanned or
-                        enemyKnightMoves() or
-                        enemy.pawnsCapturesLeft(enemyPawns and notLeftFile) or
-                        enemy.pawnsCapturesRight(enemyPawns and notRightFile) or
-                        diagonalSliderCaptures() or
-                        horizontalVerticalSliderCaptures()
-            }
-
-            if (enemySlidersOnKingsPath.isNotEmpty()) {
-                ownKingBanned = ownKingBanned or enemySliderCaptures.merge { ownKingSquare.checkBetween(it) }
-            }
-
-            return ownKingBanned
-        }
-
-        private inline fun horizontalVerticalSliderCaptures(): Bitboard {
-            return enemyRooksAndQueens.merge { it.rookAttacks(occupied) }
-        }
-
-        private inline fun diagonalSliderCaptures(): Bitboard {
-            return enemyBishopsAndQueens.merge { it.bishopAttacks(occupied) }
-        }
-
-        private inline fun enemyKnightMoves(): Bitboard {
-            return enemy.knights.merge { it.knightMoves() }
-        }
-
         private fun pawnMoves() {
-            val pawnsThatCanWalkForward = ownPawns and diagonalPinInv
-            val pawnsThatCanMoveForward = pawnsThatCanWalkForward and enemy.pawnsForward(empty)
+            val pawnsThatCanWalkForward = own.pawns and own.pins.diagonal.inv()
+            val pawnsThatCanMoveForward = pawnsThatCanWalkForward and enemy.pawnsForward(position.empty)
 
             pawnMoves(getPawnPushes(pawnsThatCanMoveForward and own.pawnsFirstRank.toBitboard()), own.pawnPushDelta)
             pawnMovesAndPromotions(getPawnForwardFromSquares(pawnsThatCanMoveForward), own.pawnForwardDelta)
 
-            val pawnsThatCanWalkDiagonally = ownPawns and horizontalVerticalPinInv
+            val pawnsThatCanWalkDiagonally = own.pawns and own.pins.straight.inv()
             enPassantCapture(pawnsThatCanWalkDiagonally)
             pawnMovesAndPromotions(getPawnsThatCanCapturesLeft(pawnsThatCanWalkDiagonally), own.pawnCapturesLeftDelta)
             pawnMovesAndPromotions(
@@ -285,43 +198,40 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
 
         private inline fun getPawnForwardFromSquares(pawnsThatCanMoveForward: Bitboard): Bitboard {
-            val pawns = pawnsThatCanMoveForward and enemy.pawnsForward(checkMask)
-            return (pawns and enemy.pawnsForward(horizontalVerticalPin)) or (pawns and horizontalVerticalPinInv)
+            val pawns = pawnsThatCanMoveForward and enemy.pawnsForward(own.checks.mask)
+            return (pawns and enemy.pawnsForward(own.pins.straight)) or (pawns and own.pins.straight.inv())
         }
 
         private inline fun getPawnPushes(pawnsPushCandidates: Bitboard): Bitboard {
-            val pawns = pawnsPushCandidates and enemy.pawnsPush(empty and checkMask)
-            return (pawns and enemy.pawnsPush(horizontalVerticalPin)) or (pawns and horizontalVerticalPinInv)
+            val pawns = pawnsPushCandidates and enemy.pawnsPush(position.empty and own.checks.mask)
+            return (pawns and enemy.pawnsPush(own.pins.straight)) or (pawns and own.pins.straight.inv())
         }
 
         private inline fun getPawnsThatCanCapturesLeft(pawnsThatCanWalkDiagonally: Bitboard): Bitboard {
             var pawns =
-                pawnsThatCanWalkDiagonally and enemy.pawnsCapturesRight(enemyPieces and notRightFile and checkMask)
-            pawns = (pawns and enemy.pawnsCapturesRight(diagonalPin)) or (pawns and diagonalPinInv)
+                pawnsThatCanWalkDiagonally and enemy.pawnsCapturesRight(enemy.pieces and notRightFile and own.checks.mask)
+            pawns = (pawns and enemy.pawnsCapturesRight(own.pins.diagonal)) or (pawns and own.pins.diagonal.inv())
             return pawns
         }
 
         private inline fun getPawnsThatCanCapturesRight(pawnsThatCanWalkDiagonally: Bitboard): Bitboard {
             var pawns =
-                pawnsThatCanWalkDiagonally and enemy.pawnsCapturesLeft(enemyPieces and notLeftFile and checkMask)
-            pawns = (pawns and enemy.pawnsCapturesLeft(diagonalPin)) or (pawns and diagonalPinInv)
+                pawnsThatCanWalkDiagonally and enemy.pawnsCapturesLeft(enemy.pieces and notLeftFile and own.checks.mask)
+            pawns = (pawns and enemy.pawnsCapturesLeft(own.pins.diagonal)) or (pawns and own.pins.diagonal.inv())
             return pawns
         }
 
         private fun enPassantCapture(pawnsThatCanWalkDiagonally: Bitboard) {
-            if (
-                enPassantTarget != Square.NONE &&
-                    (enPassantTargetBit and notPinned).isNotEmpty() &&
-                    isEnPassantCaptureAllowed()
-            ) {
+            if (isEnPassantCaptureAllowed()) {
                 enPassantCaptureLeft(pawnsThatCanWalkDiagonally)
                 enPassantCaptureRight(pawnsThatCanWalkDiagonally)
             }
         }
 
         private fun enPassantCaptureLeft(pawnsThatCanWalkDiagonally: Bitboard) {
-            var pawn = pawnsThatCanWalkDiagonally and notLeftFile and ((enPassantTargetBit and checkMask) shl 1)
-            pawn = ((pawn and enemy.pawnsCapturesRight(diagonalPin)) or (pawn and diagonalPin.inv()))
+            var pawn =
+                pawnsThatCanWalkDiagonally and notLeftFile and ((own.enPassantTargetBit and own.checks.mask) shl 1)
+            pawn = ((pawn and enemy.pawnsCapturesRight(own.pins.diagonal)) or (pawn and own.pins.diagonal.inv()))
             if (pawn.isNotEmpty()) {
                 val square = pawn.square
                 enPassantMove(square, own.pawnCapturesLeft(square))
@@ -329,8 +239,9 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
 
         private fun enPassantCaptureRight(pawnsThatCanWalkDiagonally: Bitboard) {
-            var pawn = pawnsThatCanWalkDiagonally and notRightFile and ((enPassantTargetBit and checkMask) shr 1)
-            pawn = ((pawn and enemy.pawnsCapturesLeft(diagonalPin)) or (pawn and diagonalPin.inv()))
+            var pawn =
+                pawnsThatCanWalkDiagonally and notRightFile and ((own.enPassantTargetBit and own.checks.mask) shr 1)
+            pawn = ((pawn and enemy.pawnsCapturesLeft(own.pins.diagonal)) or (pawn and own.pins.diagonal.inv()))
             if (pawn.isNotEmpty()) {
                 val square = pawn.square
                 enPassantMove(square, own.pawnCapturesRight(square))
@@ -338,34 +249,42 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
 
         private fun isEnPassantCaptureAllowed(): Boolean {
-            if ((diagonalPin and enPassantTargetBit).isNotEmpty()) {
+            if (position.enPassantSquare == Square.NONE) {
+                return false
+            }
+
+            val enPassantTargetBit = own.enPassantTargetBit
+
+            if ((enPassantTargetBit and own.pins.diagonal).isNotEmpty()
+                || (enPassantTargetBit and own.pins.straight).isNotEmpty()
+            ) {
                 return false
             }
 
             val enPassantRank = own.enPassantRank.toBitboard()
-            val enemyRooksAndQueensOnEnPassantRank = enPassantRank and enemyRooksAndQueens
+            val enemyRooksAndQueensOnEnPassantRank = enPassantRank and (enemy.rooks or enemy.queens)
 
             if (
-                (enPassantRank and ownKingSquare.toBitboard()).isNotEmpty() &&
-                    enemyRooksAndQueensOnEnPassantRank.isNotEmpty() &&
-                    (enPassantRank and ownPawns).isNotEmpty()
+                (enPassantRank and own.king).isNotEmpty() &&
+                enemyRooksAndQueensOnEnPassantRank.isNotEmpty() &&
+                (enPassantRank and own.pawns).isNotEmpty()
             ) {
-                val enPassantLeftPawn = ownPawns and ((enPassantTargetBit and notRightFile) shr 1)
+                val enPassantLeftPawn = own.pawns and ((enPassantTargetBit and notRightFile) shr 1)
 
                 if (
                     enPassantLeftPawn.isNotEmpty() &&
-                        (ownKingSquare.rookAttacks(occupied and (enPassantTargetBit or enPassantLeftPawn).inv()) and
-                                enemyRooksAndQueensOnEnPassantRank)
-                            .isNotEmpty()
+                    (own.kingSquare.rookAttacks(position.occupied and (enPassantTargetBit or enPassantLeftPawn).inv()) and
+                            enemyRooksAndQueensOnEnPassantRank)
+                        .isNotEmpty()
                 ) {
                     return false
                 }
 
-                val enPassantRightPawn = ownPawns and ((enPassantTargetBit and notLeftFile) shl 1)
+                val enPassantRightPawn = own.pawns and ((enPassantTargetBit and notLeftFile) shl 1)
                 return enPassantRightPawn.isEmpty() ||
-                    (ownKingSquare.rookAttacks(occupied and (enPassantTargetBit or enPassantRightPawn).inv()) and
-                            enemyRooksAndQueensOnEnPassantRank)
-                        .isEmpty()
+                        (own.kingSquare.rookAttacks(position.occupied and (enPassantTargetBit or enPassantRightPawn).inv()) and
+                                enemyRooksAndQueensOnEnPassantRank)
+                            .isEmpty()
             }
 
             return true
@@ -379,6 +298,7 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
 
         private fun pawnMovesAndPromotions(from: Bitboard, delta: Int) {
+            val rankBeforePromotionBitboard = own.pawnsBeforePromotionRank.toBitboard()
             pawnMoves(from and rankBeforePromotionBitboard.inv(), delta)
             val promotions = from and rankBeforePromotionBitboard
             if (promotions.isNotEmpty()) pawnPromotions(promotions, delta)
@@ -396,7 +316,8 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         private val kingSideCastleMove = Move.castling(kingSquare, castleKingSideDestination)
         private val queenSideCastleMove = Move.castling(kingSquare, castleQueenSideDestination)
 
-        @OptIn(ExperimentalUnsignedTypes::class) var moveList = MoveList()
+        @OptIn(ExperimentalUnsignedTypes::class)
+        var moveList = MoveList()
 
         override fun init(initial: MoveList) {
             this.moveList = initial
@@ -413,16 +334,14 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
 
         override inline fun pawnMoves(from: Bitboard, delta: Int) {
-            from.forEachBit {
-                val from = it.square
+            from.forEachSquare { from ->
                 val to = from + delta
                 moveList.add(Move(from, to))
             }
         }
 
         override inline fun pawnPromotions(from: Bitboard, delta: Int) {
-            from.forEachBit {
-                val from = it.square
+            from.forEachSquare { from ->
                 val to = from + delta
                 val move = Move(from, to)
                 moveList.add(move.withPromoteToQueen())
@@ -474,3 +393,4 @@ class IncrementalLegalMovesSupplier(val position: Position) : LegalMovesSupplier
         }
     }
 }
+

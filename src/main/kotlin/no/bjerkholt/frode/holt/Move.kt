@@ -51,6 +51,18 @@ value class Move(val data: UShort) : Comparable<Move> {
             Move(((from.index shl 6) + to.index + MoveType.CASTLING.mask).toUShort())
 
         inline fun from(from: Square): Move = Move(((from.index shl 6)).toUShort())
+
+        fun parse(move: String): Move {
+            val from = move.substring(0, 2)
+            val to = move.substring(2, 4)
+
+            if (move.length == 5) {
+                val promoteTo = move[4]
+                return Move(Square[from], Square[to], PieceType[promoteTo - 'a'])
+            }
+
+            return Move(Square[from], Square[to])
+        }
     }
 
     constructor(from: Square, to: Square) : this(((from.index shl 6) + to.index).toUShort())

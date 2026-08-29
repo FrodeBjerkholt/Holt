@@ -23,10 +23,10 @@ package no.bjerkholt.frode.holt.piece
 import no.bjerkholt.frode.holt.*
 
 object Pawn {
-    val whiteMoves = BitboardArray(LongArray(64) { index -> createWhiteMoves(Square.Companion[index]).toLong() })
-    val blackMoves = BitboardArray(LongArray(64) { index -> createBlackMoves(Square.Companion[index]).toLong() })
-    val whiteAttacks = BitboardArray(LongArray(64) { index -> createWhiteAttacks(Square.Companion[index]).toLong() })
-    val blackAttacks = BitboardArray(LongArray(64) { index -> createBlackAttacks(Square.Companion[index]).toLong() })
+    val whiteMoves = BitboardArray(LongArray(64) { index -> createWhiteMoves(Square[index]).toLong() })
+    val blackMoves = BitboardArray(LongArray(64) { index -> createBlackMoves(Square[index]).toLong() })
+    val whiteAttacks = BitboardArray(LongArray(64) { index -> createWhiteAttacks(Square[index]).toLong() })
+    val blackAttacks = BitboardArray(LongArray(64) { index -> createBlackAttacks(Square[index]).toLong() })
     val whiteMoveCounts = IntArray(64) { index -> whiteMoves[index].countOneBits() }
     val blackMoveCounts = IntArray(64) { index -> blackMoves[index].countOneBits() }
 

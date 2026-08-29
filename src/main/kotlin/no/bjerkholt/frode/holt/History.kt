@@ -17,6 +17,7 @@
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
 @file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+@file:OptIn(ExperimentalUnsignedTypes::class)
 
 package no.bjerkholt.frode.holt
 
@@ -107,4 +108,10 @@ class History(val initialCapacity: Int = 50) : Collection<HistoryElement>, Rando
     }
 
     override inline fun isEmpty(): Boolean = this.size == 0
+
+    fun moveList() : MoveList {
+        val moveList = MoveList()
+        this.forEach { moveList.add(it.move) }
+        return moveList
+    }
 }

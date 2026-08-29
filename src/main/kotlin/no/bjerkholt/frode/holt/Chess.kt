@@ -20,15 +20,41 @@
 
 package no.bjerkholt.frode.holt
 
-interface Game : Position {
+interface GameState {
 
-    fun isFinished(): Boolean
+    val finished: Boolean
 
     val result: GameResult?
 
     val endReason: GameEndReason?
+}
 
-    val zobristKey: Long
+data class DefaultGameState(
+    override val finished: Boolean = false,
+    override val result: GameResult? = null,
+    override val endReason: GameEndReason? = null
+) : GameState {
+    companion object {
+        val ONGOING = DefaultGameState()
+        val WHITE_WIN = DefaultGameState(
+            true, GameResult.WHITE_WON, GameEndReason.CHECKMATE
+        )
+        val BLACK_WIN = DefaultGameState(
+            true, GameResult.BLACK_WON, GameEndReason.CHECKMATE
+        )
+        val STALEMATE = DefaultGameState(
+            true, GameResult.DRAW, GameEndReason.STALEMATE
+        )
+        val MOVE_CLOCK_RULE = DefaultGameState(
+            true, GameResult.DRAW, GameEndReason.MOVE_CLOCK_RULE
+        )
+        val REPETITION = DefaultGameState(
+            true, GameResult.DRAW, GameEndReason.REPETITION
+        )
+        val INSUFFICIENT_MATERIAL = DefaultGameState(
+            true, GameResult.DRAW, GameEndReason.INSUFFICIENT_MATERIAL
+        )
+    }
 }
 
 enum class GameResult {
@@ -48,43 +74,20 @@ enum class GameEndReason {
     AGREEMENT
 }
 
-class DefaultChess : DefaultPosition(), Game {
+interface Chess : Position {
 
-    private var finished = false
+    val gameState: GameState
+}
+
+open class DefaultChess : DefaultPosition(), Chess {
+
+    private var _gameState: GameState? = null
+    val attackDefendMaps: AttackDefendMaps = CachedAttackDefendMaps(this)
+
     var polyglot = Polyglot()
 
-    override var result: GameResult? = null
-    override var endReason: GameEndReason? = null
-    override val zobristKey: Long
-        inline get() = polyglot.key
-
-    init {
-        checkGameResult()
-    }
-
-    override fun isFinished(): Boolean = finished
-
-    private fun checkGameResult() {
-        if (legalMoves.isEmpty()) {
-            val checks = if (isWhiteToMove()) whiteChecks else blackChecks
-            if (checks.isEmpty()) {
-                setGameEnded(GameResult.DRAW, GameEndReason.STALEMATE)
-            } else {
-                setGameEnded(
-                    if (isWhiteToMove()) GameResult.BLACK_WON else GameResult.WHITE_WON,
-                    GameEndReason.CHECKMATE,
-                )
-            }
-        } else {
-            if (halfMoveClock >= 100) {
-                setGameEnded(GameResult.DRAW, GameEndReason.MOVE_CLOCK_RULE)
-            } else if (isRepetition(3)) {
-                setGameEnded(GameResult.DRAW, GameEndReason.REPETITION)
-            } else if (isInsufficientMaterial()) {
-                setGameEnded(GameResult.DRAW, GameEndReason.INSUFFICIENT_MATERIAL)
-            }
-        }
-    }
+    val zobristKey: Long
+        get() = polyglot.key
 
     private fun isInsufficientMaterial(): Boolean {
         return false
@@ -94,20 +97,14 @@ class DefaultChess : DefaultPosition(), Game {
         return false
     }
 
-    private fun setGameEnded(result: GameResult, endReason: GameEndReason) {
-        this.result = result
-        this.endReason = endReason
-        this.finished = true
-    }
-
     override fun make(move: Move) {
         super.make(move)
-        checkGameResult()
+        this._gameState = null
     }
 
     override fun unmake() {
         super.unmake()
-        checkGameResult()
+        this._gameState = null
     }
 
     override fun placePiece(piece: Piece, square: Square) {
@@ -177,5 +174,40 @@ class DefaultChess : DefaultPosition(), Game {
         }
 
         super.fromStateValue(value)
+    }
+
+    override val gameState: GameState
+        get() {
+            if (_gameState == null) {
+                _gameState = checkGameState()
+            }
+
+            return _gameState!!
+        }
+
+    private fun checkGameState(): GameState {
+        if (isStale()) {
+            val checks = if (isWhiteToMove()) whiteChecks else blackChecks
+
+            if (checks.checkers.isEmpty()) {
+                return DefaultGameState.STALEMATE
+            }
+
+            return if (isWhiteToMove()) DefaultGameState.BLACK_WIN else DefaultGameState.WHITE_WIN
+        }
+
+        if (halfMoveClock >= 100) {
+            return DefaultGameState.MOVE_CLOCK_RULE
+        }
+
+        if (isRepetition(3)) {
+            return DefaultGameState.REPETITION
+        }
+
+        if (isInsufficientMaterial()) {
+            return DefaultGameState.INSUFFICIENT_MATERIAL
+        }
+
+        return DefaultGameState.ONGOING
     }
 }

@@ -26,7 +26,6 @@ import no.bjerkholt.frode.holt.Square
 
 object King {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
-    val moveCounts = IntArray(64) { index -> moves[index].countOneBits() }
     val pinBetween =
         BitboardArray(
             LongArray(64 * 64) { index ->
@@ -67,8 +66,6 @@ object King {
         return if (behindKing != Square.NONE) mask xor behindKing.toBitboard() else mask
     }
 }
-
-inline fun Square.countKingMoves() = King.moveCounts[index]
 
 inline fun Square.kingMoves() = King.moves[index]
 

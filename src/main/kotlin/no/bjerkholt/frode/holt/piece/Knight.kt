@@ -25,8 +25,7 @@ import no.bjerkholt.frode.holt.BitboardArray
 import no.bjerkholt.frode.holt.Square
 
 object Knight {
-    val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
-    val moveCounts = IntArray(64) { index -> moves[index].countOneBits() }
+    val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })
 
     private fun createMoveMask(square: Square): Bitboard {
         return square.merge(
@@ -41,8 +40,6 @@ object Knight {
         )
     }
 }
-
-inline fun Square.countKnightMoves() = Knight.moveCounts[index]
 
 inline fun Bitboard.knightMoves() = Knight.moves[index]
 

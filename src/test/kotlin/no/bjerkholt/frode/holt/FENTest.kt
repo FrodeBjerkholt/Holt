@@ -25,7 +25,7 @@ import io.kotest.matchers.equals.shouldEqual
 internal class FENTest :
     FunSpec({
         withTests(
-            nameFn = { "Loading a board from FEN = $it and then converting back to FEM should be equal to the input" },
+            nameFn = { "Loading a position from FEN = $it and then converting back to FEM should be equal to the input" },
             listOf(
                 FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
                 FEN("rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 2"),
@@ -43,8 +43,8 @@ internal class FENTest :
                 FEN("8/5k2/4p2p/4P3/B1np1KP1/3b4/8/2B5 b - - 0 1"),
             ),
         ) { fen ->
-            val board = DefaultPosition()
-            board.load(fen)
-            board.toFEN() shouldEqual fen
+            val position = DefaultPosition()
+            position.load(fen)
+            position.toFEN() shouldEqual fen
         }
     })

@@ -22,9 +22,8 @@ import no.bjerkholt.frode.holt.piece.*
 
 interface AttackDefendMaps {
 
-    fun getAttacksFrom(square: Square): Bitboard
-
-    fun getAttacksTo(square: Square): Bitboard
+    fun attacksFrom(square: Square): Bitboard
+    fun attacksTo(square: Square): Bitboard
 }
 
 interface IncrementalAttackDefendMaps : AttackDefendMaps {
@@ -32,65 +31,82 @@ interface IncrementalAttackDefendMaps : AttackDefendMaps {
     fun placePiece(piece: Piece, square: Square)
 
     fun removePiece(piece: Piece, square: Square)
+
+    fun setEnPassantSquare(square: Square)
 }
 
-class DefaultIncrementalAttackDefendMaps(val position: Position) : IncrementalAttackDefendMaps {
-
-    private val squareAttacks: Array<Attacks> = Array(64) { Attacks() }
+class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefendMaps {
+    private val attacksFrom = BitboardArray(64)
+    private var cachedFrom: Bitboard = Bitboard()
+    private val attacksTo = BitboardArray(64)
+    private var cachedTo: Bitboard = Bitboard()
+    private var enPassantAttacks: Bitboard = Bitboard()
 
     override fun placePiece(piece: Piece, square: Square) {
-        val attacks = squareAttacks[square.index]
-        attacks.to = getAttacksTo(piece, square)
-        updateAffected(attacks, square)
+        val attacks = getAttacksFrom(piece, square)
+        cachedTo = cachedTo and attacks.inv()
+        attacksFrom[square] = attacks
+        cachedFrom = (cachedFrom and attacksTo(square).inv()) or square.toBitboard()
     }
 
     override fun removePiece(piece: Piece, square: Square) {
-        val attacks = squareAttacks[square.index]
-        updateAffected(attacks, square)
-        attacks.to = Bitboard()
+        cachedTo = cachedTo and attacksFrom[square].inv()
+        attacksFrom[square] = Bitboard()
+        cachedFrom = (cachedFrom and attacksTo(square).inv()) or square.toBitboard()
     }
 
-    private fun updateAffected(attacks: Attacks, square: Square) {
-        ((attacks.from or attacks.to) and position.occupied).forEachBit { bit ->
-            val sq = bit.square
-            val index = sq.index
-            val attacks = squareAttacks[index]
-            val after = getAttacksTo(position[square], sq)
-            val diff = attacks.to xor after
-            diff.forEach { toggleAttackFrom(it, sq) }
-            attacks.to = after
-        }
-
-        attacks.to.forEachBit { toggleAttackFrom(it, square) }
+    override fun setEnPassantSquare(square: Square) {
+        enPassantAttacks = if (square != Square.NONE) (
+                if (square.rank == Rank.SIX) square.blackPawnAttacks() and board.whitePawns
+                else square.whitePawnAttacks() and board.blackPawns
+                ) else Bitboard()
     }
 
-    private fun toggleAttackFrom(bit: Bitboard, from: Square) {
-        val index = bit.index
-        val attacks = squareAttacks[index]
-        attacks.from = attacks.from xor from.toBitboard()
-    }
-
-    private fun getAttacksTo(piece: Piece, square: Square): Bitboard {
-        return when (val pieceType = piece.type) {
-            PieceType.PAWN -> square.pawnAttacks(position.colorToMove)
+    private fun getAttacksFrom(piece: Piece, square: Square): Bitboard {
+        return when (piece.type) {
+            PieceType.PAWN -> square.pawnAttacks(piece.color)
             PieceType.KNIGHT -> square.knightMoves()
-            PieceType.BISHOP -> square.bishopAttacks(position.occupied)
-            PieceType.ROOK -> square.rookAttacks(position.occupied)
-            PieceType.QUEEN -> square.queenAttacks(position.occupied)
+            PieceType.BISHOP -> square.bishopAttacks(board.occupied)
+            PieceType.ROOK -> square.rookAttacks(board.occupied)
+            PieceType.QUEEN -> square.queenAttacks(board.occupied)
             PieceType.KING -> square.kingMoves()
-            else -> {
-                throw IllegalArgumentException("Unknown piece type: $pieceType")
-            }
+            else -> Bitboard()
         }
     }
 
-    override fun getAttacksFrom(square: Square): Bitboard {
-        return squareAttacks[square.index].from
+    override fun attacksFrom(square: Square): Bitboard {
+        val bit = square.toBitboard()
+
+//        if ((cachedFrom and bit).isNotEmpty()) {
+//            return attacksFrom[square]
+//        }
+
+        val piece = board.getPiece(square)
+        val attacks = getAttacksFrom(piece, square)
+
+        attacksFrom[square] = attacks
+//        cachedFrom = cachedFrom or bit
+        return attacks
     }
 
-    override fun getAttacksTo(square: Square): Bitboard {
-        return squareAttacks[square.index].to
-    }
+    override fun attacksTo(square: Square): Bitboard {
+        val bit = square.toBitboard()
 
-    private class Attacks(var to: Bitboard = Bitboard(), var from: Bitboard = Bitboard())
+//        if ((cachedTo and bit).isNotEmpty()) {
+//            return attacksTo[square]
+//        }
+
+        val occupied = board.occupied
+
+        val attacks = (square.whitePawnAttacks() and board.blackPawns) or
+                (square.blackPawnAttacks() and board.whitePawns) or
+                (square.knightMoves() and board.knights) or
+                (square.bishopAttacks(occupied) and (board.bishops or board.queens)) or
+                (square.rookAttacks(occupied) and (board.rooks or board.queens)) or
+                (square.kingMoves() and board.king) or enPassantAttacks
+
+        attacksTo[square] = attacks
+//        cachedTo = cachedTo or bit
+        return attacks
+    }
 }

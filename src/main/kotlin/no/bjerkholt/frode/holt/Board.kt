@@ -61,41 +61,21 @@ interface Board {
     val occupied: Bitboard
         get() = white or black
 
+    val empty: Bitboard
+        get() = (white or black).inv()
+
     val whitePawns: Bitboard
-        get() = white and pawns
-
     val whiteKnights: Bitboard
-        get() = white and knights
-
     val whiteBishops: Bitboard
-        get() = white and bishops
-
     val whiteRooks: Bitboard
-        get() = white and rooks
-
     val whiteQueens: Bitboard
-        get() = white and queens
-
     val whiteKing: Bitboard
-        get() = white and king
-
     val blackPawns: Bitboard
-        get() = black and pawns
-
     val blackKnights: Bitboard
-        get() = black and knights
-
     val blackBishops: Bitboard
-        get() = black and bishops
-
     val blackRooks: Bitboard
-        get() = black and rooks
-
     val blackQueens: Bitboard
-        get() = black and queens
-
     val blackKing: Bitboard
-        get() = black and king
 
     fun getPiece(square: Square): Piece
 
@@ -103,58 +83,57 @@ interface Board {
 
     fun removePiece(piece: Piece, square: Square)
 
-    val whiteChecks: Bitboard
-        get() = calculateChecks(white, black) { it.up() }
-
-    val blackChecks: Bitboard
-        get() = calculateChecks(black, white) { it.down() }
-
-    private inline fun calculateChecks(
-        own: Bitboard,
-        enemy: Bitboard,
-        ownPawnForward: (Bitboard) -> Bitboard,
-    ): Bitboard {
-        val ownKingSquare = (king and own).square
-        val knightCheck = knights and enemy and ownKingSquare.knightMoves()
-
-        val checks =
-            if (knightCheck.isNotEmpty()) {
-                knightCheck
-            } else {
-                val kingBitboard = ownKingSquare.toBitboard()
-                val enemyPawns = pawns and enemy
-                val kingForward = ownPawnForward.invoke(kingBitboard)
-
-                if ((enemyPawns and notLeftFile and kingForward.left()).isNotEmpty()) {
-                    kingForward.left()
-                } else if ((enemyPawns and notRightFile and kingForward.right()).isNotEmpty()) {
-                    kingForward.right()
-                } else {
-                    NO_CHECK
-                }
-            }
-
-        val enemyRooksAndQueens = (rooks or queens) and enemy
-        val enemyBishopsAndQueens = (bishops or queens) and enemy
-
-        val enemySlidersOnKingsPath =
-            (ownKingSquare.rookMoves() and enemyRooksAndQueens) or
-                (ownKingSquare.bishopMoves() and enemyBishopsAndQueens)
-
-        if (enemySlidersOnKingsPath.isNotEmpty()) {
-            val enemySliderCaptures =
-                ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or
-                    (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
-
-            if (enemySliderCaptures.isNotEmpty()) {
-                if (checks != NO_CHECK) return DOUBLE_CHECK
-                val first = enemySliderCaptures.first()
-                return if (first == enemySliderCaptures) ownKingSquare.pinBetween(first) else DOUBLE_CHECK
-            }
-        }
-
-        return checks
-    }
+//    val whiteChecks: Bitboard
+//        get() = calculateChecks(whiteKingSquare, black) { it.up() }
+//
+//    val blackChecks: Bitboard
+//        get() = calculateChecks(blackKingSquare, white) { it.down() }
+//
+//    private inline fun calculateChecks(
+//        ownKingSquare: Square,
+//        enemy: Bitboard,
+//        ownPawnForward: (Bitboard) -> Bitboard,
+//    ): Bitboard {
+//        val knightCheck = knights and enemy and ownKingSquare.knightMoves()
+//
+//        val checks =
+//            if (knightCheck.isNotEmpty()) {
+//                knightCheck
+//            } else {
+//                val kingBitboard = ownKingSquare.toBitboard()
+//                val enemyPawns = pawns and enemy
+//                val kingForward = ownPawnForward.invoke(kingBitboard)
+//
+//                if ((enemyPawns and notLeftFile and kingForward.left()).isNotEmpty()) {
+//                    kingForward.left()
+//                } else if ((enemyPawns and notRightFile and kingForward.right()).isNotEmpty()) {
+//                    kingForward.right()
+//                } else {
+//                    NO_CHECK
+//                }
+//            }
+//
+//        val enemyRooksAndQueens = (rooks or queens) and enemy
+//        val enemyBishopsAndQueens = (bishops or queens) and enemy
+//
+//        val enemySlidersOnKingsPath =
+//            (ownKingSquare.rookMoves() and enemyRooksAndQueens) or
+//                    (ownKingSquare.bishopMoves() and enemyBishopsAndQueens)
+//
+//        if (enemySlidersOnKingsPath.isNotEmpty()) {
+//            val enemySliderCaptures =
+//                ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or
+//                        (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
+//
+//            if (enemySliderCaptures.isNotEmpty()) {
+//                if (checks != NO_CHECK) return DOUBLE_CHECK
+//                val first = enemySliderCaptures.first()
+//                return if (first == enemySliderCaptures) ownKingSquare.pinBetween(first) else DOUBLE_CHECK
+//            }
+//        }
+//
+//        return checks
+//    }
 
     companion object {
 
@@ -187,7 +166,6 @@ open class DefaultBoard(
     override val whiteQueenSideRookSquare: Square = Square.a1,
     override val blackQueenSideRookSquare: Square = Square.a8,
 ) : Board {
-
     override val whiteCastleQueenSideOccupied: Bitboard =
         whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
     override val blackCastleQueenSideOccupied: Bitboard =
@@ -209,34 +187,69 @@ open class DefaultBoard(
     override val blackCastleKingSideAttacked: Bitboard =
         blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
 
-    override var white: Bitboard = Bitboard()
-    override var black: Bitboard = Bitboard()
-    val pieceTypes: BitboardArray = BitboardArray(6)
+    val colors: BitboardArray = BitboardArray(2)
+    val pieceBoards: BitboardArray = BitboardArray(12)
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
+    val kingSquares: SquareArray = SquareArray(2) { Square.NONE }
 
-    final override val whiteKingSquare: Square
-        inline get() = (white and king).square
-
-    final override val blackKingSquare: Square
-        inline get() = (black and king).square
+    final override val white: Bitboard
+        inline get() = colors[1]
+    final override val black: Bitboard
+        inline get() = colors[0]
 
     final override val pawns: Bitboard
-        inline get() = pieceTypes[0]
-
+        inline get() = pieceBoards[0] or pieceBoards[1]
     final override val knights: Bitboard
-        inline get() = pieceTypes[1]
-
+        inline get() = pieceBoards[2] or pieceBoards[3]
     final override val bishops: Bitboard
-        inline get() = pieceTypes[2]
-
+        inline get() = pieceBoards[4] or pieceBoards[5]
     final override val rooks: Bitboard
-        inline get() = pieceTypes[3]
-
+        inline get() = pieceBoards[6] or pieceBoards[7]
     final override val queens: Bitboard
-        inline get() = pieceTypes[4]
-
+        inline get() = pieceBoards[8] or pieceBoards[9]
     final override val king: Bitboard
-        inline get() = pieceTypes[5]
+        inline get() = pieceBoards[10] or pieceBoards[11]
+
+    override val whitePawns: Bitboard
+        get() = pieceBoards[1]
+
+    override val whiteKnights: Bitboard
+        get() = pieceBoards[3]
+
+    override val whiteBishops: Bitboard
+        get() = pieceBoards[5]
+
+    override val whiteRooks: Bitboard
+        get() = pieceBoards[7]
+
+    override val whiteQueens: Bitboard
+        get() = pieceBoards[9]
+
+    override val whiteKing: Bitboard
+        get() = pieceBoards[11]
+
+    override val blackPawns: Bitboard
+        get() = pieceBoards[0]
+
+    override val blackKnights: Bitboard
+        get() = pieceBoards[2]
+
+    override val blackBishops: Bitboard
+        get() = pieceBoards[4]
+
+    override val blackRooks: Bitboard
+        get() = pieceBoards[6]
+
+    override val blackQueens: Bitboard
+        get() = pieceBoards[8]
+
+    override val blackKing: Bitboard
+        get() = pieceBoards[10]
+
+    final override inline val whiteKingSquare: Square
+        inline get() = kingSquares[1]
+    final override inline val blackKingSquare: Square
+        inline get() = kingSquares[0]
 
     override fun getPiece(square: Square): Piece {
         return pieces[square.index]
@@ -244,25 +257,21 @@ open class DefaultBoard(
 
     override fun placePiece(piece: Piece, square: Square) {
         val bitboard = square.toBitboard()
-        if (piece.isWhite) {
-            white = white or bitboard
-        } else {
-            black = black or bitboard
-        }
-        val pieceTypeIndex = piece.type.index
-        pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] or bitboard
+        colors[piece.color.index] = colors[piece.color.index] or bitboard
+        pieceBoards[piece.index] = pieceBoards[piece.index] or bitboard
         pieces[square.index] = piece
+        if (piece.type == PieceType.KING) {
+            kingSquares[piece.color.index] = square
+        }
     }
 
     override fun removePiece(piece: Piece, square: Square) {
         val mask = square.toBitboard().inv()
-        if (piece.isWhite) {
-            white = white and mask
-        } else {
-            black = black and mask
-        }
-        val pieceTypeIndex = piece.type.index
-        pieceTypes[pieceTypeIndex] = pieceTypes[pieceTypeIndex] and mask
+        colors[piece.color.index] = colors[piece.color.index] and mask
+        pieceBoards[piece.index] = pieceBoards[piece.index] and mask
         pieces[square.index] = Piece.NONE
+        if (piece.type == PieceType.KING) {
+            kingSquares[piece.color.index] = Square.NONE
+        }
     }
 }

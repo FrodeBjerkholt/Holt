@@ -27,6 +27,12 @@ value class FEN(val string: String) : Comparable<FEN> {
         "${piecePlacement(position)} ${position.colorToMove.fen} ${castlingAbility(position.castlingAbilities)} ${position.enPassantSquare} ${position.halfMoveClock} ${position.fullMoveCount}"
     )
 
+    constructor(
+        board: Board
+    ) : this(
+        piecePlacement(board)
+    )
+
     fun fill(position: Position) {
         val scanner = Scanner(string)
         piecePlacement(scanner.next(), position)
@@ -43,6 +49,11 @@ value class FEN(val string: String) : Comparable<FEN> {
                 position.fullMoveCount = scanner.nextInt()
             }
         }
+    }
+
+    fun fill(board: Board) {
+        val scanner = Scanner(string)
+        piecePlacement(scanner.next(), board)
     }
 
     override fun compareTo(other: FEN): Int = string.compareTo(other.string)
@@ -169,6 +180,15 @@ fun Position.load(fen: FEN) {
     fen.fill(this)
 }
 
+fun Board.load(fen: FEN) {
+    fen.fill(this)
+}
+
 fun Position.toFEN(): FEN {
     return FEN(this)
 }
+
+fun Board.toFEN(): FEN {
+    return FEN(this)
+}
+

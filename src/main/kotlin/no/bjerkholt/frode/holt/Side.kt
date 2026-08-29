@@ -22,9 +22,11 @@ package no.bjerkholt.frode.holt
 
 interface Side {
 
+    val color: Color
+
     val kingSquare: Square
 
-    val occupied: Bitboard
+    val pieces: Bitboard
     val pawns: Bitboard
     val knights: Bitboard
     val bishops: Bitboard
@@ -39,6 +41,7 @@ interface Side {
 
     val enPassantRank: Rank
     val enPassantTarget: Square
+    val enPassantTargetBit: Bitboard
 
     val kingStartingSquare: Square
     val kingSideRookSquare: Square
@@ -59,7 +62,9 @@ interface Side {
     val pawnCapturesLeftDelta: Int
     val pawnCapturesRightDelta: Int
 
-    val checks: Bitboard
+    val checks: Checks
+    val pins: Pins
+    val kingBanned: KingBanned
 
     fun castleKingSide()
 
@@ -100,10 +105,13 @@ interface Side {
 
 @JvmInline
 value class WhiteSide(val position: Position) : Side {
+    override inline val color: Color
+        inline get() = Color.WHITE
+
     override inline val kingSquare
         inline get() = position.whiteKingSquare
 
-    override inline val occupied
+    override inline val pieces
         inline get() = position.white
 
     override inline val pawns
@@ -142,6 +150,10 @@ value class WhiteSide(val position: Position) : Side {
     override inline val enPassantTarget: Square
         inline get() =
             if (position.enPassantSquare != Square.NONE) position.enPassantSquare.blackPawnForward else Square.NONE
+
+    override inline val enPassantTargetBit: Bitboard
+        get() =
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.blackPawnForward.toBitboard() else Bitboard()
 
     override inline val kingStartingSquare: Square
         inline get() = position.whiteKingStartingSquare
@@ -185,8 +197,12 @@ value class WhiteSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = 9
 
-    override val checks: Bitboard
+    override inline val checks: Checks
         inline get() = position.whiteChecks
+    override inline val pins: Pins
+        inline get() = position.whitePins
+    override inline val kingBanned: KingBanned
+        inline get() = position.whiteKingBanned
 
     override fun castleKingSide() {
         position.removePiece(Piece.WHITE_KING, kingStartingSquare)
@@ -255,10 +271,13 @@ value class WhiteSide(val position: Position) : Side {
 
 @JvmInline
 value class BlackSide(val position: Position) : Side {
+    override inline val color: Color
+        inline get() = Color.BLACK
+
     override inline val kingSquare
         inline get() = position.blackKingSquare
 
-    override inline val occupied
+    override inline val pieces
         inline get() = position.black
 
     override inline val pawns
@@ -297,6 +316,10 @@ value class BlackSide(val position: Position) : Side {
     override inline val enPassantTarget: Square
         inline get() =
             if (position.enPassantSquare != Square.NONE) position.enPassantSquare.whitePawnForward else Square.NONE
+
+    override inline val enPassantTargetBit: Bitboard
+        get() =
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.whitePawnForward.toBitboard() else Bitboard()
 
     override inline val kingStartingSquare: Square
         inline get() = position.blackKingStartingSquare
@@ -340,8 +363,12 @@ value class BlackSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = -7
 
-    override val checks: Bitboard
+    override inline val checks: Checks
         inline get() = position.blackChecks
+    override inline val pins: Pins
+        inline get() = position.blackPins
+    override inline val kingBanned: KingBanned
+        inline get() = position.blackKingBanned
 
     override fun castleKingSide() {
         position.removePiece(Piece.BLACK_KING, kingStartingSquare)
