@@ -1,57 +1,21 @@
+@file:Suppress("NOTHING_TO_INLINE")
+
 package no.bjerkholt.frode.holt
 
 import no.bjerkholt.frode.holt.piece.*
 
-interface Pins {
-
-    val straight: Bitboard
-    val diagonal: Bitboard
+interface PinsCalculator {
+    fun calculateStraight(): Bitboard
+    fun calculateDiagonal(): Bitboard
 }
 
-interface IncrementalPins : Pins {
-    fun placePiece(piece: Piece, square: Square)
-
-    fun removePiece(piece: Piece, square: Square)
-}
-
-class DefaultIncrementalPins(
+class DefaultPinsCalculator(
     private val board: Board,
     private val ownSide: Side,
     private val enemySide: Side
-) : IncrementalPins {
-    private var _straight = Bitboard()
-    private var _diagonal = Bitboard()
-    private var recalculateStraight = true
-    private var recalculateDiagonal = true
+) : PinsCalculator {
 
-    override fun placePiece(piece: Piece, square: Square) {
-        recalculateStraight = true
-        recalculateDiagonal = true
-    }
-
-    override fun removePiece(piece: Piece, square: Square) {
-        recalculateStraight = true
-        recalculateDiagonal = true
-    }
-
-    override val straight: Bitboard
-        get() {
-            if (recalculateStraight) {
-                _straight = calculateStraight()
-                recalculateStraight = false
-            }
-            return _straight
-        }
-    override val diagonal: Bitboard
-        get() {
-            if (recalculateDiagonal) {
-                _diagonal = calculateDiagonal()
-                recalculateDiagonal = false
-            }
-            return _diagonal
-        }
-
-    private fun calculateDiagonal(): Bitboard {
+    override fun calculateDiagonal(): Bitboard {
         val sliders = enemySide.bishops or enemySide.queens
         val ownKingSquare = ownSide.kingSquare
 
@@ -63,7 +27,7 @@ class DefaultIncrementalPins(
         } else Bitboard()
     }
 
-    private fun calculateStraight(): Bitboard {
+    override fun calculateStraight(): Bitboard {
         val sliders = enemySide.rooks or enemySide.queens
         val ownKingSquare = ownSide.kingSquare
 

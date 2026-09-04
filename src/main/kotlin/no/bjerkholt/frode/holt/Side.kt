@@ -23,7 +23,6 @@ package no.bjerkholt.frode.holt
 interface Side {
 
     val color: Color
-
     val kingSquare: Square
 
     val pieces: Bitboard
@@ -62,9 +61,15 @@ interface Side {
     val pawnCapturesLeftDelta: Int
     val pawnCapturesRightDelta: Int
 
-    val checks: Checks
-    val pins: Pins
-    val kingBanned: KingBanned
+    val checkers: Bitboard
+    val checkMask: Bitboard
+
+    val straightPins: Bitboard
+    val diagonalPins: Bitboard
+
+    val kingBanned: Bitboard
+
+    val legalMoves: LegalMoves
 
     fun castleKingSide()
 
@@ -197,12 +202,20 @@ value class WhiteSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = 9
 
-    override inline val checks: Checks
-        inline get() = position.whiteChecks
-    override inline val pins: Pins
-        inline get() = position.whitePins
-    override inline val kingBanned: KingBanned
+    override inline val checkers: Bitboard
+        inline get() = position.whiteCheckers
+    override val checkMask: Bitboard
+        inline get() = position.whiteCheckMask
+
+    override inline val straightPins: Bitboard
+        inline get() = position.whiteStraightPins
+    override inline val diagonalPins: Bitboard
+        inline get() = position.whiteDiagonalPins
+
+    override inline val kingBanned: Bitboard
         inline get() = position.whiteKingBanned
+    override inline val legalMoves: LegalMoves
+        inline get() = position.whiteLegalMoves
 
     override fun castleKingSide() {
         position.removePiece(Piece.WHITE_KING, kingStartingSquare)
@@ -363,12 +376,20 @@ value class BlackSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = -7
 
-    override inline val checks: Checks
-        inline get() = position.blackChecks
-    override inline val pins: Pins
-        inline get() = position.blackPins
-    override inline val kingBanned: KingBanned
+    override inline val checkers: Bitboard
+        inline get() = position.blackCheckers
+    override val checkMask: Bitboard
+        inline get() = position.blackCheckMask
+
+    override inline val straightPins: Bitboard
+        inline get() = position.blackStraightPins
+    override inline val diagonalPins: Bitboard
+        inline get() = position.blackDiagonalPins
+
+    override inline val kingBanned: Bitboard
         inline get() = position.blackKingBanned
+    override inline val legalMoves: LegalMoves
+        inline get() = position.blackLegalMoves
 
     override fun castleKingSide() {
         position.removePiece(Piece.BLACK_KING, kingStartingSquare)

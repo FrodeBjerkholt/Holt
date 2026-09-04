@@ -20,10 +20,6 @@
 
 package no.bjerkholt.frode.holt
 
-import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
-import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
-import no.bjerkholt.frode.holt.piece.*
-
 val NO_CHECK = Bitboard(0xFFFFFFFFFFFFFFFFUL.toLong())
 val DOUBLE_CHECK = Bitboard()
 
@@ -82,58 +78,6 @@ interface Board {
     fun placePiece(piece: Piece, square: Square)
 
     fun removePiece(piece: Piece, square: Square)
-
-//    val whiteChecks: Bitboard
-//        get() = calculateChecks(whiteKingSquare, black) { it.up() }
-//
-//    val blackChecks: Bitboard
-//        get() = calculateChecks(blackKingSquare, white) { it.down() }
-//
-//    private inline fun calculateChecks(
-//        ownKingSquare: Square,
-//        enemy: Bitboard,
-//        ownPawnForward: (Bitboard) -> Bitboard,
-//    ): Bitboard {
-//        val knightCheck = knights and enemy and ownKingSquare.knightMoves()
-//
-//        val checks =
-//            if (knightCheck.isNotEmpty()) {
-//                knightCheck
-//            } else {
-//                val kingBitboard = ownKingSquare.toBitboard()
-//                val enemyPawns = pawns and enemy
-//                val kingForward = ownPawnForward.invoke(kingBitboard)
-//
-//                if ((enemyPawns and notLeftFile and kingForward.left()).isNotEmpty()) {
-//                    kingForward.left()
-//                } else if ((enemyPawns and notRightFile and kingForward.right()).isNotEmpty()) {
-//                    kingForward.right()
-//                } else {
-//                    NO_CHECK
-//                }
-//            }
-//
-//        val enemyRooksAndQueens = (rooks or queens) and enemy
-//        val enemyBishopsAndQueens = (bishops or queens) and enemy
-//
-//        val enemySlidersOnKingsPath =
-//            (ownKingSquare.rookMoves() and enemyRooksAndQueens) or
-//                    (ownKingSquare.bishopMoves() and enemyBishopsAndQueens)
-//
-//        if (enemySlidersOnKingsPath.isNotEmpty()) {
-//            val enemySliderCaptures =
-//                ((ownKingSquare.rookAttacks(occupied) and enemyRooksAndQueens) or
-//                        (ownKingSquare.bishopAttacks(occupied) and enemyBishopsAndQueens))
-//
-//            if (enemySliderCaptures.isNotEmpty()) {
-//                if (checks != NO_CHECK) return DOUBLE_CHECK
-//                val first = enemySliderCaptures.first()
-//                return if (first == enemySliderCaptures) ownKingSquare.pinBetween(first) else DOUBLE_CHECK
-//            }
-//        }
-//
-//        return checks
-//    }
 
     companion object {
 
@@ -257,21 +201,25 @@ open class DefaultBoard(
 
     override fun placePiece(piece: Piece, square: Square) {
         val bitboard = square.toBitboard()
-        colors[piece.color.index] = colors[piece.color.index] or bitboard
-        pieceBoards[piece.index] = pieceBoards[piece.index] or bitboard
-        pieces[square.index] = piece
+        val colorIndex = piece.color.index
+        colors[colorIndex] = colors[colorIndex] or bitboard
         if (piece.type == PieceType.KING) {
-            kingSquares[piece.color.index] = square
+            kingSquares[colorIndex] = square
         }
+        val pieceIndex = piece.index
+        pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
+        pieces[square.index] = piece
     }
 
     override fun removePiece(piece: Piece, square: Square) {
         val mask = square.toBitboard().inv()
-        colors[piece.color.index] = colors[piece.color.index] and mask
-        pieceBoards[piece.index] = pieceBoards[piece.index] and mask
-        pieces[square.index] = Piece.NONE
+        val colorIndex = piece.color.index
+        colors[colorIndex] = colors[colorIndex] and mask
         if (piece.type == PieceType.KING) {
-            kingSquares[piece.color.index] = Square.NONE
+            kingSquares[colorIndex] = Square.NONE
         }
+        val pieceIndex = piece.index
+        pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
+        pieces[square.index] = Piece.NONE
     }
 }

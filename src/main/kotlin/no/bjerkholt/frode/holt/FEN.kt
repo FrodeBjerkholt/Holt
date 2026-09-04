@@ -49,6 +49,8 @@ value class FEN(val string: String) : Comparable<FEN> {
                 position.fullMoveCount = scanner.nextInt()
             }
         }
+
+        position.calculate()
     }
 
     fun fill(board: Board) {

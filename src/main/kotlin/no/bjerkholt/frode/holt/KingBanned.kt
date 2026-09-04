@@ -4,54 +4,14 @@ import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
-interface KingBanned {
+interface KingBannedCalculator {
 
-    val bitboard: Bitboard
+    fun calculate(): Bitboard
 }
 
-interface IncrementalKingBanned : KingBanned {
+class DefaultKingBannedCalculator(val board: Board, val ownSide: Side, val enemySide: Side) : KingBannedCalculator {
 
-    fun placePiece(piece: Piece, square: Square)
-
-    fun removePiece(piece: Piece, square: Square)
-}
-
-class DefaultIncrementalKingBanned(val board: Board, val ownSide: Side, val enemySide: Side) : IncrementalKingBanned  {
-
-    private var _bitboard = Bitboard()
-
-    private val operators: Array<(Bitboard) -> Bitboard> = arrayOf(
-        {
-            val pawns = enemySide.pawns
-            enemySide.pawnsCapturesLeft(pawns and notLeftFile) or enemySide.pawnsCapturesRight(pawns and notRightFile)
-        },
-        { enemySide.knights.merge { it.knightMoves() } },
-        { enemySide.bishops.merge { it.bishopAttacks(board.occupied) } },
-        { enemySide.rooks.merge { it.rookAttacks(board.occupied) } },
-        { enemySide.queens.merge { it.queenAttacks(board.occupied) } },
-        { enemySide.kingSquare.kingMoves() },
-    )
-    private val banned: BitboardArray = BitboardArray(6)
-    private var recalculate = true
-
-    override fun placePiece(piece: Piece, square: Square) {
-        recalculate = true
-    }
-
-    override fun removePiece(piece: Piece, square: Square) {
-        recalculate = true
-    }
-
-    override val bitboard: Bitboard
-        get() {
-            if (recalculate) {
-                _bitboard = calculateKingBanned()
-                recalculate = false
-            }
-            return _bitboard
-        }
-
-    fun calculateKingBanned(): Bitboard {
+    override fun calculate(): Bitboard {
         val occupied = board.occupied
         val pawns = enemySide.pawns
         val bishopAndQueens = enemySide.bishops or enemySide.queens
@@ -59,8 +19,10 @@ class DefaultIncrementalKingBanned(val board: Board, val ownSide: Side, val enem
 
         val ownKingSquare = ownSide.kingSquare
 
-        val sliderCheckers = (ownKingSquare.rookAttacks(occupied) and rooksAndQueens) or
-                (ownKingSquare.bishopAttacks(occupied) and bishopAndQueens)
+//        val sliderCheckers = (ownKingSquare.rookAttacks(occupied) and rooksAndQueens) or
+//                (ownKingSquare.bishopAttacks(occupied) and bishopAndQueens)
+
+        val sliderCheckers = (rooksAndQueens or bishopAndQueens) and ownSide.checkers
 
         return enemySide.kingSquare.kingMoves() or
                 enemySide.knights.merge { it.knightMoves() } or

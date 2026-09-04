@@ -20,22 +20,36 @@
 
 package no.bjerkholt.frode.holt
 
-interface Position : Board, MutableState, LegalMovesSupplier {
+interface Position : Board, MutableState {
+
+    val ownSide: Side
+    val enemySide: Side
 
     val history: History
 
-    val whiteChecks: Checks
-    val blackChecks: Checks
+    val whiteCheckers: Bitboard
+    val blackCheckers: Bitboard
 
-    val whitePins: Pins
-    val blackPins: Pins
+    val whiteCheckMask: Bitboard
+    val blackCheckMask: Bitboard
 
-    val whiteKingBanned: KingBanned
-    val blackKingBanned: KingBanned
+    val whiteStraightPins: Bitboard
+    val blackStraightPins: Bitboard
+
+    val whiteDiagonalPins: Bitboard
+    val blackDiagonalPins: Bitboard
+
+    val whiteKingBanned: Bitboard
+    val blackKingBanned: Bitboard
+
+    val whiteLegalMoves: LegalMoves
+    val blackLegalMoves: LegalMoves
 
     fun make(move: Move)
 
     fun unmake()
+
+    fun calculate()
 }
 
 open class DefaultPosition(
@@ -43,43 +57,127 @@ open class DefaultPosition(
     private val board: DefaultBoard = DefaultBoard(),
 ) : Board by board, MutableState by state, Position {
 
+    val whiteSide: Side = WhiteSide(this)
+    val blackSide: Side = BlackSide(this)
+
+    final override var ownSide: Side = whiteSide
+    final override var enemySide: Side = blackSide
+
     final override val history = History()
-    private val whiteMaker = MoveMaker(WhiteSide(this), BlackSide(this))
-    private val blackMaker = MoveMaker(BlackSide(this), WhiteSide(this))
 
-    final override val whiteChecks = DefaultChecks(this, WhiteSide(this), BlackSide(this))
-    final override val blackChecks = DefaultChecks(this, BlackSide(this), WhiteSide(this))
+    override var whiteCheckers: Bitboard = Bitboard()
+    override var blackCheckers: Bitboard = Bitboard()
+    override var whiteCheckMask: Bitboard = Bitboard()
+    override var blackCheckMask: Bitboard = Bitboard()
 
-    final override val whitePins = DefaultIncrementalPins(this, WhiteSide(this), BlackSide(this))
-    final override val blackPins = DefaultIncrementalPins(this, BlackSide(this), WhiteSide(this))
-    final override val whiteKingBanned = DefaultIncrementalKingBanned(this, WhiteSide(this), BlackSide(this))
-    final override val blackKingBanned = DefaultIncrementalKingBanned(this, BlackSide(this), WhiteSide(this))
+    private val whiteCheckCalculator = DefaultCheckCalculator(this, whiteSide, blackSide)
+    private val blackCheckCalculator = DefaultCheckCalculator(this, blackSide, whiteSide)
 
-    private val whiteLegalMovesSupplier = DefaultIncrementalLegalMovesSupplier(this, WhiteSide(this), BlackSide(this))
-    private val blackLegalMovesSupplier = DefaultIncrementalLegalMovesSupplier(this, BlackSide(this), WhiteSide(this))
+    override var whiteStraightPins: Bitboard = Bitboard()
+    override var blackStraightPins: Bitboard = Bitboard()
+    override var whiteDiagonalPins: Bitboard = Bitboard()
+    override var blackDiagonalPins: Bitboard = Bitboard()
 
-    override fun placePiece(piece: Piece, square: Square) {
-        board.placePiece(piece, square)
-        whitePins.placePiece(piece, square)
-        blackPins.placePiece(piece, square)
-        whiteKingBanned.placePiece(piece, square)
-        blackKingBanned.placePiece(piece, square)
-    }
+    private val whitePinsCalculator = DefaultPinsCalculator(this, whiteSide, blackSide)
+    private val blackPinsCalculator = DefaultPinsCalculator(this, blackSide, whiteSide)
 
-    override fun removePiece(piece: Piece, square: Square) {
-        board.removePiece(piece, square)
-        whitePins.removePiece(piece, square)
-        blackPins.removePiece(piece, square)
-        whiteKingBanned.removePiece(piece, square)
-        blackKingBanned.removePiece(piece, square)
-    }
+    override var whiteKingBanned: Bitboard = Bitboard()
+    override var blackKingBanned: Bitboard = Bitboard()
+
+    private val whiteKingBannedCalculator = DefaultKingBannedCalculator(this, whiteSide, blackSide)
+    private val blackKingBannedCalculator = DefaultKingBannedCalculator(this, blackSide, whiteSide)
+
+    final override val whiteLegalMoves = DefaultLegalMoves(this, whiteSide, blackSide)
+    final override val blackLegalMoves = DefaultLegalMoves(this, blackSide, whiteSide)
 
     override fun make(move: Move) {
-        if (isWhiteToMove()) whiteMaker.make(move) else blackMaker.make(move)
+        val moveType = move.type
+
+        val historyElement =
+            when (moveType) {
+                MoveType.NORMAL -> makeNormal(move)
+                MoveType.PROMOTION -> makePromotion(move)
+                MoveType.EN_PASSANT -> makeEnPassant(move)
+                else -> makeCastling(move)
+            }
+
+        history.add(historyElement)
+
+        if (historyElement.reversable) {
+            incrementHalfMoveClock()
+        } else {
+            resetHalfMoveClock()
+        }
+
+        if (isBlackToMove()) {
+            incrementFullMoveCount()
+        }
+
+        toggleColorToMove()
+        calculate()
     }
 
     override fun unmake() {
-        if (isWhiteToMove()) blackMaker.unmake() else whiteMaker.unmake()
+        val historyElement = history.removeLast()
+        fromStateValue(historyElement.stateValue)
+
+        val move = historyElement.move
+
+        when (move.type) {
+            MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
+            MoveType.PROMOTION -> unmakePromotion(move, historyElement.capturedPiece)
+            MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement.capturedPiece)
+            MoveType.CASTLING -> unmakeCastling(move)
+        }
+    }
+
+    final override fun calculate() {
+        if (isWhiteToMove()) {
+            whiteCheckers = whiteCheckCalculator.calculateCheckers()
+            whiteCheckMask = whiteCheckCalculator.calculateCheckMask(whiteCheckers)
+            whiteStraightPins = whitePinsCalculator.calculateStraight()
+            whiteDiagonalPins = whitePinsCalculator.calculateDiagonal()
+            whiteKingBanned = whiteKingBannedCalculator.calculate()
+        } else {
+            blackCheckers = blackCheckCalculator.calculateCheckers()
+            blackCheckMask = blackCheckCalculator.calculateCheckMask(blackCheckers)
+            blackStraightPins = blackPinsCalculator.calculateStraight()
+            blackDiagonalPins = blackPinsCalculator.calculateDiagonal()
+            blackKingBanned = blackKingBannedCalculator.calculate()
+        }
+    }
+
+    override fun fromStateValue(value: StateValue) {
+        state.fromStateValue(value)
+        setSides(value.colorToMove)
+    }
+
+    override var colorToMove: Color
+        get() = state.colorToMove
+        set(value) {
+            state.colorToMove = value
+            setSides(value)
+        }
+
+    private fun setSides(value: Color) {
+        if (value == Color.WHITE) {
+            ownSide = whiteSide
+            enemySide = blackSide
+        } else {
+            ownSide = blackSide
+            enemySide = whiteSide
+        }
+    }
+
+    override fun toggleColorToMove() {
+        state.toggleColorToMove()
+        switchSide()
+    }
+
+    private inline fun switchSide() {
+        val tmp = ownSide
+        ownSide = enemySide
+        enemySide = tmp
     }
 
     override var enPassantSquare: Square
@@ -111,212 +209,147 @@ open class DefaultPosition(
         return Lichess.editorURI(FEN(this))
     }
 
-    final override inline fun getLegalMoves(): MoveList {
-        return getLegalMoveSupplier().getLegalMoves()
-    }
+    private fun makeNormal(move: Move): HistoryElement {
+        val from = move.from
+        val to = move.to
+        val movedPiece = getPiece(from)
+        val capturedPiece = getPiece(move.to)
 
-    final override inline fun getLegalMovesCount(): Long {
-        return getLegalMoveSupplier().getLegalMovesCount()
-    }
+        val historyElement = createHistoryElement(move, capturedPiece)
 
-    final override inline fun isStale(): Boolean {
-        return getLegalMoveSupplier().isStale()
-    }
+        enPassantSquare = Square.NONE
+        removePiece(movedPiece, from)
 
-    fun getLegalMoveSupplier(): LegalMovesSupplier {
-        return if (isWhiteToMove()) {
-            whiteChecks.calculate()
-            whiteLegalMovesSupplier
-        } else {
-            blackChecks.calculate()
-            blackLegalMovesSupplier
-        }
-    }
-
-    private inner class MoveMaker(val ownSide: Side, val enemySide: Side) {
-
-        fun make(move: Move) {
-            val moveType = move.type
-
-            val historyElement =
-                when (moveType) {
-                    MoveType.NORMAL -> makeNormal(move)
-                    MoveType.PROMOTION -> makePromotion(move)
-                    MoveType.EN_PASSANT -> makeEnPassant(move)
-                    else -> makeCastling(move)
-                }
-
-            history.add(historyElement)
-
-            if (historyElement.reversable) {
-                incrementHalfMoveClock()
-            } else {
-                resetHalfMoveClock()
-            }
-
-            if (isBlackToMove()) {
-                incrementFullMoveCount()
-            }
-
-            toggleColorToMove()
+        when (movedPiece.type) {
+            PieceType.PAWN -> setEnPassantSquareIfDoublePush(from, to)
+            PieceType.ROOK -> removeCastlingAbilityIfRookIsAffected(ownSide, from)
+            PieceType.KING -> ownSide.removeCastlingRights()
+            else -> {}
         }
 
-        fun unmake() {
-            val historyElement = history.removeLast()
-            fromStateValue(historyElement.stateValue)
-
-            val move = historyElement.move
-
-            when (move.type) {
-                MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
-                MoveType.PROMOTION -> unmakePromotion(move, historyElement.capturedPiece)
-                MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement.capturedPiece)
-                MoveType.CASTLING -> unmakeCastling(move)
-            }
-        }
-
-        private fun makeNormal(move: Move): HistoryElement {
-            val from = move.from
-            val to = move.to
-            val movedPiece = getPiece(from)
-            val capturedPiece = getPiece(move.to)
-
-            val historyElement = createHistoryElement(move, capturedPiece)
-
-            enPassantSquare = Square.NONE
-            removePiece(movedPiece, from)
-
-            when (movedPiece.type) {
-                PieceType.PAWN -> setEnPassantSquareIfDoublePush(from, to)
-                PieceType.ROOK -> removeCastlingAbilityIfRookIsAffected(ownSide, from)
-                PieceType.KING -> ownSide.removeCastlingRights()
-                else -> {}
-            }
-
-            if (capturedPiece != Piece.NONE) {
-                removePiece(capturedPiece, to)
-                placePiece(movedPiece, to)
-                if (capturedPiece.type == PieceType.ROOK) {
-                    removeCastlingAbilityIfRookIsAffected(enemySide, to)
-                }
-
-                return historyElement
-            }
-
+        if (capturedPiece != Piece.NONE) {
+            removePiece(capturedPiece, to)
             placePiece(movedPiece, to)
-
-            when (movedPiece.type) {
-                PieceType.QUEEN,
-                PieceType.KNIGHT -> return historyElement.makeReverable()
-
-                PieceType.ROOK,
-                PieceType.KING ->
-                    if (castlingAbilities != historyElement.stateValue.castlingAbilities) {
-                        return historyElement.makeReverable()
-                    }
-
-                else -> {}
+            if (capturedPiece.type == PieceType.ROOK) {
+                removeCastlingAbilityIfRookIsAffected(enemySide, to)
             }
 
             return historyElement
         }
 
-        private fun unmakeNormal(move: Move, capturedPiece: Piece) {
-            unmakeNormal(move)
+        placePiece(movedPiece, to)
 
-            if (capturedPiece != Piece.NONE) {
-                placePiece(capturedPiece, move.to)
-            }
-        }
+        when (movedPiece.type) {
+            PieceType.QUEEN,
+            PieceType.KNIGHT -> return historyElement.makeReverable()
 
-        private fun unmakeNormal(move: Move) {
-            val from = move.from
-            val to = move.to
-            val movedPiece = getPiece(to)
-            removePiece(movedPiece, to)
-            placePiece(movedPiece, from)
-        }
-
-        private fun setEnPassantSquareIfDoublePush(from: Square, to: Square) {
-            if (from.rank == ownSide.pawnsFirstRank && to.rank == ownSide.pawnsPushToRank) {
-                enPassantSquare = ownSide.pawnForward(from)
-            }
-        }
-
-        private fun makePromotion(move: Move): HistoryElement {
-            val to = move.to
-            val from = move.from
-            val movedPiece = getPiece(from)
-            val capturedPiece = getPiece(to)
-
-            val historyElement = createHistoryElement(move, capturedPiece)
-
-            if (capturedPiece != Piece.NONE) {
-                removePiece(capturedPiece, to)
-
-                if (capturedPiece.type == PieceType.ROOK) {
-                    removeCastlingAbilityIfRookIsAffected(enemySide, to)
+            PieceType.ROOK,
+            PieceType.KING ->
+                if (castlingAbilities != historyElement.stateValue.castlingAbilities) {
+                    return historyElement.makeReverable()
                 }
-            }
 
-            removePiece(movedPiece, from)
-            placePiece(move.promoteTo color colorToMove, to)
-            enPassantSquare = Square.NONE
-            return historyElement
+            else -> {}
         }
 
-        private fun unmakePromotion(move: Move, capturedPiece: Piece) {
-            placePiece(ownSide.pawnType, move.from)
-            removePiece(move.promoteTo.color(colorToMove), move.to)
-            if (capturedPiece != Piece.NONE) {
-                placePiece(capturedPiece, move.to)
-            }
-        }
-
-        private fun makeEnPassant(move: Move): HistoryElement {
-            movePiece(move.from, move.to)
-            val pawn = enemySide.pawnType
-            val historyElement = createHistoryElement(move, pawn)
-            removePiece(pawn, ownSide.enPassantTarget)
-            enPassantSquare = Square.NONE
-            return historyElement
-        }
-
-        private fun unmakeEnPassant(move: Move, capturedPiece: Piece) {
-            movePiece(move.to, move.from)
-            placePiece(capturedPiece, ownSide.pawnBackward(enPassantSquare))
-        }
-
-        private fun makeCastling(move: Move): HistoryElement {
-            when (move.to.file) {
-                File.G -> ownSide.castleKingSide()
-                File.C -> ownSide.castleQueenSide()
-                else -> throw IllegalArgumentException("Illegal castling square!")
-            }
-
-            val historyElement = createHistoryElement(move, Piece.NONE)
-            enPassantSquare = Square.NONE
-            ownSide.removeCastlingRights()
-            return historyElement
-        }
-
-        private fun unmakeCastling(move: Move) {
-            when (move.to.file) {
-                File.G -> ownSide.reverseCastleKingSide()
-                File.C -> ownSide.reverseCastleQueenSide()
-                else -> throw IllegalArgumentException("Illegal castling square!")
-            }
-        }
-
-        private fun removeCastlingAbilityIfRookIsAffected(side: Side, square: Square) {
-            when (square) {
-                side.kingSideRookSquare -> side.removeKingSideCastlingRights()
-                side.queenSideRookSquare -> side.removeQueenSideCastlingRights()
-                else -> {}
-            }
-        }
-
-        private inline fun createHistoryElement(move: Move, capturedPiece: Piece): HistoryElement =
-            HistoryElement(toStateValue(), move, capturedPiece)
+        return historyElement
     }
+
+    private fun unmakeNormal(move: Move, capturedPiece: Piece) {
+        unmakeNormal(move)
+
+        if (capturedPiece != Piece.NONE) {
+            placePiece(capturedPiece, move.to)
+        }
+    }
+
+    private fun unmakeNormal(move: Move) {
+        val from = move.from
+        val to = move.to
+        val movedPiece = getPiece(to)
+        removePiece(movedPiece, to)
+        placePiece(movedPiece, from)
+    }
+
+    private fun setEnPassantSquareIfDoublePush(from: Square, to: Square) {
+        if (from.rank == ownSide.pawnsFirstRank && to.rank == ownSide.pawnsPushToRank) {
+            enPassantSquare = ownSide.pawnForward(from)
+        }
+    }
+
+    private fun makePromotion(move: Move): HistoryElement {
+        val to = move.to
+        val from = move.from
+        val movedPiece = getPiece(from)
+        val capturedPiece = getPiece(to)
+
+        val historyElement = createHistoryElement(move, capturedPiece)
+
+        if (capturedPiece != Piece.NONE) {
+            removePiece(capturedPiece, to)
+
+            if (capturedPiece.type == PieceType.ROOK) {
+                removeCastlingAbilityIfRookIsAffected(enemySide, to)
+            }
+        }
+
+        removePiece(movedPiece, from)
+        placePiece(move.promoteTo color colorToMove, to)
+        enPassantSquare = Square.NONE
+        return historyElement
+    }
+
+    private fun unmakePromotion(move: Move, capturedPiece: Piece) {
+        placePiece(ownSide.pawnType, move.from)
+        removePiece(move.promoteTo.color(colorToMove), move.to)
+        if (capturedPiece != Piece.NONE) {
+            placePiece(capturedPiece, move.to)
+        }
+    }
+
+    private fun makeEnPassant(move: Move): HistoryElement {
+        movePiece(move.from, move.to)
+        val pawn = enemySide.pawnType
+        val historyElement = createHistoryElement(move, pawn)
+        removePiece(pawn, ownSide.enPassantTarget)
+        enPassantSquare = Square.NONE
+        return historyElement
+    }
+
+    private fun unmakeEnPassant(move: Move, capturedPiece: Piece) {
+        movePiece(move.to, move.from)
+        placePiece(capturedPiece, ownSide.pawnBackward(enPassantSquare))
+    }
+
+    private fun makeCastling(move: Move): HistoryElement {
+        when (move.to.file) {
+            File.G -> ownSide.castleKingSide()
+            File.C -> ownSide.castleQueenSide()
+            else -> throw IllegalArgumentException("Illegal castling square!")
+        }
+
+        val historyElement = createHistoryElement(move, Piece.NONE)
+        enPassantSquare = Square.NONE
+        ownSide.removeCastlingRights()
+        return historyElement
+    }
+
+    private fun unmakeCastling(move: Move) {
+        when (move.to.file) {
+            File.G -> ownSide.reverseCastleKingSide()
+            File.C -> ownSide.reverseCastleQueenSide()
+            else -> throw IllegalArgumentException("Illegal castling square!")
+        }
+    }
+
+    private fun removeCastlingAbilityIfRookIsAffected(side: Side, square: Square) {
+        when (square) {
+            side.kingSideRookSquare -> side.removeKingSideCastlingRights()
+            side.queenSideRookSquare -> side.removeQueenSideCastlingRights()
+            else -> {}
+        }
+    }
+
+    private inline fun createHistoryElement(move: Move, capturedPiece: Piece): HistoryElement =
+        HistoryElement(toStateValue(), move, capturedPiece)
 }

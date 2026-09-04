@@ -186,10 +186,8 @@ open class DefaultChess : DefaultPosition(), Chess {
         }
 
     private fun checkGameState(): GameState {
-        if (isStale()) {
-            val checks = if (isWhiteToMove()) whiteChecks else blackChecks
-
-            if (checks.checkers.isEmpty()) {
+        if (ownSide.legalMoves.isEmpty()) {
+            if (ownSide.checkers.isEmpty()) {
                 return DefaultGameState.STALEMATE
             }
 

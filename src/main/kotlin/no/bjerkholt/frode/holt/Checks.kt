@@ -7,45 +7,36 @@ import no.bjerkholt.frode.holt.piece.knightMoves
 import no.bjerkholt.frode.holt.piece.pinBetween
 import no.bjerkholt.frode.holt.piece.rookAttacks
 
-interface Checks {
+interface CheckCalculator {
 
-    val checkers: Bitboard
-    val mask: Bitboard
+    fun calculateCheckers(): Bitboard
+    fun calculateCheckMask(checkers: Bitboard): Bitboard
 }
 
-class DefaultChecks(
+class DefaultCheckCalculator(
     private val board: Board,
     private val ownSide: Side,
     private val enemySide: Side,
-) : Checks {
+) : CheckCalculator {
 
-    override var checkers: Bitboard = Bitboard()
-    override var mask: Bitboard = Bitboard()
-
-    fun calculate() {
+    override fun calculateCheckers(): Bitboard {
         val ownKingSquare = ownSide.kingSquare
 
-        checkers =
-            (enemySide.pawns and (ownSide.pawnsCapturesLeft(ownSide.king and notLeftFile) or ownSide.pawnsCapturesRight(
-                ownSide.king and notRightFile
-            ))) or
-                    (enemySide.knights and ownSide.kingSquare.knightMoves()) or
-                    ((enemySide.bishops or enemySide.queens) and ownKingSquare.bishopAttacks(board.occupied)) or
-                    ((enemySide.rooks or enemySide.queens) and ownKingSquare.rookAttacks(board.occupied))
+        return (enemySide.pawns and (ownSide.pawnsCapturesLeft(ownSide.king and notLeftFile) or ownSide.pawnsCapturesRight(
+            ownSide.king and notRightFile
+        ))) or
+                (enemySide.knights and ownSide.kingSquare.knightMoves()) or
+                ((enemySide.bishops or enemySide.queens) and ownKingSquare.bishopAttacks(board.occupied)) or
+                ((enemySide.rooks or enemySide.queens) and ownKingSquare.rookAttacks(board.occupied))
+    }
 
-
-        mask = if (checkers.isEmpty()) {
+    override fun calculateCheckMask(checkers: Bitboard): Bitboard {
+        return if (checkers.isEmpty()) {
             Bitboard.full
         } else {
-            val count = checkers.countOneBits()
-
-            if (count >= 2) {
-                Bitboard.empty
-            } else {
-                val sliderCheckers = (board.bishops or board.rooks or board.queens) and checkers
-                if (sliderCheckers.isNotEmpty()) ownSide.kingSquare.pinBetween(sliderCheckers.first())
-                else checkers
-            }
+            val sliderCheckers = (board.bishops or board.rooks or board.queens) and checkers
+            if (sliderCheckers.isNotEmpty()) ownSide.kingSquare.pinBetween(sliderCheckers.first())
+            else checkers
         }
     }
 }
