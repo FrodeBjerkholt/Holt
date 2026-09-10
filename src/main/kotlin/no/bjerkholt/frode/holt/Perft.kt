@@ -22,12 +22,12 @@ class Perft : DefaultPosition() {
 
     fun run(depth: Int): Long {
         if (depth == 1) {
-            return ownSide.legalMoves.count()
+            return legalMoves.size.toLong()
         }
 
         var nodes = 0L
 
-        ownSide.legalMoves.getMoveList().forEach { move ->
+        legalMoves.forEach { move ->
             make(move)
             nodes += run(depth - 1)
             unmake()

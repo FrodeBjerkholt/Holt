@@ -17,8 +17,13 @@
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
 @file:Suppress("NOTHING_TO_INLINE", "OVERRIDE_BY_INLINE")
+@file:OptIn(ExperimentalUnsignedTypes::class)
 
 package no.bjerkholt.frode.holt
+
+import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
+import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
+import no.bjerkholt.frode.holt.piece.*
 
 interface Position : Board, MutableState {
 
@@ -27,29 +32,109 @@ interface Position : Board, MutableState {
 
     val history: History
 
-    val whiteCheckers: Bitboard
-    val blackCheckers: Bitboard
+    val checkers: Bitboard
+    val checkMask: Bitboard
 
-    val whiteCheckMask: Bitboard
-    val blackCheckMask: Bitboard
+    val straightPins: Bitboard
+    val straightPinsInv: Bitboard
+    val diagonalPins: Bitboard
+    val diagonalPinsInv: Bitboard
 
-    val whiteStraightPins: Bitboard
-    val blackStraightPins: Bitboard
+    val kingBanned: Bitboard
 
-    val whiteDiagonalPins: Bitboard
-    val blackDiagonalPins: Bitboard
-
-    val whiteKingBanned: Bitboard
-    val blackKingBanned: Bitboard
-
-    val whiteLegalMoves: LegalMoves
-    val blackLegalMoves: LegalMoves
+    val legalMoves: MoveList
 
     fun make(move: Move)
 
     fun unmake()
 
-    fun calculate()
+    fun givesCheck(move: Move): Boolean
+}
+
+class Calculated {
+    var checkers: Bitboard = Bitboard()
+    var checkMask: Bitboard = Bitboard()
+    var straightPins: Bitboard = Bitboard()
+    var straightPinsInv: Bitboard = Bitboard()
+    var diagonalPins: Bitboard = Bitboard()
+    var diagonalPinsInv: Bitboard = Bitboard()
+    var kingBanned: Bitboard = Bitboard()
+    val legalMoves: MoveList = MoveList()
+    val moveListAppender: (Move) -> Unit = legalMoves::add
+}
+
+class Calculator(
+    private val position: Position,
+    private val ownSide: Side,
+    private val enemySide: Side
+) {
+    private val legalMoveGenerator = LegalMoveGenerator(position, ownSide, enemySide)
+
+    fun calculate(calculated: Calculated) {
+        calculated.checkers = calculateCheckers()
+        calculated.checkMask = calculateCheckMask(calculated.checkers)
+        calculated.straightPins = calculateStraightPins()
+        calculated.straightPinsInv = calculated.straightPins.inv()
+        calculated.diagonalPins = calculateDiagonalPins()
+        calculated.diagonalPinsInv = calculated.diagonalPins.inv()
+        calculated.kingBanned = calculateKingBanned()
+        legalMoveGenerator.appender = calculated.moveListAppender
+        legalMoveGenerator.generate()
+    }
+
+    private inline fun calculateCheckers(): Bitboard =
+        (enemySide.pawns and (ownSide.pawnsCapturesLeft(ownSide.king and notLeftFile) or ownSide.pawnsCapturesRight(
+            ownSide.king and notRightFile
+        ))) or
+                (enemySide.knights and ownSide.kingSquare.knightMoves()) or
+                (enemySide.bishopsAndQueens and ownSide.kingSquare.bishopAttacks(position.occupied)) or
+                (enemySide.rooksAndQueens and ownSide.kingSquare.rookAttacks(position.occupied))
+
+    private inline fun calculateCheckMask(checkers: Bitboard): Bitboard = if (checkers.isEmpty()) {
+        Bitboard.full
+    } else {
+        val sliderCheckers = enemySide.sliders and checkers
+        if (sliderCheckers.isNotEmpty()) ownSide.kingSquare.pinBetween(sliderCheckers.first())
+        else checkers
+    }
+
+    private inline fun calculateDiagonalPins(): Bitboard {
+        val sliders = enemySide.bishopsAndQueens
+        val ownKingSquare = ownSide.kingSquare
+
+        return if ((ownKingSquare.bishopMoves() and sliders).isNotEmpty()) {
+            calculatePinned(
+                ownKingSquare.bishopXRay(position.occupied) and sliders,
+                ownSide.pieces or ownSide.enPassantTargetBit
+            )
+        } else Bitboard()
+    }
+
+    private inline fun calculateStraightPins(): Bitboard {
+        val sliders = enemySide.rooksAndQueens
+        val ownKingSquare = ownSide.kingSquare
+
+        return if ((ownKingSquare.rookMoves() and sliders).isNotEmpty()) {
+            calculatePinned(ownKingSquare.rookXRay(position.occupied) and sliders, ownSide.pieces)
+        } else Bitboard()
+    }
+
+    private inline fun calculatePinned(bitboard: Bitboard, ownPieces: Bitboard): Bitboard = bitboard.merge {
+        val pin = ownSide.kingSquare.pinBetween(it)
+        if ((pin and ownPieces).isNotEmpty()) pin else Bitboard()
+    }
+
+    private inline fun calculateKingBanned(): Bitboard {
+        val sliderCheckers = enemySide.sliders and position.checkers
+
+        return enemySide.kingSquare.kingMoves() or
+                enemySide.knights.merge { it.knightMoves() } or
+                enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
+                enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile) or
+                enemySide.bishopsAndQueens.merge { it.bishopAttacks(position.occupied) } or
+                enemySide.rooksAndQueens.merge { it.rookAttacks(position.occupied) } or
+                sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
+    }
 }
 
 open class DefaultPosition(
@@ -57,38 +142,30 @@ open class DefaultPosition(
     private val board: DefaultBoard = DefaultBoard(),
 ) : Board by board, MutableState by state, Position {
 
+    var depth: Int = 0
+
     val whiteSide: Side = WhiteSide(this)
     val blackSide: Side = BlackSide(this)
+
+    var calculated: Calculated = Calculated()
 
     final override var ownSide: Side = whiteSide
     final override var enemySide: Side = blackSide
 
-    final override val history = History()
+    final override val history: History = History(1000)
+    private val calculations: Array<Calculated> = Array(1000) { Calculated() }
 
-    override var whiteCheckers: Bitboard = Bitboard()
-    override var blackCheckers: Bitboard = Bitboard()
-    override var whiteCheckMask: Bitboard = Bitboard()
-    override var blackCheckMask: Bitboard = Bitboard()
+    final override inline val checkers: Bitboard inline get() = calculated.checkers
+    final override inline val checkMask: Bitboard inline get() = calculated.checkMask
+    final override inline val straightPins: Bitboard inline get() = calculated.straightPins
+    final override inline val straightPinsInv: Bitboard inline get() = calculated.straightPinsInv
+    final override inline val diagonalPins: Bitboard inline get() = calculated.diagonalPins
+    final override inline val diagonalPinsInv: Bitboard inline get() = calculated.diagonalPinsInv
+    final override inline val kingBanned: Bitboard inline get() = calculated.kingBanned
+    final override inline val legalMoves: MoveList inline get() = calculated.legalMoves
 
-    private val whiteCheckCalculator = DefaultCheckCalculator(this, whiteSide, blackSide)
-    private val blackCheckCalculator = DefaultCheckCalculator(this, blackSide, whiteSide)
-
-    override var whiteStraightPins: Bitboard = Bitboard()
-    override var blackStraightPins: Bitboard = Bitboard()
-    override var whiteDiagonalPins: Bitboard = Bitboard()
-    override var blackDiagonalPins: Bitboard = Bitboard()
-
-    private val whitePinsCalculator = DefaultPinsCalculator(this, whiteSide, blackSide)
-    private val blackPinsCalculator = DefaultPinsCalculator(this, blackSide, whiteSide)
-
-    override var whiteKingBanned: Bitboard = Bitboard()
-    override var blackKingBanned: Bitboard = Bitboard()
-
-    private val whiteKingBannedCalculator = DefaultKingBannedCalculator(this, whiteSide, blackSide)
-    private val blackKingBannedCalculator = DefaultKingBannedCalculator(this, blackSide, whiteSide)
-
-    final override val whiteLegalMoves = DefaultLegalMoves(this, whiteSide, blackSide)
-    final override val blackLegalMoves = DefaultLegalMoves(this, blackSide, whiteSide)
+    private val whiteCalculator = Calculator(this, whiteSide, blackSide)
+    private val blackCalculator = Calculator(this, blackSide, whiteSide)
 
     override fun make(move: Move) {
         val moveType = move.type
@@ -101,9 +178,7 @@ open class DefaultPosition(
                 else -> makeCastling(move)
             }
 
-        history.add(historyElement)
-
-        if (historyElement.reversable) {
+        if (historyElement.reversible) {
             incrementHalfMoveClock()
         } else {
             resetHalfMoveClock()
@@ -114,11 +189,13 @@ open class DefaultPosition(
         }
 
         toggleColorToMove()
+
+        history[depth++] = historyElement
         calculate()
     }
 
     override fun unmake() {
-        val historyElement = history.removeLast()
+        val historyElement = history[--depth]
         fromStateValue(historyElement.stateValue)
 
         val move = historyElement.move
@@ -129,21 +206,29 @@ open class DefaultPosition(
             MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement.capturedPiece)
             MoveType.CASTLING -> unmakeCastling(move)
         }
+
+        calculated = calculations[depth]
+        board.calculate()
     }
 
-    final override fun calculate() {
+    override fun givesCheck(move: Move): Boolean {
+        TODO("Not yet implemented")
+    }
+
+    override fun afterSetup() {
+        board.afterSetup()
+        calculate()
+    }
+
+    override fun calculate() {
+        board.calculate()
+        calculated = calculations[depth]
+        calculated.legalMoves.clear()
+
         if (isWhiteToMove()) {
-            whiteCheckers = whiteCheckCalculator.calculateCheckers()
-            whiteCheckMask = whiteCheckCalculator.calculateCheckMask(whiteCheckers)
-            whiteStraightPins = whitePinsCalculator.calculateStraight()
-            whiteDiagonalPins = whitePinsCalculator.calculateDiagonal()
-            whiteKingBanned = whiteKingBannedCalculator.calculate()
+            whiteCalculator.calculate(calculated)
         } else {
-            blackCheckers = blackCheckCalculator.calculateCheckers()
-            blackCheckMask = blackCheckCalculator.calculateCheckMask(blackCheckers)
-            blackStraightPins = blackPinsCalculator.calculateStraight()
-            blackDiagonalPins = blackPinsCalculator.calculateDiagonal()
-            blackKingBanned = blackKingBannedCalculator.calculate()
+            blackCalculator.calculate(calculated)
         }
     }
 
@@ -241,15 +326,13 @@ open class DefaultPosition(
 
         when (movedPiece.type) {
             PieceType.QUEEN,
-            PieceType.KNIGHT -> return historyElement.makeReverable()
+            PieceType.KNIGHT -> historyElement.makeReversible()
 
             PieceType.ROOK,
             PieceType.KING ->
                 if (castlingAbilities != historyElement.stateValue.castlingAbilities) {
-                    return historyElement.makeReverable()
+                    historyElement.makeReversible()
                 }
-
-            else -> {}
         }
 
         return historyElement

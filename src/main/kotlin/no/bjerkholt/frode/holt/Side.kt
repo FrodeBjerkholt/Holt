@@ -33,6 +33,10 @@ interface Side {
     val queens: Bitboard
     val king: Bitboard
 
+    val bishopsAndQueens: Bitboard
+    val rooksAndQueens: Bitboard
+    val sliders: Bitboard
+
     val pawnsFirstRank: Rank
     val pawnsPushToRank: Rank
     val pawnsBeforePromotionRank: Rank
@@ -60,16 +64,6 @@ interface Side {
     val pawnPushDelta: Int
     val pawnCapturesLeftDelta: Int
     val pawnCapturesRightDelta: Int
-
-    val checkers: Bitboard
-    val checkMask: Bitboard
-
-    val straightPins: Bitboard
-    val diagonalPins: Bitboard
-
-    val kingBanned: Bitboard
-
-    val legalMoves: LegalMoves
 
     fun castleKingSide()
 
@@ -136,6 +130,12 @@ value class WhiteSide(val position: Position) : Side {
 
     override inline val king
         inline get() = position.whiteKing
+    override inline val bishopsAndQueens: Bitboard
+        inline get() = position.whiteBishopsAndQueens
+    override inline val rooksAndQueens: Bitboard
+        inline get() = position.whiteRooksAndQueens
+    override inline val sliders: Bitboard
+        inline get() = position.whiteSliders
 
     override inline val pawnsFirstRank: Rank
         inline get() = Rank.TWO
@@ -201,21 +201,6 @@ value class WhiteSide(val position: Position) : Side {
 
     override inline val pawnCapturesRightDelta: Int
         inline get() = 9
-
-    override inline val checkers: Bitboard
-        inline get() = position.whiteCheckers
-    override val checkMask: Bitboard
-        inline get() = position.whiteCheckMask
-
-    override inline val straightPins: Bitboard
-        inline get() = position.whiteStraightPins
-    override inline val diagonalPins: Bitboard
-        inline get() = position.whiteDiagonalPins
-
-    override inline val kingBanned: Bitboard
-        inline get() = position.whiteKingBanned
-    override inline val legalMoves: LegalMoves
-        inline get() = position.whiteLegalMoves
 
     override fun castleKingSide() {
         position.removePiece(Piece.WHITE_KING, kingStartingSquare)
@@ -310,6 +295,12 @@ value class BlackSide(val position: Position) : Side {
 
     override inline val king
         inline get() = position.blackKing
+    override inline val bishopsAndQueens: Bitboard
+        inline get() = position.blackBishopsAndQueens
+    override inline val rooksAndQueens: Bitboard
+        inline get() = position.blackRooksAndQueens
+    override inline val sliders: Bitboard
+        inline get() = position.blackSliders
 
     override inline val pawnsFirstRank: Rank
         inline get() = Rank.SEVEN
@@ -375,21 +366,6 @@ value class BlackSide(val position: Position) : Side {
 
     override inline val pawnCapturesRightDelta: Int
         inline get() = -7
-
-    override inline val checkers: Bitboard
-        inline get() = position.blackCheckers
-    override val checkMask: Bitboard
-        inline get() = position.blackCheckMask
-
-    override inline val straightPins: Bitboard
-        inline get() = position.blackStraightPins
-    override inline val diagonalPins: Bitboard
-        inline get() = position.blackDiagonalPins
-
-    override inline val kingBanned: Bitboard
-        inline get() = position.blackKingBanned
-    override inline val legalMoves: LegalMoves
-        inline get() = position.blackLegalMoves
 
     override fun castleKingSide() {
         position.removePiece(Piece.BLACK_KING, kingStartingSquare)

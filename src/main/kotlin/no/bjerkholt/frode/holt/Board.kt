@@ -20,9 +20,6 @@
 
 package no.bjerkholt.frode.holt
 
-val NO_CHECK = Bitboard(0xFFFFFFFFFFFFFFFFUL.toLong())
-val DOUBLE_CHECK = Bitboard()
-
 interface Board {
 
     val whiteKingStartingSquare: Square
@@ -44,21 +41,12 @@ interface Board {
     val white: Bitboard
     val black: Bitboard
 
-    val whiteKingSquare: Square
-    val blackKingSquare: Square
-
     val pawns: Bitboard
     val knights: Bitboard
     val bishops: Bitboard
     val rooks: Bitboard
     val queens: Bitboard
     val king: Bitboard
-
-    val occupied: Bitboard
-        get() = white or black
-
-    val empty: Bitboard
-        get() = (white or black).inv()
 
     val whitePawns: Bitboard
     val whiteKnights: Bitboard
@@ -73,11 +61,29 @@ interface Board {
     val blackQueens: Bitboard
     val blackKing: Bitboard
 
+    // Calculated
+    val occupied: Bitboard
+    val empty: Bitboard
+    val whiteKingSquare: Square
+    val blackKingSquare: Square
+    val bishopsAndQueens: Bitboard
+    val whiteBishopsAndQueens: Bitboard
+    val blackBishopsAndQueens: Bitboard
+    val rooksAndQueens: Bitboard
+    val whiteRooksAndQueens: Bitboard
+    val blackRooksAndQueens: Bitboard
+    val whiteSliders: Bitboard
+    val blackSliders: Bitboard
+
     fun getPiece(square: Square): Piece
 
     fun placePiece(piece: Piece, square: Square)
 
     fun removePiece(piece: Piece, square: Square)
+
+    fun afterSetup()
+
+    fun calculate()
 
     companion object {
 
@@ -102,39 +108,27 @@ inline fun Board.movePiece(from: Square, to: Square) {
     placePiece(movedPiece, to)
 }
 
-open class DefaultBoard(
-    override val whiteKingStartingSquare: Square = Square.e1,
-    override val blackKingStartingSquare: Square = Square.e8,
-    override val whiteKingSideRookSquare: Square = Square.h1,
-    override val blackKingSideRookSquare: Square = Square.h8,
-    override val whiteQueenSideRookSquare: Square = Square.a1,
-    override val blackQueenSideRookSquare: Square = Square.a8,
-) : Board {
-    override val whiteCastleQueenSideOccupied: Bitboard =
-        whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
-    override val blackCastleQueenSideOccupied: Bitboard =
-        blackQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, blackKingStartingSquare.toBitboard())
-    override val whiteCastleQueenSideAttacked: Bitboard =
-        whiteQueenSideRookSquare
-            .right()
-            .traceUntilBlockerInclusive(Square::right, whiteKingStartingSquare.toBitboard())
-    override val blackCastleQueenSideAttacked: Bitboard =
-        blackQueenSideRookSquare
-            .right()
-            .traceUntilBlockerInclusive(Square::right, blackKingStartingSquare.toBitboard())
-    override val whiteCastleKingSideOccupied: Bitboard =
-        whiteKingStartingSquare.traceUntilBlockerExclusive(Square::right, whiteKingSideRookSquare.toBitboard())
-    override val blackCastleKingSideOccupied: Bitboard =
-        blackKingStartingSquare.traceUntilBlockerExclusive(Square::right, blackKingSideRookSquare.toBitboard())
-    override val whiteCastleKingSideAttacked: Bitboard =
-        whiteKingSideRookSquare.traceUntilBlockerInclusive(Square::left, whiteKingStartingSquare.toBitboard())
-    override val blackCastleKingSideAttacked: Bitboard =
-        blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
+open class DefaultBoard : Board {
+
+    override var whiteKingStartingSquare: Square = Square.NONE
+    override var blackKingStartingSquare: Square = Square.NONE
+    override var whiteKingSideRookSquare: Square = Square.NONE
+    override var blackKingSideRookSquare: Square = Square.NONE
+    override var whiteQueenSideRookSquare: Square = Square.NONE
+    override var blackQueenSideRookSquare: Square = Square.NONE
+
+    override var whiteCastleQueenSideOccupied: Bitboard = Bitboard()
+    override var blackCastleQueenSideOccupied: Bitboard = Bitboard()
+    override var whiteCastleQueenSideAttacked: Bitboard = Bitboard()
+    override var blackCastleQueenSideAttacked: Bitboard = Bitboard()
+    override var whiteCastleKingSideOccupied: Bitboard = Bitboard()
+    override var blackCastleKingSideOccupied: Bitboard = Bitboard()
+    override var whiteCastleKingSideAttacked: Bitboard = Bitboard()
+    override var blackCastleKingSideAttacked: Bitboard = Bitboard()
 
     val colors: BitboardArray = BitboardArray(2)
     val pieceBoards: BitboardArray = BitboardArray(12)
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
-    val kingSquares: SquareArray = SquareArray(2) { Square.NONE }
 
     final override val white: Bitboard
         inline get() = colors[1]
@@ -190,10 +184,19 @@ open class DefaultBoard(
     override val blackKing: Bitboard
         get() = pieceBoards[10]
 
-    final override inline val whiteKingSquare: Square
-        inline get() = kingSquares[1]
-    final override inline val blackKingSquare: Square
-        inline get() = kingSquares[0]
+    // Calculated
+    final override var occupied: Bitboard = Bitboard()
+    final override var empty: Bitboard = Bitboard()
+    final override var whiteKingSquare: Square = Square.NONE
+    final override var blackKingSquare: Square = Square.NONE
+    final override var bishopsAndQueens: Bitboard = Bitboard()
+    final override var whiteBishopsAndQueens: Bitboard = Bitboard()
+    final override var blackBishopsAndQueens: Bitboard = Bitboard()
+    final override var rooksAndQueens: Bitboard = Bitboard()
+    final override var whiteRooksAndQueens: Bitboard = Bitboard()
+    final override var blackRooksAndQueens: Bitboard = Bitboard()
+    final override var whiteSliders: Bitboard = Bitboard()
+    final override var blackSliders: Bitboard = Bitboard()
 
     override fun getPiece(square: Square): Piece {
         return pieces[square.index]
@@ -203,9 +206,6 @@ open class DefaultBoard(
         val bitboard = square.toBitboard()
         val colorIndex = piece.color.index
         colors[colorIndex] = colors[colorIndex] or bitboard
-        if (piece.type == PieceType.KING) {
-            kingSquares[colorIndex] = square
-        }
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
         pieces[square.index] = piece
@@ -215,11 +215,54 @@ open class DefaultBoard(
         val mask = square.toBitboard().inv()
         val colorIndex = piece.color.index
         colors[colorIndex] = colors[colorIndex] and mask
-        if (piece.type == PieceType.KING) {
-            kingSquares[colorIndex] = Square.NONE
-        }
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
         pieces[square.index] = Piece.NONE
+    }
+
+    override fun afterSetup() {
+        whiteKingStartingSquare = whiteKing.square
+        blackKingStartingSquare = blackKing.square
+        whiteKingSideRookSquare = if (whiteRooks.countOneBits() == 2) whiteRooks.last().square else Square.h1
+        blackKingSideRookSquare = if (blackRooks.countOneBits() == 2) blackRooks.last().square else Square.h8
+        whiteQueenSideRookSquare = if (whiteRooks.countOneBits() == 2) whiteRooks.first().square else Square.a1
+        blackQueenSideRookSquare = if (blackRooks.countOneBits() == 2) blackRooks.first().square else Square.a8
+
+        whiteCastleQueenSideOccupied =
+            whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
+        blackCastleQueenSideOccupied =
+            blackQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, blackKingStartingSquare.toBitboard())
+        whiteCastleQueenSideAttacked =
+            whiteQueenSideRookSquare
+                .right()
+                .traceUntilBlockerInclusive(Square::right, whiteKingStartingSquare.toBitboard())
+        blackCastleQueenSideAttacked =
+            blackQueenSideRookSquare
+                .right()
+                .traceUntilBlockerInclusive(Square::right, blackKingStartingSquare.toBitboard())
+        whiteCastleKingSideOccupied =
+            whiteKingStartingSquare.traceUntilBlockerExclusive(Square::right, whiteKingSideRookSquare.toBitboard())
+        blackCastleKingSideOccupied =
+            blackKingStartingSquare.traceUntilBlockerExclusive(Square::right, blackKingSideRookSquare.toBitboard())
+        whiteCastleKingSideAttacked =
+            whiteKingSideRookSquare.traceUntilBlockerInclusive(Square::left, whiteKingStartingSquare.toBitboard())
+        blackCastleKingSideAttacked =
+            blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
+    }
+
+    override fun calculate() {
+        occupied = white or black
+        empty = occupied.inv()
+        whiteKingSquare = whiteKing.square
+        blackKingSquare = blackKing.square
+        bishopsAndQueens = bishops or queens
+        whiteBishopsAndQueens = bishopsAndQueens and white
+        blackBishopsAndQueens = bishopsAndQueens and black
+        rooksAndQueens = rooks or queens
+        whiteRooksAndQueens = rooksAndQueens and white
+        blackRooksAndQueens = rooksAndQueens and black
+        val sliders = bishopsAndQueens or rooksAndQueens
+        whiteSliders = sliders and white
+        blackSliders = sliders and black
     }
 }

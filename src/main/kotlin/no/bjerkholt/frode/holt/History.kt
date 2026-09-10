@@ -30,8 +30,8 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
         capturedPiece: Piece,
     ) : this(
         stateValue.data.toLong() or
-            ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
-            ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
+                ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
+                ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
     )
 
     override inline fun compareTo(other: HistoryElement): Int = data.compareTo(other.data)
@@ -48,10 +48,12 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
             return Piece[index]
         }
 
-    inline val reversable: Boolean
+    inline val reversible: Boolean
         inline get() = (data and REVERSIBLE_BIT) != 0L
 
-    inline fun makeReverable() = HistoryElement(data or REVERSIBLE_BIT)
+    inline fun makeReversible() = HistoryElement(data or REVERSIBLE_BIT)
+
+    inline fun toLong() = data
 
     companion object {
         const val MOVE_SHIFT = 32
@@ -61,42 +63,31 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
     }
 }
 
-class History(val initialCapacity: Int = 50) : Collection<HistoryElement>, RandomAccess {
-    override var size = 0
-    var storage: LongArray = LongArray(initialCapacity)
+@JvmInline
+value class History(val storage: LongArray) : Collection<HistoryElement>, RandomAccess {
 
-    inline operator fun get(index: Int): Bitboard = Bitboard(storage[index])
+    constructor(size: Int) : this(LongArray(size))
 
-    inline operator fun set(index: Int, value: Bitboard) {
+    inline operator fun get(index: Int): HistoryElement = HistoryElement(storage[index])
+
+    inline operator fun set(index: Int, value: HistoryElement) {
         storage[index] = value.toLong()
     }
 
-    inline fun add(element: HistoryElement) {
-        if (size == storage.size) {
-            grow()
-        }
-        storage[size] = element.data
-        ++size
-    }
+    override inline val size: Int
+        inline get() = storage.size
 
-    fun grow() {
-        val oldCapacity: Int = storage.size
-        val newCapacity = oldCapacity + initialCapacity
-        storage = storage.copyOf(newCapacity)
-    }
+    override operator fun iterator(): Iterator<HistoryElement> = Iter(storage)
 
-    fun removeLast(): HistoryElement {
-        return HistoryElement(storage[--size])
-    }
+    override inline fun isEmpty(): Boolean = storage.isEmpty()
 
-    override inline operator fun iterator(): Iterator<HistoryElement> = Iter()
+    private class Iter(private val array: LongArray) : Iterator<HistoryElement> {
+        private var index = 0
 
-    inner class Iter : Iterator<HistoryElement> {
-        var index = 0
+        override inline fun hasNext() = index < array.size
 
-        override inline fun hasNext() = index < size
-
-        override inline fun next() = HistoryElement(storage[index++])
+        override inline fun next() =
+            if (index < array.size) HistoryElement(array[index++]) else throw NoSuchElementException(index.toString())
     }
 
     override inline fun contains(element: HistoryElement): Boolean {
@@ -105,13 +96,5 @@ class History(val initialCapacity: Int = 50) : Collection<HistoryElement>, Rando
 
     override inline fun containsAll(elements: Collection<HistoryElement>): Boolean {
         return elements.all { storage.contains(it.data) }
-    }
-
-    override inline fun isEmpty(): Boolean = this.size == 0
-
-    fun moveList() : MoveList {
-        val moveList = MoveList()
-        this.forEach { moveList.add(it.move) }
-        return moveList
     }
 }

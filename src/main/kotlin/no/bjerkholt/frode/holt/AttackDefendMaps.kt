@@ -101,8 +101,8 @@ class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefend
         val attacks = (square.whitePawnAttacks() and board.blackPawns) or
                 (square.blackPawnAttacks() and board.whitePawns) or
                 (square.knightMoves() and board.knights) or
-                (square.bishopAttacks(occupied) and (board.bishops or board.queens)) or
-                (square.rookAttacks(occupied) and (board.rooks or board.queens)) or
+                (square.bishopAttacks(occupied) and board.bishopsAndQueens) or
+                (square.rookAttacks(occupied) and board.rooksAndQueens) or
                 (square.kingMoves() and board.king) or enPassantAttacks
 
         attacksTo[square] = attacks

@@ -186,8 +186,8 @@ open class DefaultChess : DefaultPosition(), Chess {
         }
 
     private fun checkGameState(): GameState {
-        if (ownSide.legalMoves.isEmpty()) {
-            if (ownSide.checkers.isEmpty()) {
+        if (legalMoves.isEmpty()) {
+            if (checkers.isEmpty()) {
                 return DefaultGameState.STALEMATE
             }
 

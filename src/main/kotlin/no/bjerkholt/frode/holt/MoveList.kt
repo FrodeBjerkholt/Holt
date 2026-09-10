@@ -51,7 +51,7 @@ class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSiz
         storage[size++] = move.data
     }
 
-    fun clear() {
+    inline fun clear() {
         size = 0
     }
 
