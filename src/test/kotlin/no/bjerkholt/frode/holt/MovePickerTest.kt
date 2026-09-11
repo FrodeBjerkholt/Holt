@@ -39,6 +39,8 @@ internal class MovePickerTest :
             return picked
         }
 
+        fun DefaultPosition.moveFor(uci: String): Move = legalMoves.first { it.toString() == uci }
+
         fun DefaultPosition.isTactical(move: Move): Boolean =
             getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION
 
@@ -97,6 +99,93 @@ internal class MovePickerTest :
 
             position.isTactical(picked.first()) shouldEqual false
             picked.takeLast(2).map { it.toString() } shouldEqual listOf("e4e7", "e4d4")
+        }
+
+        test("the transposition move is tried first even when it loses material") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.reset(transpositionMove = position.moveFor("e4d4"))
+
+            picker.next().toString() shouldEqual "e4d4"
+            picker.next().toString() shouldEqual "e4e7"
+        }
+
+        test("a transposition move from another position is ignored") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.reset(transpositionMove = Move.parse("a1a2")) // not legal here
+
+            val picked = generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+
+            picked.first().toString() shouldEqual "e4e7"
+            picked.size shouldEqual position.legalMoves.size
+        }
+
+        test("killers are tried after the winning captures but before the other quiet moves") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.addKiller(position.moveFor("e4h4")) // pushed down to second by the next one
+            picker.addKiller(position.moveFor("e4g4"))
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4e7" // a winning capture still leads
+            picker.next().toString() shouldEqual "e4g4"
+            picker.next().toString() shouldEqual "e4h4"
+            position.isTactical(picker.next()) shouldEqual false
+        }
+
+        test("killers outlive a reset, since they belong to the ply") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.addKiller(position.moveFor("e4g4"))
+
+            repeat(2) {
+                picker.reset()
+                picker.next().toString() shouldEqual "e4e7"
+                picker.next().toString() shouldEqual "e4g4"
+            }
+        }
+
+        test("re-adding the leading killer keeps the other one") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.addKiller(position.moveFor("e4h4"))
+            picker.addKiller(position.moveFor("e4g4"))
+            picker.addKiller(position.moveFor("e4g4")) // already leading, so nothing shifts
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4e7"
+            picker.next().toString() shouldEqual "e4g4"
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        withTests(
+            nameFn = { "a transposition move and killers still hand out every legal move of $it once" },
+            positions,
+        ) { fen ->
+            val position = DefaultPosition()
+            position.load(fen)
+
+            val expected = position.legalMoves.map { it }.sortedBy { it.data }
+
+            val picker = MovePicker(position)
+            picker.addKiller(expected.last())
+            picker.reset(transpositionMove = expected.first())
+
+            val picked = generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+
+            picked.first() shouldEqual expected.first()
+            picked.sortedBy { it.data } shouldEqual expected
         }
 
         test("the picker reports what is left and stops at Move.NONE") {

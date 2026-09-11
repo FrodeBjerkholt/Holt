@@ -21,8 +21,9 @@
 package no.bjerkholt.frode.holt
 
 /**
- * Hands out the legal moves of a position in the order a search wants to try them: captures that win material, then
- * quiet moves, then captures that lose it.
+ * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
+ * then captures that win material, then the killers of this ply, then the remaining quiet moves, and last the captures
+ * that lose material.
  *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first. Whether a
  * capture counts as winning is decided by [seeGreaterOrEqual] against a threshold, so a queen grab that loses the
@@ -43,12 +44,24 @@ class MovePicker(private val position: Position) {
     private var count = 0
     private var index = 0
 
+    private var firstKiller = Move.NONE
+    private var secondKiller = Move.NONE
+
     /** Moves still to be handed out. */
     val remaining: Int
         get() = count - index
 
-    /** Takes the legal moves of the current position and scores them, classifying captures against [threshold]. */
-    fun reset(threshold: Int = 0) {
+    /**
+     * Takes the legal moves of the current position and scores them, classifying captures against [threshold].
+     *
+     * [transpositionMove] is tried first whatever it is, since a move that was best in an earlier search of this
+     * position is the likeliest to cut off again. A move that is not legal here, as happens when a transposition table
+     * entry belongs to a different position, simply never matches and is ignored.
+     *
+     * Killers are deliberately left alone: they belong to the ply rather than to one node, and are what makes them
+     * useful for the siblings searched after this one.
+     */
+    fun reset(threshold: Int = 0, transpositionMove: Move = Move.NONE) {
         val legalMoves = position.legalMoves
 
         count = legalMoves.size
@@ -57,8 +70,21 @@ class MovePicker(private val position: Position) {
         for (i in 0 ..< count) {
             val move = legalMoves[i]
             moves[i] = move.data
-            scores[i] = score(move, threshold)
+            scores[i] = score(move, threshold, transpositionMove)
         }
+    }
+
+    /**
+     * Remembers a quiet move that caused a beta cutoff at this ply, so its siblings try it early.
+     *
+     * The two most recent are kept. A capture passed here would never match, since captures are ordered on the
+     * material they win before killers are consulted.
+     */
+    fun addKiller(move: Move) {
+        if (move == firstKiller) return
+
+        secondKiller = firstKiller
+        firstKiller = move
     }
 
     /** The next best move, or [Move.NONE] once every move has been handed out. */
@@ -84,13 +110,21 @@ class MovePicker(private val position: Position) {
         return Move(moves[index++])
     }
 
-    private fun score(move: Move, threshold: Int): Int {
+    private fun score(move: Move, threshold: Int, transpositionMove: Move): Int {
+        if (move == transpositionMove) return TRANSPOSITION
+
         val moveType = move.type
         val enPassant = moveType == MoveType.EN_PASSANT
         val promotion = moveType == MoveType.PROMOTION
         val captured = position.getPiece(move.to)
 
-        if (captured == Piece.NONE && !enPassant && !promotion) return QUIET
+        if (captured == Piece.NONE && !enPassant && !promotion) {
+            return when (move) {
+                firstKiller -> KILLER + 1
+                secondKiller -> KILLER
+                else -> QUIET
+            }
+        }
 
         val victim = if (enPassant) PieceValues[PieceType.PAWN] else PieceValues[captured.type]
         val attacker = PieceValues[position.getPiece(move.from).type]
@@ -105,7 +139,11 @@ class MovePicker(private val position: Position) {
         /** Weighted so the victim decides the order and the attacker only breaks ties. */
         const val VICTIM_WEIGHT = 16
 
+        // Far enough apart that no victim and attacker combination can carry a move out of its
+        // band.
+        const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
+        const val KILLER = 1 shl 16
         const val QUIET = 0
         const val LOSING = -(1 shl 20)
     }
