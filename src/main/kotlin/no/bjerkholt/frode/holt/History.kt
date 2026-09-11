@@ -30,8 +30,8 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
         capturedPiece: Piece,
     ) : this(
         stateValue.data.toLong() or
-                ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
-                ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
+            ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
+            ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
     )
 
     override inline fun compareTo(other: HistoryElement): Int = data.compareTo(other.data)

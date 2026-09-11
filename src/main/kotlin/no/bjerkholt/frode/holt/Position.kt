@@ -60,14 +60,9 @@ class Calculated {
     var diagonalPinsInv: Bitboard = Bitboard()
     var kingBanned: Bitboard = Bitboard()
     val legalMoves: MoveList = MoveList()
-    val moveListAppender: (Move) -> Unit = legalMoves::add
 }
 
-class Calculator(
-    private val position: Position,
-    private val ownSide: Side,
-    private val enemySide: Side
-) {
+class Calculator(private val position: Position, private val ownSide: Side, private val enemySide: Side) {
     private val legalMoveGenerator = LegalMoveGenerator(position, ownSide, enemySide)
 
     fun calculate(calculated: Calculated) {
@@ -78,25 +73,25 @@ class Calculator(
         calculated.diagonalPins = calculateDiagonalPins()
         calculated.diagonalPinsInv = calculated.diagonalPins.inv()
         calculated.kingBanned = calculateKingBanned()
-        legalMoveGenerator.appender = calculated.moveListAppender
+        legalMoveGenerator.moveList = calculated.legalMoves
         legalMoveGenerator.generate()
     }
 
     private inline fun calculateCheckers(): Bitboard =
-        (enemySide.pawns and (ownSide.pawnsCapturesLeft(ownSide.king and notLeftFile) or ownSide.pawnsCapturesRight(
-            ownSide.king and notRightFile
-        ))) or
-                (enemySide.knights and ownSide.kingSquare.knightMoves()) or
-                (enemySide.bishopsAndQueens and ownSide.kingSquare.bishopAttacks(position.occupied)) or
-                (enemySide.rooksAndQueens and ownSide.kingSquare.rookAttacks(position.occupied))
+        (enemySide.pawns and
+            (ownSide.pawnsCapturesLeft(ownSide.king and notLeftFile) or
+                ownSide.pawnsCapturesRight(ownSide.king and notRightFile))) or
+            (enemySide.knights and ownSide.kingSquare.knightMoves()) or
+            (enemySide.bishopsAndQueens and ownSide.kingSquare.bishopAttacks(position.occupied)) or
+            (enemySide.rooksAndQueens and ownSide.kingSquare.rookAttacks(position.occupied))
 
-    private inline fun calculateCheckMask(checkers: Bitboard): Bitboard = if (checkers.isEmpty()) {
-        Bitboard.full
-    } else {
-        val sliderCheckers = enemySide.sliders and checkers
-        if (sliderCheckers.isNotEmpty()) ownSide.kingSquare.pinBetween(sliderCheckers.first())
-        else checkers
-    }
+    private inline fun calculateCheckMask(checkers: Bitboard): Bitboard =
+        if (checkers.isEmpty()) {
+            Bitboard.full
+        } else {
+            val sliderCheckers = enemySide.sliders and checkers
+            if (sliderCheckers.isNotEmpty()) ownSide.kingSquare.pinBetween(sliderCheckers.first()) else checkers
+        }
 
     private inline fun calculateDiagonalPins(): Bitboard {
         val sliders = enemySide.bishopsAndQueens
@@ -105,7 +100,7 @@ class Calculator(
         return if ((ownKingSquare.bishopMoves() and sliders).isNotEmpty()) {
             calculatePinned(
                 ownKingSquare.bishopXRay(position.occupied) and sliders,
-                ownSide.pieces or ownSide.enPassantTargetBit
+                ownSide.pieces or ownSide.enPassantTargetBit,
             )
         } else Bitboard()
     }
@@ -119,21 +114,22 @@ class Calculator(
         } else Bitboard()
     }
 
-    private inline fun calculatePinned(bitboard: Bitboard, ownPieces: Bitboard): Bitboard = bitboard.merge {
-        val pin = ownSide.kingSquare.pinBetween(it)
-        if ((pin and ownPieces).isNotEmpty()) pin else Bitboard()
-    }
+    private inline fun calculatePinned(bitboard: Bitboard, ownPieces: Bitboard): Bitboard =
+        bitboard.merge {
+            val pin = ownSide.kingSquare.pinBetween(it)
+            if ((pin and ownPieces).isNotEmpty()) pin else Bitboard()
+        }
 
     private inline fun calculateKingBanned(): Bitboard {
         val sliderCheckers = enemySide.sliders and position.checkers
 
         return enemySide.kingSquare.kingMoves() or
-                enemySide.knights.merge { it.knightMoves() } or
-                enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
-                enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile) or
-                enemySide.bishopsAndQueens.merge { it.bishopAttacks(position.occupied) } or
-                enemySide.rooksAndQueens.merge { it.rookAttacks(position.occupied) } or
-                sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
+            enemySide.knights.merge { it.knightMoves() } or
+            enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
+            enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile) or
+            enemySide.bishopsAndQueens.merge { it.bishopAttacks(position.occupied) } or
+            enemySide.rooksAndQueens.merge { it.rookAttacks(position.occupied) } or
+            sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
     }
 }
 
@@ -155,14 +151,29 @@ open class DefaultPosition(
     final override val history: History = History(1000)
     private val calculations: Array<Calculated> = Array(1000) { Calculated() }
 
-    final override inline val checkers: Bitboard inline get() = calculated.checkers
-    final override inline val checkMask: Bitboard inline get() = calculated.checkMask
-    final override inline val straightPins: Bitboard inline get() = calculated.straightPins
-    final override inline val straightPinsInv: Bitboard inline get() = calculated.straightPinsInv
-    final override inline val diagonalPins: Bitboard inline get() = calculated.diagonalPins
-    final override inline val diagonalPinsInv: Bitboard inline get() = calculated.diagonalPinsInv
-    final override inline val kingBanned: Bitboard inline get() = calculated.kingBanned
-    final override inline val legalMoves: MoveList inline get() = calculated.legalMoves
+    final override inline val checkers: Bitboard
+        inline get() = calculated.checkers
+
+    final override inline val checkMask: Bitboard
+        inline get() = calculated.checkMask
+
+    final override inline val straightPins: Bitboard
+        inline get() = calculated.straightPins
+
+    final override inline val straightPinsInv: Bitboard
+        inline get() = calculated.straightPinsInv
+
+    final override inline val diagonalPins: Bitboard
+        inline get() = calculated.diagonalPins
+
+    final override inline val diagonalPinsInv: Bitboard
+        inline get() = calculated.diagonalPinsInv
+
+    final override inline val kingBanned: Bitboard
+        inline get() = calculated.kingBanned
+
+    final override inline val legalMoves: MoveList
+        inline get() = calculated.legalMoves
 
     private val whiteCalculator = Calculator(this, whiteSide, blackSide)
     private val blackCalculator = Calculator(this, blackSide, whiteSide)
@@ -287,7 +298,7 @@ open class DefaultPosition(
 
     private fun pawnCanEnPassantCapture(square: Square, piece: Piece): Boolean {
         return (square.file != File.A && getPiece(square.left()) == piece) ||
-                (square.file != File.H && getPiece(square.right()) == piece)
+            (square.file != File.H && getPiece(square.right()) == piece)
     }
 
     override fun toString(): String {
@@ -327,7 +338,6 @@ open class DefaultPosition(
         when (movedPiece.type) {
             PieceType.QUEEN,
             PieceType.KNIGHT -> historyElement.makeReversible()
-
             PieceType.ROOK,
             PieceType.KING ->
                 if (castlingAbilities != historyElement.stateValue.castlingAbilities) {

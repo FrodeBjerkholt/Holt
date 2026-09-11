@@ -23,7 +23,9 @@ package no.bjerkholt.frode.holt
 @OptIn(ExperimentalUnsignedTypes::class)
 class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSize)) : Collection<Move>, RandomAccess {
 
-    constructor(moves: Collection<Move>) : this(moves.size) { moves.forEach { add(it) }}
+    constructor(moves: Collection<Move>) : this(moves.size) {
+        moves.forEach { add(it) }
+    }
 
     override var size = 0
 

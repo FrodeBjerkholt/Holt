@@ -26,9 +26,11 @@ class Perft : DefaultPosition() {
         }
 
         var nodes = 0L
+        val moves = legalMoves
+        val count = moves.size
 
-        legalMoves.forEach { move ->
-            make(move)
+        for (i in 0 ..< count) {
+            make(moves[i])
             nodes += run(depth - 1)
             unmake()
         }

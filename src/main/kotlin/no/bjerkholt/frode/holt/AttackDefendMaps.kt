@@ -23,6 +23,7 @@ import no.bjerkholt.frode.holt.piece.*
 interface AttackDefendMaps {
 
     fun attacksFrom(square: Square): Bitboard
+
     fun attacksTo(square: Square): Bitboard
 }
 
@@ -56,10 +57,11 @@ class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefend
     }
 
     override fun setEnPassantSquare(square: Square) {
-        enPassantAttacks = if (square != Square.NONE) (
-                if (square.rank == Rank.SIX) square.blackPawnAttacks() and board.whitePawns
-                else square.whitePawnAttacks() and board.blackPawns
-                ) else Bitboard()
+        enPassantAttacks =
+            if (square != Square.NONE)
+                (if (square.rank == Rank.SIX) square.blackPawnAttacks() and board.whitePawns
+                else square.whitePawnAttacks() and board.blackPawns)
+            else Bitboard()
     }
 
     private fun getAttacksFrom(piece: Piece, square: Square): Bitboard {
@@ -77,36 +79,38 @@ class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefend
     override fun attacksFrom(square: Square): Bitboard {
         val bit = square.toBitboard()
 
-//        if ((cachedFrom and bit).isNotEmpty()) {
-//            return attacksFrom[square]
-//        }
+        //        if ((cachedFrom and bit).isNotEmpty()) {
+        //            return attacksFrom[square]
+        //        }
 
         val piece = board.getPiece(square)
         val attacks = getAttacksFrom(piece, square)
 
         attacksFrom[square] = attacks
-//        cachedFrom = cachedFrom or bit
+        //        cachedFrom = cachedFrom or bit
         return attacks
     }
 
     override fun attacksTo(square: Square): Bitboard {
         val bit = square.toBitboard()
 
-//        if ((cachedTo and bit).isNotEmpty()) {
-//            return attacksTo[square]
-//        }
+        //        if ((cachedTo and bit).isNotEmpty()) {
+        //            return attacksTo[square]
+        //        }
 
         val occupied = board.occupied
 
-        val attacks = (square.whitePawnAttacks() and board.blackPawns) or
+        val attacks =
+            (square.whitePawnAttacks() and board.blackPawns) or
                 (square.blackPawnAttacks() and board.whitePawns) or
                 (square.knightMoves() and board.knights) or
                 (square.bishopAttacks(occupied) and board.bishopsAndQueens) or
                 (square.rookAttacks(occupied) and board.rooksAndQueens) or
-                (square.kingMoves() and board.king) or enPassantAttacks
+                (square.kingMoves() and board.king) or
+                enPassantAttacks
 
         attacksTo[square] = attacks
-//        cachedTo = cachedTo or bit
+        //        cachedTo = cachedTo or bit
         return attacks
     }
 }

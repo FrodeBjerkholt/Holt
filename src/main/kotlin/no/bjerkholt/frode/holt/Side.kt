@@ -130,10 +130,13 @@ value class WhiteSide(val position: Position) : Side {
 
     override inline val king
         inline get() = position.whiteKing
+
     override inline val bishopsAndQueens: Bitboard
         inline get() = position.whiteBishopsAndQueens
+
     override inline val rooksAndQueens: Bitboard
         inline get() = position.whiteRooksAndQueens
+
     override inline val sliders: Bitboard
         inline get() = position.whiteSliders
 
@@ -158,7 +161,8 @@ value class WhiteSide(val position: Position) : Side {
 
     override inline val enPassantTargetBit: Bitboard
         get() =
-            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.blackPawnForward.toBitboard() else Bitboard()
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.blackPawnForward.toBitboard()
+            else Bitboard()
 
     override inline val kingStartingSquare: Square
         inline get() = position.whiteKingStartingSquare
@@ -295,10 +299,13 @@ value class BlackSide(val position: Position) : Side {
 
     override inline val king
         inline get() = position.blackKing
+
     override inline val bishopsAndQueens: Bitboard
         inline get() = position.blackBishopsAndQueens
+
     override inline val rooksAndQueens: Bitboard
         inline get() = position.blackRooksAndQueens
+
     override inline val sliders: Bitboard
         inline get() = position.blackSliders
 
@@ -323,7 +330,8 @@ value class BlackSide(val position: Position) : Side {
 
     override inline val enPassantTargetBit: Bitboard
         get() =
-            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.whitePawnForward.toBitboard() else Bitboard()
+            if (position.enPassantSquare != Square.NONE) position.enPassantSquare.whitePawnForward.toBitboard()
+            else Bitboard()
 
     override inline val kingStartingSquare: Square
         inline get() = position.blackKingStartingSquare

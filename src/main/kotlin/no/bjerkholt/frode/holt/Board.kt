@@ -132,19 +132,25 @@ open class DefaultBoard : Board {
 
     final override val white: Bitboard
         inline get() = colors[1]
+
     final override val black: Bitboard
         inline get() = colors[0]
 
     final override val pawns: Bitboard
         inline get() = pieceBoards[0] or pieceBoards[1]
+
     final override val knights: Bitboard
         inline get() = pieceBoards[2] or pieceBoards[3]
+
     final override val bishops: Bitboard
         inline get() = pieceBoards[4] or pieceBoards[5]
+
     final override val rooks: Bitboard
         inline get() = pieceBoards[6] or pieceBoards[7]
+
     final override val queens: Bitboard
         inline get() = pieceBoards[8] or pieceBoards[9]
+
     final override val king: Bitboard
         inline get() = pieceBoards[10] or pieceBoards[11]
 

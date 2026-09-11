@@ -40,10 +40,10 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
     }
 
     inline val index: Int
-        inline get() = DeBruijn.toIndex(this)
+        inline get() = data.countTrailingZeroBits()
 
     inline val square: Square
-        inline get() = DeBruijn.toSquare(this)
+        inline get() = Square(data.countTrailingZeroBits())
 
     inline fun toInt(): Int = data.toInt()
 
@@ -103,7 +103,9 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline fun leftDown(): Bitboard = Bitboard(data ushr 9)
 
-    inline fun isMultipleOneBits(): Boolean { return (data and (data - 1)) != 0L; }
+    inline fun isMultipleOneBits(): Boolean {
+        return (data and (data - 1)) != 0L
+    }
 
     inline fun countOneBits(): Int = data.countOneBits()
 

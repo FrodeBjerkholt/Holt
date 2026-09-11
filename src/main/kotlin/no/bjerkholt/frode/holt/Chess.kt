@@ -32,28 +32,16 @@ interface GameState {
 data class DefaultGameState(
     override val finished: Boolean = false,
     override val result: GameResult? = null,
-    override val endReason: GameEndReason? = null
+    override val endReason: GameEndReason? = null,
 ) : GameState {
     companion object {
         val ONGOING = DefaultGameState()
-        val WHITE_WIN = DefaultGameState(
-            true, GameResult.WHITE_WON, GameEndReason.CHECKMATE
-        )
-        val BLACK_WIN = DefaultGameState(
-            true, GameResult.BLACK_WON, GameEndReason.CHECKMATE
-        )
-        val STALEMATE = DefaultGameState(
-            true, GameResult.DRAW, GameEndReason.STALEMATE
-        )
-        val MOVE_CLOCK_RULE = DefaultGameState(
-            true, GameResult.DRAW, GameEndReason.MOVE_CLOCK_RULE
-        )
-        val REPETITION = DefaultGameState(
-            true, GameResult.DRAW, GameEndReason.REPETITION
-        )
-        val INSUFFICIENT_MATERIAL = DefaultGameState(
-            true, GameResult.DRAW, GameEndReason.INSUFFICIENT_MATERIAL
-        )
+        val WHITE_WIN = DefaultGameState(true, GameResult.WHITE_WON, GameEndReason.CHECKMATE)
+        val BLACK_WIN = DefaultGameState(true, GameResult.BLACK_WON, GameEndReason.CHECKMATE)
+        val STALEMATE = DefaultGameState(true, GameResult.DRAW, GameEndReason.STALEMATE)
+        val MOVE_CLOCK_RULE = DefaultGameState(true, GameResult.DRAW, GameEndReason.MOVE_CLOCK_RULE)
+        val REPETITION = DefaultGameState(true, GameResult.DRAW, GameEndReason.REPETITION)
+        val INSUFFICIENT_MATERIAL = DefaultGameState(true, GameResult.DRAW, GameEndReason.INSUFFICIENT_MATERIAL)
     }
 }
 
