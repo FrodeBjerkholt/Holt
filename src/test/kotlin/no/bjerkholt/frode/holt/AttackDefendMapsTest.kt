@@ -102,10 +102,7 @@ private class PositionWithAttackDefendMaps : DefaultPosition() {
         attackDefendMaps.removePiece(piece, square)
     }
 
-    override inline var enPassantSquare: Square
-        inline get() = super.enPassantSquare
-        inline set(value) {
-            super.enPassantSquare = value
-            attackDefendMaps.setEnPassantSquare(super.enPassantSquare)
-        }
+    override fun onEnPassantSquareChanged(old: Square, new: Square) {
+        attackDefendMaps.setEnPassantSquare(new)
+    }
 }

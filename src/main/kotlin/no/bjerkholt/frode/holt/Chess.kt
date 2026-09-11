@@ -105,63 +105,21 @@ open class DefaultChess : DefaultPosition(), Chess {
         polyglot = polyglot.togglePiece(square, piece)
     }
 
-    override var colorToMove: Color
-        get() = super.colorToMove
-        set(value) {
-            if (value != super.colorToMove) polyglot = polyglot.toggleColor()
-            super.colorToMove = value
+    override fun onColorToMoveChanged(old: Color, new: Color) {
+        polyglot = polyglot.toggleColor()
+    }
+
+    override fun onCastlingAbilitiesChanged(old: CastlingAbilities, new: CastlingAbilities) {
+        CastlingAbilities.difference(new, old).forEach { polyglot = polyglot.toggleCastlingAbility(it) }
+    }
+
+    override fun onEnPassantSquareChanged(old: Square, new: Square) {
+        if (old != Square.NONE) {
+            polyglot = polyglot.toggleEnPassant(old)
         }
-
-    override var castlingAbilities: CastlingAbilities
-        get() = super.castlingAbilities
-        set(value) {
-            CastlingAbilities.difference(value, super.castlingAbilities).forEach {
-                polyglot = polyglot.toggleCastlingAbility(it)
-            }
-            super.castlingAbilities = value
+        if (new != Square.NONE) {
+            polyglot = polyglot.toggleEnPassant(new)
         }
-
-    override var enPassantSquare: Square
-        get() = super.enPassantSquare
-        set(value) {
-            val old = super.enPassantSquare
-
-            if (value != old) {
-                if (old != Square.NONE) {
-                    polyglot = polyglot.toggleEnPassant(old)
-                }
-                super.enPassantSquare = value
-                val new = super.enPassantSquare
-
-                if (new != Square.NONE) {
-                    polyglot = polyglot.toggleEnPassant(new)
-                }
-            }
-        }
-
-    override fun fromStateValue(value: StateValue) {
-
-        if (value.colorToMove != super.colorToMove) {
-            polyglot = polyglot.toggleColor()
-        }
-
-        CastlingAbilities.difference(value.castlingAbilities, super.castlingAbilities).forEach {
-            polyglot = polyglot.toggleCastlingAbility(it)
-        }
-
-        val old = super.enPassantSquare
-        val new = value.enPassantSquare
-
-        if (new != old) {
-            if (new != Square.NONE) {
-                polyglot = polyglot.toggleEnPassant(new)
-            }
-            if (old != Square.NONE) {
-                polyglot = polyglot.toggleEnPassant(old)
-            }
-        }
-
-        super.fromStateValue(value)
     }
 
     override val gameState: GameState

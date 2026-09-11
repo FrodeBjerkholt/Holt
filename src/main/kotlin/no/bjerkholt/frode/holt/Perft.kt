@@ -38,3 +38,31 @@ class Perft : DefaultPosition() {
         return nodes
     }
 }
+
+/**
+ * Perft over the full [Chess] implementation, so move generation is measured with the incremental Polyglot hashing and
+ * game state tracking that a real game carries.
+ *
+ * The loop is repeated rather than shared with [Perft] so that each class binds `make`/`unmake`/`legalMoves` to its
+ * own concrete type, exactly as a caller of that class would.
+ */
+class ChessPerft : DefaultChess() {
+
+    fun run(depth: Int): Long {
+        if (depth == 1) {
+            return legalMoves.size.toLong()
+        }
+
+        var nodes = 0L
+        val moves = legalMoves
+        val count = moves.size
+
+        for (i in 0 ..< count) {
+            make(moves[i])
+            nodes += run(depth - 1)
+            unmake()
+        }
+
+        return nodes
+    }
+}

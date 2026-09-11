@@ -40,8 +40,6 @@ interface Position : Board, MutableState {
     val diagonalPins: Bitboard
     val diagonalPinsInv: Bitboard
 
-    val kingBanned: Bitboard
-
     val legalMoves: MoveList
 
     fun make(move: Move)
@@ -58,7 +56,6 @@ class Calculated {
     var straightPinsInv: Bitboard = Bitboard()
     var diagonalPins: Bitboard = Bitboard()
     var diagonalPinsInv: Bitboard = Bitboard()
-    var kingBanned: Bitboard = Bitboard()
     val legalMoves: MoveList = MoveList()
 }
 
@@ -72,7 +69,6 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         calculated.straightPinsInv = calculated.straightPins.inv()
         calculated.diagonalPins = calculateDiagonalPins()
         calculated.diagonalPinsInv = calculated.diagonalPins.inv()
-        calculated.kingBanned = calculateKingBanned()
         legalMoveGenerator.moveList = calculated.legalMoves
         legalMoveGenerator.generate()
     }
@@ -94,43 +90,29 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         }
 
     private inline fun calculateDiagonalPins(): Bitboard {
-        val sliders = enemySide.bishopsAndQueens
-        val ownKingSquare = ownSide.kingSquare
+        val snipers = ownSide.kingSquare.bishopMoves() and enemySide.bishopsAndQueens
 
-        return if ((ownKingSquare.bishopMoves() and sliders).isNotEmpty()) {
-            calculatePinned(
-                ownKingSquare.bishopXRay(position.occupied) and sliders,
-                ownSide.pieces or ownSide.enPassantTargetBit,
-            )
+        return if (snipers.isNotEmpty()) {
+            calculatePinned(snipers, ownSide.pieces or ownSide.enPassantTargetBit)
         } else Bitboard()
     }
 
     private inline fun calculateStraightPins(): Bitboard {
-        val sliders = enemySide.rooksAndQueens
-        val ownKingSquare = ownSide.kingSquare
+        val snipers = ownSide.kingSquare.rookMoves() and enemySide.rooksAndQueens
 
-        return if ((ownKingSquare.rookMoves() and sliders).isNotEmpty()) {
-            calculatePinned(ownKingSquare.rookXRay(position.occupied) and sliders, ownSide.pieces)
-        } else Bitboard()
+        return if (snipers.isNotEmpty()) calculatePinned(snipers, ownSide.pieces) else Bitboard()
     }
 
-    private inline fun calculatePinned(bitboard: Bitboard, ownPieces: Bitboard): Bitboard =
-        bitboard.merge {
-            val pin = ownSide.kingSquare.pinBetween(it)
-            if ((pin and ownPieces).isNotEmpty()) pin else Bitboard()
+    /**
+     * A sniper is an enemy slider lined up with our king. It pins whatever stands between it and the king, as long as
+     * that piece is the only one on the ray.
+     */
+    private inline fun calculatePinned(snipers: Bitboard, ownPieces: Bitboard): Bitboard =
+        snipers.merge { sniper ->
+            val ray = ownSide.kingSquare.pinBetween(sniper)
+            val between = (ray and position.occupied) xor sniper
+            if (!between.isMultipleOneBits() && (between and ownPieces).isNotEmpty()) ray else Bitboard()
         }
-
-    private inline fun calculateKingBanned(): Bitboard {
-        val sliderCheckers = enemySide.sliders and position.checkers
-
-        return enemySide.kingSquare.kingMoves() or
-            enemySide.knights.merge { it.knightMoves() } or
-            enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
-            enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile) or
-            enemySide.bishopsAndQueens.merge { it.bishopAttacks(position.occupied) } or
-            enemySide.rooksAndQueens.merge { it.rookAttacks(position.occupied) } or
-            sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
-    }
 }
 
 open class DefaultPosition(
@@ -168,9 +150,6 @@ open class DefaultPosition(
 
     final override inline val diagonalPinsInv: Bitboard
         inline get() = calculated.diagonalPinsInv
-
-    final override inline val kingBanned: Bitboard
-        inline get() = calculated.kingBanned
 
     final override inline val legalMoves: MoveList
         inline get() = calculated.legalMoves
@@ -243,16 +222,53 @@ open class DefaultPosition(
         }
     }
 
-    override fun fromStateValue(value: StateValue) {
+    /**
+     * Called just before the side to move changes. Subclasses that need to observe state changes hook in here rather
+     * than overriding the properties: overriding a property to intercept writes makes every *read* of it virtual too,
+     * and these are read while generating moves.
+     */
+    protected open fun onColorToMoveChanged(old: Color, new: Color) {}
+
+    /** Called just before the castling abilities change. See [onColorToMoveChanged]. */
+    protected open fun onCastlingAbilitiesChanged(old: CastlingAbilities, new: CastlingAbilities) {}
+
+    /** Called just before the en passant square changes, with the value as actually stored. */
+    protected open fun onEnPassantSquareChanged(old: Square, new: Square) {}
+
+    final override fun fromStateValue(value: StateValue) {
+        val current = state.toStateValue()
+
+        if (value.colorToMove != current.colorToMove) {
+            onColorToMoveChanged(current.colorToMove, value.colorToMove)
+        }
+
+        if (value.castlingAbilities != current.castlingAbilities) {
+            onCastlingAbilitiesChanged(current.castlingAbilities, value.castlingAbilities)
+        }
+
+        if (value.enPassantSquare != current.enPassantSquare) {
+            onEnPassantSquareChanged(current.enPassantSquare, value.enPassantSquare)
+        }
+
         state.fromStateValue(value)
         setSides(value.colorToMove)
     }
 
-    override var colorToMove: Color
+    final override var colorToMove: Color
         get() = state.colorToMove
         set(value) {
+            val old = state.colorToMove
+            if (value != old) onColorToMoveChanged(old, value)
             state.colorToMove = value
             setSides(value)
+        }
+
+    final override var castlingAbilities: CastlingAbilities
+        get() = state.castlingAbilities
+        set(value) {
+            val old = state.castlingAbilities
+            if (value != old) onCastlingAbilitiesChanged(old, value)
+            state.castlingAbilities = value
         }
 
     private fun setSides(value: Color) {
@@ -265,7 +281,9 @@ open class DefaultPosition(
         }
     }
 
-    override fun toggleColorToMove() {
+    final override fun toggleColorToMove() {
+        val old = state.colorToMove
+        onColorToMoveChanged(old, if (old == Color.WHITE) Color.BLACK else Color.WHITE)
         state.toggleColorToMove()
         switchSide()
     }
@@ -276,7 +294,7 @@ open class DefaultPosition(
         enemySide = tmp
     }
 
-    override var enPassantSquare: Square
+    final override var enPassantSquare: Square
         get() = state.enPassantSquare
         set(value) {
             var new = Square.NONE
@@ -293,7 +311,12 @@ open class DefaultPosition(
                 }
             }
 
-            state.enPassantSquare = new
+            val old = state.enPassantSquare
+
+            if (new != old) {
+                onEnPassantSquareChanged(old, new)
+                state.enPassantSquare = new
+            }
         }
 
     private fun pawnCanEnPassantCapture(square: Square, piece: Piece): Boolean {

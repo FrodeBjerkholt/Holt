@@ -32,12 +32,6 @@ object Rook {
                 createAttack(square, blockers)
             }
         }
-    val xrays =
-        Array(64) { index ->
-            Magic.createMagicLookup(Square[index], relevantBlockers(Square[index])) { square, blockers ->
-                createXray(square, blockers)
-            }
-        }
 
     private fun createMoveMask(square: Square): Bitboard {
         return square.trace(Square::up) or
@@ -59,13 +53,6 @@ object Rook {
             square.traceUntilBlockerInclusive(Square::left, blockers) or
             square.traceUntilBlockerInclusive(Square::right, blockers))
     }
-
-    private fun createXray(square: Square, blockers: Bitboard): Bitboard {
-        return (square.traceUntilSecondBlockerInclusive(Square::up, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::down, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::left, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::right, blockers))
-    }
 }
 
 inline fun Square.rookMoves() = Rook.moves[index]
@@ -73,5 +60,3 @@ inline fun Square.rookMoves() = Rook.moves[index]
 inline fun Square.rookAttacks(blockers: Bitboard) = Rook.attacks[index].lookup(blockers)
 
 inline fun Bitboard.rookAttacks(blockers: Bitboard) = Rook.attacks[index].lookup(blockers)
-
-inline fun Square.rookXRay(blockers: Bitboard) = Rook.xrays[index].lookup(blockers)

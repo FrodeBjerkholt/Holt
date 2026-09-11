@@ -234,6 +234,10 @@ value class WhiteSide(val position: Position) : Side {
         position.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
+    // Read through the packed state rather than the castlingAbilities property: subclasses override
+    // that property to
+    // hook writes, which makes the call site polymorphic and stops it inlining on this move
+    // generation hot path.
     override inline fun canCastleKingSide(): Boolean =
         position.castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)
 

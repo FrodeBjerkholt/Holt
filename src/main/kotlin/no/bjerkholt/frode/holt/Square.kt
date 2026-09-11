@@ -124,25 +124,6 @@ value class Square(val index: Int) : Comparable<Square> {
         return mask
     }
 
-    fun traceUntilSecondBlockerInclusive(operator: (Square) -> Square, blockers: Bitboard): Bitboard {
-        var mask = Bitboard()
-        var firstBlockerEncountered = false
-        var square: Square = operator(this)
-
-        while (square != NONE) {
-            mask = mask or square.toBitboard()
-            if (blockers contains square) {
-                if (firstBlockerEncountered) {
-                    break
-                }
-                firstBlockerEncountered = true
-            }
-            square = operator(square)
-        }
-
-        return mask
-    }
-
     fun traceUntilBlockerExclusive(operator: (Square) -> Square, blockers: Bitboard): Bitboard {
         var mask = Bitboard()
         var square: Square = operator(this)

@@ -67,13 +67,26 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         val ownKingMoves = ownSide.kingSquare.kingMoves() and targetSquares and enemyKingMoves.inv()
 
         if (ownKingMoves.isNotEmpty()) {
-            val ownKingBanned = position.kingBanned
+            val ownKingBanned = kingBanned()
             normalMoves(ownSide.kingSquare, ownKingMoves and ownKingBanned.inv())
 
             if (position.checkers.isEmpty()) {
                 castling(ownKingBanned)
             }
         }
+    }
+
+    /** Squares the king may not move to. Only computed when the king actually has somewhere to go. */
+    private fun kingBanned(): Bitboard {
+        val sliderCheckers = enemySide.sliders and position.checkers
+
+        return enemySide.kingSquare.kingMoves() or
+            enemySide.knights.merge { it.knightMoves() } or
+            enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
+            enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile) or
+            enemySide.bishopsAndQueens.merge { it.bishopAttacks(position.occupied) } or
+            enemySide.rooksAndQueens.merge { it.rookAttacks(position.occupied) } or
+            sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
     }
 
     private fun castling(ownKingBanned: Bitboard) {
@@ -110,7 +123,9 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
     private inline fun pawnCaptures() {
         val pawnsThatCanWalkDiagonally = ownSide.pawns and position.straightPinsInv
 
-        enPassantCapture(pawnsThatCanWalkDiagonally)
+        if (position.enPassantSquare != Square.NONE) {
+            enPassantCapture(pawnsThatCanWalkDiagonally)
+        }
         pawnMovesAndPromotions(getPawnsThatCanCapturesLeft(pawnsThatCanWalkDiagonally), ownSide.pawnCapturesLeftDelta)
         pawnMovesAndPromotions(
             getPawnsThatCanCapturesRight(pawnsThatCanWalkDiagonally),
@@ -172,10 +187,6 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
     }
 
     private fun isEnPassantCaptureAllowed(): Boolean {
-        if (position.enPassantSquare == Square.NONE) {
-            return false
-        }
-
         val enPassantTargetBit = ownSide.enPassantTargetBit
 
         if (

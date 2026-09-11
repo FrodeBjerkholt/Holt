@@ -32,14 +32,6 @@ object Bishop {
                 createAttack(square, blockers)
             }
         }
-    val xrays =
-        Array(64) { index ->
-            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
-                square,
-                blockers ->
-                createXray(square, blockers)
-            }
-        }
 
     private fun createMoveMask(square: Square): Bitboard {
         return square.trace(Square::leftUp) or
@@ -61,13 +53,6 @@ object Bishop {
             square.traceUntilBlockerInclusive(Square::rightUp, blockers) or
             square.traceUntilBlockerInclusive(Square::rightDown, blockers))
     }
-
-    private fun createXray(square: Square, blockers: Bitboard): Bitboard {
-        return (square.traceUntilSecondBlockerInclusive(Square::leftUp, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::leftDown, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::rightUp, blockers) or
-            square.traceUntilSecondBlockerInclusive(Square::rightDown, blockers))
-    }
 }
 
 inline fun Square.bishopMoves() = Bishop.moves[index]
@@ -75,5 +60,3 @@ inline fun Square.bishopMoves() = Bishop.moves[index]
 inline fun Bitboard.bishopAttacks(blockers: Bitboard) = Bishop.attacks[index].lookup(blockers)
 
 inline fun Square.bishopAttacks(blockers: Bitboard) = Bishop.attacks[index].lookup(blockers)
-
-inline fun Square.bishopXRay(blockers: Bitboard) = Bishop.xrays[index].lookup(blockers)
