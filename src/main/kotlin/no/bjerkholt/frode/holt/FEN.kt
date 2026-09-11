@@ -54,6 +54,9 @@ value class FEN(val string: String) : Comparable<FEN> {
     }
 
     companion object {
+        /** The position every game starts from. */
+        val STARTING_POSITION = FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+
         private fun castlingAbility(castlingAbilities: CastlingAbilities): String {
             val sb = StringBuilder()
             if (castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)) {

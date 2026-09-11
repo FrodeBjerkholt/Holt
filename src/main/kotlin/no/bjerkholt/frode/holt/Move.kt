@@ -57,8 +57,7 @@ value class Move(val data: UShort) : Comparable<Move> {
             val to = move.substring(2, 4)
 
             if (move.length == 5) {
-                val promoteTo = move[4]
-                return Move(Square[from], Square[to], PieceType[promoteTo - 'a'])
+                return Move(Square[from], Square[to], PieceType.fromLetter(move[4]))
             }
 
             return Move(Square[from], Square[to])
@@ -100,10 +99,16 @@ value class Move(val data: UShort) : Comparable<Move> {
 
     inline fun withPromoteToQueen(): Move = Move((data + 0b1110000_00000000U).toUShort())
 
+    /**
+     * The move in the long algebraic notation the UCI protocol speaks: the square moved from, the square moved to, and
+     * for a promotion the piece promoted to, in lower case.
+     *
+     * Castling is written as the two squares the king uses, `e1g1` rather than `0-0`, since that is what the protocol
+     * expects of a move that is not playing Chess960.
+     */
     override fun toString(): String {
         return when (type) {
-            //            MoveType.CASTLING -> if(to.file == File.C) "0-0-0" else "0-0"
-            MoveType.PROMOTION -> "${from}${to}${promoteTo}"
+            MoveType.PROMOTION -> "${from}${to}${promoteTo.toString().lowercase()}"
             else -> "${from}${to}"
         }
     }

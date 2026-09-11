@@ -57,11 +57,40 @@ class Search(
     private var deadline = Long.MAX_VALUE
     private var stopped = false
 
+    /** Written by whoever wants the search to give up, read by the thread running it. */
+    @Volatile private var aborted = false
+
+    /**
+     * Asks a running search to give up. Meant to be called from another thread, and takes effect at the search's next
+     * check rather than at once, so the caller should wait for [search] to return.
+     */
+    fun stop() {
+        aborted = true
+    }
+
+    /**
+     * Clears a previous [stop], readying this search for another one.
+     *
+     * Call it before handing the search to the thread that will run it, so that a stop arriving straight afterwards
+     * cannot be cleared by the very search it was meant to stop.
+     */
+    fun clearStop() {
+        aborted = false
+    }
+
     /**
      * Searches to [maxDepth], deepening one ply at a time so that each iteration can order its moves by what the last
      * one learned, and so that there is always a usable move if the search is cut short.
+     *
+     * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
+     * position back at the root.
      */
-    fun search(maxDepth: Int, maxNodes: Long = Long.MAX_VALUE, maxMillis: Long = Long.MAX_VALUE): SearchResult {
+    fun search(
+        maxDepth: Int,
+        maxNodes: Long = Long.MAX_VALUE,
+        maxMillis: Long = Long.MAX_VALUE,
+        onIteration: (SearchResult) -> Unit = {},
+    ): SearchResult {
         nodes = 0
         nodeLimit = maxNodes
         deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else System.nanoTime() + maxMillis * 1_000_000
@@ -78,7 +107,12 @@ class Search(
             // the honest answer.
             if (stopped && best.bestMove != Move.NONE) break
 
-            best = result
+            // An iteration cut short before it scored even one move knows nothing about the
+            // position, and the empty window it opened with would read as a mate. It keeps the
+            // score the search already had.
+            best = if (result.score == -INFINITE) result.copy(score = best.score) else result
+
+            onIteration(best)
 
             if (stopped || isMate(result.score)) break
         }
@@ -106,6 +140,10 @@ class Search(
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
+
+            // A move the search never got to score is still better than no move at all, for an
+            // iteration cut short before the first one came back.
+            if (bestMove == Move.NONE) bestMove = move
 
             position.make(move)
             val score = searchChild(depth - 1, 1, alpha, INFINITE, searched == 0, reduction = 0)
@@ -359,9 +397,11 @@ class Search(
     private fun checkStopped(): Boolean {
         if (stopped) return true
 
+        // The clock and the abort flag are only looked at every so often, since both cost more to
+        // read than the node count does, and neither has to be answered to the node.
         if (nodes >= nodeLimit) {
             stopped = true
-        } else if ((nodes and TIME_CHECK_INTERVAL) == 0L && System.nanoTime() >= deadline) {
+        } else if ((nodes and TIME_CHECK_INTERVAL) == 0L && (aborted || System.nanoTime() >= deadline)) {
             stopped = true
         }
 

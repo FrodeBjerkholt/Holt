@@ -50,10 +50,10 @@ class MoveTest :
         test("Move should pack and unpack promotion moves") {
             val cases =
                 listOf(
-                    Triple(PieceType.KNIGHT, "e7e8N", Move(e7, e8, PieceType.KNIGHT)),
-                    Triple(PieceType.BISHOP, "e7e8B", Move(e7, e8, PieceType.BISHOP)),
-                    Triple(PieceType.ROOK, "e7e8R", Move(e7, e8, PieceType.ROOK)),
-                    Triple(PieceType.QUEEN, "e7e8Q", Move(e7, e8, PieceType.QUEEN)),
+                    Triple(PieceType.KNIGHT, "e7e8n", Move(e7, e8, PieceType.KNIGHT)),
+                    Triple(PieceType.BISHOP, "e7e8b", Move(e7, e8, PieceType.BISHOP)),
+                    Triple(PieceType.ROOK, "e7e8r", Move(e7, e8, PieceType.ROOK)),
+                    Triple(PieceType.QUEEN, "e7e8q", Move(e7, e8, PieceType.QUEEN)),
                 )
 
             cases.forEach { (promoteTo, notation, move) ->

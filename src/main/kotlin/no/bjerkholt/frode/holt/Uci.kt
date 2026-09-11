@@ -1,0 +1,410 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+@file:JvmName("Holt")
+
+package no.bjerkholt.frode.holt
+
+import java.io.BufferedReader
+import kotlin.concurrent.thread
+
+/** The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move. */
+fun Position.moveFor(uci: String): Move {
+    if (uci.length < 4) return Move.NONE
+
+    val from = Square[uci.substring(0, 2)]
+    val to = Square[uci.substring(2, 4)]
+    val promoteTo = if (uci.length > 4) PieceType.fromLetter(uci[4]) else PieceType.NONE
+
+    for (move in legalMoves) {
+        if (move.from != from || move.to != to) continue
+
+        // Only a promotion is asked what it promotes to: every other move type leaves those bits
+        // unset and would answer with a knight.
+        if (promoteTo != PieceType.NONE && move.promoteTo != promoteTo) continue
+
+        return move
+    }
+
+    return Move.NONE
+}
+
+/**
+ * What a `go` command asked the engine to do.
+ *
+ * Everything is optional, and anything left out means the search is not limited that way. A `go` naming none of them
+ * runs until the GUI says `stop`.
+ */
+data class Limits(
+    val depth: Int = Search.MAX_PLY,
+    val nodes: Long = Long.MAX_VALUE,
+    val moveMillis: Long = 0,
+    val whiteMillis: Long = 0,
+    val blackMillis: Long = 0,
+    val whiteIncrement: Long = 0,
+    val blackIncrement: Long = 0,
+    val movesToGo: Int = 0,
+    val infinite: Boolean = false,
+) {
+
+    /**
+     * How long the side to move may spend, or [Long.MAX_VALUE] when nothing is pressing.
+     *
+     * A `movetime` is an instruction and is obeyed. A clock is a budget: the engine spends an even share of what is
+     * left over the moves it expects to still have to play, plus most of the increment, since the increment comes back
+     * after the move. The share is then held well short of the whole clock, so that one bad guess at how long a move
+     * would take cannot lose the game on time.
+     */
+    fun millisFor(whiteToMove: Boolean): Long {
+        if (infinite) return Long.MAX_VALUE
+        if (moveMillis > 0) return (moveMillis - OVERHEAD_MILLIS).coerceAtLeast(1)
+
+        val remaining = if (whiteToMove) whiteMillis else blackMillis
+        if (remaining <= 0) return Long.MAX_VALUE
+
+        val increment = if (whiteToMove) whiteIncrement else blackIncrement
+        val moves = if (movesToGo > 0) movesToGo else EXPECTED_MOVES
+
+        val share = remaining / moves + increment * 3 / 4
+
+        return (share.coerceAtMost(remaining * 4 / 5) - OVERHEAD_MILLIS).coerceAtLeast(1)
+    }
+
+    companion object {
+        /** Held back from every move for the time it takes to notice the clock and answer the GUI. */
+        const val OVERHEAD_MILLIS = 30L
+
+        /** Moves the game is assumed to have left when the GUI does not say. */
+        const val EXPECTED_MOVES = 30
+
+        /**
+         * Reads the arguments of a `go` command.
+         *
+         * Each keyword takes the token after it, so anything unrecognised, such as the moves after `searchmoves`, is
+         * passed over rather than upsetting what follows.
+         */
+        fun parse(arguments: List<String>): Limits {
+            var limits = Limits()
+
+            arguments.forEachIndexed { index, token ->
+                val value = arguments.getOrNull(index + 1)
+
+                limits =
+                    when (token) {
+                        "depth" -> limits.copy(depth = value.asInt(limits.depth).coerceIn(1, Search.MAX_PLY))
+                        "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
+                        "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
+                        "wtime" -> limits.copy(whiteMillis = value.asLong(limits.whiteMillis))
+                        "btime" -> limits.copy(blackMillis = value.asLong(limits.blackMillis))
+                        "winc" -> limits.copy(whiteIncrement = value.asLong(limits.whiteIncrement))
+                        "binc" -> limits.copy(blackIncrement = value.asLong(limits.blackIncrement))
+                        "movestogo" -> limits.copy(movesToGo = value.asInt(limits.movesToGo))
+                        "infinite" -> limits.copy(infinite = true)
+                        else -> limits
+                    }
+            }
+
+            return limits
+        }
+
+        private fun String?.asInt(fallback: Int): Int = this?.toIntOrNull() ?: fallback
+
+        private fun String?.asLong(fallback: Long): Long = this?.toLongOrNull() ?: fallback
+    }
+}
+
+/**
+ * The protocol loop, reading commands from a GUI and writing the engine's replies back.
+ *
+ * Commands are read on the thread that called [run] while a search runs on its own, which is what lets `stop` and
+ * `isready` be answered while the engine is thinking rather than once it has finished.
+ */
+class Uci(private val input: BufferedReader, private val send: (String) -> Unit) {
+
+    private val table = TranspositionTable()
+
+    private lateinit var position: DefaultChess
+    private lateinit var search: Search
+
+    private var worker: Thread? = null
+
+    /** Held while writing, since a search reports from its own thread while commands are answered from another. */
+    private val pen = Any()
+
+    init {
+        setUp(FEN.STARTING_POSITION)
+    }
+
+    private fun output(line: String) {
+        synchronized(pen) { send(line) }
+    }
+
+    /** Reads commands until `quit` arrives or the input runs out, which is how a GUI that has gone away reads. */
+    fun run() {
+        while (true) {
+            val line = input.readLine() ?: break
+
+            if (!handle(line)) break
+        }
+
+        stopSearch()
+    }
+
+    /** Handles one command, answering false once the engine has been told to quit. */
+    fun handle(line: String): Boolean {
+        val tokens = line.trim().split(WHITESPACE).filter { it.isNotEmpty() }
+
+        // A leading word the engine does not know is passed over rather than the line dropped, so
+        // that "joho position startpos" still sets the position up, as the protocol asks.
+        val start = tokens.indexOfFirst { it in COMMANDS }
+        if (start < 0) return true
+
+        val command = tokens[start]
+        val arguments = tokens.subList(start + 1, tokens.size)
+
+        try {
+            when (command) {
+                "uci" -> identify()
+                "isready" -> output("readyok")
+                "setoption" -> setOption(arguments)
+                "ucinewgame" -> newGame()
+                "position" -> setPosition(arguments)
+                "go" -> go(arguments)
+                "stop" -> stopSearch()
+                "quit" -> return false
+                // Taken and ignored: there is nothing extra to report, and nothing is pondered.
+                "debug",
+                "ponderhit" -> Unit
+            }
+        } catch (e: Exception) {
+            // A GUI sending something the engine cannot make sense of should not be able to take
+            // the engine down with it.
+            output("info string $command failed: ${e.message}")
+        }
+
+        return true
+    }
+
+    /** Waits for a running search to finish of its own accord, unlike [stopSearch], which cuts it short. */
+    fun awaitSearch() {
+        worker?.join()
+        worker = null
+    }
+
+    private fun identify() {
+        output("id name $NAME")
+        output("id author $AUTHOR")
+        output(
+            "option name Hash type spin default ${TranspositionTable.DEFAULT_MEGABYTES} " +
+                "min $MIN_HASH_MEGABYTES max $MAX_HASH_MEGABYTES"
+        )
+        output("option name Clear Hash type button")
+        output("uciok")
+    }
+
+    private fun setOption(arguments: List<String>) {
+        val nameAt = arguments.indexOf("name")
+        if (nameAt < 0) return
+
+        val valueAt = arguments.indexOf("value")
+
+        // An option name may be several words long, so both parts run to wherever the next keyword
+        // starts.
+        val name = arguments.subList(nameAt + 1, if (valueAt < 0) arguments.size else valueAt).joinToString(" ")
+        val value = if (valueAt < 0) "" else arguments.subList(valueAt + 1, arguments.size).joinToString(" ")
+
+        when (name.lowercase()) {
+            "hash" -> {
+                val megabytes = value.toIntOrNull() ?: return
+                table.resize(megabytes.coerceIn(MIN_HASH_MEGABYTES, MAX_HASH_MEGABYTES))
+            }
+            "clear hash" -> table.clear()
+        }
+    }
+
+    private fun newGame() {
+        stopSearch()
+        table.clear()
+        setUp(FEN.STARTING_POSITION)
+    }
+
+    private fun setPosition(arguments: List<String>) {
+        stopSearch()
+
+        val movesAt = arguments.indexOf("moves")
+        val placement = if (movesAt < 0) arguments else arguments.subList(0, movesAt)
+
+        setUp(
+            if (placement.firstOrNull() == "fen") FEN(placement.drop(1).joinToString(" ")) else FEN.STARTING_POSITION
+        )
+
+        if (movesAt < 0) return
+
+        for (uci in arguments.subList(movesAt + 1, arguments.size)) {
+            val move = position.moveFor(uci)
+
+            // Everything after a move that cannot be played describes a game this position never
+            // had, so there is nothing sensible left to do with the line.
+            if (move == Move.NONE) {
+                output("info string unknown move $uci")
+                return
+            }
+
+            position.make(move)
+        }
+    }
+
+    /**
+     * Starts again from [fen].
+     *
+     * The position is built afresh rather than reloaded, both because a FEN is written over whatever the board already
+     * held and because the moves replayed onto it are what lets a repetition be seen. The search goes with it, since
+     * its killers and history describe the game being left behind. The transposition table is kept: it is keyed by
+     * position, so nothing in it becomes wrong by starting somewhere else.
+     */
+    private fun setUp(fen: FEN) {
+        // Loaded before either field is moved over, so that a FEN the engine cannot read leaves
+        // it playing the game it already had rather than an empty board.
+        val loaded = DefaultChess()
+        loaded.load(fen)
+
+        position = loaded
+        search = Search(loaded, table = table)
+    }
+
+    private fun go(arguments: List<String>) {
+        stopSearch()
+
+        val limits = Limits.parse(arguments)
+        val millis = limits.millisFor(position.isWhiteToMove())
+        val searching = search
+        val started = System.nanoTime()
+
+        // Cleared here rather than on the search's own thread, so that a stop arriving straight
+        // after cannot be cleared by the very search it was meant to stop.
+        searching.clearStop()
+
+        worker =
+            thread(name = "$NAME search", isDaemon = true) {
+                // The GUI waits for a move and has no other way of learning that one is not
+                // coming, so one is sent whatever happens in here.
+                val best =
+                    try {
+                        searching.search(limits.depth, limits.nodes, millis) { report(it, started) }.bestMove
+                    } catch (e: Exception) {
+                        output("info string search failed: ${e.message}")
+                        Move.NONE
+                    }
+
+                output("bestmove ${if (best == Move.NONE) NO_MOVE else best}")
+            }
+    }
+
+    /** Asks a running search to stop, and waits for it, since the GUI is owed a move before anything else happens. */
+    private fun stopSearch() {
+        val running = worker ?: return
+
+        search.stop()
+        running.join()
+        worker = null
+    }
+
+    private fun report(result: SearchResult, started: Long) {
+        val millis = (System.nanoTime() - started) / 1_000_000
+        val nps = result.nodes * 1000 / millis.coerceAtLeast(1)
+
+        val info =
+            "info depth ${result.depth} score ${scoreOf(result.score)} " +
+                "nodes ${result.nodes} nps $nps time $millis"
+
+        val principalVariation = principalVariation(result.bestMove, result.depth)
+
+        output(if (principalVariation.isEmpty()) info else "$info pv $principalVariation")
+    }
+
+    /** A mate is reported in moves rather than plies, and negative when the engine is the side being mated. */
+    private fun scoreOf(score: Int): String {
+        if (!Search.isMate(score)) return "cp $score"
+
+        val plies = Search.matePlies(score)
+
+        return "mate ${if (plies > 0) (plies + 1) / 2 else -((1 - plies) / 2)}"
+    }
+
+    /**
+     * The line the search expects to be played.
+     *
+     * Only the first move is the search's actual answer. The rest are read back out of the transposition table, which
+     * is not asked to keep them and may have given the slots away, so the walk stops at the first position the table
+     * has nothing for or that it answers with a move this position cannot play.
+     *
+     * It is cut off at [depth], since the table still holds what a deeper search of the same position found earlier,
+     * and a line longer than the iteration reporting it belongs to a score that iteration never saw.
+     *
+     * It runs from the searching thread between iterations, with the position back at the root, and puts every move it
+     * played back before returning.
+     */
+    private fun principalVariation(best: Move, depth: Int): String {
+        val moves = StringBuilder()
+        val longest = depth.coerceAtMost(MAX_PRINCIPAL_VARIATION)
+        var move = best
+        var played = 0
+
+        while (move != Move.NONE && played < longest && position.legalMoves.contains(move)) {
+            if (played > 0) moves.append(' ')
+            moves.append(move)
+
+            position.make(move)
+            played++
+
+            move = table.probe(position.zobristKey).move
+        }
+
+        repeat(played) { position.unmake() }
+
+        return moves.toString()
+    }
+
+    companion object {
+        const val NAME = "Holt"
+        const val AUTHOR = "Frode Bjerkholt"
+
+        const val MIN_HASH_MEGABYTES = 1
+        const val MAX_HASH_MEGABYTES = 1024
+
+        /** What the protocol asks for when there is no move to make, because the game is already over. */
+        const val NO_MOVE = "(none)"
+
+        private const val MAX_PRINCIPAL_VARIATION = 32
+
+        private val WHITESPACE = Regex("\\s+")
+
+        private val COMMANDS =
+            setOf("uci", "debug", "isready", "setoption", "ucinewgame", "position", "go", "stop", "ponderhit", "quit")
+    }
+}
+
+fun main() {
+    val out = System.out
+
+    Uci(System.`in`.bufferedReader()) { line ->
+            out.println(line)
+            out.flush()
+        }
+        .run()
+}

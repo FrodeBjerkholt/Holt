@@ -1,0 +1,419 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.string.shouldMatch
+import kotlin.time.Duration.Companion.seconds
+
+/** An engine fed commands one at a time, with everything it says back collected. */
+private class TestEngine(input: String = "") {
+
+    val lines = mutableListOf<String>()
+
+    val uci = Uci(input.reader().buffered()) { line -> synchronized(lines) { lines.add(line) } }
+
+    fun send(vararg commands: String): TestEngine {
+        commands.forEach { uci.handle(it) }
+
+        return this
+    }
+
+    /** Sends a `go`, waits for the search to end on its own, and answers with everything it said. */
+    fun think(command: String): List<String> {
+        synchronized(lines) { lines.clear() }
+        uci.handle(command)
+        uci.awaitSearch()
+
+        return synchronized(lines) { lines.toList() }
+    }
+
+    val bestMove: String
+        get() = synchronized(lines) { lines.last { it.startsWith(BEST_MOVE) }.removePrefix(BEST_MOVE) }
+
+    companion object {
+        const val BEST_MOVE = "bestmove "
+    }
+}
+
+// The rook is far enough away that the mating move cannot simply be taken.
+private const val MATE_IN_ONE = "6k1/5ppp/8/8/8/8/8/R6K w - -"
+
+internal class UciCommandTest :
+    FunSpec({
+        test("the engine names itself and its options") {
+            val engine = TestEngine().send("uci")
+
+            engine.lines shouldContain "id name ${Uci.NAME}"
+            engine.lines shouldContain "id author ${Uci.AUTHOR}"
+            engine.lines shouldContain "option name Clear Hash type button"
+            engine.lines.last() shouldEqual "uciok"
+            engine.lines.any { it.startsWith("option name Hash type spin") } shouldEqual true
+        }
+
+        test("the engine reports that it is ready") {
+            TestEngine().send("isready").lines shouldEqual listOf("readyok")
+        }
+
+        test("a command the engine does not know is passed over") {
+            val engine = TestEngine().send("joho", "debug on", "ponderhit")
+
+            engine.lines shouldEqual listOf<String>()
+        }
+
+        test("a word in front of a command does not hide it") {
+            // The protocol asks for the rest of the line to be parsed rather than the whole line
+            // dropped.
+            TestEngine().send("joho isready").lines shouldEqual listOf("readyok")
+        }
+
+        test("quit ends the loop") {
+            TestEngine().uci.handle("quit") shouldEqual false
+            TestEngine().uci.handle("isready") shouldEqual true
+        }
+
+        test("the loop answers what it is given until quit") {
+            val engine = TestEngine("uci\nisready\nquit\ngo infinite\n")
+
+            engine.uci.run()
+
+            engine.lines shouldContain "uciok"
+            engine.lines shouldContain "readyok"
+            // Nothing after quit was read, so no search was ever started.
+            engine.lines.none { it.startsWith("bestmove") } shouldEqual true
+        }
+
+        test("the loop ends when the input runs out") {
+            // A GUI that has gone away closes the pipe rather than saying goodbye.
+            val engine = TestEngine("isready\n")
+
+            engine.uci.run()
+
+            engine.lines shouldEqual listOf("readyok")
+        }
+
+        test("a hash size is accepted, and so is clearing it") {
+            val engine = TestEngine().send("setoption name Hash value 4", "setoption name Clear Hash", "isready")
+
+            engine.lines shouldEqual listOf("readyok")
+        }
+
+        test("an option the engine does not have is ignored") {
+            val engine = TestEngine().send("setoption name Ponder value true", "setoption", "isready")
+
+            engine.lines shouldEqual listOf("readyok")
+        }
+
+        test("an unplayable move is reported and the rest of the line dropped") {
+            val engine = TestEngine().send("position startpos moves e2e4 e7e5 a1a8 g1f3")
+
+            engine.lines shouldEqual listOf("info string unknown move a1a8")
+        }
+
+        test("a position that makes no sense does not bring the engine down") {
+            val engine = TestEngine().send("position fen not a fen at all", "isready")
+
+            engine.lines.first() shouldMatch Regex("info string position failed: .*")
+            engine.lines.last() shouldEqual "readyok"
+        }
+    })
+
+internal class UciSearchTest :
+    FunSpec({
+        test("a search reports what it is doing and then the move it settled on") {
+            val engine = TestEngine().send("position startpos")
+
+            val output = engine.think("go depth 4")
+
+            output.count { it.startsWith("info depth ") } shouldEqual 4
+            output.first() shouldMatch Regex("info depth 1 score cp -?\\d+ nodes \\d+ nps \\d+ time \\d+ pv .*")
+            output.last() shouldMatch Regex("bestmove [a-h][1-8][a-h][1-8][nbrq]?")
+        }
+
+        test("the line the engine expects begins with the move it is making") {
+            val engine = TestEngine().send("position startpos")
+
+            val output = engine.think("go depth 5")
+            val principalVariation = output.last { it.contains(" pv ") }.substringAfter(" pv ").split(" ")
+
+            principalVariation.first() shouldEqual engine.bestMove
+            principalVariation.size shouldBeGreaterThan 1
+            principalVariation.forEach { it shouldMatch Regex("[a-h][1-8][a-h][1-8][nbrq]?") }
+        }
+
+        test("the line shown is no longer than the search that found it") {
+            // The table still holds the deeper line the search before this one left behind, and
+            // showing that beside a shallow score would put a line in front of the GUI that this
+            // iteration never looked at.
+            val engine = TestEngine().send("position startpos")
+
+            engine.think("go depth 6")
+            val output = engine.think("go depth 1")
+
+            output.first { it.contains(" pv ") }.substringAfter(" pv ").split(" ").size shouldEqual 1
+        }
+
+        test("a mate is reported in moves rather than plies") {
+            val engine = TestEngine().send("position fen $MATE_IN_ONE")
+
+            val output = engine.think("go depth 3")
+
+            output.any { it.contains("score mate 1") } shouldEqual true
+            engine.bestMove shouldEqual "a1a8"
+        }
+
+        test("being mated is reported as a mate against the engine") {
+            // The king has nowhere to go, so black has to move the pawn, and the queen mates on g7
+            // either way.
+            val engine = TestEngine().send("position fen 7k/p7/6QK/8/8/8/8/8 b - -")
+
+            val output = engine.think("go depth 3")
+
+            output.any { it.contains("score mate -1") } shouldEqual true
+            engine.bestMove shouldMatch Regex("a7a[65]")
+        }
+
+        test("a game that is already over is answered with no move") {
+            // The rook arrives, and black has nothing left to do about it.
+            val engine = TestEngine().send("position fen $MATE_IN_ONE moves a1a8")
+
+            engine.think("go depth 4")
+
+            engine.bestMove shouldEqual Uci.NO_MOVE
+        }
+
+        test("the moves after a position are played out") {
+            val engine = TestEngine().send("position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 f8c5")
+
+            engine.think("go depth 3")
+
+            // Whatever it picks, it has to be something white can play in the position those moves
+            // lead to.
+            val position = DefaultChess()
+            position.load(FEN("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"))
+
+            position.legalMoves.map { it.toString() } shouldContain engine.bestMove
+        }
+
+        test("a promotion is played as the piece it names") {
+            // A pawn left on the board as well, so that promoting does not leave a position too
+            // bare to play on.
+            val engine = TestEngine().send("position fen 7k/4P3/8/8/8/8/7P/4K3 w - - moves e7e8n")
+
+            engine.think("go depth 2")
+
+            // A knight, not the queen a search would have picked, and the two leave the king
+            // different squares to
+            // run to, so only the move as written explains what black can answer with.
+            val position = DefaultChess()
+            position.load(FEN("4N2k/8/8/8/8/8/7P/4K3 b - - 0 1"))
+
+            position.legalMoves.map { it.toString() } shouldContain engine.bestMove
+        }
+
+        test("a node limit is passed on to the search") {
+            val engine = TestEngine().send("position startpos")
+
+            val output = engine.think("go nodes 5000")
+            val nodes = output.last { it.startsWith("info depth ") }.substringAfter(" nodes ").substringBefore(" ")
+
+            nodes.toLong() shouldBeLessThan 50_000
+        }
+
+        test("a move time is kept to").config(timeout = 30.seconds) {
+            val engine = TestEngine().send("position startpos")
+
+            val started = System.nanoTime()
+            engine.think("go movetime 300")
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+
+            elapsed shouldBeLessThan 5_000
+            engine.bestMove shouldMatch Regex("[a-h][1-8][a-h][1-8][nbrq]?")
+        }
+
+        test("an endless search is ended by stop").config(timeout = 30.seconds) {
+            val engine = TestEngine().send("position startpos")
+
+            engine.uci.handle("go infinite")
+            // Answered while the engine is thinking, which is the whole point of searching on
+            // another thread.
+            engine.uci.handle("isready")
+            engine.uci.handle("stop")
+
+            engine.lines shouldContain "readyok"
+            engine.bestMove shouldMatch Regex("[a-h][1-8][a-h][1-8][nbrq]?")
+        }
+
+        test("a new position waits for the search it replaces").config(timeout = 30.seconds) {
+            val engine = TestEngine().send("position startpos")
+
+            engine.uci.handle("go infinite")
+            engine.uci.handle("position fen $MATE_IN_ONE")
+
+            // The search was stopped and answered before the position under it changed.
+            engine.bestMove shouldMatch Regex("[a-h][1-8][a-h][1-8][nbrq]?")
+
+            engine.think("go depth 2")
+            engine.bestMove shouldEqual "a1a8"
+        }
+
+        test("a new game starts again from the opening position") {
+            val engine = TestEngine().send("position fen $MATE_IN_ONE", "ucinewgame")
+
+            engine.think("go depth 2")
+
+            val position = DefaultChess()
+            position.load(FEN.STARTING_POSITION)
+
+            position.legalMoves.map { it.toString() } shouldContain engine.bestMove
+        }
+    })
+
+internal class UciMoveTest :
+    FunSpec({
+        fun position(fen: String): Position {
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+
+            return position
+        }
+
+        test("a move is found by the squares it names") {
+            val move = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -").moveFor("e2e4")
+
+            move.from shouldEqual Square.e2
+            move.to shouldEqual Square.e4
+            move.type shouldEqual MoveType.NORMAL
+        }
+
+        test("castling is named by the two squares the king uses") {
+            val move = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq -").moveFor("e1c1")
+
+            move.type shouldEqual MoveType.CASTLING
+            move.to shouldEqual Square.c1
+        }
+
+        test("an en passant capture is named like any other") {
+            val move = position("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6").moveFor("e5f6")
+
+            move.type shouldEqual MoveType.EN_PASSANT
+        }
+
+        test("a promotion names its piece in lower case") {
+            val position = position("7k/4P3/8/8/8/8/8/4K3 w - -")
+
+            position.moveFor("e7e8q").promoteTo shouldEqual PieceType.QUEEN
+            position.moveFor("e7e8n").promoteTo shouldEqual PieceType.KNIGHT
+            position.moveFor("e7e8r").promoteTo shouldEqual PieceType.ROOK
+            position.moveFor("e7e8b").promoteTo shouldEqual PieceType.BISHOP
+        }
+
+        test("a move writes itself the way it is read") {
+            val position = position("r3k2r/pPpppppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq -")
+
+            listOf("e1g1", "e1c1", "b7b8q", "b7a8n", "a1b1").forEach { uci ->
+                position.moveFor(uci).toString() shouldEqual uci
+            }
+        }
+
+        test("a move the position cannot play is not a move") {
+            val position = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -")
+
+            position.moveFor("e2e5") shouldEqual Move.NONE
+            position.moveFor("e7e5") shouldEqual Move.NONE
+            position.moveFor("e2") shouldEqual Move.NONE
+            position.moveFor("") shouldEqual Move.NONE
+        }
+    })
+
+internal class UciLimitsTest :
+    FunSpec({
+        test("a go with nothing in it limits nothing") {
+            val limits = Limits.parse(listOf())
+
+            limits.depth shouldEqual Search.MAX_PLY
+            limits.nodes shouldEqual Long.MAX_VALUE
+            limits.millisFor(true) shouldEqual Long.MAX_VALUE
+        }
+
+        test("what the go asked for is read back") {
+            val limits = Limits.parse("wtime 300000 btime 290000 winc 2000 binc 1000 movestogo 40 depth 9".split(" "))
+
+            limits.whiteMillis shouldEqual 300_000
+            limits.blackMillis shouldEqual 290_000
+            limits.whiteIncrement shouldEqual 2_000
+            limits.blackIncrement shouldEqual 1_000
+            limits.movesToGo shouldEqual 40
+            limits.depth shouldEqual 9
+        }
+
+        test("a word the engine does not know does not upset the one after it") {
+            // The moves after searchmoves are not keywords and must not be taken for values.
+            val limits = Limits.parse("searchmoves e2e4 d2d4 ponder depth 7".split(" "))
+
+            limits.depth shouldEqual 7
+        }
+
+        test("an infinite search has no deadline") {
+            Limits.parse(listOf("infinite")).millisFor(true) shouldEqual Long.MAX_VALUE
+        }
+
+        test("a move time is spent, less what it costs to answer") {
+            Limits.parse("movetime 1000".split(" ")).millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+        }
+
+        test("a clock is shared out over the moves that are left") {
+            val limits = Limits.parse("wtime 60000 btime 60000 movestogo 20".split(" "))
+
+            // A twentieth of a minute, near enough, and the same for either side here.
+            limits.millisFor(true) shouldEqual 60_000 / 20 - Limits.OVERHEAD_MILLIS
+            limits.millisFor(false) shouldEqual limits.millisFor(true)
+        }
+
+        test("each side is given its own clock") {
+            val limits = Limits.parse("wtime 600000 btime 6000".split(" "))
+
+            limits.millisFor(true) shouldBeGreaterThan limits.millisFor(false)
+        }
+
+        test("an increment is mostly spent, since it comes back") {
+            val without = Limits.parse("wtime 60000 movestogo 30".split(" ")).millisFor(true)
+            val with = Limits.parse("wtime 60000 winc 4000 movestogo 30".split(" ")).millisFor(true)
+
+            with shouldBeGreaterThan without
+            with shouldBeLessThan without + 4_000
+        }
+
+        test("no move is given the whole clock") {
+            // An increment larger than the time left would otherwise hand over everything there is.
+            val limits = Limits.parse("wtime 1000 winc 30000".split(" "))
+
+            limits.millisFor(true) shouldBeLessThan 1_000
+        }
+
+        test("a clock nearly run out still leaves time to move with") {
+            listOf("wtime 1", "wtime 10 winc 0 movestogo 1", "wtime 40").forEach { go ->
+                Limits.parse(go.split(" ")).millisFor(true) shouldBeGreaterThan 0
+            }
+        }
+    })

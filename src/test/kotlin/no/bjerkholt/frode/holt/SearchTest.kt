@@ -227,6 +227,22 @@ internal class SearchTest :
             legal.contains(result.bestMove) shouldEqual true
         }
 
+        test("a search stopped before it scores anything still answers sensibly") {
+            // A GUI that asks for a move and changes its mind at once used to be told the position
+            // was a mate in
+            // one, since the window a root search opens with reads as a mate score.
+            val chess = DefaultChess()
+            chess.load(FEN.STARTING_POSITION)
+
+            val search = Search(chess)
+            search.stop()
+
+            val result = search.search(6)
+
+            Search.isMate(result.score) shouldEqual false
+            chess.legalMoves.contains(result.bestMove) shouldEqual true
+        }
+
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 

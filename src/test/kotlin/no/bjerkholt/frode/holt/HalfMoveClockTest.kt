@@ -44,7 +44,7 @@ internal class HalfMoveClockTest :
                 // Pawn moves and captures reset it.
                 Triple(FEN("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 10 20"), "a2a3", 0),
                 Triple(FEN("4k3/8/8/3p4/4B3/8/8/4K3 w - - 10 20"), "e4d5", 0),
-                Triple(FEN("7k/4P3/8/8/8/8/8/4K3 w - - 10 20"), "e7e8Q", 0),
+                Triple(FEN("7k/4P3/8/8/8/8/8/4K3 w - - 10 20"), "e7e8q", 0),
             ),
         ) { (fen, uci, expected) ->
             val position = DefaultPosition()
