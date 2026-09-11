@@ -142,6 +142,91 @@ internal class SearchTest :
             chess.legalMoves.map { it } shouldEqual moves
         }
 
+        test("a null move passes the turn and takes it back cleanly") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val key = chess.zobristKey
+            val moves = chess.legalMoves.map { it }
+
+            chess.makeNull()
+            chess.isBlackToMove() shouldEqual true
+            (chess.zobristKey == key) shouldEqual false // the side to move is part of the key
+            chess.unmakeNull()
+
+            chess.isWhiteToMove() shouldEqual true
+            chess.zobristKey shouldEqual key
+            chess.legalMoves.map { it } shouldEqual moves
+        }
+
+        test("a null move gives the other side something to do") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val whiteMoves = chess.legalMoves.size
+            chess.makeNull()
+
+            // Black is now to move, from a position white never actually moved in.
+            chess.legalMoves.size shouldBeGreaterThan 0
+            (chess.legalMoves.size == whiteMoves) shouldEqual false
+        }
+
+        test("an en passant right does not survive a pass") {
+            val chess = DefaultChess()
+            chess.load(FEN("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6"))
+
+            chess.enPassantSquare shouldEqual Square.f6
+
+            chess.makeNull()
+            chess.enPassantSquare shouldEqual Square.NONE
+
+            chess.unmakeNull()
+            chess.enPassantSquare shouldEqual Square.f6
+        }
+
+        withTests(
+            nameFn = { "pruning visits fewer nodes than a full search of $it" },
+            listOf(
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -",
+            ),
+        ) { fen ->
+            fun run(pruning: Boolean): SearchResult {
+                val chess = DefaultChess()
+                chess.load(FEN(fen))
+                return Search(chess, pruning = pruning).search(5)
+            }
+
+            val full = run(false)
+            val pruned = run(true)
+
+            pruned.nodes shouldBeLessThan full.nodes
+        }
+
+        test("pruning still finds a mate") {
+            // Reductions and null moves must never hide a forced mate, whatever they do to the rest
+            // of the tree.
+            val result = search(whiteMatesInOne, 6)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a king and pawn endgame is searched without passing") {
+            // Null move pruning is unsound where having to move is the problem, so the side with
+            // only pawns must not
+            // take the shortcut. The search should still produce a legal move here.
+            val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
+
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+            val legal = chess.legalMoves.map { it }
+
+            val result = search(fen, 6)
+
+            legal.contains(result.bestMove) shouldEqual true
+        }
+
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 

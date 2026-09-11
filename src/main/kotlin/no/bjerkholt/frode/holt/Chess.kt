@@ -141,6 +141,17 @@ open class DefaultChess : DefaultPosition(), Chess {
         this._gameState = null
     }
 
+    override fun makeNull() {
+        super.makeNull()
+        keyHistory[depth] = polyglot.key
+        this._gameState = null
+    }
+
+    override fun unmakeNull() {
+        super.unmakeNull()
+        this._gameState = null
+    }
+
     override fun placePiece(piece: Piece, square: Square) {
         super.placePiece(piece, square)
         polyglot = polyglot.togglePiece(square, piece)

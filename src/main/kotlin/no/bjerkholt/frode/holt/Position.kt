@@ -46,6 +46,14 @@ interface Position : Board, MutableState {
 
     fun unmake()
 
+    /**
+     * Passes the turn to the other side, which no chess rule allows but a search uses to ask what would happen if it
+     * did nothing. Must be undone with [unmakeNull] rather than [unmake].
+     */
+    fun makeNull()
+
+    fun unmakeNull()
+
     fun givesCheck(move: Move): Boolean
 }
 
@@ -208,6 +216,32 @@ open class DefaultPosition(
      * which of them reach the enemy king. That covers discovered checks, promotions, en passant and the rook of a
      * castling move as a side effect of using the resulting position rather than special casing each one.
      */
+    override fun makeNull() {
+        // A pass forfeits any en passant right, and it can never capture, so the halfmove clock
+        // keeps running.
+        val historyElement = createHistoryElement(Move.NONE, Piece.NONE).makeReversible()
+
+        enPassantSquare = Square.NONE
+        incrementHalfMoveClock()
+
+        if (isBlackToMove()) {
+            incrementFullMoveCount()
+        }
+
+        toggleColorToMove()
+
+        history[depth++] = historyElement
+        calculate()
+    }
+
+    override fun unmakeNull() {
+        val historyElement = history[--depth]
+        fromStateValue(historyElement.stateValue)
+
+        calculated = calculations[depth]
+        board.calculate()
+    }
+
     override fun givesCheck(move: Move): Boolean {
         val from = move.from
         val to = move.to

@@ -21,6 +21,7 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
+import kotlin.math.ln
 
 /** What a search settled on. */
 data class SearchResult(val bestMove: Move, val score: Int, val depth: Int, val nodes: Long)
@@ -41,6 +42,8 @@ class Search(
     private val position: Chess,
     private val evaluator: StaticEvaluator = PestoEvaluator(),
     private val table: TranspositionTable = TranspositionTable(),
+    /** Turning this off searches every move to full depth, which is slower but useful when a result looks wrong. */
+    private val pruning: Boolean = true,
 ) {
 
     private val history = HistoryHeuristic()
@@ -105,7 +108,7 @@ class Search(
             if (move == Move.NONE) break
 
             position.make(move)
-            val score = searchChild(depth - 1, 1, alpha, INFINITE, searched == 0)
+            val score = searchChild(depth - 1, 1, alpha, INFINITE, searched == 0, reduction = 0)
             position.unmake()
 
             if (stopped) break
@@ -125,16 +128,24 @@ class Search(
     /**
      * Searches one child, giving the first move of a node the full window and the rest a null window that only has to
      * show they are no better, re-searching properly on the rare occasion one is.
+     *
+     * A [reduction] searches the move shallower still. It is a guess that a move this late in a well ordered list will
+     * not turn out to be best, and it costs a re-search whenever the guess is wrong.
      */
-    private fun searchChild(depth: Int, ply: Int, alpha: Int, beta: Int, first: Boolean): Int {
-        if (first) return -alphaBeta(depth, ply, -beta, -alpha)
+    private fun searchChild(depth: Int, ply: Int, alpha: Int, beta: Int, first: Boolean, reduction: Int): Int {
+        if (first) return -alphaBeta(depth, ply, -beta, -alpha, allowNull = true)
 
-        val score = -alphaBeta(depth, ply, -alpha - 1, -alpha)
+        if (reduction > 0) {
+            val reduced = -alphaBeta(depth - reduction, ply, -alpha - 1, -alpha, allowNull = true)
+            if (reduced <= alpha) return reduced
+        }
 
-        return if (score > alpha && score < beta) -alphaBeta(depth, ply, -beta, -alpha) else score
+        val score = -alphaBeta(depth, ply, -alpha - 1, -alpha, allowNull = true)
+
+        return if (score > alpha && score < beta) -alphaBeta(depth, ply, -beta, -alpha, allowNull = true) else score
     }
 
-    private fun alphaBeta(depth: Int, ply: Int, originalAlpha: Int, beta: Int): Int {
+    private fun alphaBeta(depth: Int, ply: Int, originalAlpha: Int, beta: Int, allowNull: Boolean): Int {
         if (checkStopped()) return DRAW
 
         val state = position.gameState
@@ -159,6 +170,22 @@ class Search(
             }
         }
 
+        val inCheck = position.checkers.isNotEmpty()
+
+        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck)) {
+            val reduction = NULL_MOVE_REDUCTION + depth / 6
+
+            position.makeNull()
+            val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false)
+            position.unmakeNull()
+
+            if (stopped) return DRAW
+
+            // A mate that only exists because one side was allowed to pass has not been proved, so
+            // report the bound.
+            if (score >= beta) return if (isMate(score)) beta else score
+        }
+
         val picker = pickers[ply]
         picker.reset(transpositionMove = entry.move)
         quietCounts[ply] = 0
@@ -174,8 +201,10 @@ class Search(
             val quiet = !position.isTactical(move)
             if (quiet) rememberQuiet(ply, move)
 
+            val reduction = reductionFor(depth, searched, quiet, inCheck, move)
+
             position.make(move)
-            val score = searchChild(depth - 1, ply + 1, alpha, beta, searched == 0)
+            val score = searchChild(depth - 1, ply + 1, alpha, beta, searched == 0, reduction)
             position.unmake()
 
             if (stopped) return DRAW
@@ -268,6 +297,43 @@ class Search(
         return bestScore
     }
 
+    /**
+     * Whether this node may ask what would happen if the side to move did nothing.
+     *
+     * If passing still leaves the opponent unable to reach beta, then actually moving would only be better, and the
+     * node can be given up on early. That reasoning fails in two places. In check a pass is not even a position, and
+     * in an endgame of kings and pawns having to move is often the whole problem, so a side with nothing but pawns
+     * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
+     * variation is the line the result actually rests on.
+     */
+    private fun nullMoveAllowed(depth: Int, alpha: Int, beta: Int, inCheck: Boolean): Boolean {
+        if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
+        if (beta - alpha > 1) return false
+
+        val side = position.ownSide
+        if (side.knights.isEmpty() && side.sliders.isEmpty()) return false
+
+        return evaluator.evaluate(position) >= beta
+    }
+
+    /**
+     * How much to shave off a late quiet move.
+     *
+     * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
+     * answering or giving check, and the first few moves are searched in full.
+     */
+    private fun reductionFor(depth: Int, searched: Int, quiet: Boolean, inCheck: Boolean, move: Move): Int {
+        if (!pruning || !quiet || inCheck) return 0
+        if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
+        if (position.givesCheck(move)) return 0
+
+        val reduction = REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)]
+
+        // Never reduce into the quiescence search: that would skip the rest of the depth rather
+        // than shorten it.
+        return reduction.coerceAtMost(depth - 2)
+    }
+
     private fun rememberQuiet(ply: Int, move: Move) {
         val count = quietCounts[ply]
         if (count < MAX_QUIETS) {
@@ -312,6 +378,27 @@ class Search(
 
         const val MAX_PLY = 128
         const val MAX_QUIETS = 64
+
+        const val NULL_MOVE_MIN_DEPTH = 3
+        const val NULL_MOVE_REDUCTION = 2
+
+        const val LATE_MOVE_MIN_DEPTH = 3
+        const val LATE_MOVE_MIN_MOVES = 3
+
+        private const val MAX_REDUCTION_INDEX = 63
+
+        /**
+         * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
+         * both: there is more to give away when the subtree is large, and less to lose the further down the list a
+         * move sits.
+         */
+        private val REDUCTIONS =
+            Array(MAX_REDUCTION_INDEX + 1) { depth ->
+                IntArray(MAX_REDUCTION_INDEX + 1) { searched ->
+                    if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) 0
+                    else (0.75 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.25).toInt()
+                }
+            }
 
         /** Any score this large can only have come from a forced mate. */
         const val LONGEST_MATE = MATE - MAX_PLY
