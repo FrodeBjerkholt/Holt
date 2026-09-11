@@ -188,6 +188,71 @@ internal class MovePickerTest :
             picked.sortedBy { it.data } shouldEqual expected
         }
 
+        test("a quiet move that has been cutting off elsewhere is tried before the other quiet moves") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val history = HistoryHeuristic()
+            history.reward(Color.WHITE, position.moveFor("e4h4"), 8)
+
+            val picker = MovePicker(position, history)
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4e7" // the winning capture still leads
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("a quiet move that keeps failing sinks below the others but stays ahead of a losing capture") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val history = HistoryHeuristic()
+            history.penalize(Color.WHITE, position.moveFor("e4h4"), 8)
+
+            val picker = MovePicker(position, history)
+            picker.reset()
+
+            val picked = generateSequence { picker.next().takeIf { it != Move.NONE } }.map { it.toString() }.toList()
+
+            picked.indexOf("e4h4") shouldEqual picked.size - 2
+            picked.last() shouldEqual "e4d4" // the losing capture is still last
+        }
+
+        test("killers outrank a quiet move with the best possible history") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val history = HistoryHeuristic()
+            repeat(200) { history.reward(Color.WHITE, position.moveFor("e4h4"), 64) }
+
+            val picker = MovePicker(position, history)
+            picker.addKiller(position.moveFor("e4g4"))
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4e7"
+            picker.next().toString() shouldEqual "e4g4"
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("history is read for the side to move") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val baseline = position.pickAll().map { it.toString() }
+
+            // The same from and to squares, but credited to black, must leave white's order
+            // untouched.
+            val history = HistoryHeuristic()
+            history.reward(Color.BLACK, position.moveFor("e4h4"), 8)
+
+            val picker = MovePicker(position, history)
+            picker.reset()
+
+            generateSequence { picker.next().takeIf { move -> move != Move.NONE } }
+                .map { it.toString() }
+                .toList() shouldEqual baseline
+        }
+
         test("the picker reports what is left and stops at Move.NONE") {
             val position = DefaultPosition()
             position.load(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))

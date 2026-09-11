@@ -22,8 +22,8 @@ package no.bjerkholt.frode.holt
 
 /**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
- * then captures that win material, then the killers of this ply, then the remaining quiet moves, and last the captures
- * that lose material.
+ * then captures that win material, then the killers of this ply, then the remaining quiet moves ordered by how well
+ * they have done elsewhere in the search, and last the captures that lose material.
  *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first. Whether a
  * capture counts as winning is decided by [seeGreaterOrEqual] against a threshold, so a queen grab that loses the
@@ -36,7 +36,11 @@ package no.bjerkholt.frode.holt
  *
  * A single instance is meant to be reused across the nodes of one ply, via [reset].
  */
-class MovePicker(private val position: Position) {
+class MovePicker(
+    private val position: Position,
+    /** Share one instance across every ply: the point of the table is what it learns from the whole search. */
+    private val history: HistoryHeuristic = HistoryHeuristic(),
+) {
 
     private val moves = UShortArray(MoveList.MAX_MOVES)
     private val scores = IntArray(MoveList.MAX_MOVES)
@@ -67,10 +71,12 @@ class MovePicker(private val position: Position) {
         count = legalMoves.size
         index = 0
 
+        val color = position.colorToMove
+
         for (i in 0 ..< count) {
             val move = legalMoves[i]
             moves[i] = move.data
-            scores[i] = score(move, threshold, transpositionMove)
+            scores[i] = score(move, threshold, transpositionMove, color)
         }
     }
 
@@ -110,7 +116,7 @@ class MovePicker(private val position: Position) {
         return Move(moves[index++])
     }
 
-    private fun score(move: Move, threshold: Int, transpositionMove: Move): Int {
+    private fun score(move: Move, threshold: Int, transpositionMove: Move, color: Color): Int {
         if (move == transpositionMove) return TRANSPOSITION
 
         val moveType = move.type
@@ -122,7 +128,7 @@ class MovePicker(private val position: Position) {
             return when (move) {
                 firstKiller -> KILLER + 1
                 secondKiller -> KILLER
-                else -> QUIET
+                else -> history.score(color, move)
             }
         }
 
@@ -139,12 +145,12 @@ class MovePicker(private val position: Position) {
         /** Weighted so the victim decides the order and the attacker only breaks ties. */
         const val VICTIM_WEIGHT = 16
 
-        // Far enough apart that no victim and attacker combination can carry a move out of its
-        // band.
+        // Far enough apart that neither a victim and attacker combination nor a history score can
+        // carry a move out
+        // of the band it belongs to.
         const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
         const val KILLER = 1 shl 16
-        const val QUIET = 0
         const val LOSING = -(1 shl 20)
     }
 }

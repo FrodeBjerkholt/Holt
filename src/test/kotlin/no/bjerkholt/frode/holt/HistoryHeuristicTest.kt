@@ -1,0 +1,90 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.ints.shouldBeInRange
+
+internal class HistoryHeuristicTest :
+    FunSpec({
+        val move = Move(Square.g1, Square.f3)
+        val other = Move(Square.b1, Square.c3)
+
+        test("a move that has not been tried scores nothing") {
+            HistoryHeuristic().score(Color.WHITE, move) shouldEqual 0
+        }
+
+        test("a cutoff raises the move and a failure lowers it") {
+            val history = HistoryHeuristic()
+
+            history.reward(Color.WHITE, move, 6)
+            history.score(Color.WHITE, move) shouldBeGreaterThan 0
+
+            history.penalize(Color.WHITE, other, 6)
+            history.score(Color.WHITE, other) shouldBeLessThan 0
+        }
+
+        test("a deeper cutoff counts for more than a shallow one") {
+            val history = HistoryHeuristic()
+
+            history.reward(Color.WHITE, move, 8)
+            history.reward(Color.WHITE, other, 2)
+
+            history.score(Color.WHITE, move) shouldBeGreaterThan history.score(Color.WHITE, other)
+        }
+
+        test("scores stay inside their limit however often a move is rewarded") {
+            val history = HistoryHeuristic()
+
+            repeat(1000) { history.reward(Color.WHITE, move, 64) }
+            history.score(Color.WHITE, move) shouldBeInRange 1..HistoryHeuristic.MAX_SCORE
+
+            repeat(1000) { history.penalize(Color.WHITE, move, 64) }
+            history.score(Color.WHITE, move) shouldBeInRange -HistoryHeuristic.MAX_SCORE..-1
+        }
+
+        test("the two sides are kept apart") {
+            val history = HistoryHeuristic()
+
+            history.reward(Color.WHITE, move, 6)
+
+            history.score(Color.BLACK, move) shouldEqual 0
+        }
+
+        test("from and to squares both matter") {
+            val history = HistoryHeuristic()
+
+            history.reward(Color.WHITE, Move(Square.g1, Square.f3), 6)
+
+            history.score(Color.WHITE, Move(Square.g1, Square.h3)) shouldEqual 0
+            history.score(Color.WHITE, Move(Square.b1, Square.f3)) shouldEqual 0
+        }
+
+        test("clearing forgets everything") {
+            val history = HistoryHeuristic()
+
+            history.reward(Color.WHITE, move, 6)
+            history.clear()
+
+            history.score(Color.WHITE, move) shouldEqual 0
+        }
+    })
