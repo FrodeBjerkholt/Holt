@@ -31,12 +31,19 @@ class MoveList(maxSize: Int = MAX_MOVES, val storage: UShortArray = UShortArray(
 
     override var size = 0
 
+    // Both of these have to look at the moves actually held rather than at the backing array, which
+    // is allocated once
+    // at full size and keeps whatever a longer previous generation left in it.
     override fun isEmpty(): Boolean {
-        return storage.isEmpty()
+        return size == 0
     }
 
     override fun contains(element: Move): Boolean {
-        return storage.contains(element.data)
+        for (index in 0 ..< size) {
+            if (storage[index] == element.data) return true
+        }
+
+        return false
     }
 
     operator fun get(index: Int): Move {

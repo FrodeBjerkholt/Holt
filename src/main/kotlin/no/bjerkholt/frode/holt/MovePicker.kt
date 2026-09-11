@@ -20,6 +20,10 @@
 
 package no.bjerkholt.frode.holt
 
+/** Whether [move] changes the material on the board, which is what a quiescence search follows. */
+fun Position.isTactical(move: Move): Boolean =
+    getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION
+
 /**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
  * then captures that win material, then the killers of this ply, then the remaining quiet moves ordered by how well
@@ -116,15 +120,32 @@ class MovePicker(
         return Move(moves[index++])
     }
 
+    /**
+     * Loads only the moves that change material and are not an outright loss by [threshold], which is what a
+     * quiescence search wants: it follows the exchanges to a quiet position rather than searching everything.
+     */
+    fun resetTactical(threshold: Int = 0) {
+        val legalMoves = position.legalMoves
+
+        count = 0
+        index = 0
+
+        for (i in 0 ..< legalMoves.size) {
+            val move = legalMoves[i]
+
+            if (!position.isTactical(move)) continue
+            if (!position.seeGreaterOrEqual(move, threshold)) continue
+
+            moves[count] = move.data
+            scores[count] = materialSwing(move)
+            count++
+        }
+    }
+
     private fun score(move: Move, threshold: Int, transpositionMove: Move, color: Color): Int {
         if (move == transpositionMove) return TRANSPOSITION
 
-        val moveType = move.type
-        val enPassant = moveType == MoveType.EN_PASSANT
-        val promotion = moveType == MoveType.PROMOTION
-        val captured = position.getPiece(move.to)
-
-        if (captured == Piece.NONE && !enPassant && !promotion) {
+        if (!position.isTactical(move)) {
             return when (move) {
                 firstKiller -> KILLER + 1
                 secondKiller -> KILLER
@@ -132,13 +153,21 @@ class MovePicker(
             }
         }
 
-        val victim = if (enPassant) PieceValues[PieceType.PAWN] else PieceValues[captured.type]
+        val value = materialSwing(move)
+
+        return if (position.seeGreaterOrEqual(move, threshold)) WINNING + value else LOSING + value
+    }
+
+    /** Most valuable victim first, and among equal victims the least valuable attacker. */
+    private fun materialSwing(move: Move): Int {
+        val captured = position.getPiece(move.to)
+        val victim = if (move.type == MoveType.EN_PASSANT) PieceValues[PieceType.PAWN] else PieceValues[captured.type]
         val attacker = PieceValues[position.getPiece(move.from).type]
 
         var value = victim * VICTIM_WEIGHT - attacker
-        if (promotion) value += PieceValues[move.promoteTo] - PieceValues[PieceType.PAWN]
+        if (move.type == MoveType.PROMOTION) value += PieceValues[move.promoteTo] - PieceValues[PieceType.PAWN]
 
-        return if (position.seeGreaterOrEqual(move, threshold)) WINNING + value else LOSING + value
+        return value
     }
 
     private companion object {

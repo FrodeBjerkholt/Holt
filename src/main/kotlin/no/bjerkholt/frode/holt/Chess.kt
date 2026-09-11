@@ -65,6 +65,9 @@ enum class GameEndReason {
 interface Chess : Position {
 
     val gameState: GameState
+
+    /** Identifies the position, for a transposition table or for spotting a repetition. */
+    val zobristKey: Long
 }
 
 open class DefaultChess : DefaultPosition(), Chess {
@@ -74,7 +77,7 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     var polyglot = Polyglot()
 
-    val zobristKey: Long
+    override val zobristKey: Long
         get() = polyglot.key
 
     /** Zobrist key of the position at each ply, so repetitions can be detected. */
