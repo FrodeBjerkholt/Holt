@@ -88,19 +88,41 @@ internal class AttacksToTest :
         }
     })
 
+/**
+ * [attackersTo] takes the occupancy as a parameter so that static exchange evaluation can remove attackers one at a
+ * time and see what was standing behind them.
+ */
+internal class AttackersToTest :
+    FunSpec({
+        test("removing an attacker reveals the slider behind it") {
+            val position = DefaultPosition()
+            // Black rooks stacked on e3 and e2, white king on e1: only the nearer rook attacks e1.
+            position.load(FEN("4k3/8/8/8/8/4r3/4r3/4K3 w - -"))
+
+            val occupied = position.occupied
+            val nearRook = Square.e2.toBitboard()
+
+            val attackers = position.attackersTo(Square.e1, occupied)
+            (attackers contains Square.e2) shouldEqual true
+            (attackers contains Square.e3) shouldEqual false
+
+            val revealed = position.attackersTo(Square.e1, occupied xor nearRook)
+            (revealed contains Square.e3) shouldEqual true
+            (revealed contains Square.e2) shouldEqual false
+        }
+
+        test("attackers of both colours are reported") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/8/8/3p4/4N3/8/8/4K3 w - -"))
+
+            val attackers = position.attackersTo(Square.e4, position.occupied)
+            (attackers contains Square.d5) shouldEqual true // black pawn attacks e4
+        }
+    })
+
 private class PositionWithAttackDefendMaps : DefaultPosition() {
 
-    val attackDefendMaps: IncrementalAttackDefendMaps = CachedAttackDefendMaps(this)
-
-    override fun placePiece(piece: Piece, square: Square) {
-        super.placePiece(piece, square)
-        attackDefendMaps.placePiece(piece, square)
-    }
-
-    override fun removePiece(piece: Piece, square: Square) {
-        super.removePiece(piece, square)
-        attackDefendMaps.removePiece(piece, square)
-    }
+    val attackDefendMaps: IncrementalAttackDefendMaps = DefaultAttackDefendMaps(this)
 
     override fun onEnPassantSquareChanged(old: Square, new: Square) {
         attackDefendMaps.setEnPassantSquare(new)

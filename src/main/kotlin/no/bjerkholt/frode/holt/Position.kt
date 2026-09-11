@@ -201,8 +201,70 @@ open class DefaultPosition(
         board.calculate()
     }
 
+    /**
+     * Whether [move] leaves the enemy king attacked, without playing it.
+     *
+     * Works by rebuilding just the occupancy and our own attacking pieces as they would be after the move, then asking
+     * which of them reach the enemy king. That covers discovered checks, promotions, en passant and the rook of a
+     * castling move as a side effect of using the resulting position rather than special casing each one.
+     */
     override fun givesCheck(move: Move): Boolean {
-        TODO("Not yet implemented")
+        val from = move.from
+        val to = move.to
+        val fromBit = from.toBitboard()
+        val toBit = to.toBitboard()
+        val moveType = move.type
+
+        var occupiedAfter = (occupied xor fromBit) or toBit
+        var pawns = ownSide.pawns
+        var knights = ownSide.knights
+        var bishopsAndQueens = ownSide.bishopsAndQueens
+        var rooksAndQueens = ownSide.rooksAndQueens
+
+        when (getPiece(from).type) {
+            PieceType.PAWN -> pawns = pawns xor fromBit
+            PieceType.KNIGHT -> knights = knights xor fromBit
+            PieceType.BISHOP -> bishopsAndQueens = bishopsAndQueens xor fromBit
+            PieceType.ROOK -> rooksAndQueens = rooksAndQueens xor fromBit
+            PieceType.QUEEN -> {
+                bishopsAndQueens = bishopsAndQueens xor fromBit
+                rooksAndQueens = rooksAndQueens xor fromBit
+            }
+            else -> {}
+        }
+
+        when (if (moveType == MoveType.PROMOTION) move.promoteTo else getPiece(from).type) {
+            PieceType.PAWN -> pawns = pawns or toBit
+            PieceType.KNIGHT -> knights = knights or toBit
+            PieceType.BISHOP -> bishopsAndQueens = bishopsAndQueens or toBit
+            PieceType.ROOK -> rooksAndQueens = rooksAndQueens or toBit
+            PieceType.QUEEN -> {
+                bishopsAndQueens = bishopsAndQueens or toBit
+                rooksAndQueens = rooksAndQueens or toBit
+            }
+            else -> {}
+        }
+
+        if (moveType == MoveType.EN_PASSANT) {
+            occupiedAfter = occupiedAfter xor ownSide.enPassantTarget.toBitboard()
+        } else if (moveType == MoveType.CASTLING) {
+            val kingSide = to.file == File.G
+            val rookFrom = if (kingSide) ownSide.kingSideRookSquare else ownSide.queenSideRookSquare
+            val rookTo =
+                if (kingSide) ownSide.castleKingSideRookDestination else ownSide.castleQueenSideRookDestination
+
+            occupiedAfter = (occupiedAfter xor rookFrom.toBitboard()) or rookTo.toBitboard()
+            rooksAndQueens = (rooksAndQueens xor rookFrom.toBitboard()) or rookTo.toBitboard()
+        }
+
+        val enemyKingSquare = enemySide.kingSquare
+
+        // A pawn of ours attacks the king exactly when it stands on a square an enemy pawn there
+        // would attack.
+        return (enemyKingSquare.pawnAttacks(enemySide.color) and pawns).isNotEmpty() ||
+            (enemyKingSquare.knightMoves() and knights).isNotEmpty() ||
+            (enemyKingSquare.bishopAttacks(occupiedAfter) and bishopsAndQueens).isNotEmpty() ||
+            (enemyKingSquare.rookAttacks(occupiedAfter) and rooksAndQueens).isNotEmpty()
     }
 
     override fun afterSetup() {
@@ -358,17 +420,10 @@ open class DefaultPosition(
 
         placePiece(movedPiece, to)
 
-        when (movedPiece.type) {
-            PieceType.QUEEN,
-            PieceType.KNIGHT -> historyElement.makeReversible()
-            PieceType.ROOK,
-            PieceType.KING ->
-                if (castlingAbilities != historyElement.stateValue.castlingAbilities) {
-                    historyElement.makeReversible()
-                }
-        }
-
-        return historyElement
+        // Only pawn moves and captures reset the halfmove clock, and captures have already returned
+        // above. Losing
+        // castling rights does not reset it.
+        return if (movedPiece.type == PieceType.PAWN) historyElement else historyElement.makeReversible()
     }
 
     private fun unmakeNormal(move: Move, capturedPiece: Piece) {
@@ -447,7 +502,8 @@ open class DefaultPosition(
         val historyElement = createHistoryElement(move, Piece.NONE)
         enPassantSquare = Square.NONE
         ownSide.removeCastlingRights()
-        return historyElement
+        // Castling moves no pawn and captures nothing, so the halfmove clock keeps running.
+        return historyElement.makeReversible()
     }
 
     private fun unmakeCastling(move: Move) {

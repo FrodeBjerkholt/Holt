@@ -21,10 +21,12 @@
 package no.bjerkholt.frode.holt
 
 @OptIn(ExperimentalUnsignedTypes::class)
-class MoveList(maxSize: Int = 218, val storage: UShortArray = UShortArray(maxSize)) : Collection<Move>, RandomAccess {
+class MoveList(maxSize: Int = MAX_MOVES, val storage: UShortArray = UShortArray(maxSize)) :
+    Collection<Move>, RandomAccess {
 
-    constructor(moves: Collection<Move>) : this(moves.size) {
-        moves.forEach { add(it) }
+    companion object {
+        /** No legal chess position has more moves than this. */
+        const val MAX_MOVES = 218
     }
 
     override var size = 0

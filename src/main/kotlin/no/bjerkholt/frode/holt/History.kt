@@ -29,7 +29,10 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
         move: Move,
         capturedPiece: Piece,
     ) : this(
-        stateValue.data.toLong() or
+        // Masked because Int.toLong() sign extends, which would otherwise smear a state value with
+        // bit 31 set over
+        // the move and captured piece packed above it.
+        (stateValue.data.toLong() and STATE_VALUE_MASK) or
             ((move.data.toULong() shl MOVE_SHIFT).toLong()) or
             ((capturedPiece.index and CAPTURED_PIECE_MASK).toLong() shl CAPTURED_PIECE_SHIFT)
     )
@@ -56,6 +59,7 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
     inline fun toLong() = data
 
     companion object {
+        const val STATE_VALUE_MASK = 0xFFFFFFFFL
         const val MOVE_SHIFT = 32
         const val CAPTURED_PIECE_SHIFT = 48
         const val CAPTURED_PIECE_MASK = 0b1111

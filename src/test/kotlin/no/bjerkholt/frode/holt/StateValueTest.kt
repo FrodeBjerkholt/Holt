@@ -132,6 +132,36 @@ class StateValueTest :
             s1.compareTo(s3) shouldBe 0
         }
 
+        test("StateValue halfMoveClock holds the whole widened range without disturbing fullMoveCount") {
+            listOf(0, 1, 100, 150, StateValue.HALF_MOVE_CLOCK_MAX).forEach { clock ->
+                val stateValue = StateValue().withFullMoveCount(4321).withHalfMoveClock(clock)
+
+                stateValue.halfMoveClock shouldBe clock
+                stateValue.fullMoveCount shouldBe 4321
+            }
+        }
+
+        test("StateValue fullMoveCount survives a value that reaches the top bit") {
+            val stateValue = StateValue().withHalfMoveClock(77).withFullMoveCount(8191)
+
+            stateValue.fullMoveCount shouldBe 8191
+            stateValue.halfMoveClock shouldBe 77
+        }
+
+        test("HistoryElement keeps the move when the state value reaches the top bit") {
+            // A full move count this high sets bit 31, which sign extends unless the packing masks
+            // it off.
+            val stateValue = StateValue().withFullMoveCount(8191).withHalfMoveClock(42)
+            val move = Move(Square.e2, Square.e4)
+            val element = HistoryElement(stateValue, move, Piece.BLACK_ROOK)
+
+            element.stateValue shouldBe stateValue
+            element.move shouldBe move
+            element.capturedPiece shouldBe Piece.BLACK_ROOK
+            element.reversible shouldBe false
+            element.makeReversible().reversible shouldBe true
+        }
+
         test("StateValue State-based constructor should pack fields correctly") {
             val mockState =
                 object : State {

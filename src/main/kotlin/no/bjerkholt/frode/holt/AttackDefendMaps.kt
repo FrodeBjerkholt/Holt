@@ -20,6 +20,20 @@ package no.bjerkholt.frode.holt
 
 import no.bjerkholt.frode.holt.piece.*
 
+/**
+ * Every piece of either colour that attacks [square], as seen through [occupied].
+ *
+ * Taking the occupancy as a parameter is what makes this usable for static exchange evaluation: remove each attacker
+ * from [occupied] as the exchange is played out and call again, and any slider lined up behind it is revealed.
+ */
+fun Board.attackersTo(square: Square, occupied: Bitboard): Bitboard =
+    ((square.whitePawnAttacks() and blackPawns) or
+        (square.blackPawnAttacks() and whitePawns) or
+        (square.knightMoves() and knights) or
+        (square.bishopAttacks(occupied) and bishopsAndQueens) or
+        (square.rookAttacks(occupied) and rooksAndQueens) or
+        (square.kingMoves() and king)) and occupied
+
 interface AttackDefendMaps {
 
     fun attacksFrom(square: Square): Bitboard
@@ -29,34 +43,15 @@ interface AttackDefendMaps {
 
 interface IncrementalAttackDefendMaps : AttackDefendMaps {
 
-    fun placePiece(piece: Piece, square: Square)
-
-    fun removePiece(piece: Piece, square: Square)
-
     fun setEnPassantSquare(square: Square)
 }
 
-class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefendMaps {
-    private val attacksFrom = BitboardArray(64)
-    private var cachedFrom: Bitboard = Bitboard()
-    private val attacksTo = BitboardArray(64)
-    private var cachedTo: Bitboard = Bitboard()
+class DefaultAttackDefendMaps(private val board: Board) : IncrementalAttackDefendMaps {
+    private var enPassantSquare: Square = Square.NONE
     private var enPassantAttacks: Bitboard = Bitboard()
 
-    override fun placePiece(piece: Piece, square: Square) {
-        val attacks = getAttacksFrom(piece, square)
-        cachedTo = cachedTo and attacks.inv()
-        attacksFrom[square] = attacks
-        cachedFrom = (cachedFrom and attacksTo(square).inv()) or square.toBitboard()
-    }
-
-    override fun removePiece(piece: Piece, square: Square) {
-        cachedTo = cachedTo and attacksFrom[square].inv()
-        attacksFrom[square] = Bitboard()
-        cachedFrom = (cachedFrom and attacksTo(square).inv()) or square.toBitboard()
-    }
-
     override fun setEnPassantSquare(square: Square) {
+        enPassantSquare = square
         enPassantAttacks =
             if (square != Square.NONE)
                 (if (square.rank == Rank.SIX) square.blackPawnAttacks() and board.whitePawns
@@ -76,41 +71,12 @@ class CachedAttackDefendMaps(private val board: Board) : IncrementalAttackDefend
         }
     }
 
-    override fun attacksFrom(square: Square): Bitboard {
-        val bit = square.toBitboard()
-
-        //        if ((cachedFrom and bit).isNotEmpty()) {
-        //            return attacksFrom[square]
-        //        }
-
-        val piece = board.getPiece(square)
-        val attacks = getAttacksFrom(piece, square)
-
-        attacksFrom[square] = attacks
-        //        cachedFrom = cachedFrom or bit
-        return attacks
-    }
+    override fun attacksFrom(square: Square): Bitboard = getAttacksFrom(board.getPiece(square), square)
 
     override fun attacksTo(square: Square): Bitboard {
-        val bit = square.toBitboard()
+        val attacks = board.attackersTo(square, board.occupied)
 
-        //        if ((cachedTo and bit).isNotEmpty()) {
-        //            return attacksTo[square]
-        //        }
-
-        val occupied = board.occupied
-
-        val attacks =
-            (square.whitePawnAttacks() and board.blackPawns) or
-                (square.blackPawnAttacks() and board.whitePawns) or
-                (square.knightMoves() and board.knights) or
-                (square.bishopAttacks(occupied) and board.bishopsAndQueens) or
-                (square.rookAttacks(occupied) and board.rooksAndQueens) or
-                (square.kingMoves() and board.king) or
-                enPassantAttacks
-
-        attacksTo[square] = attacks
-        //        cachedTo = cachedTo or bit
-        return attacks
+        // The pawns that could capture en passant only attack the en passant square itself.
+        return if (square == enPassantSquare) attacks or enPassantAttacks else attacks
     }
 }

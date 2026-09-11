@@ -33,10 +33,11 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
         val notRightFile: Bitboard =
             Bitboard(0b01111111_01111111_01111111_01111111_01111111_01111111_01111111_01111111UL.toLong())
 
+        // a1 is dark, so the colours alternate along ranks as well as files. Written rank 8 first.
         val lightSquares: Bitboard =
-            Bitboard(0b10101010_10101010_10101010_10101010_10101010_10101010_10101010_10101010UL.toLong())
+            Bitboard(0b01010101_10101010_01010101_10101010_01010101_10101010_01010101_10101010UL.toLong())
         val darkSquares: Bitboard =
-            Bitboard(0b01010101_01010101_01010101_01010101_01010101_01010101_01010101_01010101UL.toLong())
+            Bitboard(0b10101010_01010101_10101010_01010101_10101010_01010101_10101010_01010101UL.toLong())
     }
 
     inline val index: Int

@@ -70,23 +70,66 @@ interface Chess : Position {
 open class DefaultChess : DefaultPosition(), Chess {
 
     private var _gameState: GameState? = null
-    val attackDefendMaps: AttackDefendMaps = CachedAttackDefendMaps(this)
+    val attackDefendMaps: AttackDefendMaps = DefaultAttackDefendMaps(this)
 
     var polyglot = Polyglot()
 
     val zobristKey: Long
         get() = polyglot.key
 
+    /** Zobrist key of the position at each ply, so repetitions can be detected. */
+    private val keyHistory = LongArray(1000)
+
+    /**
+     * Neither side has enough material to force mate.
+     *
+     * With no pawns, rooks or queens left that means a lone minor piece, or bishops that all stand on squares of one
+     * colour and so can never cover the squares needed to mate.
+     */
     private fun isInsufficientMaterial(): Boolean {
+        if (pawns.isNotEmpty() || rooks.isNotEmpty() || queens.isNotEmpty()) {
+            return false
+        }
+
+        val bishops = bishops
+
+        if (knights.countOneBits() + bishops.countOneBits() <= 1) {
+            return true
+        }
+
+        return knights.isEmpty() &&
+            ((bishops and Bitboard.lightSquares).isEmpty() || (bishops and Bitboard.darkSquares).isEmpty())
+    }
+
+    /**
+     * Whether the current position has occurred [times] times in the game so far.
+     *
+     * Only every second ply is examined, since a repetition needs the same side to move. There is no need to stop at
+     * the last capture or pawn move: those change the position irreversibly, so no earlier key can match anyway.
+     */
+    private fun isRepetition(times: Int): Boolean {
+        val key = polyglot.key
+        var seen = 1
+        var ply = depth - 2
+
+        while (ply >= 0) {
+            if (keyHistory[ply] == key && ++seen >= times) {
+                return true
+            }
+            ply -= 2
+        }
+
         return false
     }
 
-    private fun isRepetition(i: Int): Boolean {
-        return false
+    override fun afterSetup() {
+        super.afterSetup()
+        keyHistory[depth] = polyglot.key
     }
 
     override fun make(move: Move) {
         super.make(move)
+        keyHistory[depth] = polyglot.key
         this._gameState = null
     }
 

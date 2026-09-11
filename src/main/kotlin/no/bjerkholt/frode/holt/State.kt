@@ -134,7 +134,7 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
         (if (state.isWhiteToMove()) COLOR_TO_MOVE_BIT else 0) or
             state.castlingAbilities.data or
             ((state.enPassantSquare.index and 63) shl EN_PASSANT_SQUARE_SHIFT) or
-            (state.halfMoveClock shl HALF_MOVE_CLOCK_SHIFT) or
+            ((state.halfMoveClock shl HALF_MOVE_CLOCK_SHIFT) and HALF_MOVE_CLOCK_MASK) or
             (state.fullMoveCount shl FULL_MOVE_COUNT_SHIFT)
     )
 
@@ -176,7 +176,9 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
         )
 
     inline fun withHalfMoveClock(halfMoveClock: Int): StateValue =
-        StateValue((data and HALF_MOVE_CLOCK_MASK_INV) or (halfMoveClock shl HALF_MOVE_CLOCK_SHIFT))
+        StateValue(
+            (data and HALF_MOVE_CLOCK_MASK_INV) or ((halfMoveClock shl HALF_MOVE_CLOCK_SHIFT) and HALF_MOVE_CLOCK_MASK)
+        )
 
     inline fun withFullMoveCount(fullMoveCount: Int): StateValue =
         StateValue((data and FULL_MOVE_COUNT_MASK_INV) or (fullMoveCount shl FULL_MOVE_COUNT_SHIFT))
@@ -192,19 +194,26 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     inline fun incrementFullMoveCount(): StateValue = StateValue(data + FULL_MOVE_COUNT_INCREMENT)
 
     companion object {
+        // Bits 0-3 castling, 4 colour, 5-10 en passant, 11-18 halfmove clock, 19-31 full move
+        // count.
+        const val CASTLING_ABILITIES_MASK = 0b1111
+        const val CASTLING_ABILITIES_MASK_INV = CASTLING_ABILITIES_MASK.inv()
         const val COLOR_TO_MOVE_BIT = 0b10000
         const val COLOR_TO_MOVE_BIT_INV = COLOR_TO_MOVE_BIT.inv()
-        const val CASTLING_ABILITIES_MASK = 0b1111
-        const val CASTLING_ABILITIES_MASK_INV = 0b1111.inv()
-        const val EN_PASSANT_SQUARE_MASK = 0b111_11100000
-        const val EN_PASSANT_SQUARE_MASK_INV = 0b111_11100000.inv()
         const val EN_PASSANT_SQUARE_SHIFT = 5
-        const val HALF_MOVE_CLOCK_MASK = 0b011_11111000_00000000
-        const val HALF_MOVE_CLOCK_MASK_INV = 0b011_11111000_00000000.inv()
+        const val EN_PASSANT_SQUARE_MASK = 0b111111 shl EN_PASSANT_SQUARE_SHIFT
+        const val EN_PASSANT_SQUARE_MASK_INV = EN_PASSANT_SQUARE_MASK.inv()
+
+        /** Eight bits, leaving room for the 150 plies of the 75 move rule and for any counter a FEN may carry. */
         const val HALF_MOVE_CLOCK_SHIFT = 11
+        const val HALF_MOVE_CLOCK_MAX = 0xFF
+        const val HALF_MOVE_CLOCK_MASK = HALF_MOVE_CLOCK_MAX shl HALF_MOVE_CLOCK_SHIFT
+        const val HALF_MOVE_CLOCK_MASK_INV = HALF_MOVE_CLOCK_MASK.inv()
         const val HALF_MOVE_CLOCK_INCREMENT = 1 shl HALF_MOVE_CLOCK_SHIFT
-        const val FULL_MOVE_COUNT_SHIFT = 18
+
+        /** The remaining thirteen bits, so everything below the field is its inverse. */
+        const val FULL_MOVE_COUNT_SHIFT = 19
+        const val FULL_MOVE_COUNT_MASK_INV = (1 shl FULL_MOVE_COUNT_SHIFT) - 1
         const val FULL_MOVE_COUNT_INCREMENT = 1 shl FULL_MOVE_COUNT_SHIFT
-        const val FULL_MOVE_COUNT_MASK_INV = 0b01111111_11111100_00000000_00000000.inv()
     }
 }

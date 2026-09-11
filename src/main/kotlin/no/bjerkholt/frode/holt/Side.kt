@@ -58,6 +58,9 @@ interface Side {
     val castleKingSideDestination: Square
     val castleQueenSideDestination: Square
 
+    val castleKingSideRookDestination: Square
+    val castleQueenSideRookDestination: Square
+
     val pawnType: Piece
 
     val pawnForwardDelta: Int
@@ -190,6 +193,12 @@ value class WhiteSide(val position: Position) : Side {
 
     override inline val castleQueenSideDestination: Square
         inline get() = Board.whiteCastleQueenSideKingDestination
+
+    override inline val castleKingSideRookDestination: Square
+        inline get() = Board.whiteCastleKingSideRookDestination
+
+    override inline val castleQueenSideRookDestination: Square
+        inline get() = Board.whiteCastleQueenSideRookDestination
 
     override inline val pawnType: Piece
         inline get() = Piece.WHITE_PAWN
@@ -363,6 +372,12 @@ value class BlackSide(val position: Position) : Side {
 
     override inline val castleQueenSideDestination: Square
         inline get() = Board.blackCastleQueenSideKingDestination
+
+    override inline val castleKingSideRookDestination: Square
+        inline get() = Board.blackCastleKingSideRookDestination
+
+    override inline val castleQueenSideRookDestination: Square
+        inline get() = Board.blackCastleQueenSideRookDestination
 
     override inline val pawnType: Piece
         inline get() = Piece.BLACK_PAWN
