@@ -163,9 +163,8 @@ value class FEN(val string: String) : Comparable<FEN> {
                         val piece = board.getPiece(square)
 
                         // Cleared first, exactly as an empty square is. Without this a board is
-                        // only loadable once:
-                        // a square already holding something would end up holding both pieces at
-                        // once.
+                        // only loadable once: a square already holding something would end up
+                        // holding both pieces at once.
                         if (piece != Piece.NONE) {
                             board.removePiece(piece, square)
                         }

@@ -214,8 +214,8 @@ internal class SearchTest :
 
         test("a king and pawn endgame is searched without passing") {
             // Null move pruning is unsound where having to move is the problem, so the side with
-            // only pawns must not
-            // take the shortcut. The search should still produce a legal move here.
+            // only pawns must not take the shortcut. The search should still produce a legal move
+            // here.
             val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
 
             val chess = DefaultChess()
@@ -229,8 +229,7 @@ internal class SearchTest :
 
         test("a search stopped before it scores anything still answers sensibly") {
             // A GUI that asks for a move and changes its mind at once used to be told the position
-            // was a mate in
-            // one, since the window a root search opens with reads as a mate score.
+            // was a mate in one, since the window a root search opens with reads as a mate score.
             val chess = DefaultChess()
             chess.load(FEN.STARTING_POSITION)
 
@@ -245,8 +244,8 @@ internal class SearchTest :
 
         test("a search deep enough to ask whether a move stands alone leaves the position as it found it") {
             // The asking search runs at the ply that asked it rather than below, so it shares that
-            // ply's move list
-            // and has to put back everything it touches. Nothing shallower than seven ever asks.
+            // ply's move list and has to put back everything it touches. Nothing shallower than
+            // seven ever asks.
             val chess = DefaultChess()
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
@@ -261,8 +260,8 @@ internal class SearchTest :
 
         test("what the asking search found is not left behind as the answer") {
             // It is a different question about the same board: what is left once one move is taken
-            // away. Stored as
-            // that board's score, the next search through would read it back and believe it.
+            // away. Stored as that board's score, the next search through would read it back and
+            // believe it.
             val chess = DefaultChess()
             chess.load(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
 
@@ -276,8 +275,7 @@ internal class SearchTest :
 
         withTests(nameFn = { "a move is still found, and a legal one, at depth $it" }, listOf(6, 7, 8, 9)) { depth ->
             // A move list walked over by the asking search would show up here as a move this
-            // position cannot play,
-            // or as no move at all.
+            // position cannot play, or as no move at all.
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
             val chess = DefaultChess()
@@ -303,9 +301,8 @@ internal class SearchTest :
 
         test("giving a node up early does not leave a move on the board") {
             // The shortcut returns from the middle of the move loop. It is placed before the move
-            // it was looking at
-            // is played, and if it ever moved after, the board would come back with one move too
-            // many on it.
+            // it was looking at is played, and if it ever moved after, the board would come back
+            // with one move too many on it.
             val chess = DefaultChess()
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
@@ -334,9 +331,8 @@ internal class SearchTest :
 
         test("a search bounded by nodes is the same search wherever it is run") {
             // Nothing in a node bounded search reads a clock, so the answer is a fact about the
-            // engine rather than
-            // about the machine that happened to ask. It is what makes a suite run worth comparing
-            // with another.
+            // engine rather than about the machine that happened to ask. It is what makes a suite
+            // run worth comparing with another.
             fun run(): SearchResult {
                 val chess = DefaultChess()
                 chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
@@ -351,6 +347,50 @@ internal class SearchTest :
             second.score shouldEqual first.score
             second.depth shouldEqual first.depth
             second.nodes shouldEqual first.nodes
+        }
+
+        test("the shallow look at the captures leaves the position as it found it") {
+            // It plays captures out and returns from the middle of that, before the move list
+            // proper is built, so it has to put every one of them back.
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val key = chess.zobristKey
+            val moves = chess.legalMoves.map { it }
+
+            Search(chess, probCut = true).search(Search.MAX_PLY, maxNodes = 2_000_000)
+
+            chess.zobristKey shouldEqual key
+            chess.legalMoves.map { it } shouldEqual moves
+        }
+
+        test("the shallow look changes how much is searched, not what the answer is") {
+            val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+
+            fun best(probCut: Boolean): Move {
+                val chess = DefaultChess()
+                chess.load(FEN(fen))
+
+                return Search(chess, probCut = probCut).search(8).bestMove
+            }
+
+            best(probCut = true).toString() shouldEqual "e4d5"
+            best(probCut = false).toString() shouldEqual "e4d5"
+        }
+
+        test("a margin no capture can reach leaves the search exactly as it was") {
+            // The shortcut is gated on a capture winning enough material to clear beta by the
+            // margin. Set that out of reach and it can never fire, so the search has to come back
+            // node for node unchanged.
+            fun run(probCut: Boolean): SearchResult {
+                val chess = DefaultChess()
+                chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+                return Search(chess, probCut = probCut, probCutMargin = 30_000)
+                    .search(Search.MAX_PLY, maxNodes = 1_000_000)
+            }
+
+            run(probCut = true).nodes shouldEqual run(probCut = false).nodes
         }
 
         test("searching deeper returns a legal move and visits more nodes") {

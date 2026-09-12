@@ -175,8 +175,7 @@ class MovePicker(
         const val VICTIM_WEIGHT = 16
 
         // Far enough apart that neither a victim and attacker combination nor a history score can
-        // carry a move out
-        // of the band it belongs to.
+        // carry a move out of the band it belongs to.
         const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
         const val KILLER = 1 shl 16

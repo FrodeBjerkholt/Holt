@@ -455,8 +455,7 @@ open class DefaultPosition(
         placePiece(movedPiece, to)
 
         // Only pawn moves and captures reset the halfmove clock, and captures have already returned
-        // above. Losing
-        // castling rights does not reset it.
+        // above. Losing castling rights does not reset it.
         return if (movedPiece.type == PieceType.PAWN) historyElement else historyElement.makeReversible()
     }
 

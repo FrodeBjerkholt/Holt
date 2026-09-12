@@ -242,8 +242,8 @@ internal class UciSearchTest :
             engine.think("go depth 2")
 
             // A knight, not the queen a search would have picked, and the two leave the king
-            // different squares to
-            // run to, so only the move as written explains what black can answer with.
+            // different squares to run to, so only the move as written explains what black can
+            // answer with.
             val position = DefaultChess()
             position.load(FEN("4N2k/8/8/8/8/8/7P/4K3 b - - 0 1"))
 

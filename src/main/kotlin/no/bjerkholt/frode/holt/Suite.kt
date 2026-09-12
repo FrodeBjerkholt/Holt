@@ -129,6 +129,10 @@ class Suite(val records: List<EPD>) {
         evaluator: StaticEvaluator = DefaultEvaluator(),
         singular: Boolean = true,
         multiCut: Boolean = true,
+        singularMargin: Int = Search.SINGULAR_MARGIN,
+        singularDepthDivisor: Int = Search.SINGULAR_DEPTH_DIVISOR,
+        probCut: Boolean = false,
+        probCutMargin: Int = Search.PROB_CUT_MARGIN,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -150,7 +154,17 @@ class Suite(val records: List<EPD>) {
 
             val started = System.nanoTime()
             val result =
-                Search(position, evaluator, table, singular = singular, multiCut = multiCut)
+                Search(
+                        position,
+                        evaluator,
+                        table,
+                        singular = singular,
+                        multiCut = multiCut,
+                        singularMargin = singularMargin,
+                        singularDepthDivisor = singularDepthDivisor,
+                        probCut = probCut,
+                        probCutMargin = probCutMargin,
+                    )
                     .search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 

@@ -66,8 +66,7 @@ internal class WeightsTest :
 
         test("a weight the evaluation is given is a weight it uses") {
             // Nothing else in the suite would notice an index wired to the wrong name, and a tuner
-            // would then spend
-            // an afternoon fitting a number that does nothing.
+            // would then spend an afternoon fitting a number that does nothing.
             val position = DefaultPosition()
             position.load(FEN("4k3/8/8/4N3/8/8/PPP5/1K6 w - -"))
 

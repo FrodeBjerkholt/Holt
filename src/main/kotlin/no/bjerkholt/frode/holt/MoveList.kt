@@ -32,8 +32,7 @@ class MoveList(maxSize: Int = MAX_MOVES, val storage: UShortArray = UShortArray(
     override var size = 0
 
     // Both of these have to look at the moves actually held rather than at the backing array, which
-    // is allocated once
-    // at full size and keeps whatever a longer previous generation left in it.
+    // is allocated once at full size and keeps whatever a longer previous generation left in it.
     override fun isEmpty(): Boolean {
         return size == 0
     }

@@ -69,6 +69,25 @@ class Search(
      * and it left the node counts byte for byte identical.
      */
     private val multiCut: Boolean = true,
+    /** How far short of the table's score the rest of the moves must fall, per ply of depth. See [SINGULAR_MARGIN]. */
+    private val singularMargin: Int = SINGULAR_MARGIN,
+    /** What the asking search's depth is divided down by. See [SINGULAR_DEPTH_DIVISOR]. */
+    private val singularDepthDivisor: Int = SINGULAR_DEPTH_DIVISOR,
+    /**
+     * Whether to take the shallow look at the captures described on [probCut].
+     *
+     * Off, and not because it does not work but because it does not pay here. Tried as a replacement for [multiCut]
+     * and measured the same way, over node budgets, it came to 367 of the 545 positions in the three suites where the
+     * shortcut it was to replace comes to 382 and neither of them comes to 380. Raising the margin only walks it back
+     * towards doing nothing: at 300 it reaches 372, and at 400 it stops firing.
+     *
+     * The likeliest reason is the evaluation rather than the technique. ProbCut rests on a shallow score predicting a
+     * deep one to within a margin, and an evaluation built on piece squares with a little mobility over the top is not
+     * a steady enough predictor for that bet. Worth trying again after the tables are tuned jointly.
+     */
+    private val probCut: Boolean = false,
+    /** How far above beta that look has to land. See [PROB_CUT_MARGIN]. */
+    private val probCutMargin: Int = PROB_CUT_MARGIN,
 ) {
 
     private val history = HistoryHeuristic()
@@ -252,6 +271,10 @@ class Search(
 
         val inCheck = position.checkers.isNotEmpty()
 
+        // A node given the full window is one the answer runs through, rather than one being shown
+        // not to matter. Every other node here was asked a yes or no question.
+        val principal = beta - originalAlpha > 1
+
         if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck)) {
             val reduction = NULL_MOVE_REDUCTION + depth / 6
 
@@ -266,13 +289,17 @@ class Search(
             if (score >= beta) return if (isMate(score)) beta else score
         }
 
+        // Before the move list is built, since it borrows the same picker to run through the
+        // captures.
+        if (!verifying) {
+            val cut = probCut(depth, ply, beta, principal, inCheck, entry)
+
+            if (cut != NO_CUT) return cut
+        }
+
         val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
         picker.reset(transpositionMove = entry.move)
         if (!verifying) quietCounts[ply] = 0
-
-        // A node given the full window is one the answer runs through, rather than one being shown
-        // not to matter. Every other node here was asked a yes or no question.
-        val principal = beta - originalAlpha > 1
 
         var bestScore = -INFINITE
         var bestMove = Move.NONE
@@ -369,7 +396,7 @@ class Search(
         val target = singularTarget(entry, depth, ply)
 
         excluded[ply] = move.data
-        val best = alphaBeta((depth - 1) / SINGULAR_DEPTH_DIVISOR, ply, target - 1, target, allowNull = false)
+        val best = alphaBeta((depth - 1) / singularDepthDivisor, ply, target - 1, target, allowNull = false)
         excluded[ply] = Move.NONE.data
 
         // An answer from a search that gave up says nothing about anything.
@@ -393,7 +420,7 @@ class Search(
      * and the shallow search asking the question is a rougher instrument the further it has to reach.
      */
     private fun singularTarget(entry: TranspositionEntry, depth: Int, ply: Int): Int =
-        scoreFromTable(entry.score, ply) - SINGULAR_MARGIN * depth
+        scoreFromTable(entry.score, ply) - singularMargin * depth
 
     /**
      * Plays out the captures until the position is quiet enough to judge.
@@ -446,6 +473,66 @@ class Search(
         }
 
         return bestScore
+    }
+
+    /**
+     * Michael Buro's ProbCut, in the shape modern engines use: whether a shallow look at the captures already says
+     * this node fails high by so much that the full search need not be run.
+     *
+     * A node is asked to beat beta. If some capture, searched a good deal shallower, comes back not merely above beta
+     * but a whole margin above it, then the full search would almost certainly have come back above beta too, and the
+     * difference between almost certainly and certainly is not worth the rest of the depth.
+     *
+     * Only captures are tried, and only those whose exchange alone wins enough to bridge the gap, which is what the
+     * move picker's threshold is for. Each is looked at twice, cheap before dear: the exchanges are played out first,
+     * and only a capture that clears the mark on those terms is worth a search. The result is a handful of moves
+     * looked at instead of a subtree.
+     *
+     * Answers [NO_CUT] where it has nothing to say, which is the usual case.
+     */
+    private fun probCut(
+        depth: Int,
+        ply: Int,
+        beta: Int,
+        principal: Boolean,
+        inCheck: Boolean,
+        entry: TranspositionEntry,
+    ): Int {
+        if (!pruning || !probCut || principal || inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
+
+        // A margin added to a mate score is not a number worth searching towards.
+        if (isMate(beta)) return NO_CUT
+
+        val target = beta + probCutMargin
+
+        // An entry searched nearly this deep, saying the position falls short of the target, knows
+        // better than the shallow search about to be run.
+        if (entry.present && entry.depth >= depth - PROB_CUT_REDUCTION && scoreFromTable(entry.score, ply) < target) {
+            return NO_CUT
+        }
+
+        val picker = pickers[ply]
+        picker.resetTactical(target - evaluator.evaluate(position))
+
+        while (true) {
+            val move = picker.next()
+            if (move == Move.NONE) break
+
+            position.make(move)
+
+            var score = -quiescence(ply + 1, -target, -target + 1)
+
+            if (score >= target) {
+                score = -alphaBeta(depth - PROB_CUT_REDUCTION, ply + 1, -target, -target + 1, allowNull = true)
+            }
+
+            position.unmake()
+
+            if (stopped) return NO_CUT
+            if (score >= target) return score
+        }
+
+        return NO_CUT
     }
 
     /**
@@ -555,6 +642,18 @@ class Search(
 
         /** Nothing here is worth finding out: more than one move already beats what was asked for. */
         const val MULTI_CUT = -1
+
+        /** Depth below which a shallow look at the captures is not shallow enough to be worth taking. */
+        const val PROB_CUT_MIN_DEPTH = 5
+
+        /** How far above beta the shallow look has to land before its word is taken for the whole node. */
+        const val PROB_CUT_MARGIN = 200
+
+        /** How much shallower that look is. */
+        const val PROB_CUT_REDUCTION = 4
+
+        /** [probCut] found nothing to say. No real score can be this, so it cannot be mistaken for one. */
+        const val NO_CUT = Int.MIN_VALUE
 
         private const val MAX_REDUCTION_INDEX = 63
 

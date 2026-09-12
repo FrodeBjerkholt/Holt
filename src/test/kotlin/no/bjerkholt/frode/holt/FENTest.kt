@@ -52,8 +52,8 @@ internal class FENTest :
 
         test("a board can be loaded over and over") {
             // Loading used to clear the squares a FEN says are empty but not the ones it says are
-            // occupied, so a
-            // second position landed on top of the first and the board held both at once.
+            // occupied, so a second position landed on top of the first and the board held both at
+            // once.
             val position = DefaultPosition()
 
             val fens =
@@ -75,8 +75,7 @@ internal class FENTest :
 
         test("a game reloaded is the game it was the first time") {
             // The Zobrist key is built up piece by piece as the board is filled, so a leftover
-            // would show there
-            // even where the piece counts happened to agree.
+            // would show there even where the piece counts happened to agree.
             val chess = DefaultChess()
             val fen = FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
 

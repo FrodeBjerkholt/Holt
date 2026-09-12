@@ -24,8 +24,7 @@ import no.bjerkholt.frode.holt.piece.rookAttacks
 /** Centipawn values used for exchange evaluation and move ordering. */
 object PieceValues {
     // The king's value is only ever used to rank it as the least desirable attacker; an exchange
-    // that reaches the
-    // king has already been decided.
+    // that reaches the king has already been decided.
     private val values = intArrayOf(100, 320, 330, 500, 900, 10000, 0)
 
     operator fun get(type: PieceType): Int = values[type.index]

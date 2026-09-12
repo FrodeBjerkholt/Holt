@@ -38,8 +38,7 @@ internal class SeeTest :
                 // Pawn takes pawn, recaptured by a pawn: an even trade.
                 Triple(FEN("4k3/8/2p5/3p4/4P3/8/8/4K3 w - -"), "e4d5", 0),
                 // Doubled rooks win the pawn: the second rook is only revealed once the first has
-                // captured, so this
-                // fails unless the exchange sees through the battery.
+                // captured, so this fails unless the exchange sees through the battery.
                 Triple(FEN("3rk3/8/8/3p4/8/8/3R4/3RK3 w - -"), "d2d5", 100),
                 // A single rook taking the same defended pawn loses the exchange.
                 Triple(FEN("3rk3/8/8/3p4/8/8/8/3RK3 w - -"), "d1d5", 100 - 500),

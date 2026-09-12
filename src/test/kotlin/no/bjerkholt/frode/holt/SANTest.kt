@@ -40,8 +40,8 @@ internal class SANCastlingTest :
             listOf("O-O" to Square.g1, "0-0" to Square.g1, "O-O-O" to Square.c1, "0-0-0" to Square.c1),
         ) { (san, destination) ->
             // Written with an or, every castling move answered to both notations, so whichever came
-            // out of the
-            // move list first was the one you got. Half of Silent but Deadly asks this question.
+            // out of the move list first was the one you got. Half of Silent but Deadly asks this
+            // question.
             val position = position(bothWays)
 
             val move = position.legalMoves.get(SAN(san), position)
@@ -59,10 +59,9 @@ internal class SANCastlingTest :
 
         test("a rook out on the board does not stop the one at home from castling") {
             // Silent but Deadly 113. White has rooks on d6 and h1 and the right to castle short.
-            // The castling rook
-            // used to be read off the board as whichever rook sat highest, which here is the one on
-            // d6, so the
-            // move was worked out against the wrong square and never appeared.
+            // The castling rook used to be read off the board as whichever rook sat highest, which
+            // here is the one on d6, so the move was worked out against the wrong square and never
+            // appeared.
             val position = position("r4rk1/pp2qpp1/2pRb2p/4P3/2p5/2Q1PN2/PP3PPP/4K2R w K -")
 
             position.legalMoves.map { it.toString() } shouldContain "e1g1"
@@ -84,8 +83,7 @@ internal class SANCastlingTest :
 
         test("a move that merely lands on a castling file is not a castle") {
             // The old matcher took any move to the f file for a king side castle and any to the c
-            // file for a queen
-            // side one, so a knight or a rook could answer to 0-0.
+            // file for a queen side one, so a knight or a rook could answer to 0-0.
             val position = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq -")
 
             listOf("O-O", "O-O-O").forEach { san ->

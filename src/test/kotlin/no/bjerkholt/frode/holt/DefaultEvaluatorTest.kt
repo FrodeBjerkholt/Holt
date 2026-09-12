@@ -107,8 +107,7 @@ internal class DefaultEvaluatorTest :
 
         test("a king that has kept its pawns beats one that has lost them") {
             // The same pieces and the same pawns on both sides. Black's three have simply stepped
-            // off the squares
-            // beside its king, which is the only thing between the two positions.
+            // off the squares beside its king, which is the only thing between the two positions.
             val sheltered = added("r2q1rk1/ppp2ppp/8/8/8/8/PPP2PPP/R2Q1RK1 w - -")
             val stripped = added("r2q1rk1/ppp5/5ppp/8/8/8/PPP2PPP/R2Q1RK1 w - -")
 
@@ -117,9 +116,8 @@ internal class DefaultEvaluatorTest :
 
         test("two pieces aimed at a king are an attack where one is a coincidence") {
             // The same black queen and rook either way, on squares with the same number of moves.
-            // In the first the
-            // rook joins the queen in looking at the white king, in the second it is doing
-            // something else.
+            // In the first the rook joins the queen in looking at the white king, in the second it
+            // is doing something else.
             val attacked = added("6k1/ppp2ppp/8/8/8/5rq1/PPP2PPP/R2Q2K1 w - -")
             val alone = added("6k1/ppp2ppp/8/8/8/1r4q1/PPP2PPP/R2Q2K1 w - -")
 
@@ -128,8 +126,7 @@ internal class DefaultEvaluatorTest :
 
         test("what the tables already knew is still there") {
             // Every position PeSTO could order, this one orders the same way. The new terms break
-            // ties, they do not
-            // overturn material.
+            // ties, they do not overturn material.
             val positions =
                 listOf(
                     "4k3/8/8/8/8/8/4P3/4K3 w - -" to "4k3/8/8/8/8/8/8/4K3 w - -",

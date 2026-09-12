@@ -103,10 +103,9 @@ internal class SilentButDeadlySuiteTest :
         }
 
         test("a record is read despite the spare semicolon and the bare identifier") {
-            // Written "b - - ; bm Qc7; id  sbd.001", with a semicolon where the operations start,
-            // an identifier
-            // that was never quoted and two spaces before it. All three are things a reader meets
-            // in the wild.
+            // Written "b - - ; bm Qc7; id sbd.001", with a semicolon where the operations start, an
+            // identifier that was never quoted and two spaces before it. All three are things a
+            // reader meets in the wild.
             val first = sbd().records.first()
 
             first.fen shouldEqual FEN("1qr3k1/p2nbppp/bp2p3/3p4/3P4/1P2PNP1/P2Q1PBP/1N2R1K1 b - - 0 1")
@@ -137,9 +136,8 @@ internal class SilentButDeadlySuiteTest :
 
         test("a run of the suite scores every record it read") {
             // Every record here names a best move, so none should be passed over as asking nothing.
-            // A marker read
-            // as a move would instead throw, and a record dropped would quietly shrink the
-            // denominator.
+            // A marker read as a move would instead throw, and a record dropped would quietly
+            // shrink the denominator.
             val result = sbd().run(millisPerPosition = Long.MAX_VALUE, nodes = 20_000)
 
             result.total shouldEqual 134
@@ -148,10 +146,9 @@ internal class SilentButDeadlySuiteTest :
 
         test("half the suite answers with castling, and each one resolves to the castle it names") {
             // The reason this suite is worth having beyond its positions: sixty seven of the
-            // hundred and thirty
-            // four answer 0-0 or 0-0-0, and many of those positions can castle either way. A
-            // matcher that let
-            // both notations answer to the same move would score them by coin toss.
+            // hundred and thirty four answer 0-0 or 0-0-0, and many of those positions can castle
+            // either way. A matcher that let both notations answer to the same move would score
+            // them by coin toss.
             val castling = sbd().records.filter { it.operand(EPD.BEST_MOVE)?.startsWith("O-O") == true }
 
             castling.size shouldEqual 67
@@ -264,8 +261,8 @@ internal class SuiteTest :
 
         test("a run bounded by nodes gives the same answer every time") {
             // The point of counting nodes rather than milliseconds: the same question asked twice,
-            // or asked on
-            // another machine, or asked while something else is running, comes back the same.
+            // or asked on another machine, or asked while something else is running, comes back the
+            // same.
             val suite = Suite.of("$mateInOne\n$freeQueen")
 
             fun run() = suite.run(millisPerPosition = Long.MAX_VALUE, nodes = 200_000)
