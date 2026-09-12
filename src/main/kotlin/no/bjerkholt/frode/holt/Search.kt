@@ -58,16 +58,17 @@ class Search(
      * Whether a node may be given up on when the asking search shows a second move already beating what was asked for,
      * rather than only when it shows the first one standing alone.
      *
-     * Off, because it was measured and it costs: over a node budget it answers three fewer of Win At Chess's three
-     * hundred and one fewer of the Eigenmann hundred and eleven. It is here, and one word turns it on, because the
-     * loss is small and a suite of a few hundred positions is not the last word on it; a match would be.
+     * What the suites made of it, each over a node budget: three fewer of Win At Chess's three hundred, and one fewer
+     * of the Eigenmann hundred and eleven. On regardless. A few hundred puzzle positions cannot settle a difference
+     * that small, the technique is established enough elsewhere to be worth that price, and turning it off again is
+     * one word if a match ever says otherwise.
      *
      * The obvious way to make it safer is not available. Requiring the entry to have been searched at least as deep as
      * this node makes the shortcut unreachable: an entry that deep and holding a lower bound would have cut the node
      * off at the top unless its score is under beta, and a target set below that score cannot then reach beta. Tried,
      * and it left the node counts byte for byte identical.
      */
-    private val multiCut: Boolean = false,
+    private val multiCut: Boolean = true,
 ) {
 
     private val history = HistoryHeuristic()

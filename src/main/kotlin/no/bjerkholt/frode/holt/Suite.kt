@@ -128,7 +128,7 @@ class Suite(val records: List<EPD>) {
         table: TranspositionTable = TranspositionTable(),
         evaluator: StaticEvaluator = DefaultEvaluator(),
         singular: Boolean = true,
-        multiCut: Boolean = false,
+        multiCut: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
