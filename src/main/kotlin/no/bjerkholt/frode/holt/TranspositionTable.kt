@@ -29,6 +29,14 @@ package no.bjerkholt.frode.holt
 @JvmInline
 value class Bound(val id: Int) {
 
+    /**
+     * Whether this bound says at least what [other] says.
+     *
+     * [EXACT] holds both of the others, which is what the ids being bits is for: a score known exactly is also a score
+     * known to be no lower, and a search wanting a lower bound will take either.
+     */
+    inline infix fun holds(other: Bound): Boolean = (id and other.id) == other.id
+
     companion object {
         /** No entry. */
         val NONE = Bound(0)

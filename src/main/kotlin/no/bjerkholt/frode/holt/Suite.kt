@@ -103,6 +103,7 @@ class Suite(val records: List<EPD>) {
         nodes: Long = Long.MAX_VALUE,
         table: TranspositionTable = TranspositionTable(),
         evaluator: StaticEvaluator = DefaultEvaluator(),
+        singular: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -123,7 +124,8 @@ class Suite(val records: List<EPD>) {
             table.clear()
 
             val started = System.nanoTime()
-            val result = Search(position, evaluator, table).search(depth, nodes, millisPerPosition)
+            val result =
+                Search(position, evaluator, table, singular = singular).search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             val solved = if (wanted.isEmpty()) result.bestMove !in avoided else result.bestMove in wanted

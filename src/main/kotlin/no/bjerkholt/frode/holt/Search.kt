@@ -37,17 +37,38 @@ data class SearchResult(val bestMove: Move, val score: Int, val depth: Int, val 
  * Leaf positions are handed to [quiescence] rather than evaluated where they stand, so that a position is only scored
  * once the captures have run out. Without that, a search stopping in the middle of an exchange believes whatever the
  * last capture left on the board.
+ *
+ * The depth asked for is not the depth every move gets. A quiet move late in a well ordered list is searched
+ * shallower, on the guess that it will not turn out to be best; a move the table says is the only one worth playing is
+ * searched a ply deeper, on the grounds that a line with no alternatives is a line worth following to wherever it is
+ * going. Both are guesses, and [pruning] turns both off.
  */
 class Search(
     private val position: Chess,
     private val evaluator: StaticEvaluator = DefaultEvaluator(),
     private val table: TranspositionTable = TranspositionTable(),
-    /** Turning this off searches every move to full depth, which is slower but useful when a result looks wrong. */
+    /**
+     * Turning this off leaves a plain alpha beta search that looks at every move to the depth it was asked for and no
+     * further: slower, and worse, but it guesses at nothing, which is what makes it useful when a result looks wrong.
+     */
     private val pruning: Boolean = true,
+    /** Turning this off stops the search asking whether a move stands alone, which is how the asking was measured. */
+    private val singular: Boolean = true,
 ) {
 
     private val history = HistoryHeuristic()
     private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
+
+    /**
+     * A second set for the searches that ask whether one move stands alone.
+     *
+     * Those run at the ply they are asked from rather than below it, so they would otherwise walk over the move list
+     * the node asking is halfway through.
+     */
+    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
+
+    /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
+    private val excluded = UShortArray(MAX_PLY + 1)
 
     private val quietsTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
     private val quietCounts = IntArray(MAX_PLY + 1)
@@ -198,7 +219,13 @@ class Search(
         val key = position.zobristKey
         val entry = table.probe(key)
 
-        if (entry.present && entry.depth >= depth) {
+        // A node working out whether one of its moves stands alone is asking a different question
+        // of the same board, so what the table holds is neither an answer to take nor a place to
+        // put one.
+        val excludedMove = Move(excluded[ply])
+        val verifying = excludedMove != Move.NONE
+
+        if (!verifying && entry.present && entry.depth >= depth) {
             val score = scoreFromTable(entry.score, ply)
 
             when (entry.bound) {
@@ -224,9 +251,9 @@ class Search(
             if (score >= beta) return if (isMate(score)) beta else score
         }
 
-        val picker = pickers[ply]
+        val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
         picker.reset(transpositionMove = entry.move)
-        quietCounts[ply] = 0
+        if (!verifying) quietCounts[ply] = 0
 
         var bestScore = -INFINITE
         var bestMove = Move.NONE
@@ -235,14 +262,16 @@ class Search(
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
+            if (move == excludedMove) continue
 
             val quiet = !position.isTactical(move)
-            if (quiet) rememberQuiet(ply, move)
+            if (quiet && !verifying) rememberQuiet(ply, move)
 
+            val extension = if (verifying) 0 else extensionFor(move, entry, depth, ply)
             val reduction = reductionFor(depth, searched, quiet, inCheck, move)
 
             position.make(move)
-            val score = searchChild(depth - 1, ply + 1, alpha, beta, searched == 0, reduction)
+            val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction)
             position.unmake()
 
             if (stopped) return DRAW
@@ -264,11 +293,15 @@ class Search(
             // it for its siblings.
             if (quiet) {
                 picker.addKiller(move)
-                rewardQuiet(ply, move, depth)
+                if (!verifying) rewardQuiet(ply, move, depth)
             }
 
             break
         }
+
+        // Nothing left to try once the one move was taken away: it plays that or it is mated, and
+        // saying so keeps an invented score out of the answer above.
+        if (verifying && searched == 0) return alpha
 
         val bound =
             when {
@@ -282,9 +315,42 @@ class Search(
         // yes or no question.
         val principal = beta - originalAlpha > 1
 
-        table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
+        if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
 
         return bestScore
+    }
+
+    /**
+     * Whether [move] is the only move this position has, and so deserves a ply to itself.
+     *
+     * The table already believes this move is at least as good as some score. Take it away and ask whether anything
+     * else can reach even a little short of that. If nothing can, the move is not one of several answers but the
+     * answer, the line runs through it, and whatever it is hiding is worth a ply of looking further to find.
+     *
+     * It costs a search of its own at every node that tries it, which is why it is only asked where there is depth
+     * enough left to pay for it and a table entry solid enough to be worth doubting.
+     */
+    private fun extensionFor(move: Move, entry: TranspositionEntry, depth: Int, ply: Int): Int {
+        if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return 0
+        if (!entry.present || move != entry.move) return 0
+        if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return 0
+
+        val believed = scoreFromTable(entry.score, ply)
+
+        // A mate score is already as far from the rest as a score can be, so it would call every
+        // move singular.
+        if (isMate(believed)) return 0
+
+        val target = believed - SINGULAR_MARGIN * depth
+
+        excluded[ply] = move.data
+        val best = alphaBeta((depth - 1) / SINGULAR_DEPTH_DIVISOR, ply, target - 1, target, allowNull = false)
+        excluded[ply] = Move.NONE.data
+
+        // An answer from a search that gave up says nothing about anything.
+        if (stopped) return 0
+
+        return if (best < target) 1 else 0
     }
 
     /**
@@ -429,6 +495,18 @@ class Search(
 
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3
+
+        /** Depth below which asking whether a move stands alone costs more than the answer is worth. */
+        const val SINGULAR_MIN_DEPTH = 6
+
+        /** How much shallower than this node the table entry may have been searched and still be worth doubting. */
+        const val SINGULAR_TABLE_MARGIN = 3
+
+        /** How far short of what the table believes the rest of the moves must fall, for every ply of depth. */
+        const val SINGULAR_MARGIN = 2
+
+        /** The asking search is a rough one: it only has to fail, not to be right about by how much. */
+        const val SINGULAR_DEPTH_DIVISOR = 2
 
         private const val MAX_REDUCTION_INDEX = 63
 

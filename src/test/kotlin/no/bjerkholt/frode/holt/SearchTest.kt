@@ -243,6 +243,64 @@ internal class SearchTest :
             chess.legalMoves.contains(result.bestMove) shouldEqual true
         }
 
+        test("a search deep enough to ask whether a move stands alone leaves the position as it found it") {
+            // The asking search runs at the ply that asked it rather than below, so it shares that
+            // ply's move list
+            // and has to put back everything it touches. Nothing shallower than seven ever asks.
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val key = chess.zobristKey
+            val moves = chess.legalMoves.map { it }
+
+            Search(chess).search(8)
+
+            chess.zobristKey shouldEqual key
+            chess.legalMoves.map { it } shouldEqual moves
+        }
+
+        test("what the asking search found is not left behind as the answer") {
+            // It is a different question about the same board: what is left once one move is taken
+            // away. Stored as
+            // that board's score, the next search through would read it back and believe it.
+            val chess = DefaultChess()
+            chess.load(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
+
+            val search = Search(chess)
+            val first = search.search(8)
+            val second = search.search(8)
+
+            second.bestMove shouldEqual first.bestMove
+            second.score shouldEqual first.score
+        }
+
+        withTests(nameFn = { "a move is still found, and a legal one, at depth $it" }, listOf(6, 7, 8, 9)) { depth ->
+            // A move list walked over by the asking search would show up here as a move this
+            // position cannot play,
+            // or as no move at all.
+            val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+            val legal = chess.legalMoves.map { it.toString() }
+
+            legal.contains(search(fen, depth).bestMove.toString()) shouldEqual true
+        }
+
+        test("asking changes how deep the search looks, not what it is looking at") {
+            val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+
+            fun best(singular: Boolean): Move {
+                val chess = DefaultChess()
+                chess.load(FEN(fen))
+
+                return Search(chess, singular = singular).search(8).bestMove
+            }
+
+            best(singular = true).toString() shouldEqual "e4d5"
+            best(singular = false).toString() shouldEqual "e4d5"
+        }
+
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
