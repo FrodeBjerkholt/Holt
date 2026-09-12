@@ -49,4 +49,45 @@ internal class FENTest :
             position.load(fen)
             position.toFEN() shouldEqual fen
         }
+
+        test("a board can be loaded over and over") {
+            // Loading used to clear the squares a FEN says are empty but not the ones it says are
+            // occupied, so a
+            // second position landed on top of the first and the board held both at once.
+            val position = DefaultPosition()
+
+            val fens =
+                listOf(
+                    FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
+                    FEN("r1bqk1r1/1p1p1n2/p1n2pN1/2p1b2Q/2P1Pp2/1PN5/PB4PP/R4RK1 w q - 0 1"),
+                    FEN("8/5k2/4p2p/4P3/B1np1KP1/3b4/8/2B5 b - - 0 1"),
+                    FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
+                )
+
+            fens.forEach { fen ->
+                position.load(fen)
+
+                position.toFEN() shouldEqual fen
+                position.occupied.countOneBits() shouldEqual
+                    (position.white.countOneBits() + position.black.countOneBits())
+            }
+        }
+
+        test("a game reloaded is the game it was the first time") {
+            // The Zobrist key is built up piece by piece as the board is filled, so a leftover
+            // would show there
+            // even where the piece counts happened to agree.
+            val chess = DefaultChess()
+            val fen = FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+
+            chess.load(fen)
+            val first = chess.zobristKey
+            val moves = chess.legalMoves.map { it.toString() }
+
+            chess.load(FEN("8/5k2/4p2p/4P3/B1np1KP1/3b4/8/2B5 b - - 0 1"))
+            chess.load(fen)
+
+            chess.zobristKey shouldEqual first
+            chess.legalMoves.map { it.toString() } shouldEqual moves
+        }
     })

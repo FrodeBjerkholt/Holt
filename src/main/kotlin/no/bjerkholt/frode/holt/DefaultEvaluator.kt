@@ -57,17 +57,45 @@ private value class Phased(val data: Long) {
  *   other far more than they help themselves. A middlegame term only: once the heavy pieces come off the king wants to
  *   walk out rather than hide, and the endgame tables already say so.
  *
- * The weights are set by hand rather than tuned, and are deliberately modest: they are meant to break ties the tables
- * cannot see, not to outvote them. Both terms were measured against [PestoEvaluator] over Win At Chess, which an
- * engine this strength solves enough of for a few positions either way to mean something, and both earn their place:
- * at a fixed 200 ms a position the two together answer 267 of 300 where the tables alone answer 262, and they do it
- * while searching fewer nodes. Measured one at a time they are worth about the same as each other.
+ * The numbers both terms are built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
+ * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Both terms earn their
+ * place against [PestoEvaluator] over Win At Chess, which an engine this strength solves enough of for a few positions
+ * either way to mean something: at a fixed depth of eight the two together answer 253 of its 300 where the tables
+ * alone answer 248, and measured one at a time they are worth about the same as each other.
  */
 class DefaultEvaluator(
+    weights: Weights = Weights(),
     /** Turning a term off leaves the tables to speak for themselves, which is how each was measured. */
     private val mobility: Boolean = true,
     private val kingSafety: Boolean = true,
 ) : StaticEvaluator {
+
+    // Read out once rather than looked up per position: a tuner hands over a whole set and gets
+    // back a new evaluator, so within one search none of these move.
+    private val knightMoves = weights[Weights.KNIGHT_MOVES]
+    private val bishopMoves = weights[Weights.BISHOP_MOVES]
+    private val rookMoves = weights[Weights.ROOK_MOVES]
+    private val queenMoves = weights[Weights.QUEEN_MOVES]
+
+    private val knightMiddlegame = weights[Weights.KNIGHT_MIDDLEGAME]
+    private val knightEndgame = weights[Weights.KNIGHT_ENDGAME]
+    private val bishopMiddlegame = weights[Weights.BISHOP_MIDDLEGAME]
+    private val bishopEndgame = weights[Weights.BISHOP_ENDGAME]
+    private val rookMiddlegame = weights[Weights.ROOK_MIDDLEGAME]
+    private val rookEndgame = weights[Weights.ROOK_ENDGAME]
+    private val queenMiddlegame = weights[Weights.QUEEN_MIDDLEGAME]
+    private val queenEndgame = weights[Weights.QUEEN_ENDGAME]
+
+    private val knightAttack = weights[Weights.KNIGHT_ATTACK]
+    private val bishopAttack = weights[Weights.BISHOP_ATTACK]
+    private val rookAttack = weights[Weights.ROOK_ATTACK]
+    private val queenAttack = weights[Weights.QUEEN_ATTACK]
+
+    private val attackersNeeded = weights[Weights.ATTACKERS_NEEDED]
+    private val dangerScale = weights[Weights.DANGER_SCALE]
+    private val maxDanger = weights[Weights.MAX_DANGER]
+    private val shelterPawns = weights[Weights.SHELTER_PAWNS]
+    private val shelterPenalty = weights[Weights.SHELTER_PENALTY]
 
     override fun evaluate(position: Position): Int {
         var middlegame = 0
@@ -135,31 +163,31 @@ class DefaultEvaluator(
         var endgame = 0
 
         (board.knights and own).forEachSquare { square ->
-            val moves = (square.knightMoves() and area).countOneBits() - KNIGHT_MOVES
+            val moves = (square.knightMoves() and area).countOneBits() - knightMoves
 
-            middlegame += moves * KNIGHT_MIDDLEGAME
-            endgame += moves * KNIGHT_ENDGAME
+            middlegame += moves * knightMiddlegame
+            endgame += moves * knightEndgame
         }
 
         (board.bishops and own).forEachSquare { square ->
-            val moves = (square.bishopAttacks(occupied) and area).countOneBits() - BISHOP_MOVES
+            val moves = (square.bishopAttacks(occupied) and area).countOneBits() - bishopMoves
 
-            middlegame += moves * BISHOP_MIDDLEGAME
-            endgame += moves * BISHOP_ENDGAME
+            middlegame += moves * bishopMiddlegame
+            endgame += moves * bishopEndgame
         }
 
         (board.rooks and own).forEachSquare { square ->
-            val moves = (square.rookAttacks(occupied) and area).countOneBits() - ROOK_MOVES
+            val moves = (square.rookAttacks(occupied) and area).countOneBits() - rookMoves
 
-            middlegame += moves * ROOK_MIDDLEGAME
-            endgame += moves * ROOK_ENDGAME
+            middlegame += moves * rookMiddlegame
+            endgame += moves * rookEndgame
         }
 
         (board.queens and own).forEachSquare { square ->
-            val moves = (square.queenAttacks(occupied) and area).countOneBits() - QUEEN_MOVES
+            val moves = (square.queenAttacks(occupied) and area).countOneBits() - queenMoves
 
-            middlegame += moves * QUEEN_MIDDLEGAME
-            endgame += moves * QUEEN_ENDGAME
+            middlegame += moves * queenMiddlegame
+            endgame += moves * queenEndgame
         }
 
         return Phased.of(middlegame, endgame)
@@ -194,7 +222,7 @@ class DefaultEvaluator(
 
             if (reach > 0) {
                 attackers++
-                weight += KNIGHT_ATTACK * reach
+                weight += knightAttack * reach
             }
         }
 
@@ -203,7 +231,7 @@ class DefaultEvaluator(
 
             if (reach > 0) {
                 attackers++
-                weight += BISHOP_ATTACK * reach
+                weight += bishopAttack * reach
             }
         }
 
@@ -212,7 +240,7 @@ class DefaultEvaluator(
 
             if (reach > 0) {
                 attackers++
-                weight += ROOK_ATTACK * reach
+                weight += rookAttack * reach
             }
         }
 
@@ -221,50 +249,14 @@ class DefaultEvaluator(
 
             if (reach > 0) {
                 attackers++
-                weight += QUEEN_ATTACK * reach
+                weight += queenAttack * reach
             }
         }
 
-        val exposed = (SHELTER_PAWNS - (ownPawns and beside).countOneBits()).coerceAtLeast(0) * SHELTER_PENALTY
+        val exposed = (shelterPawns - (ownPawns and beside).countOneBits()).coerceAtLeast(0) * shelterPenalty
 
-        if (attackers < ATTACKERS_NEEDED) return exposed
+        if (attackers < attackersNeeded) return exposed
 
-        return exposed + (weight * weight / DANGER_SCALE).coerceAtMost(MAX_DANGER)
-    }
-
-    private companion object {
-        /** What each piece can usually reach, so that only the trapped and the rampant are paid. */
-        const val KNIGHT_MOVES = 4
-        const val BISHOP_MOVES = 6
-        const val ROOK_MOVES = 7
-        const val QUEEN_MOVES = 14
-
-        const val KNIGHT_MIDDLEGAME = 4
-        const val KNIGHT_ENDGAME = 4
-        const val BISHOP_MIDDLEGAME = 4
-        const val BISHOP_ENDGAME = 5
-
-        // A rook wants open lines more as the board empties, and a queen has so much reach already
-        // that each extra square of it is worth little.
-        const val ROOK_MIDDLEGAME = 2
-        const val ROOK_ENDGAME = 4
-        const val QUEEN_MIDDLEGAME = 1
-        const val QUEEN_ENDGAME = 2
-
-        /** What a piece bearing on the squares around a king is worth, by how much of the board it covers. */
-        const val KNIGHT_ATTACK = 2
-        const val BISHOP_ATTACK = 2
-        const val ROOK_ATTACK = 3
-        const val QUEEN_ATTACK = 5
-
-        /** One piece looking at a king is a coincidence. */
-        const val ATTACKERS_NEEDED = 2
-
-        const val DANGER_SCALE = 8
-        const val MAX_DANGER = 200
-
-        /** Pawns a king would like to still have beside it, and what each missing one costs. */
-        const val SHELTER_PAWNS = 3
-        const val SHELTER_PENALTY = 10
+        return exposed + (weight * weight / dangerScale).coerceAtMost(maxDanger)
     }
 }
