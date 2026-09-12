@@ -40,7 +40,7 @@ data class SearchResult(val bestMove: Move, val score: Int, val depth: Int, val 
  */
 class Search(
     private val position: Chess,
-    private val evaluator: StaticEvaluator = PestoEvaluator(),
+    private val evaluator: StaticEvaluator = DefaultEvaluator(),
     private val table: TranspositionTable = TranspositionTable(),
     /** Turning this off searches every move to full depth, which is slower but useful when a result looks wrong. */
     private val pruning: Boolean = true,

@@ -102,6 +102,7 @@ class Suite(val records: List<EPD>) {
         depth: Int = Search.MAX_PLY,
         nodes: Long = Long.MAX_VALUE,
         table: TranspositionTable = TranspositionTable(),
+        evaluator: StaticEvaluator = DefaultEvaluator(),
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -122,7 +123,7 @@ class Suite(val records: List<EPD>) {
             table.clear()
 
             val started = System.nanoTime()
-            val result = Search(position, table = table).search(depth, nodes, millisPerPosition)
+            val result = Search(position, evaluator, table).search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             val solved = if (wanted.isEmpty()) result.bestMove !in avoided else result.bestMove in wanted
@@ -195,18 +196,20 @@ class Suite(val records: List<EPD>) {
 /**
  * Runs a suite from the command line.
  *
- * The first argument is the file to read, the second how many milliseconds each position may have.
+ * The first argument is the file to read and the second how many milliseconds each position may have. A third of
+ * `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring against.
  */
 fun main(args: Array<String>) {
     val path = args.getOrNull(0) ?: "src/test/resources/eret.epd"
     val millis = args.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_MILLIS
+    val evaluator = if (args.getOrNull(2) == "pesto") PestoEvaluator() else DefaultEvaluator()
 
     val suite = Suite.of(File(path).readText())
 
-    println("$path, ${suite.records.size} records, $millis ms a position")
+    println("$path, ${suite.records.size} records, $millis ms a position, ${evaluator.javaClass.simpleName}")
     println()
 
-    val result = suite.run(millis) { println(it) }
+    val result = suite.run(millis, evaluator = evaluator) { println(it) }
 
     println()
     println(result.summary())

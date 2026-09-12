@@ -52,7 +52,8 @@ class PestoEvaluator : StaticEvaluator {
         return if (position.isWhiteToMove()) score else -score
     }
 
-    private companion object {
+    /** Open to the module because [DefaultEvaluator] builds on the same tables rather than keeping a second copy. */
+    internal companion object {
         const val TOTAL_PHASE = 24
 
         val MIDDLEGAME_VALUES = intArrayOf(82, 337, 365, 477, 1025, 0)
