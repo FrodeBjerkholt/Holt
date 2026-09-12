@@ -32,16 +32,54 @@ data class SuiteEntry(
     val depth: Int,
     val nodes: Long,
     val millis: Long,
+    /** What the move played was worth, on a record that scores its moves rather than counting them. */
+    val points: Int = 0,
+    /** The most the record had to give, or zero on a record that does not score its moves at all. */
+    val available: Int = 0,
 ) {
+
+    /** Whether this record scores what was played rather than only saying whether it was right. */
+    val scored: Boolean
+        get() = available > 0
+
+    /**
+     * What the record calls the theme it belongs to, which is its name with the number taken off the end.
+     *
+     * A suite that groups its positions this way is saying something a single rate cannot: not how strong the engine
+     * is but what it is weak at. A suite that does not simply ends up with one theme to a position.
+     */
+    val theme: String
+        get() = id.substringBeforeLast('.', id).ifEmpty { id }
 
     override fun toString(): String =
         "${if (solved) "ok" else "--"}  ${id.padEnd(ID_WIDTH)} ${wanted.padEnd(WANTED_WIDTH)} " +
-            "played ${played.toString().padEnd(6)} depth ${depth.toString().padStart(3)} " +
+            "played ${played.toString().padEnd(6)} ${if (scored) "$points/$available".padStart(6) else "".padStart(6)} " +
+            "depth ${depth.toString().padStart(3)} " +
             "${nodes.toString().padStart(11)} nodes ${millis.toString().padStart(6)} ms"
 
     companion object {
         private const val ID_WIDTH = 34
         private const val WANTED_WIDTH = 20
+    }
+}
+
+/** How the positions of one theme went, for a suite that groups them. */
+data class ThemeResult(val theme: String, val points: Int, val available: Int, val solved: Int, val total: Int) {
+
+    /** Points won out of points offered, which is what the themes are worth ranking by. */
+    val rate: Double
+        get() = if (available == 0) 0.0 else 100.0 * points / available
+
+    override fun toString(): String =
+        "    ${theme.padEnd(THEME_WIDTH)} ${"%5.1f".format(Locale.ROOT, rate)}%  " +
+            "${points.toString().padStart(5)} of ${available.toString().padStart(5)}  " +
+            "best move in ${solved.toString().padStart(4)} of ${total.toString().padStart(4)}"
+
+    private companion object {
+        /**
+         * Wide enough for the longest theme the Strategic Test Suite names, which runs to four words and two slashes.
+         */
+        const val THEME_WIDTH = 54
     }
 }
 
@@ -70,6 +108,53 @@ data class SuiteResult(
     val millis: Long
         get() = entries.sumOf { it.millis }
 
+    /** Whether the records scored what was played rather than only counting what was right. */
+    val scored: Boolean
+        get() = entries.any { it.scored }
+
+    /** What the answers were worth in all, on a suite that scores them. */
+    val points: Int
+        get() = entries.sumOf { it.points }
+
+    /** The most those records had to give. */
+    val available: Int
+        get() = entries.sumOf { it.available }
+
+    /** Points won out of points offered, which is the number a scored suite exists to produce. */
+    val score: Double
+        get() = if (available == 0) 0.0 else 100.0 * points / available
+
+    /**
+     * What the STS-Rating project's regression makes of this score, in Elo.
+     *
+     * Their tool fits a straight line through the scores of engines whose ratings are already known and reads new
+     * engines off it. The line is `44.523 * percent - 242.85`, taken from `sts_rating.py` at
+     * github.com/fsmosca/STS-Rating.
+     *
+     * Read it knowing what it is. A regression is only as good as the conditions it was fitted under, and theirs is a
+     * clock: every engine in the fit was given the same time a position, on one machine. A run budgeted in nodes is
+     * not on that line at all, and a generous budget will read high by however much the budget was generous by.
+     * Neither is the line meaningful far outside the range of engines it was fitted to. It is offered because it is
+     * what the suite is known for, and because a number nobody can reproduce the conditions of is better written down
+     * with its conditions than quietly left out.
+     */
+    fun rating(): Double = RATING_SLOPE * score + RATING_INTERCEPT
+
+    /**
+     * How each theme went, worst first.
+     *
+     * The order is the point of it. A scored suite is grouped by the idea each position is testing, so what it has to
+     * say is not a single number but which ideas the engine does not have, and reading that off a list sorted by name
+     * means reading all of it.
+     */
+    fun themes(): List<ThemeResult> =
+        entries
+            .groupBy { it.theme }
+            .map { (theme, of) ->
+                ThemeResult(theme, of.sumOf { it.points }, of.sumOf { it.available }, of.count { it.solved }, of.size)
+            }
+            .sortedBy { it.rate }
+
     /**
      * What each position was given, which is the half of a rate that makes it mean anything.
      *
@@ -94,13 +179,35 @@ data class SuiteResult(
     fun summary(): String {
         val skippedNote = if (skipped == 0) "" else ", $skipped record(s) asked for nothing and were left out"
 
+        // A scored suite leads with its score, since that is what it was written to measure, and
+        // then says how many positions were answered outright anyway. The two say different
+        // things: a run that scores well while finding few best moves is playing reasonable second
+        // choices rather than good moves, which is worth knowing and is the whole reason a suite
+        // scores its moves instead of counting them.
+        val found =
+            if (!scored) "solved "
+            else "scored $points of $available (${"%.1f".format(Locale.ROOT, score)}%), best move in "
+
         // Written one fixed way rather than the machine's, so two runs can be read side by side.
-        return "solved $solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()}, " +
+        return "${found}$solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()}, " +
             "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all$skippedNote"
     }
 
-    /** Every record, and then the summary. */
-    fun report(): String = (entries.map { it.toString() } + listOf("", summary())).joinToString(System.lineSeparator())
+    companion object {
+        /** The slope of the STS-Rating regression. See [rating]. */
+        const val RATING_SLOPE = 44.523
+
+        /** Where that regression crosses zero. See [rating]. */
+        const val RATING_INTERCEPT = -242.85
+    }
+
+    /** Every record, then how each theme went where there is more than one of them, and then the summary. */
+    fun report(): String {
+        val themes = themes()
+        val breakdown = if (!scored || themes.size < 2) listOf() else listOf("") + themes.map { it.toString() }
+
+        return (entries.map { it.toString() } + breakdown + listOf("", summary())).joinToString(System.lineSeparator())
+    }
 }
 
 /**
@@ -153,8 +260,9 @@ class Suite(val records: List<EPD>) {
 
             val wanted = movesFor(record, EPD.BEST_MOVE, position)
             val avoided = movesFor(record, EPD.AVOID_MOVE, position)
+            val scores = scoresFor(record, position)
 
-            if (wanted.isEmpty() && avoided.isEmpty()) {
+            if (wanted.isEmpty() && avoided.isEmpty() && scores.isEmpty()) {
                 skipped++
                 continue
             }
@@ -183,7 +291,18 @@ class Suite(val records: List<EPD>) {
                     .search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
-            val solved = if (wanted.isEmpty()) result.bestMove !in avoided else result.bestMove in wanted
+            val available = scores.values.maxOrNull() ?: 0
+            val points = scores[result.bestMove] ?: 0
+
+            // Where the moves are scored, having answered the position means having found a move
+            // worth as much as any of them, which is not always the one written as the best: two
+            // of the Strategic Test Suite's positions name a pair of moves worth ten apiece.
+            val solved =
+                when {
+                    scores.isNotEmpty() -> points == available
+                    wanted.isEmpty() -> result.bestMove !in avoided
+                    else -> result.bestMove in wanted
+                }
 
             val entry =
                 SuiteEntry(
@@ -194,6 +313,8 @@ class Suite(val records: List<EPD>) {
                     depth = result.depth,
                     nodes = result.nodes,
                     millis = elapsed,
+                    points = points,
+                    available = available,
                 )
 
             entries.add(entry)
@@ -242,6 +363,40 @@ class Suite(val records: List<EPD>) {
 
             return "$opcode ${record.operands(opcode).joinToString(" ")}"
         }
+
+        /**
+         * What each move named by [EPD.SCORED_MOVES] is worth, resolved against the position it is named for.
+         *
+         * Written as `move=points` with commas between, the move in standard algebraic notation: `f5=10, Be5+=2`. The
+         * move is taken from before the last equals sign rather than the first, since a promotion is itself written
+         * with one and `e8=Q=10` would otherwise read as a move called `e8`.
+         *
+         * A record with no such operation answers empty, which is what leaves the suites that count their answers
+         * rather than scoring them working exactly as they did.
+         */
+        private fun scoresFor(record: EPD, position: Position): Map<Move, Int> =
+            record
+                .operands(EPD.SCORED_MOVES)
+                .flatMap { it.split(',') }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .mapNotNull { entry ->
+                    val at = entry.lastIndexOf('=')
+                    if (at <= 0) return@mapNotNull null
+
+                    val points = entry.substring(at + 1).trim().toIntOrNull() ?: return@mapNotNull null
+                    val move = entry.substring(0, at).trim()
+
+                    try {
+                        position.legalMoves.get(SAN(move), position) to points
+                    } catch (e: IllegalArgumentException) {
+                        throw IllegalArgumentException("${record.operand(EPD.ID)} scores $move: ${e.message}")
+                    }
+                }
+                // A record naming the same move twice keeps the better of the two, which is the
+                // reading that cannot quietly lose a position points it was offered.
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, points) -> points.max() }
 
         /**
          * The moves [opcode] names, resolved against the position they are named for.
@@ -317,8 +472,26 @@ fun main(args: Array<String>) {
             println(it)
         }
 
+    // Where the records are grouped by the idea they test, how each group went is the half of the
+    // answer a single rate cannot give.
+    val themes = result.themes()
+
+    if (result.scored && themes.size > 1) {
+        println()
+        themes.forEach { println(it) }
+    }
+
     println()
     println(result.summary())
+
+    // Said plainly and once, with what it rests on, rather than printed as though it were a
+    // measurement of anything. See SuiteResult.rating.
+    if (result.scored) {
+        println(
+            "the STS-Rating regression reads that as ${"%.0f".format(Locale.ROOT, result.rating())} Elo, " +
+                "though it was fitted against a clock rather than a node budget and does not transfer to one"
+        )
+    }
 }
 
 private const val PESTO = "pesto"

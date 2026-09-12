@@ -166,6 +166,136 @@ internal class SilentButDeadlySuiteTest :
         }
     })
 
+/**
+ * The Strategic Test Suite of Dann Corbit and Swaminathan, read off the classpath.
+ *
+ * Fifteen hundred positions in fifteen themes of a hundred, taken from the LAN v3 file published at
+ * github.com/fsmosca/STS-Rating. It asks a different question from the other suites here. Those name one move and
+ * count whether it was found; this one names several and says what each is worth, so a run of it measures not how
+ * often the engine is right but how badly it is wrong when it is not.
+ */
+private fun sts(): Suite =
+    Suite.of(
+        checkNotNull(object {}.javaClass.getResourceAsStream("/sts.epd")) { "sts.epd is not on the classpath" }
+            .bufferedReader()
+            .readText()
+    )
+
+internal class StrategicSuiteTest :
+    FunSpec({
+        test("the published suite is read in full") {
+            val suite = sts()
+
+            suite.records.size shouldEqual 1500
+            suite.records.first().operand(EPD.ID) shouldEqual "STS(v1.0) Undermine.001"
+            suite.records.last().operand(EPD.ID) shouldContain "STS(v15.0)"
+        }
+
+        test("every record names a position, a best move and a list of scored moves it can play") {
+            // The same guard the other suites have, and it earns its keep here: fifteen hundred
+            // records resolved through the same notation reader the engine answers in, any one of
+            // which would otherwise count against the engine for ever if it were misread.
+            sts().records.forEach { record ->
+                val position = DefaultChess()
+                position.load(record)
+
+                val best =
+                    checkNotNull(record.operand(EPD.BEST_MOVE)) { "${record.operand(EPD.ID)} names no best move" }
+                position.legalMoves.contains(position.legalMoves.get(SAN(best), position)) shouldEqual true
+
+                val scored = record.operands(EPD.SCORED_MOVES).flatMap { it.split(',') }.map { it.trim() }
+                scored.size shouldBeGreaterThan 0
+
+                scored.forEach { entry ->
+                    val move = entry.substringBeforeLast('=').trim()
+                    val points = entry.substringAfterLast('=').trim().toInt()
+
+                    points shouldBeGreaterThan 0
+                    points shouldBeLessThanOrEqualTo 10
+                    position.legalMoves.contains(position.legalMoves.get(SAN(move), position)) shouldEqual true
+                }
+            }
+        }
+
+        test("every record offers ten points and names the move that wins them") {
+            sts().records.forEach { record ->
+                val position = DefaultChess()
+                position.load(record)
+
+                // Resolved to moves rather than compared as text. One record of the fifteen
+                // hundred writes its scored moves in long notation, "Bg7f8" where its best move
+                // says "Bf8", and the two are the same move: a long move is only a short one with
+                // the square it came from left in, which is what disambiguation already is.
+                val points =
+                    record
+                        .operands(EPD.SCORED_MOVES)
+                        .flatMap { it.split(',') }
+                        .associate {
+                            val san = SAN(it.substringBeforeLast('=').trim())
+
+                            position.legalMoves.get(san, position) to it.substringAfterLast('=').trim().toInt()
+                        }
+
+                val best = position.legalMoves.get(SAN(record.operand(EPD.BEST_MOVE)!!), position)
+
+                points.values.max() shouldEqual 10
+                points[best] shouldEqual 10
+            }
+        }
+
+        test("the suite divides into the themes it was written in") {
+            val themes = sts().records.mapNotNull { it.operand(EPD.ID) }.map { it.substringBeforeLast('.') }.toSet()
+
+            // Sixteen and not fifteen: one record of the knight theme writes the same three words
+            // in a different order from the other ninety nine, which is the published file's doing
+            // and not the reader's. It costs that theme one position out of its hundred and is
+            // left alone rather than tidied, since a suite edited to read better is not the suite
+            // anybody else ran.
+            themes.size shouldEqual 16
+            themes.count { it.startsWith("STS(v3.0) Knight Outposts") } shouldEqual 2
+        }
+
+        test("the published rating regression is applied as the project that publishes it applies it") {
+            // A hundred of a hundred and a half of a hundred, checked against the line by hand,
+            // so that a transcription slip in either constant shows up here rather than as an
+            // engine quietly reporting itself three hundred points stronger than it is.
+            fun scored(points: Int) =
+                SuiteResult(
+                    listOf(SuiteEntry("x.001", "", Move.NONE, false, 1, 1, 1, points = points, available = 10)),
+                    0,
+                    Long.MAX_VALUE,
+                )
+
+            val full = scored(10)
+            val half = scored(5)
+
+            full.score shouldEqual 100.0
+            full.rating() shouldEqual 44.523 * 100 - 242.85
+            half.rating() shouldEqual 44.523 * 50 - 242.85
+        }
+
+        test("a run scores what was played rather than only whether it was right") {
+            // The first ten, at a budget small enough to be a test rather than a benchmark.
+            val result = Suite(sts().records.take(10)).run(millisPerPosition = Long.MAX_VALUE, nodes = 20_000)
+
+            result.total shouldEqual 10
+            result.skipped shouldEqual 0
+            result.scored shouldEqual true
+            result.available shouldEqual 100
+
+            // Every entry either played a move the record named, and scored it, or played one it
+            // did not and scored nothing.
+            result.entries.forEach { entry ->
+                entry.available shouldEqual 10
+                entry.points shouldBeLessThanOrEqualTo 10
+                entry.solved shouldEqual (entry.points == 10)
+            }
+
+            result.points shouldEqual result.entries.sumOf { it.points }
+            result.summary() shouldContain "scored ${result.points} of 100"
+        }
+    })
+
 internal class SuiteTest :
     FunSpec({
         // Two positions an engine answers without thinking, so the runner is checked quickly.

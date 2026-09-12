@@ -123,6 +123,15 @@ value class EPD(val string: String) : Comparable<EPD> {
 
         /** What the position is called, as a quoted string. */
         const val ID = "id"
+
+        /**
+         * What each move worth considering is worth, as a quoted string of `move=points` separated by commas.
+         *
+         * `c0` is the first of the format's general comment opcodes and means nothing in particular by itself. The
+         * Strategic Test Suite puts this in it, and a suite written that way is not asking whether the engine found
+         * the one move but how good a move it found, which is a different and more forgiving question. See [Suite].
+         */
+        const val SCORED_MOVES = "c0"
     }
 }
 
