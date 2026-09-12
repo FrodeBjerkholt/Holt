@@ -139,6 +139,8 @@ class Suite(val records: List<EPD>) {
         singularDepthDivisor: Int = Search.SINGULAR_DEPTH_DIVISOR,
         probCut: Boolean = false,
         probCutMargin: Int = Search.PROB_CUT_MARGIN,
+        aspiration: Boolean = true,
+        aspirationDelta: Int = Search.ASPIRATION_DELTA,
         threads: Int = 1,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
@@ -172,6 +174,8 @@ class Suite(val records: List<EPD>) {
                             singularDepthDivisor = singularDepthDivisor,
                             probCut = probCut,
                             probCutMargin = probCutMargin,
+                            aspiration = aspiration,
+                            aspirationDelta = aspirationDelta,
                             thread = index,
                             threads = threads,
                         )
@@ -267,28 +271,35 @@ class Suite(val records: List<EPD>) {
  * engine's and not the machine's.
  *
  * The first argument is the file to read, the second how many nodes each position may have, the third how many
- * megabytes of table to give it and the fourth how many threads to search on. A `pesto` anywhere among them searches
- * with material and piece squares alone, which is what the added terms are worth measuring against.
+ * megabytes of table to give it and the fourth how many threads to search on. Two words may appear anywhere among
+ * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
+ * against, and `wide` gives every iteration the widest window there is, which is what the aspiration window is worth
+ * measuring against.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
-    val positional = args.filter { it != PESTO }
+    val words = setOf(PESTO, WIDE)
+    val positional = args.filter { it !in words && !it.startsWith(DELTA) }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
     val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
     val threads = positional.getOrNull(3)?.toIntOrNull() ?: 1
     val evaluator = if (args.contains(PESTO)) PestoEvaluator() else DefaultEvaluator()
+    val aspiration = !args.contains(WIDE)
+    val delta =
+        args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
 
     val suite = Suite.of(File(path).readText())
     val table = TranspositionTable(hash)
 
     println(
         "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "$threads thread(s), $hash MB of table, ${evaluator.javaClass.simpleName}"
+            "$threads thread(s), $hash MB of table, ${evaluator.javaClass.simpleName}, " +
+            "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     println()
 
@@ -299,6 +310,8 @@ fun main(args: Array<String>) {
             nodes = nodes,
             table = table,
             evaluator = evaluator,
+            aspiration = aspiration,
+            aspirationDelta = delta,
             threads = threads,
         ) {
             println(it)
@@ -309,3 +322,7 @@ fun main(args: Array<String>) {
 }
 
 private const val PESTO = "pesto"
+
+private const val WIDE = "wide"
+
+private const val DELTA = "delta="

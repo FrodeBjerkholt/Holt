@@ -88,6 +88,10 @@ class Search(
     private val probCut: Boolean = false,
     /** How far above beta that look has to land. See [PROB_CUT_MARGIN]. */
     private val probCutMargin: Int = PROB_CUT_MARGIN,
+    /** Turning this off gives every iteration the widest window there is. See [aspirate]. */
+    private val aspiration: Boolean = true,
+    /** How far either side of the last iteration's score the window opens. See [ASPIRATION_DELTA]. */
+    private val aspirationDelta: Int = ASPIRATION_DELTA,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -191,7 +195,7 @@ class Search(
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
         for (depth in (1 + thread % 2).coerceAtMost(last.coerceAtLeast(1))..last) {
-            val result = searchRoot(depth, best.bestMove)
+            val result = aspirate(depth, best.bestMove, best.score)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is
             // the honest answer.
@@ -215,14 +219,76 @@ class Search(
         return if (state.finished) terminalScore(state, 0) else evaluator.evaluate(position)
     }
 
-    private fun searchRoot(depth: Int, previousBest: Move): SearchResult {
+    /**
+     * Searches the root inside a window guessed from what the last iteration found, and widens it only where the guess
+     * turns out to have been wrong.
+     *
+     * A search is cheaper the narrower the window it is given, since a narrow one lets a node be dismissed sooner. The
+     * root has always been given the widest window there is, on the grounds that nothing is known about the position
+     * yet, and that is no longer true after the first iteration: a search one ply deeper nearly always lands close to
+     * where the one before it did. So the window is opened just [ASPIRATION_DELTA] either side of that score, and the
+     * whole iteration is run inside it.
+     *
+     * The bet is paid for when it is lost. A score landing outside the window has not been found, only bounded, and
+     * the iteration has to be run again with the window opened towards wherever it went. Each failure widens by half
+     * again, so a score that has really moved is caught in a few tries rather than one at a time, and a guess that has
+     * plainly failed gives up and opens the window all the way.
+     *
+     * Losing it downwards is the expensive direction and the dangerous one. A fail low says only that nothing reached
+     * the window, so no move has been shown to be best and there is nothing here worth playing; the re-search is not
+     * an optimisation but the only way to get an answer. Losing it upwards costs a re-search too, but whatever caused
+     * it is real and the move that did it is already known.
+     */
+    private fun aspirate(depth: Int, previousBest: Move, previousScore: Int): SearchResult {
+        // Too shallow to be guessing from, and a mate score is a number to prove rather than to
+        // search around.
+        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || isMate(previousScore)) {
+            return searchRoot(depth, previousBest, -INFINITE, INFINITE)
+        }
+
+        var delta = aspirationDelta
+        var alpha = (previousScore - delta).coerceAtLeast(-INFINITE)
+        var beta = (previousScore + delta).coerceAtMost(INFINITE)
+
+        while (true) {
+            val result = searchRoot(depth, previousBest, alpha, beta)
+
+            // An answer from inside the window is the answer. One from a window that was already
+            // as wide as it goes is too, and saying so here is what stops this looping over a
+            // position that somehow scores at the very edge of what a score can be.
+            if (stopped) return result
+            if (alpha == -INFINITE && beta == INFINITE) return result
+            if (result.score > alpha && result.score < beta) return result
+
+            if (result.score <= alpha) {
+                // Down, but not the whole way down: the other side comes in to meet it, so the
+                // re-search is still narrow enough to be worth having.
+                beta = (alpha + beta) / 2
+                alpha = result.score - delta
+            } else {
+                beta = result.score + delta
+            }
+
+            delta += delta / 2
+
+            if (delta > ASPIRATION_MAX_DELTA || isMate(result.score)) {
+                alpha = -INFINITE
+                beta = INFINITE
+            }
+
+            alpha = alpha.coerceAtLeast(-INFINITE)
+            beta = beta.coerceAtMost(INFINITE)
+        }
+    }
+
+    private fun searchRoot(depth: Int, previousBest: Move, originalAlpha: Int, beta: Int): SearchResult {
         val state = position.gameState
         if (state.finished) return SearchResult(Move.NONE, terminalScore(state, 0), depth, nodes)
 
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)
 
-        var alpha = -INFINITE
+        var alpha = originalAlpha
         var bestMove = Move.NONE
         var bestScore = -INFINITE
         var searched = 0
@@ -236,7 +302,7 @@ class Search(
             if (bestMove == Move.NONE) bestMove = move
 
             position.make(move)
-            val score = searchChild(depth - 1, 1, alpha, INFINITE, searched == 0, reduction = 0)
+            val score = searchChild(depth - 1, 1, alpha, beta, searched == 0, reduction = 0)
             position.unmake()
 
             if (stopped) break
@@ -248,6 +314,11 @@ class Search(
                 bestMove = move
                 if (score > alpha) alpha = score
             }
+
+            // There is nothing left to learn from an iteration whose window has already been
+            // beaten: the rest of the moves would be measured against a mark that is about to be
+            // moved, and [aspirate] is going to run the whole thing again regardless.
+            if (bestScore >= beta) break
         }
 
         return SearchResult(bestMove, bestScore, depth, nodes)
@@ -689,6 +760,37 @@ class Search(
 
         /** [probCut] found nothing to say. No real score can be this, so it cannot be mistaken for one. */
         const val NO_CUT = Int.MIN_VALUE
+
+        /**
+         * Depth below which the last iteration's score is not worth searching around.
+         *
+         * The first iterations are so cheap that a window saves nothing measurable on them, and so unsteady that a
+         * window drawn round them would be wrong often enough to cost more in re-searches than it saved.
+         */
+        const val ASPIRATION_MIN_DEPTH = 4
+
+        /**
+         * How far either side of the last iteration's score the window opens.
+         *
+         * A quarter of a pawn, which is about how far one more ply usually moves the score.
+         *
+         * Measured at 10, 25, 50, 100 and 200, over node budgets, on both Win At Chess and the Eigenmann suite. That
+         * any window beats none is clear enough: about a fifth of a ply deeper for the same nodes, on both suites.
+         * Which width is best is not clear at all, and the three ways of asking disagree.
+         *
+         * Counting positions answered puts ten ahead, two hundred and ninety two of four hundred and eleven against
+         * twenty five's two hundred and eighty six, and on both suites separately. Mean depth reached puts twenty five
+         * very slightly ahead. Nodes spent reaching a fixed depth, which is the most direct way to ask, puts twenty
+         * five ahead on four positions of five and has ten costing half as much again as no window at all on one.
+         *
+         * Twenty five, on the last of those. A solved position is one bit, and a suite near its ceiling has few bits
+         * left to give; six positions in four hundred is the weakest of the three readings even though it is the one
+         * that looks most like a result. Worth asking again of a match rather than of a suite.
+         */
+        const val ASPIRATION_DELTA = 25
+
+        /** Wider than this and the guess has plainly failed, so the window is opened all the way instead. */
+        const val ASPIRATION_MAX_DELTA = 1000
 
         private const val MAX_REDUCTION_INDEX = 63
 

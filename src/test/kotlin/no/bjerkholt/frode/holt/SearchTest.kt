@@ -23,6 +23,7 @@ import io.kotest.datatest.withTests
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
+import kotlin.math.abs
 
 internal class SearchScoreTest :
     FunSpec({
@@ -406,5 +407,107 @@ internal class SearchTest :
             legal.contains(shallow.bestMove) shouldEqual true
             legal.contains(deep.bestMove) shouldEqual true
             deep.nodes shouldBeGreaterThan shallow.nodes
+        }
+    })
+
+internal class SearchAspirationTest :
+    FunSpec({
+        fun search(
+            fen: String,
+            depth: Int,
+            aspiration: Boolean = true,
+            delta: Int = Search.ASPIRATION_DELTA,
+        ): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, aspiration = aspiration, aspirationDelta = delta).search(depth)
+        }
+
+        // One quiet, one with a queen hanging and one where the score moves about as the search
+        // deepens, since a window is only interesting where it is in danger of being wrong.
+        val quiet = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+        val freeQueen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+        val tactical = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+        withTests(
+            nameFn = { "a window round the last score changes what it costs and not what it plays, from $it" },
+            listOf(quiet, freeQueen, tactical),
+        ) { fen ->
+            val windowed = search(fen, 7)
+            val wide = search(fen, 7, aspiration = false)
+
+            // The move and not the score. The score is not something a window can be held to: once
+            // a reduction decides how deep to look by asking where alpha is, and once the table
+            // hands back bounds that were worked out under some other window, what the search
+            // returns depends on the window it was given. Measured at seven plies, the same
+            // position comes back anywhere within about a third of a pawn of itself depending on
+            // how wide the window was, while the move it means to play does not move at all. The
+            // move is the answer; the score is the reasoning.
+            windowed.bestMove shouldEqual wide.bestMove
+            windowed.depth shouldEqual wide.depth
+
+            // Loose, because the drift above is real, but not so loose that it would miss a window
+            // that had been believed rather than re-searched: that fault returns the edge of the
+            // window as though it were a score, and lands nowhere near.
+            abs(windowed.score - wide.score) shouldBeLessThan 100
+        }
+
+        test("a window round the last score is cheaper than no window at all") {
+            // Totalled over the positions rather than asserted on one. Aspiration is a bet, and a
+            // bet loses sometimes: on a position whose score walks about between iterations the
+            // re-searches can cost more than the narrow window saves. What has to hold is that it
+            // pays across a handful of positions, which is the only sense in which it was measured
+            // over the suites.
+            val positions = listOf(quiet, freeQueen, tactical)
+
+            val windowed = positions.sumOf { search(it, 8).nodes }
+            val wide = positions.sumOf { search(it, 8, aspiration = false).nodes }
+
+            windowed shouldBeLessThan wide
+        }
+
+        withTests(
+            nameFn = { "a window of $it either side still answers the same" },
+            // One so narrow that nearly every iteration must fail and widen, and one so wide it
+            // never fails at all. Both have to come out where the full window does.
+            listOf(1, 4, 25, 400, 30_000),
+        ) { delta ->
+            val windowed = search(tactical, 7, delta = delta)
+            val wide = search(tactical, 7, aspiration = false)
+
+            windowed.bestMove shouldEqual wide.bestMove
+        }
+
+        test("a mate is found through the window rather than around it") {
+            // Mate scores are nowhere near the last iteration's, so the window has to give way to
+            // them rather than keep reporting that nothing reached it.
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        withTests(
+            nameFn = { "a mate is reported the same way with a window as without one, from $it" },
+            listOf(
+                // Win At Chess 004, whose answer is Qxh7+ and the start of a forced mate.
+                "r1bq2rk/pp3pbp/2p1p1pQ/7P/3P4/2PB1N2/PP3PPR/2KR4 w - -",
+                "6k1/5ppp/8/8/8/8/8/R6K w - -",
+                "r6k/8/8/8/8/8/5PPP/6K1 b - -",
+            ),
+        ) { fen ->
+            val windowed = search(fen, 9)
+            val wide = search(fen, 9, aspiration = false)
+
+            // A mate score is nowhere near the quiet one a window would have been drawn round, so
+            // it is the score most easily lost to a window that is believed too readily.
+            Search.isMate(wide.score) shouldEqual true
+            windowed.score shouldEqual wide.score
+            windowed.bestMove shouldEqual wide.bestMove
+        }
+
+        test("the window does not stop a search being repeatable") {
+            search(tactical, 7).nodes shouldEqual search(tactical, 7).nodes
         }
     })
