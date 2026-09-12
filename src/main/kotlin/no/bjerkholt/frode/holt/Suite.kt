@@ -51,6 +51,7 @@ data class SuiteResult(
     val skipped: Int,
     val millisPerPosition: Long,
     val nodesPerPosition: Long = Long.MAX_VALUE,
+    val threads: Int = 1,
 ) {
 
     val solved: Int
@@ -75,6 +76,10 @@ data class SuiteResult(
      * A count of nodes is the one worth quoting: it is the same amount of work wherever it is run, so two machines
      * asking the same question of the same engine get the same answer back. A clock is not, and a rate bought with one
      * says as much about the machine as about the engine.
+     *
+     * More than one thread costs the run its reproducibility whichever way the budget is written, since what the
+     * threads find depends on the order they reach the table in. It is named here so that a rate nobody can reproduce
+     * exactly is not mistaken for one they can.
      */
     fun budget(): String =
         listOfNotNull(
@@ -83,13 +88,14 @@ data class SuiteResult(
             )
             .joinToString(" and ")
             .ifEmpty { "no limit" }
+            .let { if (threads == 1) "$it a position" else "$it a position on each of $threads threads" }
 
     /** The one line worth reading: how many were answered, at what cost. */
     fun summary(): String {
         val skippedNote = if (skipped == 0) "" else ", $skipped record(s) asked for nothing and were left out"
 
         // Written one fixed way rather than the machine's, so two runs can be read side by side.
-        return "solved $solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()} a position, " +
+        return "solved $solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()}, " +
             "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all$skippedNote"
     }
 
@@ -133,6 +139,7 @@ class Suite(val records: List<EPD>) {
         singularDepthDivisor: Int = Search.SINGULAR_DEPTH_DIVISOR,
         probCut: Boolean = false,
         probCutMargin: Int = Search.PROB_CUT_MARGIN,
+        threads: Int = 1,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -154,17 +161,21 @@ class Suite(val records: List<EPD>) {
 
             val started = System.nanoTime()
             val result =
-                Search(
-                        position,
-                        evaluator,
-                        table,
-                        singular = singular,
-                        multiCut = multiCut,
-                        singularMargin = singularMargin,
-                        singularDepthDivisor = singularDepthDivisor,
-                        probCut = probCut,
-                        probCutMargin = probCutMargin,
-                    )
+                ParallelSearch(position, evaluator, table, threads) { board, index ->
+                        Search(
+                            board,
+                            evaluator,
+                            table,
+                            singular = singular,
+                            multiCut = multiCut,
+                            singularMargin = singularMargin,
+                            singularDepthDivisor = singularDepthDivisor,
+                            probCut = probCut,
+                            probCutMargin = probCutMargin,
+                            thread = index,
+                            threads = threads,
+                        )
+                    }
                     .search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
@@ -185,7 +196,7 @@ class Suite(val records: List<EPD>) {
             onEntry(entry)
         }
 
-        return SuiteResult(entries, skipped, millisPerPosition, nodes)
+        return SuiteResult(entries, skipped, millisPerPosition, nodes, threads)
     }
 
     companion object {
@@ -255,31 +266,46 @@ class Suite(val records: List<EPD>) {
  * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
  * engine's and not the machine's.
  *
- * The first argument is the file to read, the second how many nodes each position may have and the third how many
- * megabytes of table to give it. A fourth of `pesto` searches with material and piece squares alone, which is what the
- * added terms are worth measuring against.
+ * The first argument is the file to read, the second how many nodes each position may have, the third how many
+ * megabytes of table to give it and the fourth how many threads to search on. A `pesto` anywhere among them searches
+ * with material and piece squares alone, which is what the added terms are worth measuring against.
+ *
+ * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
+ * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
+ * reproducible.
  */
 fun main(args: Array<String>) {
-    val path = args.getOrNull(0) ?: "src/test/resources/eret.epd"
-    val nodes = args.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
-    val hash = args.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
-    val evaluator = if (args.getOrNull(3) == "pesto") PestoEvaluator() else DefaultEvaluator()
+    val positional = args.filter { it != PESTO }
+
+    val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
+    val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
+    val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
+    val threads = positional.getOrNull(3)?.toIntOrNull() ?: 1
+    val evaluator = if (args.contains(PESTO)) PestoEvaluator() else DefaultEvaluator()
 
     val suite = Suite.of(File(path).readText())
     val table = TranspositionTable(hash)
 
     println(
-        "$path, ${suite.records.size} records, $nodes nodes a position, " +
-            "$hash MB of table, ${evaluator.javaClass.simpleName}"
+        "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
+            "$threads thread(s), $hash MB of table, ${evaluator.javaClass.simpleName}"
     )
     println()
 
-    // No clock at all, so that the same command run twice anywhere gives the same answer back.
+    // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
     val result =
-        suite.run(millisPerPosition = Long.MAX_VALUE, nodes = nodes, table = table, evaluator = evaluator) {
+        suite.run(
+            millisPerPosition = Long.MAX_VALUE,
+            nodes = nodes,
+            table = table,
+            evaluator = evaluator,
+            threads = threads,
+        ) {
             println(it)
         }
 
     println()
     println(result.summary())
 }
+
+private const val PESTO = "pesto"

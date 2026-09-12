@@ -212,3 +212,29 @@ open class DefaultChess : DefaultPosition(), Chess {
         return DefaultGameState.ONGOING
     }
 }
+
+/**
+ * Another board holding the same game, for a thread of its own to search from.
+ *
+ * A board cannot simply be handed to a second thread, since searching one is a matter of playing moves on it and
+ * taking them back again, and two threads doing that to the same board would be playing each other's moves. Nor is the
+ * current position on its own enough: a game is its whole line of play, and a board given only the position it has
+ * reached would not see a draw by repetition that the game it came from is already halfway into.
+ *
+ * So the game is written down and played again. The original is wound back to where it started, which is the only
+ * point at which it can be written as a position, and then played forward to exactly where it was; it is left as it
+ * was found, and nothing may be searching it while this runs.
+ */
+fun DefaultChess.replica(): DefaultChess {
+    val played = (0 ..< depth).map { history[it].move }
+
+    repeat(played.size) { unmake() }
+    val opening = toFEN()
+    played.forEach { make(it) }
+
+    val copy = DefaultChess()
+    copy.load(opening)
+    played.forEach { copy.make(it) }
+
+    return copy
+}

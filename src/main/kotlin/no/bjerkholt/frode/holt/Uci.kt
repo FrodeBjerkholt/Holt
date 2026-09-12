@@ -139,7 +139,14 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
     private val table = TranspositionTable()
 
     private lateinit var position: DefaultChess
-    private lateinit var search: Search
+
+    /** Cleared rather than rebuilt whenever the position or the thread count moves on. See [group]. */
+    private var search: ParallelSearch? = null
+
+    /**
+     * Threads a search is to run on, which takes effect at the next position rather than in the middle of a search.
+     */
+    private var threads = 1
 
     private var worker: Thread? = null
 
@@ -213,6 +220,7 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
             "option name Hash type spin default ${TranspositionTable.DEFAULT_MEGABYTES} " +
                 "min $MIN_HASH_MEGABYTES max $MAX_HASH_MEGABYTES"
         )
+        output("option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}")
         output("option name Clear Hash type button")
         output("uciok")
     }
@@ -232,6 +240,16 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
             "hash" -> {
                 val megabytes = value.toIntOrNull() ?: return
                 table.resize(megabytes.coerceIn(MIN_HASH_MEGABYTES, MAX_HASH_MEGABYTES))
+            }
+            "threads" -> {
+                val wanted = value.toIntOrNull() ?: return
+
+                stopSearch()
+                threads = wanted.coerceIn(1, ParallelSearch.MAX_THREADS)
+
+                // A group is built around the boards it searches, so a different number of them is
+                // a different group rather than a setting on this one.
+                search = null
             }
             "clear hash" -> table.clear()
         }
@@ -284,15 +302,25 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
         loaded.load(fen)
 
         position = loaded
-        search = Search(loaded, table = table)
+        search = null
     }
+
+    /**
+     * The threads that will search the position as it now stands, built if they have not been already.
+     *
+     * Each of them wants a board of its own holding the same game, copied from this one, so the group cannot be made
+     * until the position is finished with. A `position` command is not finished with until its moves have been played
+     * onto the board, which is why this waits to be asked rather than being built in [setUp].
+     */
+    private fun group(): ParallelSearch =
+        search ?: ParallelSearch(position, table = table, threads = threads).also { search = it }
 
     private fun go(arguments: List<String>) {
         stopSearch()
 
         val limits = Limits.parse(arguments)
         val millis = limits.millisFor(position.isWhiteToMove())
-        val searching = search
+        val searching = group()
         val started = System.nanoTime()
 
         // Cleared here rather than on the search's own thread, so that a stop arriving straight
@@ -311,6 +339,10 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
                         Move.NONE
                     }
 
+                // A thread that fell over still let the others answer, so it is worth saying and
+                // not worth stopping for.
+                searching.failure?.let { output("info string search thread failed: ${it.message}") }
+
                 output("bestmove ${if (best == Move.NONE) NO_MOVE else best}")
             }
     }
@@ -319,7 +351,7 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
     private fun stopSearch() {
         val running = worker ?: return
 
-        search.stop()
+        search?.stop()
         running.join()
         worker = null
     }

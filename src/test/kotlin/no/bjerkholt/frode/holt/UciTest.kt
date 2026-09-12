@@ -69,6 +69,40 @@ internal class UciCommandTest :
             engine.lines shouldContain "option name Clear Hash type button"
             engine.lines.last() shouldEqual "uciok"
             engine.lines.any { it.startsWith("option name Hash type spin") } shouldEqual true
+            engine.lines shouldContain
+                "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
+        }
+
+        test("a search on several threads still answers with one move") {
+            val engine = TestEngine().send("setoption name Threads value 4", "position fen $MATE_IN_ONE")
+
+            engine.think("go depth 4")
+
+            engine.bestMove shouldEqual "a1a8"
+        }
+
+        test("the thread count survives the position it was set before") {
+            val engine =
+                TestEngine()
+                    .send("setoption name Threads value 4")
+                    // The group is built around the boards it searches, so a new position builds
+                    // another one; the count has to outlast it.
+                    .send("position startpos moves e2e4 e7e5", "position fen $MATE_IN_ONE")
+
+            engine.think("go depth 4")
+
+            engine.bestMove shouldEqual "a1a8"
+        }
+
+        test("a thread count that is not a number, or is out of range, leaves the engine playing") {
+            val engine = TestEngine().send("setoption name Threads value plenty", "position fen $MATE_IN_ONE")
+
+            engine.think("go depth 4")
+            engine.bestMove shouldEqual "a1a8"
+
+            engine.send("setoption name Threads value 0")
+            engine.think("go depth 4")
+            engine.bestMove shouldEqual "a1a8"
         }
 
         test("the engine reports that it is ready") {

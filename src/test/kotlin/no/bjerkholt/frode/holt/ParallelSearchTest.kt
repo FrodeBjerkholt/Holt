@@ -1,0 +1,228 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.equals.shouldEqual
+import kotlin.concurrent.thread
+
+/** The four knight moves that put the board back where it started. */
+private val ROUND_TRIP = listOf("g1f3", "g8f6", "f3g1", "f6g8")
+
+private fun DefaultChess.play(moves: List<String>) = moves.forEach { make(moveFor(it)) }
+
+internal class ReplicaTest :
+    FunSpec({
+        test("a copy is the same position") {
+            val board = DefaultChess()
+            board.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val copy = board.replica()
+
+            copy.zobristKey shouldEqual board.zobristKey
+            copy.toFEN() shouldEqual board.toFEN()
+            copy.legalMoves.map { it.toString() } shouldEqual board.legalMoves.map { it.toString() }
+        }
+
+        test("a copy is the same game, and not merely the position the game arrived at") {
+            val board = DefaultChess()
+            board.load(FEN.STARTING_POSITION)
+
+            // Twice now: once at the start and once after the knights have been out and back.
+            board.play(ROUND_TRIP)
+
+            val copy = board.replica()
+
+            // A third time. A board that had been handed the position on its own, with nothing
+            // behind it, would see one repetition here rather than two and call the game on.
+            board.play(ROUND_TRIP)
+            copy.play(ROUND_TRIP)
+
+            board.gameState.endReason shouldEqual GameEndReason.REPETITION
+            copy.gameState.endReason shouldEqual GameEndReason.REPETITION
+        }
+
+        test("taking a copy leaves the board exactly as it was found") {
+            val board = DefaultChess()
+            board.load(FEN.STARTING_POSITION)
+            board.play(ROUND_TRIP)
+
+            val key = board.zobristKey
+            val fen = board.toFEN()
+            val depth = board.depth
+            val moves = board.legalMoves.map { it.toString() }
+
+            board.replica()
+
+            board.zobristKey shouldEqual key
+            board.toFEN() shouldEqual fen
+            board.depth shouldEqual depth
+            board.legalMoves.map { it.toString() } shouldEqual moves
+        }
+
+        test("the two boards are no longer the same board") {
+            val board = DefaultChess()
+            board.load(FEN.STARTING_POSITION)
+
+            val copy = board.replica()
+            copy.make(copy.moveFor("e2e4"))
+
+            // The whole point of the copy: a move played on one is not played on the other, which
+            // is what lets two threads search at once.
+            copy.isBlackToMove() shouldEqual true
+            board.isWhiteToMove() shouldEqual true
+            (copy.zobristKey == board.zobristKey) shouldEqual false
+        }
+    })
+
+internal class ParallelSearchTest :
+    FunSpec({
+        fun board(fen: String): DefaultChess {
+            val board = DefaultChess()
+            board.load(FEN(fen))
+            return board
+        }
+
+        // A free queen, so that a wrong answer is unmistakable rather than a matter of taste.
+        val freeQueen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+        val middlegame = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+        test("one thread is the search it has always been, node for node") {
+            val alone = Search(board(freeQueen), table = TranspositionTable(8)).search(6)
+            val grouped = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 1).search(6)
+
+            grouped.bestMove shouldEqual alone.bestMove
+            grouped.score shouldEqual alone.score
+            grouped.depth shouldEqual alone.depth
+            grouped.nodes shouldEqual alone.nodes
+        }
+
+        test("a count of threads is brought into range rather than taken at its word") {
+            ParallelSearch(board(freeQueen), threads = 0).threads shouldEqual 1
+            ParallelSearch(board(freeQueen), threads = -4).threads shouldEqual 1
+            ParallelSearch(board(freeQueen), threads = 3).threads shouldEqual 3
+        }
+
+        test("four threads answer the position") {
+            val result = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 4).search(6)
+
+            result.bestMove.toString() shouldEqual "e4d5"
+            result.score shouldBeGreaterThan 300
+        }
+
+        test("four threads find a mate in one") {
+            val result =
+                ParallelSearch(board("6k1/5ppp/8/8/8/8/8/R6K w - -"), table = TranspositionTable(8), threads = 4)
+                    .search(4)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("the budget is what each thread is given, so four of them do several searches' worth of work") {
+            val budget = 200_000L
+
+            val alone =
+                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 1).search(64, budget)
+            val four =
+                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4).search(64, budget)
+
+            alone.nodes shouldBeLessThan budget * 2
+
+            // Well short of four times the budget, since the first thread to run out stops the
+            // others, and well past one thread's worth, which is the thing being asserted.
+            four.nodes shouldBeGreaterThan budget * 3 / 2
+        }
+
+        test("a group of threads is one search as far as the table is concerned") {
+            // The table stamps whatever it is told with the search it believes is current, so
+            // storing something afterwards is a way of asking which search that is.
+            fun generationAfter(threads: Int): Int {
+                val table = TranspositionTable(8)
+
+                ParallelSearch(board(middlegame), table = table, threads = threads).search(6)
+                table.store(1L, Move.NONE, 0, 1, Bound.EXACT)
+
+                return table.probe(1L).generation
+            }
+
+            // Four threads ageing it four times over would have each of them throwing away what
+            // the other three had just written, on the grounds that it belonged to an older
+            // search.
+            generationAfter(threads = 1) shouldEqual 1
+            generationAfter(threads = 4) shouldEqual 1
+        }
+
+        test("a search leaves the caller's own board exactly as it found it") {
+            val chess = board(middlegame)
+
+            val key = chess.zobristKey
+            val moves = chess.legalMoves.map { it.toString() }
+
+            ParallelSearch(chess, table = TranspositionTable(8), threads = 4).search(6)
+
+            chess.zobristKey shouldEqual key
+            chess.legalMoves.map { it.toString() } shouldEqual moves
+        }
+
+        test("a stop reaches every thread") {
+            val group = ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4)
+            group.clearStop()
+
+            var result: SearchResult? = null
+            val searching = thread(isDaemon = true) { result = group.search(Search.MAX_PLY) }
+
+            // Long enough to be well into a search that would otherwise run for the afternoon.
+            Thread.sleep(300)
+            group.stop()
+            searching.join(30_000)
+
+            searching.isAlive shouldEqual false
+            (result?.bestMove != Move.NONE) shouldEqual true
+        }
+
+        test("a group searches again after being stopped") {
+            val group = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 4)
+
+            group.stop()
+            group.clearStop()
+
+            // Every thread has to have had its flag cleared, not only the one that reports.
+            val result = group.search(6)
+
+            result.bestMove.toString() shouldEqual "e4d5"
+            result.nodes shouldBeGreaterThan 0
+        }
+
+        test("the iterations reported are the first thread's, counted across the whole group") {
+            val reported = mutableListOf<SearchResult>()
+            val group = ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4)
+
+            val result = group.search(7) { reported.add(it) }
+
+            reported.isNotEmpty() shouldEqual true
+            reported.map { it.depth } shouldEqual reported.map { it.depth }.sorted()
+
+            // The count quoted is the group's, so it runs ahead of what one thread has done.
+            reported.last().nodes shouldBeGreaterThan 0
+            result.nodes shouldBeGreaterThan 0
+        }
+    })

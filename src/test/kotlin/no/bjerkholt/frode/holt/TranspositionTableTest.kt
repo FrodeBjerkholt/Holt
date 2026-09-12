@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
+import kotlin.concurrent.thread
 
 internal class TranspositionEntryTest :
     FunSpec({
@@ -313,5 +314,61 @@ internal class TranspositionTableTest :
 
             entry.present shouldEqual true
             entry.score shouldEqual 42
+        }
+    })
+
+internal class TranspositionTableThreadTest :
+    FunSpec({
+        // A score and a move worked out from the key, so that any entry can be checked against the
+        // key it came back for. Nothing but a slot read halfway through somebody else's write can
+        // break the arithmetic.
+        fun scoreFor(key: Long): Int = (key % 30_011L).toInt()
+
+        fun moveFor(key: Long): Move = Move(((key shr 13) and 0xFFFFL).toUShort())
+
+        test("a table written by several threads at once never answers with another position's entry") {
+            // Small, so that the keys are forever landing in each other's clusters, which is where
+            // two threads writing at once have to meet.
+            val table = TranspositionTable(1)
+            val keys = 1L..40_000L
+            val wrong = java.util.concurrent.atomic.AtomicLong(0)
+
+            val threads =
+                (0 ..< 4).map { index ->
+                    thread(isDaemon = true) {
+                        repeat(60_000) { round ->
+                            val key = keys.first + (round * 7 + index * 13) % (keys.last - keys.first)
+
+                            table.store(key, moveFor(key), scoreFor(key), round and 0xFF, Bound.EXACT)
+
+                            val other = keys.first + (round * 11 + index) % (keys.last - keys.first)
+                            val entry = table.probe(other)
+
+                            if (entry.present && (entry.score != scoreFor(other) || entry.move != moveFor(other))) {
+                                wrong.incrementAndGet()
+                            }
+                        }
+                    }
+                }
+
+            threads.forEach { it.join() }
+
+            // This can only ever fail, never prove: a race that is not caught in a few hundred
+            // thousand tries has not been shown to be absent. What it does do is fail loudly for
+            // anyone who takes the key and the entry apart again.
+            wrong.get() shouldEqual 0L
+        }
+
+        test("what one thread stores another thread can read") {
+            val table = TranspositionTable(1)
+            val key = 0x0123456789ABCDEFL
+
+            thread(isDaemon = true) { table.store(key, Move.NONE, 42, 7, Bound.EXACT) }.join()
+
+            val entry = table.probe(key)
+
+            entry.present shouldEqual true
+            entry.score shouldEqual 42
+            entry.depth shouldEqual 7
         }
     })

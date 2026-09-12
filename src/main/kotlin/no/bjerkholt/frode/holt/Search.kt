@@ -88,6 +88,25 @@ class Search(
     private val probCut: Boolean = false,
     /** How far above beta that look has to land. See [PROB_CUT_MARGIN]. */
     private val probCutMargin: Int = PROB_CUT_MARGIN,
+    /**
+     * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
+     * answer is reported. See [ParallelSearch].
+     *
+     * One thing follows from it: the odd numbered ones begin a ply further in, so that the group does not spend its
+     * first moments deriving the same shallow iteration several times over. Nothing else here knows what the other
+     * threads are doing. What one works out the others read out of the table, and that is the whole of the
+     * arrangement.
+     */
+    private val thread: Int = 0,
+    /**
+     * How many threads are searching this position together, which only matters for being more than one.
+     *
+     * A group of threads is one search and has to count as one to the table, or four of them would age it four times
+     * over and each throw away what the others had just written. A search that is on its own says so to the table
+     * itself; one that is part of a group leaves that to [ParallelSearch], which does it before any of them start.
+     * Doing it here instead would leave the mark landing after the other threads had already begun writing.
+     */
+    private val threads: Int = 1,
 ) {
 
     private val history = HistoryHeuristic()
@@ -111,6 +130,16 @@ class Search(
     private var nodeLimit = Long.MAX_VALUE
     private var deadline = Long.MAX_VALUE
     private var stopped = false
+
+    /**
+     * How many nodes this search has visited so far, for another thread to add up while it runs.
+     *
+     * Not synchronised with anything, since a counter written at every node is the last place to put a fence: what a
+     * reader gets is a moment of this search's progress that has probably already passed. It is quoted in reports and
+     * nothing is decided on it, [nodeLimit] being the search's own business and read on its own thread.
+     */
+    val visited: Long
+        get() = nodes
 
     /** Written by whoever wants the search to give up, read by the thread running it. */
     @Volatile private var aborted = false
@@ -151,11 +180,17 @@ class Search(
         deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else System.nanoTime() + maxMillis * 1_000_000
         stopped = false
 
-        table.newSearch()
+        // Anything but a group, a count below one included, since a group is the only arrangement
+        // where somebody else has already done it. See [threads].
+        if (threads <= 1) table.newSearch()
 
         var best = SearchResult(Move.NONE, terminalOrEvaluated(), 0, 0)
 
-        for (depth in 1..maxDepth.coerceAtMost(MAX_PLY)) {
+        val last = maxDepth.coerceAtMost(MAX_PLY)
+
+        // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
+        // do at all.
+        for (depth in (1 + thread % 2).coerceAtMost(last.coerceAtLeast(1))..last) {
             val result = searchRoot(depth, best.bestMove)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is

@@ -1,0 +1,225 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import kotlin.concurrent.thread
+
+/**
+ * One position searched by several threads at once, which share a transposition table and nothing else.
+ *
+ * There is no work here to divide up. Each thread runs the whole search on a board of its own, and the only thing
+ * passing between them is what they write into the table: a thread reaching a position another has already settled
+ * finds the answer waiting and spends its time somewhere else instead. So the second thread is not half the work but a
+ * second attempt at all of it, made faster by everything the first has already found out. That is the arrangement
+ * known as lazy SMP, and it is lazy in the sense that nobody is organising it.
+ *
+ * What it buys is therefore not a share of the work but a deeper search in the same time, and how much deeper is a
+ * question for measurement rather than for arithmetic. Two threads are not two searches' worth: they begin by
+ * duplicating each other almost exactly, and only come apart as the table fills and the order they see moves in starts
+ * to differ. [Search] helps them along by having the odd numbered ones begin a ply further in.
+ *
+ * Threads are made when a search starts and are gone when it ends, which costs a few microseconds against a search
+ * measured in seconds. The [Search] objects outlive them, so that the killers and history each thread has built up are
+ * still there for the next search on that thread.
+ *
+ * [evaluator] is shared by every thread and so must be able to answer several at once, which an evaluator built out of
+ * nothing but weights and the board in front of it is.
+ */
+class ParallelSearch(
+    position: DefaultChess,
+    evaluator: StaticEvaluator = DefaultEvaluator(),
+    /**
+     * The table the threads share, and the one this marks as having begun a new search.
+     *
+     * A caller building its own searches through [newSearch] must give them this same table, since a group sharing
+     * nothing is only several searches run at once.
+     */
+    private val table: TranspositionTable = TranspositionTable(),
+    threads: Int = 1,
+    /**
+     * How each thread's search is built, for a caller wanting them set up some way of its own.
+     *
+     * Whatever it builds must be told which thread it is and how many there are, since that is how a search knows to
+     * leave the ageing of the table to this class and how the group comes apart rather than deriving one iteration
+     * together.
+     */
+    newSearch: (board: DefaultChess, thread: Int) -> Search = { board, index ->
+        Search(board, evaluator, table, thread = index, threads = threads)
+    },
+) {
+
+    /**
+     * One search a thread, the first of them on the caller's own board.
+     *
+     * That one matters: it is the board the caller still holds, and giving it to the thread whose iterations are
+     * reported is what lets the caller read a principal variation off it between them.
+     */
+    private val searches: List<Search> =
+        (0 ..< threads.coerceIn(1, MAX_THREADS)).map { index ->
+            newSearch(if (index == 0) position else position.replica(), index)
+        }
+
+    /** How many threads a search will actually run on, the asked for count having been brought into range. */
+    val threads: Int
+        get() = searches.size
+
+    /**
+     * What went wrong on a helper thread during the last search, if anything did.
+     *
+     * A helper falling over costs a thread's worth of work and not the answer, so the group carries on and the caller
+     * is left to decide whether anybody should be told.
+     */
+    @Volatile
+    var failure: Exception? = null
+        private set
+
+    /**
+     * Asks every thread of a running search to give up. Takes effect at each thread's next check, as [Search.stop].
+     */
+    fun stop() {
+        searches.forEach { it.stop() }
+    }
+
+    /** Clears a previous [stop] on every thread. As [Search.clearStop], call it before the search is handed over. */
+    fun clearStop() {
+        searches.forEach { it.clearStop() }
+    }
+
+    /**
+     * Searches on every thread and answers with the best of what they find.
+     *
+     * [maxNodes] and [maxMillis] are what each thread is given, not what they are to divide between them. A clock they
+     * naturally share, since they run against it together; a node count they do not, so a group of four told to search
+     * ten million nodes will visit forty million of them, four searches deep rather than one search long. That is the
+     * comparison worth making, and reading it the other way would measure only how much of one search had been handed
+     * to somebody else.
+     *
+     * The first thread to finish stops the rest, whether it finished because it ran out of depth, ran out of budget or
+     * found a mate. They are all answering the same question under the same limits, so the others are within moments
+     * of finishing anyway, and waiting for them would leave a caller that asked for a mate in three listening to three
+     * threads prove it again.
+     *
+     * [onIteration] is handed the iterations of the first thread alone, with the node count of the whole group, and is
+     * called from that thread with its board back at the root. A search is not reproducible: the threads race for the
+     * table, so the same position searched twice under the same limits may answer differently.
+     */
+    fun search(
+        maxDepth: Int,
+        maxNodes: Long = Long.MAX_VALUE,
+        maxMillis: Long = Long.MAX_VALUE,
+        onIteration: (SearchResult) -> Unit = {},
+    ): SearchResult {
+        failure = null
+
+        // On one thread there is no group to co-ordinate, and running it here rather than somewhere
+        // else keeps a single threaded search exactly the search it was.
+        if (searches.size == 1) return searches[0].search(maxDepth, maxNodes, maxMillis, onIteration)
+
+        // Before any of them start, since a thread that began writing while the table still
+        // counted the last search as the current one would have its entries taken for stale.
+        table.newSearch()
+
+        // The only thing that ever stops a helper on its own is the group finishing, so a flag left
+        // set by the last search is this class's to clear. The one at zero is left alone: a stop
+        // meant for this search may have arrived between the caller clearing it and now.
+        for (index in 1 ..< searches.size) searches[index].clearStop()
+
+        val answers = arrayOfNulls<SearchResult>(searches.size)
+
+        val helpers =
+            (1 ..< searches.size).map { index ->
+                thread(name = "$HELPER_NAME $index", isDaemon = true) {
+                    try {
+                        answers[index] = searches[index].search(maxDepth, maxNodes, maxMillis)
+                    } catch (e: Exception) {
+                        failure = e
+                    } finally {
+                        stop()
+                    }
+                }
+            }
+
+        try {
+            answers[0] = searches[0].search(maxDepth, maxNodes, maxMillis) { onIteration(it.copy(nodes = visited())) }
+        } finally {
+            // Whatever happened on this thread, the others are searching a question nobody is
+            // waiting on the answer to any more.
+            stop()
+            helpers.forEach { it.join() }
+        }
+
+        return best(answers).copy(nodes = visited())
+    }
+
+    /**
+     * Nodes the whole group has visited.
+     *
+     * Read across threads that are still counting, so it is a moment that has already passed rather than a total. It
+     * is quoted and not acted on.
+     */
+    private fun visited(): Long = searches.sumOf { it.visited }
+
+    /** The best of what the threads came back with, threads that came back with nothing passed over. */
+    private fun best(answers: Array<SearchResult?>): SearchResult {
+        var chosen = answers[0] ?: SearchResult(Move.NONE, Search.DRAW, 0, 0)
+
+        for (index in 1 ..< answers.size) {
+            val answer = answers[index] ?: continue
+
+            if (better(answer, chosen)) chosen = answer
+        }
+
+        return chosen
+    }
+
+    /**
+     * Whether one thread's answer is worth more than another's.
+     *
+     * A mate is taken however shallow the search that found it, since a proved mate is not a guess that a deeper
+     * search could improve on, and the shorter of two is the one to play. Otherwise the deeper answer wins, because
+     * scores from different depths are not really comparable and the deeper one has looked at more; only between
+     * threads that reached the same depth does the score itself decide.
+     */
+    private fun better(candidate: SearchResult, incumbent: SearchResult): Boolean {
+        if (candidate.bestMove == Move.NONE) return false
+        if (incumbent.bestMove == Move.NONE) return true
+
+        val mates = Search.isMate(candidate.score) && candidate.score > 0
+        val mated = Search.isMate(incumbent.score) && incumbent.score > 0
+
+        if (mates != mated) return mates
+        if (mates) return candidate.score > incumbent.score
+
+        if (candidate.depth != incumbent.depth) return candidate.depth > incumbent.depth
+
+        return candidate.score > incumbent.score
+    }
+
+    companion object {
+        /**
+         * More threads than this is not a request worth honouring.
+         *
+         * Far above any machine this is likely to run on, since the point of the cap is to keep a mistyped option from
+         * asking the operating system for thousands of threads rather than to guess at what the hardware has.
+         */
+        const val MAX_THREADS = 256
+
+        private const val HELPER_NAME = "Holt search"
+    }
+}

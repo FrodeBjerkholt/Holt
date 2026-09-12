@@ -281,10 +281,18 @@ internal class SuiteTest :
             val byClock = Suite.of(freeQueen).run(millisPerPosition = 200)
             val byBoth = Suite.of(freeQueen).run(millisPerPosition = 200, nodes = 50_000)
 
-            byNodes.budget() shouldEqual "50000 nodes"
-            byClock.budget() shouldEqual "200 ms"
-            byBoth.budget() shouldEqual "50000 nodes and 200 ms"
+            byNodes.budget() shouldEqual "50000 nodes a position"
+            byClock.budget() shouldEqual "200 ms a position"
+            byBoth.budget() shouldEqual "50000 nodes and 200 ms a position"
             byNodes.summary() shouldContain "at 50000 nodes a position"
+        }
+
+        test("a budget bought on several threads says so, since only one thread can be reproduced") {
+            val result = Suite.of(freeQueen).run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000, threads = 4)
+
+            // What each thread was given, not what they shared out between them.
+            result.budget() shouldEqual "50000 nodes a position on each of 4 threads"
+            result.solved shouldEqual 1
         }
 
         test("the time a position is given is the time it takes") {

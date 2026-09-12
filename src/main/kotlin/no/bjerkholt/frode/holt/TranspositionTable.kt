@@ -125,8 +125,15 @@ value class TranspositionEntry(val data: Long) {
  * its cluster full takes the slot of whichever neighbour is worth least rather than of whichever happened to hash
  * alongside it, which is what keeps a deep result from being thrown out by a shallow one that merely arrived later.
  *
- * Keys are stored in full beside the packed entry and checked on the way out, so a slot holding a different position
- * is reported as a miss rather than as somebody else's score.
+ * Keys are stored beside the packed entry and checked on the way out, so a slot holding a different position is
+ * reported as a miss rather than as somebody else's score. What is actually written into the key slot is the key with
+ * the entry mixed into it, which is what makes the table safe to share between threads without locking any of it. A
+ * slot takes two writes and a reader can arrive between them; a reader that does will find a key and an entry that
+ * were not written together, and the two will not cancel back to the key it asked for. See [store].
+ *
+ * Nothing else here is guarded. Two threads storing the same position can both decide to write, and the second one
+ * wins; that is a result thrown away, not a result corrupted, and paying for a lock on every node to save it would
+ * cost more than it is worth. [resize], [clear] and [newSearch] are for a table nobody is searching against.
  *
  * Scores that mention mate are relative to the ply they were found at, so a search must shift them towards the root
  * before storing and back again after probing. This table stores whatever it is given.
@@ -188,8 +195,13 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         val start = clusterFor(key)
 
         for (slot in start ..< start + CLUSTER_SIZE) {
-            if (keys[slot] == key) {
-                val entry = TranspositionEntry(entries[slot])
+            // Read once each. Reading a slot twice would let the two halves come from either side
+            // of another thread's write, which is the very thing the check is here to catch.
+            val stamp = keys[slot]
+            val data = entries[slot]
+
+            if ((stamp xor data) == key) {
+                val entry = TranspositionEntry(data)
 
                 if (entry.present) return entry
             }
@@ -204,6 +216,11 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * [principal] says the position stood on the principal variation, which buys it a slot in its cluster for the rest
      * of the search: the line is read back out of the table one position at a time, and a position that has been given
      * away ends the line there however much of it was actually searched.
+     *
+     * The key is written with the entry mixed into it rather than on its own. A probe asks whether the two cancel back
+     * to the key it wants, so the pair has to have been written together to be believed, and a reader that catches a
+     * slot halfway through this is told the position is not there. It is worth being exact about what that buys: not
+     * that the table never loses a result to a race, but that it never hands one position another position's score.
      */
     fun store(key: Long, move: Move, score: Int, depth: Int, bound: Bound, principal: Boolean = false) {
         var index = slotHolding(key)
@@ -223,8 +240,10 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         // down a line that is not the principal variation cannot leave it unprotected.
         val onPrincipal = principal || (samePosition && stored.principal && stored.generation == generation)
 
-        keys[index] = key
-        entries[index] = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal).data
+        val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal).data
+
+        keys[index] = key xor fresh
+        entries[index] = fresh
     }
 
     /** The slot in [key]'s cluster already holding it, or -1 if none does. */
@@ -232,7 +251,9 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         val start = clusterFor(key)
 
         for (slot in start ..< start + CLUSTER_SIZE) {
-            if (keys[slot] == key && TranspositionEntry(entries[slot]).present) return slot
+            val data = entries[slot]
+
+            if ((keys[slot] xor data) == key && TranspositionEntry(data).present) return slot
         }
 
         return -1
