@@ -84,6 +84,91 @@ internal class EretSuiteTest :
         }
     })
 
+/** Dann Corbit's Silent but Deadly, a set of quiet positions whose answers are never a capture. */
+private fun sbd(): Suite =
+    Suite.of(
+        checkNotNull(object {}.javaClass.getResourceAsStream("/sbd.epd")) { "sbd.epd is not on the classpath" }
+            .bufferedReader()
+            .readText()
+    )
+
+internal class SilentButDeadlySuiteTest :
+    FunSpec({
+        test("the published suite is read in full") {
+            val suite = sbd()
+
+            suite.records.size shouldEqual 134
+            suite.records.first().operand(EPD.ID) shouldEqual "sbd.001"
+            suite.records.last().operand(EPD.ID) shouldEqual "sbd.134"
+        }
+
+        test("a record is read despite the spare semicolon and the bare identifier") {
+            // Written "b - - ; bm Qc7; id  sbd.001", with a semicolon where the operations start,
+            // an identifier
+            // that was never quoted and two spaces before it. All three are things a reader meets
+            // in the wild.
+            val first = sbd().records.first()
+
+            first.fen shouldEqual FEN("1qr3k1/p2nbppp/bp2p3/3p4/3P4/1P2PNP1/P2Q1PBP/1N2R1K1 b - - 0 1")
+            first.operand(EPD.BEST_MOVE) shouldEqual "Qc7"
+            first.operation(EPD.ID)?.operands?.first()?.quoted shouldEqual false
+        }
+
+        test("every record names a position and a move that position can play") {
+            sbd().records.forEach { record ->
+                val position = DefaultChess()
+                position.load(record)
+
+                // Two records write the check marker apart from the move, as "Re8 +". The marker is
+                // not a move.
+                val moves =
+                    record
+                        .operands(EPD.BEST_MOVE)
+                        .flatMap { it.split(',') }
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.all { mark -> mark == '+' || mark == '#' } }
+
+                moves.size shouldBeGreaterThan 0
+                moves.forEach { san ->
+                    position.legalMoves.contains(position.legalMoves.get(SAN(san), position)) shouldEqual true
+                }
+            }
+        }
+
+        test("a run of the suite scores every record it read") {
+            // Every record here names a best move, so none should be passed over as asking nothing.
+            // A marker read
+            // as a move would instead throw, and a record dropped would quietly shrink the
+            // denominator.
+            val result = sbd().run(millisPerPosition = Long.MAX_VALUE, nodes = 20_000)
+
+            result.total shouldEqual 134
+            result.skipped shouldEqual 0
+        }
+
+        test("half the suite answers with castling, and each one resolves to the castle it names") {
+            // The reason this suite is worth having beyond its positions: sixty seven of the
+            // hundred and thirty
+            // four answer 0-0 or 0-0-0, and many of those positions can castle either way. A
+            // matcher that let
+            // both notations answer to the same move would score them by coin toss.
+            val castling = sbd().records.filter { it.operand(EPD.BEST_MOVE)?.startsWith("O-O") == true }
+
+            castling.size shouldEqual 67
+
+            castling.forEach { record ->
+                val position = DefaultChess()
+                position.load(record)
+
+                val san = record.operand(EPD.BEST_MOVE)!!
+                val move = position.legalMoves.get(SAN(san), position)
+
+                move.type shouldEqual MoveType.CASTLING
+                move.to.file shouldEqual if (san == "O-O-O") File.C else File.G
+            }
+        }
+    })
+
 internal class SuiteTest :
     FunSpec({
         // Two positions an engine answers without thinking, so the runner is checked quickly.
@@ -175,6 +260,34 @@ internal class SuiteTest :
 
             result.entries.size shouldEqual 2
             result.entries.forEach { it.nodes shouldBeGreaterThan 0 }
+        }
+
+        test("a run bounded by nodes gives the same answer every time") {
+            // The point of counting nodes rather than milliseconds: the same question asked twice,
+            // or asked on
+            // another machine, or asked while something else is running, comes back the same.
+            val suite = Suite.of("$mateInOne\n$freeQueen")
+
+            fun run() = suite.run(millisPerPosition = Long.MAX_VALUE, nodes = 200_000)
+
+            val first = run()
+            val second = run()
+
+            second.solved shouldEqual first.solved
+            second.nodes shouldEqual first.nodes
+            second.entries.map { it.played } shouldEqual first.entries.map { it.played }
+            second.entries.map { it.depth } shouldEqual first.entries.map { it.depth }
+        }
+
+        test("the summary says which budget bought the rate") {
+            val byNodes = Suite.of(freeQueen).run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
+            val byClock = Suite.of(freeQueen).run(millisPerPosition = 200)
+            val byBoth = Suite.of(freeQueen).run(millisPerPosition = 200, nodes = 50_000)
+
+            byNodes.budget() shouldEqual "50000 nodes"
+            byClock.budget() shouldEqual "200 ms"
+            byBoth.budget() shouldEqual "50000 nodes and 200 ms"
+            byNodes.summary() shouldContain "at 50000 nodes a position"
         }
 
         test("the time a position is given is the time it takes") {

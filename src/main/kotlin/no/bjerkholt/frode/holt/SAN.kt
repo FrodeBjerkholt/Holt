@@ -98,12 +98,15 @@ fun Move.toSAN(board: Board): SAN {
 }
 
 fun Move.matches(info: SAN.Info, board: Board): Boolean {
+    // Both conditions, not either. With an or, every castling move answered to both notations,
+    // and so did any move landing on the file, which made 0-0 in a position with both rights a
+    // coin toss. The king lands on g and on c, never on f.
     if (info.castleQueenSide) {
-        return type == MoveType.CASTLING || to.file == File.C
+        return type == MoveType.CASTLING && to.file == File.C
     }
 
     if (info.castleKingSide) {
-        return type == MoveType.CASTLING || to.file == File.F
+        return type == MoveType.CASTLING && to.file == File.G
     }
 
     if (this == Move.NULL) {

@@ -301,6 +301,58 @@ internal class SearchTest :
             best(singular = false).toString() shouldEqual "e4d5"
         }
 
+        test("giving a node up early does not leave a move on the board") {
+            // The shortcut returns from the middle of the move loop. It is placed before the move
+            // it was looking at
+            // is played, and if it ever moved after, the board would come back with one move too
+            // many on it.
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val key = chess.zobristKey
+            val moves = chess.legalMoves.map { it }
+
+            Search(chess).search(Search.MAX_PLY, maxNodes = 2_000_000)
+
+            chess.zobristKey shouldEqual key
+            chess.legalMoves.map { it } shouldEqual moves
+        }
+
+        test("the shortcut and the ply it replaces agree about an obvious tactic") {
+            val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+
+            fun best(multiCut: Boolean): Move {
+                val chess = DefaultChess()
+                chess.load(FEN(fen))
+
+                return Search(chess, multiCut = multiCut).search(8).bestMove
+            }
+
+            best(multiCut = true).toString() shouldEqual "e4d5"
+            best(multiCut = false).toString() shouldEqual "e4d5"
+        }
+
+        test("a search bounded by nodes is the same search wherever it is run") {
+            // Nothing in a node bounded search reads a clock, so the answer is a fact about the
+            // engine rather than
+            // about the machine that happened to ask. It is what makes a suite run worth comparing
+            // with another.
+            fun run(): SearchResult {
+                val chess = DefaultChess()
+                chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+                return Search(chess).search(Search.MAX_PLY, maxNodes = 1_000_000)
+            }
+
+            val first = run()
+            val second = run()
+
+            second.bestMove shouldEqual first.bestMove
+            second.score shouldEqual first.score
+            second.depth shouldEqual first.depth
+            second.nodes shouldEqual first.nodes
+        }
+
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 

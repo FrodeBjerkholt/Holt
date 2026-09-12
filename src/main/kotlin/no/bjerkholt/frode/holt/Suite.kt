@@ -46,7 +46,12 @@ data class SuiteEntry(
 }
 
 /** How a whole suite went at the resources it was given. */
-data class SuiteResult(val entries: List<SuiteEntry>, val skipped: Int, val millisPerPosition: Long) {
+data class SuiteResult(
+    val entries: List<SuiteEntry>,
+    val skipped: Int,
+    val millisPerPosition: Long,
+    val nodesPerPosition: Long = Long.MAX_VALUE,
+) {
 
     val solved: Int
         get() = entries.count { it.solved }
@@ -64,12 +69,27 @@ data class SuiteResult(val entries: List<SuiteEntry>, val skipped: Int, val mill
     val millis: Long
         get() = entries.sumOf { it.millis }
 
+    /**
+     * What each position was given, which is the half of a rate that makes it mean anything.
+     *
+     * A count of nodes is the one worth quoting: it is the same amount of work wherever it is run, so two machines
+     * asking the same question of the same engine get the same answer back. A clock is not, and a rate bought with one
+     * says as much about the machine as about the engine.
+     */
+    fun budget(): String =
+        listOfNotNull(
+                if (nodesPerPosition < Long.MAX_VALUE) "$nodesPerPosition nodes" else null,
+                if (millisPerPosition < Long.MAX_VALUE) "$millisPerPosition ms" else null,
+            )
+            .joinToString(" and ")
+            .ifEmpty { "no limit" }
+
     /** The one line worth reading: how many were answered, at what cost. */
     fun summary(): String {
         val skippedNote = if (skipped == 0) "" else ", $skipped record(s) asked for nothing and were left out"
 
         // Written one fixed way rather than the machine's, so two runs can be read side by side.
-        return "solved $solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at $millisPerPosition ms a position, " +
+        return "solved $solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()} a position, " +
             "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all$skippedNote"
     }
 
@@ -87,6 +107,10 @@ data class SuiteResult(val entries: List<SuiteEntry>, val skipped: Int, val mill
  *
  * What the rate means depends entirely on what the search was given, so [SuiteResult] carries the budget alongside the
  * score. A percentage quoted without one says nothing.
+ *
+ * Give that budget in nodes rather than milliseconds wherever the number is going to be compared with another. A node
+ * is the same amount of work on any machine and at any load, so a node limited run of a suite is a fact about the
+ * engine; a time limited one is a fact about the afternoon it was run on, and will not reproduce.
  */
 class Suite(val records: List<EPD>) {
 
@@ -104,6 +128,7 @@ class Suite(val records: List<EPD>) {
         table: TranspositionTable = TranspositionTable(),
         evaluator: StaticEvaluator = DefaultEvaluator(),
         singular: Boolean = true,
+        multiCut: Boolean = false,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -125,7 +150,8 @@ class Suite(val records: List<EPD>) {
 
             val started = System.nanoTime()
             val result =
-                Search(position, evaluator, table, singular = singular).search(depth, nodes, millisPerPosition)
+                Search(position, evaluator, table, singular = singular, multiCut = multiCut)
+                    .search(depth, nodes, millisPerPosition)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             val solved = if (wanted.isEmpty()) result.bestMove !in avoided else result.bestMove in wanted
@@ -145,11 +171,22 @@ class Suite(val records: List<EPD>) {
             onEntry(entry)
         }
 
-        return SuiteResult(entries, skipped, millisPerPosition)
+        return SuiteResult(entries, skipped, millisPerPosition, nodes)
     }
 
     companion object {
         const val DEFAULT_MILLIS = 1000L
+
+        /**
+         * Nodes a position gets when a run is to be reproducible.
+         *
+         * Ten million is the short end of what is worth quoting and takes a few minutes over a suite of a hundred; a
+         * hundred million is the long end and takes the best part of an hour.
+         */
+        const val DEFAULT_NODES = 10_000_000L
+
+        /** A table big enough that a run of this length is not measuring how often it had to throw something away. */
+        const val DEFAULT_HASH_MEGABYTES = 1024
 
         /**
          * Reads a suite, one record to a line.
@@ -161,7 +198,10 @@ class Suite(val records: List<EPD>) {
             Suite(
                 text
                     .lineSequence()
-                    .map { it.trim() }
+                    // Published files carry the odd control character, one in circulation ending
+                    // every line with a nul. None of them mean anything in a record, and a tab
+                    // does, so the ones that are blanks stay where they are.
+                    .map { line -> line.filterNot { it.isISOControl() && !it.isWhitespace() }.trim() }
                     .filter { it.isNotEmpty() && !it.startsWith("#") }
                     .map { EPD(it) }
                     .toList()
@@ -184,7 +224,9 @@ class Suite(val records: List<EPD>) {
                 .operands(opcode)
                 .flatMap { it.split(',') }
                 .map { it.trim() }
-                .filter { it.isNotEmpty() }
+                // A check or mate marker standing on its own, as two published records write
+                // "Re8 +" with the space left in. It describes the move before it, and is not one.
+                .filter { it.isNotEmpty() && !it.all { mark -> mark == '+' || mark == '#' } }
                 .map {
                     try {
                         position.legalMoves.get(SAN(it), position)
@@ -196,22 +238,33 @@ class Suite(val records: List<EPD>) {
 }
 
 /**
- * Runs a suite from the command line.
+ * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
+ * engine's and not the machine's.
  *
- * The first argument is the file to read and the second how many milliseconds each position may have. A third of
- * `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring against.
+ * The first argument is the file to read, the second how many nodes each position may have and the third how many
+ * megabytes of table to give it. A fourth of `pesto` searches with material and piece squares alone, which is what the
+ * added terms are worth measuring against.
  */
 fun main(args: Array<String>) {
     val path = args.getOrNull(0) ?: "src/test/resources/eret.epd"
-    val millis = args.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_MILLIS
-    val evaluator = if (args.getOrNull(2) == "pesto") PestoEvaluator() else DefaultEvaluator()
+    val nodes = args.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
+    val hash = args.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
+    val evaluator = if (args.getOrNull(3) == "pesto") PestoEvaluator() else DefaultEvaluator()
 
     val suite = Suite.of(File(path).readText())
+    val table = TranspositionTable(hash)
 
-    println("$path, ${suite.records.size} records, $millis ms a position, ${evaluator.javaClass.simpleName}")
+    println(
+        "$path, ${suite.records.size} records, $nodes nodes a position, " +
+            "$hash MB of table, ${evaluator.javaClass.simpleName}"
+    )
     println()
 
-    val result = suite.run(millis, evaluator = evaluator) { println(it) }
+    // No clock at all, so that the same command run twice anywhere gives the same answer back.
+    val result =
+        suite.run(millisPerPosition = Long.MAX_VALUE, nodes = nodes, table = table, evaluator = evaluator) {
+            println(it)
+        }
 
     println()
     println(result.summary())

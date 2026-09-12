@@ -54,6 +54,20 @@ class Search(
     private val pruning: Boolean = true,
     /** Turning this off stops the search asking whether a move stands alone, which is how the asking was measured. */
     private val singular: Boolean = true,
+    /**
+     * Whether a node may be given up on when the asking search shows a second move already beating what was asked for,
+     * rather than only when it shows the first one standing alone.
+     *
+     * Off, because it was measured and it costs: over a node budget it answers three fewer of Win At Chess's three
+     * hundred and one fewer of the Eigenmann hundred and eleven. It is here, and one word turns it on, because the
+     * loss is small and a suite of a few hundred positions is not the last word on it; a match would be.
+     *
+     * The obvious way to make it safer is not available. Requiring the entry to have been searched at least as deep as
+     * this node makes the shortcut unreachable: an entry that deep and holding a lower bound would have cut the node
+     * off at the top unless its score is under beta, and a target set below that score cannot then reach beta. Tried,
+     * and it left the node counts byte for byte identical.
+     */
+    private val multiCut: Boolean = false,
 ) {
 
     private val history = HistoryHeuristic()
@@ -255,6 +269,10 @@ class Search(
         picker.reset(transpositionMove = entry.move)
         if (!verifying) quietCounts[ply] = 0
 
+        // A node given the full window is one the answer runs through, rather than one being shown
+        // not to matter. Every other node here was asked a yes or no question.
+        val principal = beta - originalAlpha > 1
+
         var bestScore = -INFINITE
         var bestMove = Move.NONE
         var searched = 0
@@ -267,7 +285,13 @@ class Search(
             val quiet = !position.isTactical(move)
             if (quiet && !verifying) rememberQuiet(ply, move)
 
-            val extension = if (verifying) 0 else extensionFor(move, entry, depth, ply)
+            val extension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
+
+            // Two moves already beat what this node was asked to beat, so it is a cutoff and
+            // which of them hardly matters. Nothing is written down, since the score came from a
+            // shallow search and is a claim rather than a finding.
+            if (extension == MULTI_CUT) return singularTarget(entry, depth, ply)
+
             val reduction = reductionFor(depth, searched, quiet, inCheck, move)
 
             position.make(move)
@@ -310,11 +334,6 @@ class Search(
                 else -> Bound.UPPER
             }
 
-        // A node given the full window is one the answer runs through, not one being shown not to
-        // matter, so it is the table's business to hold on to. Every other node here was asked a
-        // yes or no question.
-        val principal = beta - originalAlpha > 1
-
         if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
 
         return bestScore
@@ -330,18 +349,23 @@ class Search(
      * It costs a search of its own at every node that tries it, which is why it is only asked where there is depth
      * enough left to pay for it and a table entry solid enough to be worth doubting.
      */
-    private fun extensionFor(move: Move, entry: TranspositionEntry, depth: Int, ply: Int): Int {
+    private fun extensionFor(
+        move: Move,
+        entry: TranspositionEntry,
+        depth: Int,
+        ply: Int,
+        beta: Int,
+        principal: Boolean,
+    ): Int {
         if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return 0
         if (!entry.present || move != entry.move) return 0
         if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return 0
 
-        val believed = scoreFromTable(entry.score, ply)
-
         // A mate score is already as far from the rest as a score can be, so it would call every
         // move singular.
-        if (isMate(believed)) return 0
+        if (isMate(scoreFromTable(entry.score, ply))) return 0
 
-        val target = believed - SINGULAR_MARGIN * depth
+        val target = singularTarget(entry, depth, ply)
 
         excluded[ply] = move.data
         val best = alphaBeta((depth - 1) / SINGULAR_DEPTH_DIVISOR, ply, target - 1, target, allowNull = false)
@@ -350,8 +374,25 @@ class Search(
         // An answer from a search that gave up says nothing about anything.
         if (stopped) return 0
 
-        return if (best < target) 1 else 0
+        if (best < target) return SINGULAR
+
+        // Something else reached the mark, so the move does not stand alone. If the mark is past
+        // what this node was asked to beat, two separate moves beat it and the node is a cutoff
+        // whichever is played. Only off the principal variation: the mark comes from a shallow
+        // search of a shrunken window, and is too rough a thing to end a real line on.
+        if (multiCut && !principal && target >= beta) return MULTI_CUT
+
+        return 0
     }
+
+    /**
+     * How well the rest of the moves have to do before the table's move stops looking like the only one.
+     *
+     * Short of what the table believes by a little more for every ply of depth, since a deeper entry is a firmer claim
+     * and the shallow search asking the question is a rougher instrument the further it has to reach.
+     */
+    private fun singularTarget(entry: TranspositionEntry, depth: Int, ply: Int): Int =
+        scoreFromTable(entry.score, ply) - SINGULAR_MARGIN * depth
 
     /**
      * Plays out the captures until the position is quiet enough to judge.
@@ -507,6 +548,12 @@ class Search(
 
         /** The asking search is a rough one: it only has to fail, not to be right about by how much. */
         const val SINGULAR_DEPTH_DIVISOR = 2
+
+        /** The move stands alone and is worth a ply of its own. */
+        const val SINGULAR = 1
+
+        /** Nothing here is worth finding out: more than one move already beats what was asked for. */
+        const val MULTI_CUT = -1
 
         private const val MAX_REDUCTION_INDEX = 63
 

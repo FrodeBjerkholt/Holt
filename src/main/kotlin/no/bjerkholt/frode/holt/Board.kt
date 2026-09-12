@@ -229,10 +229,16 @@ open class DefaultBoard : Board {
     override fun afterSetup() {
         whiteKingStartingSquare = whiteKing.square
         blackKingStartingSquare = blackKing.square
-        whiteKingSideRookSquare = if (whiteRooks.countOneBits() == 2) whiteRooks.last().square else Square.h1
-        blackKingSideRookSquare = if (blackRooks.countOneBits() == 2) blackRooks.last().square else Square.h8
-        whiteQueenSideRookSquare = if (whiteRooks.countOneBits() == 2) whiteRooks.first().square else Square.a1
-        blackQueenSideRookSquare = if (blackRooks.countOneBits() == 2) blackRooks.first().square else Square.a8
+        // The corners, not wherever the rooks happen to be. These were read off the board whenever
+        // a side had two rooks, taking the lowest square for the queen side and the highest for
+        // the king side, which only holds while both are still at home. A side with one rook out
+        // and one in the corner had its castling worked out against the wrong square: at best the
+        // move went missing, at worst castling would have lifted the rook from the middle of the
+        // board and set it down beside the king.
+        whiteKingSideRookSquare = Square.h1
+        blackKingSideRookSquare = Square.h8
+        whiteQueenSideRookSquare = Square.a1
+        blackQueenSideRookSquare = Square.a8
 
         whiteCastleQueenSideOccupied =
             whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
