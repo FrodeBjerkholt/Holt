@@ -67,6 +67,15 @@ value class TranspositionEntry(val data: Long) {
     inline val generation: Int
         inline get() = ((data ushr GENERATION_SHIFT) and GENERATION_MASK.toLong()).toInt()
 
+    /**
+     * Whether this position stood on the principal variation when it was stored.
+     *
+     * It is what the table protects: the reported line is read back out of the table one position at a time, so a
+     * single one of them given away to another position cuts the line short there.
+     */
+    inline val principal: Boolean
+        inline get() = (data and PRINCIPAL_BIT) != 0L
+
     /** Whether anything was actually found. */
     inline val present: Boolean
         inline get() = bound != Bound.NONE
@@ -79,14 +88,23 @@ value class TranspositionEntry(val data: Long) {
         const val BOUND_SHIFT = 40
         const val GENERATION_SHIFT = 42
         const val GENERATION_MASK = 0b111111
+        const val PRINCIPAL_BIT = 1L shl 48
 
-        fun of(move: Move, score: Int, depth: Int, bound: Bound, generation: Int): TranspositionEntry =
+        fun of(
+            move: Move,
+            score: Int,
+            depth: Int,
+            bound: Bound,
+            generation: Int,
+            principal: Boolean = false,
+        ): TranspositionEntry =
             TranspositionEntry(
                 move.data.toLong() or
                     ((score.toLong() and 0xFFFF) shl SCORE_SHIFT) or
                     ((depth.toLong() and 0xFF) shl DEPTH_SHIFT) or
                     (bound.id.toLong() shl BOUND_SHIFT) or
-                    ((generation.toLong() and GENERATION_MASK.toLong()) shl GENERATION_SHIFT)
+                    ((generation.toLong() and GENERATION_MASK.toLong()) shl GENERATION_SHIFT) or
+                    (if (principal) PRINCIPAL_BIT else 0L)
             )
     }
 }
@@ -94,6 +112,10 @@ value class TranspositionEntry(val data: Long) {
 /**
  * Remembers what earlier searches found out about positions, so that reaching one again by a different move order
  * costs a lookup instead of another search.
+ *
+ * A key does not name a slot but a cluster of [CLUSTER_SIZE] of them, any of which may hold it. A position that finds
+ * its cluster full takes the slot of whichever neighbour is worth least rather than of whichever happened to hash
+ * alongside it, which is what keeps a deep result from being thrown out by a shallow one that merely arrived later.
  *
  * Keys are stored in full beside the packed entry and checked on the way out, so a slot holding a different position
  * is reported as a miss rather than as somebody else's score.
@@ -105,7 +127,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
     private var keys = LongArray(0)
     private var entries = LongArray(0)
-    private var mask = 0
+    private var clusterMask = 0
 
     private var generation = 0
 
@@ -113,19 +135,29 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         resize(megabytes)
     }
 
-    /** Slots available, always a power of two. */
+    /** Entries the table holds, [CLUSTER_SIZE] for every position it can index. */
     val slots: Int
-        get() = mask + 1
+        get() = keys.size
 
-    /** Throws away everything and sizes the table to roughly [megabytes], rounded down to a power of two slots. */
+    /** Positions the table can index, always a power of two. */
+    val clusters: Int
+        get() = clusterMask + 1
+
+    /**
+     * Throws away everything and sizes the table to roughly [megabytes].
+     *
+     * The cluster count is rounded down to a power of two so that a key can be turned into one by masking, which
+     * leaves a table of three slot clusters using three quarters of what was asked for at worst, and all of it
+     * wherever the request is itself three times a power of two.
+     */
     fun resize(megabytes: Int) {
         val bytes = megabytes.coerceAtLeast(1).toLong() * 1024L * 1024L
-        val wanted = (bytes / BYTES_PER_SLOT).coerceIn(1L, MAX_SLOTS.toLong()).toInt()
-        val slots = wanted.takeHighestOneBit()
+        val wanted = (bytes / BYTES_PER_CLUSTER).coerceIn(1L, MAX_CLUSTERS.toLong()).toInt()
+        val clusters = wanted.takeHighestOneBit()
 
-        keys = LongArray(slots)
-        entries = LongArray(slots)
-        mask = slots - 1
+        keys = LongArray(clusters * CLUSTER_SIZE)
+        entries = LongArray(clusters * CLUSTER_SIZE)
+        clusterMask = clusters - 1
         generation = 0
     }
 
@@ -145,43 +177,124 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
     /** What is known about [key], or [TranspositionEntry.NONE] if the table holds nothing for it. */
     fun probe(key: Long): TranspositionEntry {
-        val index = indexOf(key)
+        val start = clusterFor(key)
 
-        return if (keys[index] == key) TranspositionEntry(entries[index]) else TranspositionEntry.NONE
+        for (slot in start ..< start + CLUSTER_SIZE) {
+            if (keys[slot] == key) {
+                val entry = TranspositionEntry(entries[slot])
+
+                if (entry.present) return entry
+            }
+        }
+
+        return TranspositionEntry.NONE
     }
 
-    fun store(key: Long, move: Move, score: Int, depth: Int, bound: Bound) {
-        val index = indexOf(key)
-        val stored = TranspositionEntry(entries[index])
-        val samePosition = keys[index] == key
+    /**
+     * Writes down what a search found out about [key].
+     *
+     * [principal] says the position stood on the principal variation, which buys it a slot in its cluster for the rest
+     * of the search: the line is read back out of the table one position at a time, and a position that has been given
+     * away ends the line there however much of it was actually searched.
+     */
+    fun store(key: Long, move: Move, score: Int, depth: Int, bound: Bound, principal: Boolean = false) {
+        var index = slotHolding(key)
+        val samePosition = index >= 0
 
-        if (!replaces(stored, samePosition, depth, bound)) return
+        if (!samePosition) index = leastValuableIn(clusterFor(key))
+
+        val stored = TranspositionEntry(entries[index])
+
+        if (samePosition && !replaces(stored, depth, bound)) return
 
         // A new entry for the same position that has no move to offer should not throw away the one
         // already known.
         val best = if (move == Move.NONE && samePosition) stored.move else move
 
+        // A position keeps its mark for as long as the search runs, so that reaching it again
+        // down a line that is not the principal variation cannot leave it unprotected.
+        val onPrincipal = principal || (samePosition && stored.principal && stored.generation == generation)
+
         keys[index] = key
-        entries[index] = TranspositionEntry.of(best, score, depth, bound, generation).data
+        entries[index] = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal).data
     }
 
-    private fun replaces(stored: TranspositionEntry, samePosition: Boolean, depth: Int, bound: Bound): Boolean {
+    /** The slot in [key]'s cluster already holding it, or -1 if none does. */
+    private fun slotHolding(key: Long): Int {
+        val start = clusterFor(key)
+
+        for (slot in start ..< start + CLUSTER_SIZE) {
+            if (keys[slot] == key && TranspositionEntry(entries[slot]).present) return slot
+        }
+
+        return -1
+    }
+
+    /**
+     * The slot in the cluster starting at [start] that a position new to it should take.
+     *
+     * An empty slot goes first. Otherwise the entry worth least gives way, worth being what it would cost to find the
+     * result again: depth, less what the entry has lost by sitting through searches since.
+     *
+     * An entry on this search's principal variation is passed over while anything else can be taken, since it is part
+     * of the line being reported and the one the next iteration searches first. Only a cluster holding nothing but
+     * those gives one of them up.
+     */
+    private fun leastValuableIn(start: Int): Int {
+        var victim = -1
+        var worst = Int.MAX_VALUE
+        var protectedVictim = start
+        var protectedWorst = Int.MAX_VALUE
+
+        for (slot in start ..< start + CLUSTER_SIZE) {
+            val entry = TranspositionEntry(entries[slot])
+
+            if (!entry.present) return slot
+
+            val value = entry.depth - AGE_PENALTY * agedBy(entry.generation)
+
+            if (entry.principal && entry.generation == generation) {
+                if (value < protectedWorst) {
+                    protectedWorst = value
+                    protectedVictim = slot
+                }
+            } else if (value < worst) {
+                worst = value
+                victim = slot
+            }
+        }
+
+        return if (victim >= 0) victim else protectedVictim
+    }
+
+    /** Whether a fresh result for a position the table already holds is worth more than the one it holds. */
+    private fun replaces(stored: TranspositionEntry, depth: Int, bound: Bound): Boolean {
         if (!stored.present) return true
         if (stored.generation != generation) return true
-        if (samePosition) return depth >= stored.depth || bound == Bound.EXACT
 
-        // A different position is holding the slot, so keep whichever result cost more to find.
-        return depth >= stored.depth
+        return depth >= stored.depth || bound == Bound.EXACT
     }
 
-    private inline fun indexOf(key: Long): Int = (key and mask.toLong()).toInt()
+    /** How many searches an entry of this generation has sat through, counted around the wrap. */
+    private inline fun agedBy(entryGeneration: Int): Int =
+        (generation - entryGeneration) and TranspositionEntry.GENERATION_MASK
+
+    private inline fun clusterFor(key: Long): Int = (key and clusterMask.toLong()).toInt() * CLUSTER_SIZE
 
     companion object {
         const val DEFAULT_MEGABYTES = 16
 
+        /** Slots a key may be held in, any one of which a probe will look at. */
+        const val CLUSTER_SIZE = 3
+
         /** A long for the key and a long for the entry. */
         const val BYTES_PER_SLOT = 16
 
-        const val MAX_SLOTS = 1 shl 26
+        const val BYTES_PER_CLUSTER = BYTES_PER_SLOT * CLUSTER_SIZE
+
+        const val MAX_CLUSTERS = 1 shl 24
+
+        /** Depth an entry is reckoned to lose for every search it has sat through unused. */
+        private const val AGE_PENALTY = 8
     }
 }

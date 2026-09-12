@@ -173,6 +173,25 @@ internal class UciSearchTest :
             output.first { it.contains(" pv ") }.substringAfter(" pv ").split(" ").size shouldEqual 1
         }
 
+        test("the line runs as deep as the search that found it") {
+            // The line is read back out of the table one position at a time, so it runs to full
+            // length only while every position along it is still held. A search deep enough to
+            // fill the table used to lose one or two of them, and report a line that stopped
+            // short of the score beside it.
+            val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+            val engine = TestEngine().send("position fen $fen")
+
+            val output = engine.think("go depth 12")
+
+            output
+                .filter { it.contains(" pv ") }
+                .forEach { info ->
+                    val depth = info.substringAfter("info depth ").substringBefore(" ").toInt()
+
+                    info.substringAfter(" pv ").split(" ").size shouldEqual depth
+                }
+        }
+
         test("a mate is reported in moves rather than plies") {
             val engine = TestEngine().send("position fen $MATE_IN_ONE")
 

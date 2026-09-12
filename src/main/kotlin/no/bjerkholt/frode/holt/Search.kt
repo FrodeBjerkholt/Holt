@@ -277,7 +277,12 @@ class Search(
                 else -> Bound.UPPER
             }
 
-        table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound)
+        // A node given the full window is one the answer runs through, not one being shown not to
+        // matter, so it is the table's business to hold on to. Every other node here was asked a
+        // yes or no question.
+        val principal = beta - originalAlpha > 1
+
+        table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
 
         return bestScore
     }

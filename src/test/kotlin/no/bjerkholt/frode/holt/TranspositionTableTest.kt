@@ -53,6 +53,23 @@ internal class TranspositionEntryTest :
             TranspositionEntry.NONE.move shouldEqual Move.NONE
         }
 
+        test("an entry remembers whether it stood on the principal variation") {
+            val move = Move(Square.g1, Square.f3)
+
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3, principal = true).principal shouldEqual true
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3).principal shouldEqual false
+
+            // The mark sits above everything else, so setting it leaves the rest of the entry
+            // alone.
+            val marked = TranspositionEntry.of(move, -31999, 255, Bound.LOWER, 63, principal = true)
+
+            marked.move shouldEqual move
+            marked.score shouldEqual -31999
+            marked.depth shouldEqual 255
+            marked.bound shouldEqual Bound.LOWER
+            marked.generation shouldEqual 63
+        }
+
         test("a promotion keeps its flags") {
             val move = Move(Square.e7, Square.e8, PieceType.QUEEN)
             val entry = TranspositionEntry.of(move, 900, 5, Bound.EXACT, 1)
@@ -84,28 +101,58 @@ internal class TranspositionTableTest :
             entry.bound shouldEqual Bound.UPPER
         }
 
-        test("a position sharing a slot with another never reads back its entry") {
+        // Keys a whole number of clusters apart land in the same one.
+        fun TranspositionTable.sharingACluster(key: Long, count: Int): List<Long> =
+            (0 ..< count).map { key + it.toLong() * clusters }
+
+        test("positions sharing a cluster are all held at once") {
             val table = TranspositionTable(1)
-            val key = 0x1234L
-            val colliding = key + table.slots // same slot, different position
+            val keys = table.sharingACluster(0x1234L, TranspositionTable.CLUSTER_SIZE)
 
-            table.store(key, move, 100, 4, Bound.EXACT)
-            table.store(colliding, move, 200, 8, Bound.EXACT)
+            keys.forEachIndexed { index, key -> table.store(key, move, 100 + index, 4, Bound.EXACT) }
 
-            table.probe(colliding).score shouldEqual 200
-            table.probe(key).present shouldEqual false // evicted, and reported as such
+            keys.forEachIndexed { index, key ->
+                table.probe(key).present shouldEqual true
+                table.probe(key).score shouldEqual 100 + index
+            }
         }
 
-        test("a deeper result displaces a shallower one from another position") {
+        test("a position finding its cluster full takes the slot worth least") {
             val table = TranspositionTable(1)
-            val key = 0x20L
-            val colliding = key + table.slots
+            val keys = table.sharingACluster(0x20L, TranspositionTable.CLUSTER_SIZE + 1)
+            val depths = listOf(9, 2, 7)
 
-            table.store(key, move, 100, 4, Bound.EXACT)
-            table.store(colliding, move, 200, 2, Bound.EXACT) // shallower, so it is turned away
+            keys.take(TranspositionTable.CLUSTER_SIZE).forEachIndexed { index, key ->
+                table.store(key, move, 100, depths[index], Bound.EXACT)
+            }
 
-            table.probe(key).score shouldEqual 100
-            table.probe(colliding).present shouldEqual false
+            table.store(keys.last(), move, 200, 4, Bound.EXACT)
+
+            // The shallowest of the three gave way, and it alone.
+            table.probe(keys[1]).present shouldEqual false
+            table.probe(keys[0]).depth shouldEqual 9
+            table.probe(keys[2]).depth shouldEqual 7
+            table.probe(keys.last()).score shouldEqual 200
+        }
+
+        test("a position sharing a cluster never reads back its neighbour's entry") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0x1234L, TranspositionTable.CLUSTER_SIZE)
+
+            table.store(keys.first(), move, 100, 4, Bound.EXACT)
+
+            keys.drop(1).forEach { table.probe(it).present shouldEqual false }
+        }
+
+        test("a cluster is looked through however deep the entry sits in it") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0x99L, TranspositionTable.CLUSTER_SIZE)
+
+            // Filling from the front puts the last key in the last slot, which a probe still has to
+            // reach.
+            keys.forEach { table.store(it, move, 42, 4, Bound.EXACT) }
+
+            table.probe(keys.last()).score shouldEqual 42
         }
 
         test("a deeper search of the same position replaces the earlier one") {
@@ -159,11 +206,97 @@ internal class TranspositionTableTest :
             table.probe(0x70L).present shouldEqual false
         }
 
-        test("the table is sized to a power of two") {
-            TranspositionTable(1).slots shouldEqual 65536 // 1 MB of 16 byte slots
-            TranspositionTable(16).slots shouldEqual 1048576
-            TranspositionTable(3).slots shouldEqual 131072 // rounded down from 196608
-            TranspositionTable(0).slots shouldEqual 65536 // clamped to at least a megabyte
+        test("the table holds a power of two clusters, three slots each") {
+            listOf(1, 3, 16, 0).forEach { megabytes ->
+                val table = TranspositionTable(megabytes)
+
+                table.clusters shouldEqual Integer.highestOneBit(table.clusters)
+                table.slots shouldEqual table.clusters * TranspositionTable.CLUSTER_SIZE
+            }
+
+            TranspositionTable(1).slots shouldEqual 49152 // 16384 clusters, three quarters of the megabyte asked for
+            TranspositionTable(16).slots shouldEqual 786432
+            TranspositionTable(3).slots shouldEqual 196608 // three times a power of two, so all of it is used
+            TranspositionTable(0).slots shouldEqual 49152 // clamped to at least a megabyte
+        }
+
+        test("a position on the principal variation keeps its slot while the deeper ones around it do not") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0x80L, TranspositionTable.CLUSTER_SIZE + 1)
+
+            // The line is worth keeping whatever it was searched to, so it is the shallowest here
+            // by a wide margin.
+            table.store(keys[0], move, 100, 1, Bound.EXACT, principal = true)
+            table.store(keys[1], move, 100, 20, Bound.EXACT)
+            table.store(keys[2], move, 100, 18, Bound.EXACT)
+
+            table.store(keys[3], move, 200, 4, Bound.EXACT)
+
+            table.probe(keys[0]).present shouldEqual true // passed over despite being the shallowest
+            table.probe(keys[2]).present shouldEqual false // the shallower of the two that were up for it
+            table.probe(keys[3]).score shouldEqual 200
+        }
+
+        test("a cluster holding nothing but the principal variation still gives a slot up") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0x90L, TranspositionTable.CLUSTER_SIZE + 1)
+            val depths = listOf(9, 2, 7)
+
+            keys.take(TranspositionTable.CLUSTER_SIZE).forEachIndexed { index, key ->
+                table.store(key, move, 100, depths[index], Bound.EXACT, principal = true)
+            }
+
+            table.store(keys.last(), move, 200, 4, Bound.EXACT)
+
+            // Protection cannot mean refusing to store, so the least valuable of them gives way
+            // after all.
+            table.probe(keys.last()).score shouldEqual 200
+            table.probe(keys[1]).present shouldEqual false
+            table.probe(keys[0]).present shouldEqual true
+            table.probe(keys[2]).present shouldEqual true
+        }
+
+        test("the principal variation of an earlier search is not protected") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0xA0L, TranspositionTable.CLUSTER_SIZE + 1)
+
+            table.store(keys[0], move, 100, 1, Bound.EXACT, principal = true)
+            table.newSearch()
+            table.store(keys[1], move, 100, 20, Bound.EXACT)
+            table.store(keys[2], move, 100, 18, Bound.EXACT)
+
+            table.store(keys[3], move, 200, 4, Bound.EXACT)
+
+            // It describes the line the search before this one was following, which is nothing to
+            // this one.
+            table.probe(keys[0]).present shouldEqual false
+            table.probe(keys[3]).score shouldEqual 200
+        }
+
+        test("a position stays marked when it is reached again away from the principal variation") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0xB0L, TranspositionTable.CLUSTER_SIZE + 1)
+
+            table.store(keys[0], move, 100, 4, Bound.EXACT, principal = true)
+            table.store(keys[0], move, 120, 6, Bound.LOWER) // the same position, down some other line
+            table.store(keys[1], move, 100, 20, Bound.EXACT)
+            table.store(keys[2], move, 100, 18, Bound.EXACT)
+
+            table.store(keys[3], move, 200, 9, Bound.EXACT)
+
+            table.probe(keys[0]).present shouldEqual true
+            table.probe(keys[0]).score shouldEqual 120
+        }
+
+        test("a mark does not outlive the search that made it") {
+            val table = TranspositionTable(1)
+            val key = 0xC0L
+
+            table.store(key, move, 100, 4, Bound.EXACT, principal = true)
+            table.newSearch()
+            table.store(key, move, 120, 4, Bound.EXACT)
+
+            table.probe(key).principal shouldEqual false
         }
 
         test("a position reached again is recognised by its Zobrist key") {
