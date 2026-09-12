@@ -224,16 +224,17 @@ private class Reader(private val record: String) {
 
     /** The next operation, or null once the record is used up. */
     private fun operation(): EPD.Operation? {
-        skipBlanks()
-
-        // An operation with nothing in it, which a doubled or stray semicolon leaves behind, is
-        // passed over.
-        while (index < record.length && record[index] == ';') {
-            index++
+        // An opcode begins with a letter, so anything else standing where one belongs is passed
+        // over: the semicolon an operation with nothing in it leaves behind, and the spare field
+        // some published suites carry after the position.
+        while (true) {
             skipBlanks()
-        }
 
-        if (index >= record.length) return null
+            if (index >= record.length) return null
+            if (record[index].isLetter()) break
+
+            if (record[index] == ';') index++ else token()
+        }
 
         val opcode = token()
         val operands = mutableListOf<EPD.Operand>()
