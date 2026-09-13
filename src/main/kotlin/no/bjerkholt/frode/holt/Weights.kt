@@ -82,6 +82,15 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val PASSED_OWN_KING = 28
         const val PASSED_ENEMY_KING = 29
 
+        const val ISOLATED_MIDDLEGAME = 30
+        const val ISOLATED_ENDGAME = 31
+        const val DOUBLED_MIDDLEGAME = 32
+        const val DOUBLED_ENDGAME = 33
+        const val BACKWARD_MIDDLEGAME = 34
+        const val BACKWARD_ENDGAME = 35
+        const val CONNECTED_MIDDLEGAME = 36
+        const val CONNECTED_ENDGAME = 37
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -114,6 +123,14 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "PASSED_ENDGAME",
                 "PASSED_OWN_KING",
                 "PASSED_ENEMY_KING",
+                "ISOLATED_MIDDLEGAME",
+                "ISOLATED_ENDGAME",
+                "DOUBLED_MIDDLEGAME",
+                "DOUBLED_ENDGAME",
+                "BACKWARD_MIDDLEGAME",
+                "BACKWARD_ENDGAME",
+                "CONNECTED_MIDDLEGAME",
+                "CONNECTED_ENDGAME",
             )
 
         /**
@@ -124,7 +141,46 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * worth reading: whatever it moves them to, it moved them there because the games said so.
          */
         val HAND_SET =
-            intArrayOf(4, 6, 7, 14, 4, 4, 4, 5, 2, 4, 1, 2, 2, 2, 3, 5, 2, 8, 200, 3, 10, 3, 0, 0, 0, 0, 0, 0, 0, 0)
+            intArrayOf(
+                4, // KNIGHT_MOVES
+                6, // BISHOP_MOVES
+                7, // ROOK_MOVES
+                14, // QUEEN_MOVES
+                4, // KNIGHT_MIDDLEGAME
+                4, // KNIGHT_ENDGAME
+                4, // BISHOP_MIDDLEGAME
+                5, // BISHOP_ENDGAME
+                2, // ROOK_MIDDLEGAME
+                4, // ROOK_ENDGAME
+                1, // QUEEN_MIDDLEGAME
+                2, // QUEEN_ENDGAME
+                2, // KNIGHT_ATTACK
+                2, // BISHOP_ATTACK
+                3, // ROOK_ATTACK
+                5, // QUEEN_ATTACK
+                2, // ATTACKERS_NEEDED
+                8, // DANGER_SCALE
+                200, // MAX_DANGER
+                3, // SHELTER_PAWNS
+                10, // SHELTER_PENALTY
+                3, // KING_MOVES
+                0, // KING_MIDDLEGAME
+                0, // KING_ENDGAME
+                0, // KING_TROPISM_MIDDLEGAME
+                0, // KING_TROPISM_ENDGAME
+                0, // PASSED_MIDDLEGAME
+                0, // PASSED_ENDGAME
+                0, // PASSED_OWN_KING
+                0, // PASSED_ENEMY_KING
+                0, // ISOLATED_MIDDLEGAME
+                0, // ISOLATED_ENDGAME
+                0, // DOUBLED_MIDDLEGAME
+                0, // DOUBLED_ENDGAME
+                0, // BACKWARD_MIDDLEGAME
+                0, // BACKWARD_ENDGAME
+                0, // CONNECTED_MIDDLEGAME
+                0, // CONNECTED_ENDGAME
+            )
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
         val BOUNDS =
@@ -159,6 +215,14 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0..48, // PASSED_ENDGAME
                 0..12, // PASSED_OWN_KING
                 0..12, // PASSED_ENEMY_KING
+                0..40, // ISOLATED_MIDDLEGAME
+                0..40, // ISOLATED_ENDGAME
+                0..40, // DOUBLED_MIDDLEGAME
+                0..40, // DOUBLED_ENDGAME
+                0..40, // BACKWARD_MIDDLEGAME
+                0..40, // BACKWARD_ENDGAME
+                0..20, // CONNECTED_MIDDLEGAME
+                0..20, // CONNECTED_ENDGAME
             )
 
         /**
@@ -231,6 +295,45 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * terms around it move.
          */
         val DEFAULT =
-            intArrayOf(0, 0, 0, 5, 4, 2, 4, 2, 4, 3, 0, 7, 3, 2, 3, 5, 2, 8, 205, 0, 7, 3, -5, -1, 1, 1, 0, 10, 7, 3)
+            intArrayOf(
+                0, // KNIGHT_MOVES
+                0, // BISHOP_MOVES
+                0, // ROOK_MOVES
+                5, // QUEEN_MOVES
+                4, // KNIGHT_MIDDLEGAME
+                1, // KNIGHT_ENDGAME
+                4, // BISHOP_MIDDLEGAME
+                2, // BISHOP_ENDGAME
+                4, // ROOK_MIDDLEGAME
+                3, // ROOK_ENDGAME
+                0, // QUEEN_MIDDLEGAME
+                7, // QUEEN_ENDGAME
+                3, // KNIGHT_ATTACK
+                2, // BISHOP_ATTACK
+                3, // ROOK_ATTACK
+                5, // QUEEN_ATTACK
+                2, // ATTACKERS_NEEDED
+                8, // DANGER_SCALE
+                207, // MAX_DANGER
+                1, // SHELTER_PAWNS
+                3, // SHELTER_PENALTY
+                3, // KING_MOVES
+                -5, // KING_MIDDLEGAME
+                -1, // KING_ENDGAME
+                1, // KING_TROPISM_MIDDLEGAME
+                1, // KING_TROPISM_ENDGAME
+                0, // PASSED_MIDDLEGAME
+                11, // PASSED_ENDGAME
+                7, // PASSED_OWN_KING
+                3, // PASSED_ENEMY_KING
+                5, // ISOLATED_MIDDLEGAME
+                4, // ISOLATED_ENDGAME
+                0, // DOUBLED_MIDDLEGAME
+                26, // DOUBLED_ENDGAME
+                6, // BACKWARD_MIDDLEGAME
+                1, // BACKWARD_ENDGAME
+                4, // CONNECTED_MIDDLEGAME
+                0, // CONNECTED_ENDGAME
+            )
     }
 }

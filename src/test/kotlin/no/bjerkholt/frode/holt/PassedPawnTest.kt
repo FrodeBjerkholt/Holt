@@ -20,6 +20,7 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.piece.passedMask
 import no.bjerkholt.frode.holt.piece.pawnAdvance
@@ -223,5 +224,123 @@ internal class PassedPawnEvaluationTest :
             repeat(3) { evaluator.evaluate() shouldEqual first }
 
             DefaultEvaluator(position, position.whiteSide, position.blackSide, weights).evaluate() shouldEqual first
+        }
+    })
+
+internal class PawnStructureTest :
+    FunSpec({
+        /**
+         * What one pawn structure term alone makes of a position, from white's point of view.
+         *
+         * Every weight is named on both sides of the comparison, so that what is measured is the term asked about and
+         * not whatever the last fit left in [Weights]. Middlegame and endgame are set together to take the phase blend
+         * out of it.
+         */
+        fun term(fen: String, index: Int, endgameIndex: Int, value: Int): Int {
+            val position = DefaultChess().apply { load(FEN(fen)) }
+
+            fun evaluator(set: Int): DefaultEvaluator {
+                val weights = Weights()
+
+                listOf(
+                        Weights.PASSED_MIDDLEGAME,
+                        Weights.PASSED_ENDGAME,
+                        Weights.PASSED_OWN_KING,
+                        Weights.PASSED_ENEMY_KING,
+                        Weights.ISOLATED_MIDDLEGAME,
+                        Weights.ISOLATED_ENDGAME,
+                        Weights.DOUBLED_MIDDLEGAME,
+                        Weights.DOUBLED_ENDGAME,
+                        Weights.BACKWARD_MIDDLEGAME,
+                        Weights.BACKWARD_ENDGAME,
+                        Weights.CONNECTED_MIDDLEGAME,
+                        Weights.CONNECTED_ENDGAME,
+                    )
+                    .forEach { weights[it] = 0 }
+
+                weights[index] = set
+                weights[endgameIndex] = set
+
+                return DefaultEvaluator(position, position.whiteSide, position.blackSide, weights)
+            }
+
+            return evaluator(value).evaluate() - evaluator(0).evaluate()
+        }
+
+        fun isolated(fen: String) = term(fen, Weights.ISOLATED_MIDDLEGAME, Weights.ISOLATED_ENDGAME, 20)
+
+        fun doubled(fen: String) = term(fen, Weights.DOUBLED_MIDDLEGAME, Weights.DOUBLED_ENDGAME, 20)
+
+        fun backward(fen: String) = term(fen, Weights.BACKWARD_MIDDLEGAME, Weights.BACKWARD_ENDGAME, 20)
+
+        fun connected(fen: String) = term(fen, Weights.CONNECTED_MIDDLEGAME, Weights.CONNECTED_ENDGAME, 10)
+
+        test("a pawn with no friend on either neighbouring file is isolated") {
+            // One white pawn against one black pawn, both alone, so the two penalties cancel.
+            isolated("4k3/3p4/8/8/8/8/3P4/4K3 w - -") shouldEqual 0
+
+            // Now white's has a neighbour and black's does not, so only black is paid for.
+            isolated("4k3/3p4/8/8/8/8/2PP4/4K3 w - -") shouldBeGreaterThan 0
+        }
+
+        test("a neighbour counts wherever it stands on its file") {
+            // The friend is far up the board and still keeps the pawn from being isolated: what
+            // matters is that a pawn of its own could one day come across, not where it is now.
+            isolated("4k3/2P5/8/8/8/8/3P4/4K3 w - -") shouldEqual isolated("4k3/8/8/8/8/8/2PP4/4K3 w - -")
+        }
+
+        test("two pawns on one file are doubled and are paid for once") {
+            val single = doubled("4k3/8/8/8/8/8/3P4/4K3 w - -")
+            val pair = doubled("4k3/8/8/8/3P4/8/3P4/4K3 w - -")
+            val triple = doubled("4k3/8/8/3P4/3P4/8/3P4/4K3 w - -")
+
+            single shouldEqual 0
+            pair shouldBeLessThan single
+            triple shouldBeLessThan pair
+        }
+
+        test("a pawn defended by one of its own is connected, and so is one standing level with it") {
+            val alone = connected("4k3/8/8/8/8/8/3P4/4K3 w - -")
+            val abreast = connected("4k3/8/8/8/8/8/2PP4/4K3 w - -")
+            val defended = connected("4k3/8/8/8/8/3P4/2P5/4K3 w - -")
+
+            abreast shouldBeGreaterThan alone
+            defended shouldBeGreaterThan alone
+        }
+
+        test("a pawn that cannot advance and cannot be helped is backward") {
+            // White's b2 is stuck: the square it wants, b3, is covered by black's pawn on c4, and
+            // white has nothing on the a or c file level with it or behind it that could ever come
+            // and defend b3. Black's c4 is not stuck in turn, because d5 defends it, which is what
+            // keeps this position saying something about white alone.
+            val stuck = backward("4k3/8/8/3p4/2p5/8/1P6/4K3 w - -")
+
+            stuck shouldBeLessThan 0
+        }
+
+        test("a pawn with a friend behind it to defend the square is not backward") {
+            // The same position with a white pawn added on a2. It can step to a3 and defend b4,
+            // and that possibility is enough: the support mask asks whether a friend could ever
+            // arrive, not whether one has.
+            val helped = backward("4k3/8/8/3p4/2p5/8/PP6/4K3 w - -")
+            val stuck = backward("4k3/8/8/3p4/2p5/8/1P6/4K3 w - -")
+
+            helped shouldBeGreaterThan stuck
+        }
+
+        test("the terms are worth the same to both colours") {
+            // A structure and its mirror. Anything that counted a rank from the wrong end, or
+            // looked ahead for one colour and behind for the other, shows up here.
+            listOf(
+                    "4k3/1p1p2p1/8/8/8/8/1P1P2P1/4K3 w - -",
+                    "4k3/3p4/2p5/8/8/5P2/4P3/4K3 w - -",
+                    "4k3/pp4pp/8/3p4/3P4/8/PP4PP/4K3 w - -",
+                )
+                .forEach { fen ->
+                    isolated(fen) shouldEqual 0
+                    doubled(fen) shouldEqual 0
+                    backward(fen) shouldEqual 0
+                    connected(fen) shouldEqual 0
+                }
         }
     })

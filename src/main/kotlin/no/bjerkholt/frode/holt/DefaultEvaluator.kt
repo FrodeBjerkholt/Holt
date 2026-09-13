@@ -23,6 +23,26 @@ import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
 /**
+ * What one side's pawns came to, and which of them are passed.
+ *
+ * Kept and reused for the same reason as [Pressure]: an evaluator has one board and one thread, and a walk that
+ * returns three things would otherwise have to make something to return them in. This one is filled rarely in any
+ * case, since what it holds goes straight into the pawn table and is read back from there.
+ */
+private class Structure {
+
+    var middlegame = 0
+    var endgame = 0
+    var passed = Bitboard()
+
+    fun clear() {
+        middlegame = 0
+        endgame = 0
+        passed = Bitboard()
+    }
+}
+
+/**
  * What one side's pieces are doing, gathered in a single walk of them.
  *
  * The two questions the pieces are asked have the same expensive half. How much room a piece has and how hard it bears
@@ -166,8 +186,32 @@ class DefaultEvaluator(
     private val passedOwnKing = weights[Weights.PASSED_OWN_KING]
     private val passedEnemyKing = weights[Weights.PASSED_ENEMY_KING]
 
+    private val isolatedMiddlegame = weights[Weights.ISOLATED_MIDDLEGAME]
+    private val isolatedEndgame = weights[Weights.ISOLATED_ENDGAME]
+    private val doubledMiddlegame = weights[Weights.DOUBLED_MIDDLEGAME]
+    private val doubledEndgame = weights[Weights.DOUBLED_ENDGAME]
+    private val backwardMiddlegame = weights[Weights.BACKWARD_MIDDLEGAME]
+    private val backwardEndgame = weights[Weights.BACKWARD_ENDGAME]
+    private val connectedMiddlegame = weights[Weights.CONNECTED_MIDDLEGAME]
+    private val connectedEndgame = weights[Weights.CONNECTED_ENDGAME]
+
+    /** Whether anything the pawns have to say is worth anything, which is what decides if they are looked at. */
     private val passedPlayed =
-        passedMiddlegame != 0 || passedEndgame != 0 || passedOwnKing != 0 || passedEnemyKing != 0
+        passedMiddlegame != 0 ||
+            passedEndgame != 0 ||
+            passedOwnKing != 0 ||
+            passedEnemyKing != 0 ||
+            isolatedMiddlegame != 0 ||
+            isolatedEndgame != 0 ||
+            doubledMiddlegame != 0 ||
+            doubledEndgame != 0 ||
+            backwardMiddlegame != 0 ||
+            backwardEndgame != 0 ||
+            connectedMiddlegame != 0 ||
+            connectedEndgame != 0
+
+    private val whiteStructure = Structure()
+    private val blackStructure = Structure()
 
     /** Where [walk] leaves what it found, one a side. See [Pressure] for why they are kept rather than returned. */
     private val ownPressure = Pressure()
@@ -288,34 +332,98 @@ class DefaultEvaluator(
         val white = position.whiteSide.pawns
         val black = position.blackSide.pawns
 
-        var whitePassed = Bitboard()
-        var blackPassed = Bitboard()
-        var middlegame = 0
-        var endgame = 0
+        structure(whiteStructure, white = true, own = white, enemy = black)
+        structure(blackStructure, white = false, own = black, enemy = white)
 
-        white.forEachSquare { square ->
-            if ((black and square.passedMask(white = true)).isEmpty()) {
-                val advance = square.pawnAdvance(white = true)
-
-                whitePassed = whitePassed or square.toBitboard()
-                middlegame += advance * passedMiddlegame
-                endgame += advance * passedEndgame
-            }
-        }
-
-        black.forEachSquare { square ->
-            if ((white and square.passedMask(white = false)).isEmpty()) {
-                val advance = square.pawnAdvance(white = false)
-
-                blackPassed = blackPassed or square.toBitboard()
-                middlegame -= advance * passedMiddlegame
-                endgame -= advance * passedEndgame
-            }
-        }
-
-        pawnTable.store(slot, key, middlegame, endgame, whitePassed, blackPassed)
+        pawnTable.store(
+            slot,
+            key,
+            whiteStructure.middlegame - blackStructure.middlegame,
+            whiteStructure.endgame - blackStructure.endgame,
+            whiteStructure.passed,
+            blackStructure.passed,
+        )
 
         return slot
+    }
+
+    /**
+     * What one side's pawns are worth on their own account, and which of them are passed.
+     *
+     * Five things are asked of every pawn, and they are asked together because the answers share their reading of the
+     * board and because all five are functions of the pawns and nothing else, which is what puts the lot of them
+     * behind one lookup.
+     * - **Passed**, with no enemy pawn ahead on its file or either file beside it. Nothing can block it and nothing
+     *   can step across to take it, so only a piece will stop it queening.
+     * - **Isolated**, with no pawn of its own on either neighbouring file. Nothing can ever defend it, so a piece
+     *   must, and a piece tied to a pawn is a piece not doing anything else.
+     * - **Doubled**, with another of its own ahead on the same file. Counted from the rear pawn only, so a pair is
+     *   paid for once rather than twice. Two pawns on a file cover fewer squares between them than two on adjacent
+     *   files, and neither can defend the other.
+     * - **Backward**, unable to advance safely and with no pawn of its own able to come and help: the square in front
+     *   is covered by an enemy pawn, and there is no friend beside it level with it or behind it. It is stuck on a
+     *   square a piece can sit in front of for ever.
+     * - **Connected**, defended by a pawn of its own or standing level with one. Two pawns abreast cover the squares
+     *   ahead of each other, which is the whole of why a pawn chain is worth more than the pawns in it.
+     */
+    private fun structure(into: Structure, white: Boolean, own: Bitboard, enemy: Bitboard) {
+        into.clear()
+
+        val ownAttacks = pawnAttacks(own, white)
+        val enemyAttacks = pawnAttacks(enemy, !white)
+
+        own.forEachSquare { square ->
+            val advance = square.pawnAdvance(white)
+
+            if ((enemy and square.passedMask(white)).isEmpty()) {
+                into.passed = into.passed or square.toBitboard()
+                into.middlegame += advance * passedMiddlegame
+                into.endgame += advance * passedEndgame
+            }
+
+            val beside = own and square.adjacentFiles()
+
+            if (beside.isEmpty()) {
+                into.middlegame -= isolatedMiddlegame
+                into.endgame -= isolatedEndgame
+            }
+
+            if ((own and square.aheadMask(white)).isNotEmpty()) {
+                into.middlegame -= doubledMiddlegame
+                into.endgame -= doubledEndgame
+            }
+
+            // Level with it counts as connected as much as defending it does: two abreast each
+            // cover the square the other is walking towards.
+            val abreast = beside and (square.toBitboard().left() or square.toBitboard().right())
+            val connected = (ownAttacks contains square) || abreast.isNotEmpty()
+
+            if (connected) {
+                into.middlegame += advance * connectedMiddlegame
+                into.endgame += advance * connectedEndgame
+            } else if (
+                (own and square.supportMask(white)).isEmpty() &&
+                    (enemyAttacks and stopSquare(square, white)).isNotEmpty()
+            ) {
+                into.middlegame -= backwardMiddlegame
+                into.endgame -= backwardEndgame
+            }
+        }
+    }
+
+    /** The square this pawn would step to, as a board of one square, or an empty one from the last rank. */
+    private fun stopSquare(square: Square, white: Boolean): Bitboard {
+        val board = square.toBitboard()
+
+        return if (white) board.up() else board.down()
+    }
+
+    /** Every square this side's pawns cover, by shifting them rather than by walking them one at a time. */
+    private fun pawnAttacks(pawns: Bitboard, white: Boolean): Bitboard {
+        val left = pawns and notLeftFile
+        val right = pawns and notRightFile
+
+        return if (white) left.leftUp() or right.rightUp() else left.leftDown() or right.rightDown()
     }
 
     /**
