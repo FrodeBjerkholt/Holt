@@ -431,39 +431,44 @@ internal class SearchAspirationTest :
         val tactical = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
         withTests(
-            nameFn = { "a window round the last score changes what it costs and not what it plays, from $it" },
+            nameFn = { "a window round the last score arrives near where no window arrives, from $it" },
             listOf(quiet, freeQueen, tactical),
         ) { fen ->
             val windowed = search(fen, 7)
             val wide = search(fen, 7, aspiration = false)
 
-            // The move and not the score. The score is not something a window can be held to: once
-            // a reduction decides how deep to look by asking where alpha is, and once the table
-            // hands back bounds that were worked out under some other window, what the search
-            // returns depends on the window it was given. Measured at seven plies, the same
-            // position comes back anywhere within about a third of a pawn of itself depending on
-            // how wide the window was, while the move it means to play does not move at all. The
-            // move is the answer; the score is the reasoning.
-            windowed.bestMove shouldEqual wide.bestMove
+            // Near, and no nearer than that. Nothing a search returns under a window is the same
+            // as what it returns without one: a reduction decides how deep to look by asking where
+            // alpha is, and the table hands back bounds that were worked out under some other
+            // window, so both the score and the move it belongs to depend on the window they were
+            // found through.
+            //
+            // The move held here once and was asserted, and the assertion outlived the fact. It
+            // was already gone from the sweep below, where two moves a hair apart swap places with
+            // the width. The third position here does the same: at the delta that happens to be
+            // set it agrees with the wide search at six, seven, eight and nine plies, and at a
+            // delta of ten it disagrees at seven and nowhere else, the two replies being an eighth
+            // of a pawn apart. Agreement that turns on a constant nobody chose for that reason was
+            // never an invariant, only a coincidence being read as one.
+            //
+            // What is left is the thing a window really must not do, which is return the edge of
+            // itself as though it were a score. That lands hundreds out, so the bound is loose
+            // enough for the drift and nowhere near loose enough for the fault.
             windowed.depth shouldEqual wide.depth
-
-            // Loose, because the drift above is real, but not so loose that it would miss a window
-            // that had been believed rather than re-searched: that fault returns the edge of the
-            // window as though it were a score, and lands nowhere near.
             abs(windowed.score - wide.score) shouldBeLessThan 100
         }
 
-        test("a window round the last score costs about what no window costs") {
-            // This once asserted that the window was cheaper, and it was, until the evaluation
-            // changed under it. Passed pawns and pawn structure moved the scores about more
-            // between one iteration and the next, so a window of twenty five either side is now
-            // wrong more often and the re-searches eat what the narrow window saves: over these
-            // positions it is a few percent the wrong side of even.
+        test("a window round the last score does not cost much more than no window") {
+            // Seven positions cannot say what a window is worth, and this test does not try to.
+            // Three hundred searched to a fixed depth put the saving between a seventh and a
+            // fifth; these seven at the delta that is set come out level, and at a delta of ten
+            // they come out a fifth ahead. Both readings are the same sample being too small to
+            // have an opinion, and the second one has been mistaken for a finding before.
             //
-            // Which is not a thing three positions can settle, and never was. Whether the window
-            // pays is a question for the suites, and the answer moved when the evaluation moved,
-            // so the delta wants measuring again. What is asserted here is only what a unit test
-            // can honestly hold: that the widening loop has not run away with itself.
+            // What seven positions can catch is the fault a suite would never notice, where the
+            // widening loop fails and re-searches its way past what one search would have cost.
+            // That runs to multiples rather than percentages, so the bound is drawn where a
+            // percentage cannot reach it.
             val positions =
                 listOf(
                     quiet,

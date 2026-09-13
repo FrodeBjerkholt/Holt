@@ -437,7 +437,7 @@ class Suite(val records: List<EPD>) {
  */
 fun main(args: Array<String>) {
     val words = setOf(PESTO, WIDE)
-    val positional = args.filter { it !in words && !it.startsWith(DELTA) }
+    val positional = args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
@@ -448,12 +448,17 @@ fun main(args: Array<String>) {
     val delta =
         args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
 
+    // A depth given instead of a node count turns the run round: every position is searched to
+    // the same depth and what is measured is what that cost. It is the one way to ask what a
+    // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
+    val depth = args.firstOrNull { it.startsWith(DEPTH) }?.removePrefix(DEPTH)?.toIntOrNull() ?: Search.MAX_PLY
+
     val suite = Suite.of(File(path).readText())
     val table = TranspositionTable(hash)
 
     println(
         "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "$threads thread(s), $hash MB of table, ${if (args.contains(PESTO)) "PestoEvaluator" else "DefaultEvaluator"}, " +
+            "${if (depth < Search.MAX_PLY) "depth $depth, " else ""}$threads thread(s), $hash MB of table, ${if (args.contains(PESTO)) "PestoEvaluator" else "DefaultEvaluator"}, " +
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     println()
@@ -462,6 +467,7 @@ fun main(args: Array<String>) {
     val result =
         suite.run(
             millisPerPosition = Long.MAX_VALUE,
+            depth = depth,
             nodes = nodes,
             table = table,
             evaluators = evaluators,
@@ -499,3 +505,5 @@ private const val PESTO = "pesto"
 private const val WIDE = "wide"
 
 private const val DELTA = "delta="
+
+private const val DEPTH = "depth="

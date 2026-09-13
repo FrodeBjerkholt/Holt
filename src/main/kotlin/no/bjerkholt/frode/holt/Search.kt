@@ -792,20 +792,46 @@ class Search(
         /**
          * How far either side of the last iteration's score the window opens.
          *
-         * A quarter of a pawn, which is about how far one more ply usually moves the score.
+         * A quarter of a pawn, and the number matters far less than having one at all. A window of any sensible width
+         * saves between a seventh and a fifth of the search; between about five and forty the widths cannot be told
+         * apart by anything measured here.
          *
-         * Measured at 10, 25, 50, 100 and 200, over node budgets, on both Win At Chess and the Eigenmann suite. That
-         * any window beats none is clear enough: about a fifth of a ply deeper for the same nodes, on both suites.
-         * Which width is best is not clear at all, and the three ways of asking disagree.
+         * What can be measured is the window against no window, by fixing the depth rather than the budget. A node
+         * budget holds the cost still and lets the depth vary, so it can only say what a technique is worth through
+         * the blunt instrument of how many puzzles came out; fixing the depth has every setting arrive at the same
+         * place and asks what it cost to get there. Over the three hundred positions of Win At Chess, as a percentage
+         * of the nodes the widest window needs:
+         * ```
+         *              wide     10    25
+         *   depth  8   100%   79.3% 82.7%
+         *   depth  9   100%   80.2% 81.6%
+         *   depth 10   100%   79.5% 81.1%
+         *   depth 11   100%   84.9% 85.0%
+         *   depth 12   100%   87.6% 87.1%
+         * ```
          *
-         * Counting positions answered puts ten ahead, two hundred and ninety two of four hundred and eleven against
-         * twenty five's two hundred and eighty six, and on both suites separately. Mean depth reached puts twenty five
-         * very slightly ahead. Nodes spent reaching a fixed depth, which is the most direct way to ask, puts twenty
-         * five ahead on four positions of five and has ten costing half as much again as no window at all on one.
+         * So it pays, and it pays less the deeper the search goes, which is what one would expect of a guess drawn
+         * round a score that has further to travel each iteration.
          *
-         * Twenty five, on the last of those. A solved position is one bit, and a suite near its ceiling has few bits
-         * left to give; six positions in four hundred is the weakest of the three readings even though it is the one
-         * that looks most like a result. Worth asking again of a match rather than of a suite.
+         * The interesting column is the gap between the two widths, which narrows with depth and changes sign between
+         * eleven and twelve. Ten is three and a half points ahead at eight plies and half a point behind at twelve. A
+         * measurement stopped at ten plies says to use ten; the same measurement carried two plies further says the
+         * opposite, and twelve is nearer to where the engine really searches: ten and a bit on Win At Chess at a
+         * million nodes, fifteen on ERET at ten million.
+         *
+         * Nothing run under a budget can see the difference either, which is the other half of the same fact. Over the
+         * fifteen hundred positions of the Strategic Test Suite, paired position by position, ten scores 84 points
+         * fewer than twenty five out of fifteen thousand, against a standard error of 123: t is 0.68 and the sign is
+         * not established. The widths in between do not line up at all — fifteen scores 9958, ten 10022, forty 10065,
+         * twenty five 10106 — and on Win At Chess at a million nodes the count wanders between 279 and 288 with a
+         * window of a hundred beating a window of ten. Those counts are deterministic, so the scatter is not run to
+         * run noise; it is the search returning a different move for a different window and the suite scoring the
+         * difference, which is a coin toss dressed as a measurement.
+         *
+         * Twenty five stands, then, for the negative reason that five plies of Win At Chess, fifteen hundred positions
+         * of the Strategic Test Suite and a hundred and eleven of ERET could not displace it. Worth asking again if
+         * the evaluation moves, and worth asking at the depth the engine plays at rather than the depth that is quick
+         * to measure.
          */
         const val ASPIRATION_DELTA = 25
 
