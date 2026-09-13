@@ -133,20 +133,12 @@ class DefaultEvaluator(
     private val tropismPlayed = kingTropismMiddlegame != 0 || kingTropismEndgame != 0
 
     override fun evaluate(): Int {
-        var tableMiddlegame = 0
-        var tableEndgame = 0
-        var phase = 0
+        // Read rather than added up: the board carries the tables along as pieces move. See
+        // [PieceSquares].
+        val tables = position.pieceSquares
 
-        position.occupied.forEachSquare { square ->
-            val offset = (position.getPiece(square).index shl 6) or square.index
-
-            tableMiddlegame += PestoEvaluator.MIDDLEGAME[offset]
-            tableEndgame += PestoEvaluator.ENDGAME[offset]
-            phase += PestoEvaluator.PHASE_WEIGHTS[offset ushr 6]
-        }
-
-        var middlegame = squares * tableMiddlegame
-        var endgame = squares * tableEndgame
+        var middlegame = squares * tables.middlegame
+        var endgame = squares * tables.endgame
 
         // Worked out once and lent to whichever terms want them. Two of the three do, and a pawn
         // attack map is a walk over the pawns rather than a field to read.
@@ -186,7 +178,7 @@ class DefaultEvaluator(
 
         // Promotions can put more material on the board than the opening had, so the blend has to
         // be clamped.
-        val opening = phase.coerceAtMost(PestoEvaluator.TOTAL_PHASE)
+        val opening = tables.phase.coerceAtMost(PestoEvaluator.TOTAL_PHASE)
 
         return (middlegame * opening + endgame * (PestoEvaluator.TOTAL_PHASE - opening)) / PestoEvaluator.TOTAL_PHASE
     }

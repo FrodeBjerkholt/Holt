@@ -42,22 +42,14 @@ class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("u
     private val ownIsWhite = ownSide.color == Color.WHITE
 
     override fun evaluate(): Int {
-        var middlegame = 0
-        var endgame = 0
-        var phase = 0
-
-        position.occupied.forEachSquare { square ->
-            val offset = (position.getPiece(square).index shl 6) or square.index
-
-            middlegame += MIDDLEGAME[offset]
-            endgame += ENDGAME[offset]
-            phase += PHASE_WEIGHTS[offset ushr 6]
-        }
+        // Read rather than added up. The board carries these along as it changes, so the whole of
+        // this evaluation is now a blend of two numbers it already had. See [PieceSquares].
+        val tables = position.pieceSquares
 
         // Promotions can put more material on the board than the opening had, so the blend has to
         // be clamped.
-        val opening = phase.coerceAtMost(TOTAL_PHASE)
-        val score = (middlegame * opening + endgame * (TOTAL_PHASE - opening)) / TOTAL_PHASE
+        val opening = tables.phase.coerceAtMost(TOTAL_PHASE)
+        val score = (tables.middlegame * opening + tables.endgame * (TOTAL_PHASE - opening)) / TOTAL_PHASE
 
         return if (ownIsWhite) score else -score
     }

@@ -75,6 +75,14 @@ interface Board {
     val whiteSliders: Bitboard
     val blackSliders: Bitboard
 
+    /**
+     * The piece square tables and the phase, summed over the board and kept up to date as it changes.
+     *
+     * A board maintains this for the same reason it maintains a Zobrist key: both are sums over the pieces, and both
+     * are wanted far more often than the board changes. See [PieceSquares].
+     */
+    val pieceSquares: PieceSquares
+
     fun getPiece(square: Square): Piece
 
     fun placePiece(piece: Piece, square: Square)
@@ -129,6 +137,8 @@ open class DefaultBoard : Board {
     val colors: BitboardArray = BitboardArray(2)
     val pieceBoards: BitboardArray = BitboardArray(12)
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
+
+    final override val pieceSquares: PieceSquares = PieceSquares()
 
     final override val white: Bitboard
         inline get() = colors[1]
@@ -215,6 +225,7 @@ open class DefaultBoard : Board {
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
         pieces[square.index] = piece
+        pieceSquares.add(piece, square)
     }
 
     override fun removePiece(piece: Piece, square: Square) {
@@ -224,9 +235,13 @@ open class DefaultBoard : Board {
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
         pieces[square.index] = Piece.NONE
+        pieceSquares.remove(piece, square)
     }
 
     override fun afterSetup() {
+        // Added up from scratch here and carried along from here on. See PieceSquares.reset.
+        pieceSquares.reset(this)
+
         whiteKingStartingSquare = whiteKing.square
         blackKingStartingSquare = blackKing.square
         // The corners, not wherever the rooks happen to be. These were read off the board whenever
