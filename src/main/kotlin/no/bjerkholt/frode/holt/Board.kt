@@ -83,6 +83,9 @@ interface Board {
      */
     val pieceSquares: PieceSquares
 
+    /** A key for the pawns alone, kept up to date the same way and for the same kind of reason. See [PawnKey]. */
+    val pawnKey: Long
+
     fun getPiece(square: Square): Piece
 
     fun placePiece(piece: Piece, square: Square)
@@ -139,6 +142,9 @@ open class DefaultBoard : Board {
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
 
     final override val pieceSquares: PieceSquares = PieceSquares()
+
+    final override var pawnKey: Long = 0L
+        private set
 
     final override val white: Bitboard
         inline get() = colors[1]
@@ -226,6 +232,7 @@ open class DefaultBoard : Board {
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
         pieces[square.index] = piece
         pieceSquares.add(piece, square)
+        pawnKey = PawnKey.toggle(pawnKey, piece, square)
     }
 
     override fun removePiece(piece: Piece, square: Square) {
@@ -236,6 +243,7 @@ open class DefaultBoard : Board {
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
         pieces[square.index] = Piece.NONE
         pieceSquares.remove(piece, square)
+        pawnKey = PawnKey.toggle(pawnKey, piece, square)
     }
 
     override fun afterSetup() {

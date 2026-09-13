@@ -161,9 +161,25 @@ class DefaultEvaluator(
     private val freedomPlayed = kingMiddlegame != 0 || kingEndgame != 0
     private val tropismPlayed = kingTropismMiddlegame != 0 || kingTropismEndgame != 0
 
+    private val passedMiddlegame = weights[Weights.PASSED_MIDDLEGAME]
+    private val passedEndgame = weights[Weights.PASSED_ENDGAME]
+    private val passedOwnKing = weights[Weights.PASSED_OWN_KING]
+    private val passedEnemyKing = weights[Weights.PASSED_ENEMY_KING]
+
+    private val passedPlayed =
+        passedMiddlegame != 0 || passedEndgame != 0 || passedOwnKing != 0 || passedEnemyKing != 0
+
     /** Where [walk] leaves what it found, one a side. See [Pressure] for why they are kept rather than returned. */
     private val ownPressure = Pressure()
     private val enemyPressure = Pressure()
+
+    /**
+     * What the pawns alone were last found to be worth, by pawn structure.
+     *
+     * One a colour of evaluator rather than one shared, which costs a little memory and saves having to think about
+     * two threads writing a slot at once. See [PawnTable].
+     */
+    private val pawnTable = PawnTable()
 
     override fun evaluate(): Int {
         // Read rather than added up: the board carries the tables along as pieces move. See
@@ -215,6 +231,19 @@ class DefaultEvaluator(
             middlegame += kingDanger(enemySide, enemyBeside, ownPressure)
         }
 
+        if (passedPlayed) {
+            val slot = passed()
+
+            // White's, like the tables, so it is turned the same way round.
+            middlegame += squares * pawnTable.middlegameAt(slot)
+            endgame += squares * pawnTable.endgameAt(slot)
+
+            // And then the half that the pawns cannot answer on their own. Where the kings are
+            // standing is no part of a pawn structure, so it is worked out here from the passed
+            // pawns the structure gave back rather than remembered alongside them.
+            endgame += squares * kingsAgainstPassed(pawnTable.whitePassedAt(slot), pawnTable.blackPassedAt(slot))
+        }
+
         if (kingActivity) {
             val pawns = ownSide.pawns or enemySide.pawns
 
@@ -239,6 +268,85 @@ class DefaultEvaluator(
      * neither is counted. Sliders are looked at through the whole board, which means a rook behind its own rook is
      * paid for what it can reach today rather than for what it would reach if the one in front moved.
      */
+
+    /**
+     * The slot holding what this position's pawns are worth, worked out first if it is not there yet.
+     *
+     * A pawn is passed when no enemy pawn stands ahead of it on its own file or on either file beside it: nothing can
+     * block it and nothing can step across to take it, so only a piece will stop it queening. What that is worth grows
+     * as it advances, and grows faster once the endgame is reached and there is less about to do the stopping, which
+     * is why it is carried as two weights rather than one.
+     *
+     * Everything worked out here is white's and depends on the pawns alone, which is what makes it worth remembering.
+     */
+    private fun passed(): Int {
+        val key = position.pawnKey
+        val slot = pawnTable.slotFor(key)
+
+        if (pawnTable.holds(slot, key)) return slot
+
+        val white = position.whiteSide.pawns
+        val black = position.blackSide.pawns
+
+        var whitePassed = Bitboard()
+        var blackPassed = Bitboard()
+        var middlegame = 0
+        var endgame = 0
+
+        white.forEachSquare { square ->
+            if ((black and square.passedMask(white = true)).isEmpty()) {
+                val advance = square.pawnAdvance(white = true)
+
+                whitePassed = whitePassed or square.toBitboard()
+                middlegame += advance * passedMiddlegame
+                endgame += advance * passedEndgame
+            }
+        }
+
+        black.forEachSquare { square ->
+            if ((white and square.passedMask(white = false)).isEmpty()) {
+                val advance = square.pawnAdvance(white = false)
+
+                blackPassed = blackPassed or square.toBitboard()
+                middlegame -= advance * passedMiddlegame
+                endgame -= advance * passedEndgame
+            }
+        }
+
+        pawnTable.store(slot, key, middlegame, endgame, whitePassed, blackPassed)
+
+        return slot
+    }
+
+    /**
+     * What the kings are worth against the passed pawns, from white's point of view.
+     *
+     * A passed pawn is a race and the kings are what decides it. Its own king beside it sees it home; the other king
+     * in front of it stops it. Distance is measured to the pawn rather than to the square it is going to, which is the
+     * same thing within a move and does not need a second table.
+     *
+     * An endgame term only. The kings are elsewhere while the pieces are on, and [kingDanger] has already said what
+     * their whereabouts are worth then.
+     */
+    private fun kingsAgainstPassed(whitePassed: Bitboard, blackPassed: Bitboard): Int {
+        if (whitePassed.isEmpty() && blackPassed.isEmpty()) return 0
+
+        val whiteKing = position.whiteKingSquare
+        val blackKing = position.blackKingSquare
+
+        var score = 0
+
+        whitePassed.forEachSquare { square ->
+            score += blackKing.distanceTo(square) * passedEnemyKing - whiteKing.distanceTo(square) * passedOwnKing
+        }
+
+        blackPassed.forEachSquare { square ->
+            score -= whiteKing.distanceTo(square) * passedEnemyKing - blackKing.distanceTo(square) * passedOwnKing
+        }
+
+        return score
+    }
+
     private fun walk(side: Side, into: Pressure, area: Bitboard, zone: Bitboard) {
         val occupied = position.occupied
 

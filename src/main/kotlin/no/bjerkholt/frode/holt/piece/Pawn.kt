@@ -49,7 +49,45 @@ object Pawn {
     private fun createBlackAttacks(square: Square): Bitboard {
         return square.merge(Square::leftDown, Square::rightDown)
     }
+
+    /**
+     * The squares that must hold no enemy pawn for the pawn on this square to be a passed one.
+     *
+     * Its own file ahead of it, so that nothing stands in its way, and the two files beside it, so that nothing can
+     * step across and take it. A pawn with all three clear will queen unless a piece stops it, which is what makes the
+     * whole idea worth a term of its own.
+     */
+    val whitePassed = BitboardArray(LongArray(64) { createPassed(Square[it], ahead = true).toLong() })
+    val blackPassed = BitboardArray(LongArray(64) { createPassed(Square[it], ahead = false).toLong() })
+
+    private fun createPassed(square: Square, ahead: Boolean): Bitboard {
+        var mask = Bitboard()
+
+        for (file in square.file.index - 1..square.file.index + 1) {
+            if (file !in 0..7) continue
+
+            for (rank in 0..7) {
+                if (if (ahead) rank <= square.rank.index else rank >= square.rank.index) continue
+
+                mask = mask or Square.from(file, rank).toBitboard()
+            }
+        }
+
+        return mask
+    }
 }
+
+/**
+ * How far this pawn has come, counted from its own side: one where it started and six a step from queening.
+ *
+ * Counted from one rather than from nought so that a passed pawn that has not moved is still worth something. It is
+ * passed whatever rank it stands on, and a term that paid nothing for it until it moved would be saying otherwise.
+ */
+inline fun Square.pawnAdvance(white: Boolean): Int = if (white) rank.index else 7 - rank.index
+
+/** The squares that must be clear of enemy pawns for a pawn here to be passed. See [Pawn.whitePassed]. */
+inline fun Square.passedMask(white: Boolean): Bitboard =
+    if (white) Pawn.whitePassed[index] else Pawn.blackPassed[index]
 
 inline fun Square.countPawns(colorToMove: Color) =
     if (colorToMove == Color.WHITE) countWhitePawnMoves() else countBlackPawnMoves()

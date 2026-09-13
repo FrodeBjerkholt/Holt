@@ -77,6 +77,11 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val KING_TROPISM_MIDDLEGAME = 24
         const val KING_TROPISM_ENDGAME = 25
 
+        const val PASSED_MIDDLEGAME = 26
+        const val PASSED_ENDGAME = 27
+        const val PASSED_OWN_KING = 28
+        const val PASSED_ENEMY_KING = 29
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -105,6 +110,10 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "KING_ENDGAME",
                 "KING_TROPISM_MIDDLEGAME",
                 "KING_TROPISM_ENDGAME",
+                "PASSED_MIDDLEGAME",
+                "PASSED_ENDGAME",
+                "PASSED_OWN_KING",
+                "PASSED_ENEMY_KING",
             )
 
         /**
@@ -114,7 +123,8 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * engine does not understand where its king belongs, and starting them at zero is what makes the fit's answer
          * worth reading: whatever it moves them to, it moved them there because the games said so.
          */
-        val HAND_SET = intArrayOf(4, 6, 7, 14, 4, 4, 4, 5, 2, 4, 1, 2, 2, 2, 3, 5, 2, 8, 200, 3, 10, 3, 0, 0, 0, 0)
+        val HAND_SET =
+            intArrayOf(4, 6, 7, 14, 4, 4, 4, 5, 2, 4, 1, 2, 2, 2, 3, 5, 2, 8, 200, 3, 10, 3, 0, 0, 0, 0, 0, 0, 0, 0)
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
         val BOUNDS =
@@ -145,6 +155,10 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 -16..16, // KING_ENDGAME
                 -4..4, // KING_TROPISM_MIDDLEGAME
                 -4..4, // KING_TROPISM_ENDGAME
+                0..24, // PASSED_MIDDLEGAME
+                0..48, // PASSED_ENDGAME
+                0..12, // PASSED_OWN_KING
+                0..12, // PASSED_ENEMY_KING
             )
 
         /**
@@ -180,7 +194,22 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * for the same eighteen hundredths of a percent off the held back error. It is not the one played, because on
          * the suite it costs three times as much: 9713 points of the fifteen thousand against 9804. Worth revisiting
          * against a match, which is the only judge that settles a disagreement like that one.
+         *
+         * Passed pawns came next, and are the largest thing the fit has been given to say yet: with every other weight
+         * held exactly where it was, the held back error came down by nearly two thirds of a percent, against a sixth
+         * of one for the king terms and a quarter for mobility and king safety together. The suite had been saying as
+         * much for a while. Its weakest themes were the ones about pawn majorities and where they were going, and
+         * nothing in the evaluation had ever looked at a pawn except to ask whether one was still standing beside its
+         * king.
+         *
+         * Two of its four numbers are worth reading. A passed pawn is worth **nothing at all** in the middlegame and
+         * seven a rank in the endgame, which is the fit arriving unprompted at the oldest piece of endgame advice
+         * there is: a passer is a promise about a game with few pieces left, and while the board is full it is as
+         * often a weakness as an asset. And a king of its own beside it is worth more than the other king being far
+         * away, five against two, which is the same thing said from the other end: seeing a passer home is worth more
+         * than chasing one down.
          */
-        val DEFAULT = intArrayOf(4, 5, 6, 15, 3, 0, 4, 1, 3, 3, 0, 7, 2, 2, 3, 5, 2, 8, 203, 1, 9, 3, 0, 0, 1, 1)
+        val DEFAULT =
+            intArrayOf(4, 5, 6, 15, 3, 0, 4, 1, 3, 3, 0, 7, 2, 2, 3, 5, 2, 8, 203, 1, 9, 3, 0, 0, 1, 1, 0, 7, 5, 2)
     }
 }

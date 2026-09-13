@@ -1,0 +1,95 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+@file:Suppress("NOTHING_TO_INLINE")
+
+package no.bjerkholt.frode.holt
+
+/**
+ * A key for the pawns alone, ignoring every other piece on the board.
+ *
+ * The point of it is that pawns hardly ever move. A search will pass through millions of positions sharing one pawn
+ * structure, and anything worked out from the pawns alone is the same in all of them, so it is worth working out once
+ * and looking up thereafter. See [PawnTable].
+ *
+ * Built from the same random numbers the full position key uses, with every square of every piece that is not a pawn
+ * set to nought. That is what lets the board keep this up to date with an exclusive or and no question asked: a knight
+ * arriving toggles nothing, because toggling nothing is what its entry says.
+ */
+object PawnKey {
+
+    private val RANDOM =
+        LongArray(768) { index ->
+            // Piece indices nought and one are the black and the white pawn. See DefaultBoard.
+            if (index / 64 <= 1) Polyglot.RANDOM_PIECE[index] else 0L
+        }
+
+    fun toggle(key: Long, piece: Piece, square: Square): Long = key xor RANDOM[piece.index * 64 + square.index]
+}
+
+/**
+ * What the pawns alone are worth, remembered by pawn structure so it is worked out once rather than at every leaf.
+ *
+ * Holds the score and, separately, which pawns are passed. The split matters: what a passed pawn is worth in itself
+ * depends only on the pawns and belongs in here, while what it is worth given where the kings are standing does not
+ * and cannot. So the bitboards come back out and the king part is worked out afresh, which is still far cheaper than
+ * finding the passed pawns again.
+ *
+ * One slot a structure, and a structure landing on a slot another one holds simply takes it. There is nothing to
+ * choose between two pawn structures, and a table of this size is wanted for how often it hits rather than for keeping
+ * anything in particular.
+ *
+ * An empty slot reads as a structure with no pawns, which is exactly what it is: key nought, no passed pawns, worth
+ * nothing. A real structure hashing to nought would be read as that too, which is a chance of one in two to the sixty
+ * four and the same chance every other hash in the engine runs.
+ */
+class PawnTable {
+
+    private val keys = LongArray(SIZE)
+    private val middlegame = IntArray(SIZE)
+    private val endgame = IntArray(SIZE)
+    private val whitePassed = LongArray(SIZE)
+    private val blackPassed = LongArray(SIZE)
+
+    fun slotFor(key: Long): Int = (key and MASK).toInt()
+
+    fun holds(slot: Int, key: Long): Boolean = keys[slot] == key
+
+    fun middlegameAt(slot: Int): Int = middlegame[slot]
+
+    fun endgameAt(slot: Int): Int = endgame[slot]
+
+    fun whitePassedAt(slot: Int): Bitboard = Bitboard(whitePassed[slot])
+
+    fun blackPassedAt(slot: Int): Bitboard = Bitboard(blackPassed[slot])
+
+    fun store(slot: Int, key: Long, middlegame: Int, endgame: Int, white: Bitboard, black: Bitboard) {
+        keys[slot] = key
+        this.middlegame[slot] = middlegame
+        this.endgame[slot] = endgame
+        whitePassed[slot] = white.toLong()
+        blackPassed[slot] = black.toLong()
+    }
+
+    companion object {
+        /** Slots, a power of two so that a key becomes one by masking. Eight thousand covers a search's structures. */
+        const val SIZE = 1 shl 13
+
+        const val MASK = (SIZE - 1).toLong()
+    }
+}
