@@ -189,7 +189,9 @@ open class DefaultChess : DefaultPosition(), Chess {
         }
 
     private fun checkGameState(): GameState {
-        if (legalMoves.isEmpty()) {
+        // Asked rather than counted. Whether the game is over turns on there being no move at all,
+        // which is a cheaper question than what the moves are. See DefaultPosition.hasLegalMove.
+        if (!hasLegalMove()) {
             if (checkers.isEmpty()) {
                 return DefaultGameState.STALEMATE
             }

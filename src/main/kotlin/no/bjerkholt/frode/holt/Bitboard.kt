@@ -138,6 +138,23 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
         }
     }
 
+    /**
+     * Whether any square set here satisfies [predicate], stopping at the first that does.
+     *
+     * The stopping is the point of it. Asking whether a side has a move at all is a question the first piece looked at
+     * nearly always answers, and there is no reason to look at the rest.
+     */
+    inline fun any(predicate: (Square) -> Boolean): Boolean {
+        var d = data
+        while (d != 0L) {
+            val lastReturned = d and -d
+            d -= lastReturned
+            if (predicate(Bitboard(lastReturned).square)) return true
+        }
+
+        return false
+    }
+
     inline fun merge(action: (Bitboard) -> Bitboard): Bitboard {
         var result = Bitboard()
         var d = data
