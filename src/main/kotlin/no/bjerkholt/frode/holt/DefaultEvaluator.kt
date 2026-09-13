@@ -23,6 +23,35 @@ import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
 /**
+ * What one side's pieces are doing, gathered in a single walk of them.
+ *
+ * The two questions the pieces are asked have the same expensive half. How much room a piece has and how hard it bears
+ * on the enemy king are both read off the squares that piece attacks, which for a slider means a magic lookup through
+ * the whole board; only the mask laid over the answer differs. Asked one at a time, as they were, every piece on the
+ * board had its attack squares worked out twice at every leaf.
+ *
+ * So they are asked together and the answers kept apart. [middlegame] and [endgame] are this side's mobility;
+ * [attackers] and [weight] are what it is doing to the other side's king.
+ *
+ * Reused rather than made afresh: an evaluator belongs to one board and one search thread, so there is never a second
+ * walk going on to confuse this one.
+ */
+private class Pressure {
+
+    var middlegame = 0
+    var endgame = 0
+    var attackers = 0
+    var weight = 0
+
+    fun clear() {
+        middlegame = 0
+        endgame = 0
+        attackers = 0
+        weight = 0
+    }
+}
+
+/**
  * A middlegame and an endgame score carried in one long, so that a term can hand both back without allocating.
  *
  * The two halves are never added while packed, since carrying out of the endgame half would land in the middlegame
@@ -132,6 +161,10 @@ class DefaultEvaluator(
     private val freedomPlayed = kingMiddlegame != 0 || kingEndgame != 0
     private val tropismPlayed = kingTropismMiddlegame != 0 || kingTropismEndgame != 0
 
+    /** Where [walk] leaves what it found, one a side. See [Pressure] for why they are kept rather than returned. */
+    private val ownPressure = Pressure()
+    private val enemyPressure = Pressure()
+
     override fun evaluate(): Int {
         // Read rather than added up: the board carries the tables along as pieces move. See
         // [PieceSquares].
@@ -153,17 +186,33 @@ class DefaultEvaluator(
                     enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile))
             else Bitboard()
 
-        if (mobility) {
-            val mine = mobility(ownSide, enemyPawnAttacks)
-            val theirs = mobility(enemySide, ownPawnAttacks)
+        // The squares each king stands among, wanted twice over: once as what the other side's
+        // pieces are measured against, and once as where this side's own pawns ought still to be.
+        val ownBeside = ownSide.kingSquare.let { it.kingMoves() or it.toBitboard() }
+        val enemyBeside = enemySide.kingSquare.let { it.kingMoves() or it.toBitboard() }
 
-            middlegame += mine.middlegame - theirs.middlegame
-            endgame += mine.endgame - theirs.endgame
+        if (mobility || kingSafety) {
+            // The rank in front of a king counts as its own. An attack arrives there first, and a
+            // king whose next rank is covered is in trouble before anything reaches the squares it
+            // stands among. Which way is forward is the side's own business, so it is asked.
+            val ownZone = ownBeside or ownSide.pawnsForward(ownBeside)
+            val enemyZone = enemyBeside or enemySide.pawnsForward(enemyBeside)
+
+            // Each side walked once. What its pieces can reach answers both questions, so the
+            // walk gathers this side's room to move and its pressure on the other side's king
+            // together rather than working the same attack squares out twice.
+            walk(ownSide, ownPressure, (ownSide.pieces or enemyPawnAttacks).inv(), enemyZone)
+            walk(enemySide, enemyPressure, (enemySide.pieces or ownPawnAttacks).inv(), ownZone)
+        }
+
+        if (mobility) {
+            middlegame += ownPressure.middlegame - enemyPressure.middlegame
+            endgame += ownPressure.endgame - enemyPressure.endgame
         }
 
         if (kingSafety) {
-            middlegame -= kingDanger(ownSide, enemySide)
-            middlegame += kingDanger(enemySide, ownSide)
+            middlegame -= kingDanger(ownSide, ownBeside, enemyPressure)
+            middlegame += kingDanger(enemySide, enemyBeside, ownPressure)
         }
 
         if (kingActivity) {
@@ -190,42 +239,61 @@ class DefaultEvaluator(
      * neither is counted. Sliders are looked at through the whole board, which means a rook behind its own rook is
      * paid for what it can reach today rather than for what it would reach if the one in front moved.
      */
-    private fun mobility(side: Side, enemyPawnAttacks: Bitboard): Phased {
-        val area = (side.pieces or enemyPawnAttacks).inv()
+    private fun walk(side: Side, into: Pressure, area: Bitboard, zone: Bitboard) {
         val occupied = position.occupied
 
-        var middlegame = 0
-        var endgame = 0
+        into.clear()
 
         side.knights.forEachSquare { square ->
-            val moves = (square.knightMoves() and area).countOneBits() - knightMoves
-
-            middlegame += moves * knightMiddlegame
-            endgame += moves * knightEndgame
+            into.count(square.knightMoves(), area, zone, knightMoves, knightMiddlegame, knightEndgame, knightAttack)
         }
 
         side.bishops.forEachSquare { square ->
-            val moves = (square.bishopAttacks(occupied) and area).countOneBits() - bishopMoves
+            val attacks = square.bishopAttacks(occupied)
 
-            middlegame += moves * bishopMiddlegame
-            endgame += moves * bishopEndgame
+            into.count(attacks, area, zone, bishopMoves, bishopMiddlegame, bishopEndgame, bishopAttack)
         }
 
         side.rooks.forEachSquare { square ->
-            val moves = (square.rookAttacks(occupied) and area).countOneBits() - rookMoves
+            val attacks = square.rookAttacks(occupied)
 
-            middlegame += moves * rookMiddlegame
-            endgame += moves * rookEndgame
+            into.count(attacks, area, zone, rookMoves, rookMiddlegame, rookEndgame, rookAttack)
         }
 
         side.queens.forEachSquare { square ->
-            val moves = (square.queenAttacks(occupied) and area).countOneBits() - queenMoves
+            val attacks = square.queenAttacks(occupied)
 
-            middlegame += moves * queenMiddlegame
-            endgame += moves * queenEndgame
+            into.count(attacks, area, zone, queenMoves, queenMiddlegame, queenEndgame, queenAttack)
         }
+    }
 
-        return Phased.of(middlegame, endgame)
+    /**
+     * One piece's [attacks], counted towards both of the things a walk is gathering.
+     *
+     * The squares are worked out once by the caller and read twice here, which is the whole point of the arrangement:
+     * how much room the piece has is what falls inside [area], and how hard it leans on the enemy king is what falls
+     * inside [zone].
+     */
+    private fun Pressure.count(
+        attacks: Bitboard,
+        area: Bitboard,
+        zone: Bitboard,
+        usual: Int,
+        middlegameWeight: Int,
+        endgameWeight: Int,
+        attackWeight: Int,
+    ) {
+        val moves = (attacks and area).countOneBits() - usual
+
+        middlegame += moves * middlegameWeight
+        endgame += moves * endgameWeight
+
+        val reach = (attacks and zone).countOneBits()
+
+        if (reach > 0) {
+            attackers++
+            weight += attackWeight * reach
+        }
     }
 
     /**
@@ -277,54 +345,9 @@ class DefaultEvaluator(
      * time it changed nothing at all over three hundred positions, and weighed by pressure it is worth as much as
      * mobility is.
      */
-    private fun kingDanger(side: Side, enemy: Side): Int {
-        val king = side.kingSquare
-        val beside = king.kingMoves() or king.toBitboard()
-
-        // The rank in front of the king counts too. An attack arrives there first, and a king
-        // whose next rank is covered is in trouble before anything reaches the squares it stands
-        // among. Which way is forward is the side's own business, so it is asked rather than told.
-        val zone = beside or side.pawnsForward(beside)
-        val occupied = position.occupied
-
-        var attackers = 0
-        var weight = 0
-
-        enemy.knights.forEachSquare { square ->
-            val reach = (square.knightMoves() and zone).countOneBits()
-
-            if (reach > 0) {
-                attackers++
-                weight += knightAttack * reach
-            }
-        }
-
-        enemy.bishops.forEachSquare { square ->
-            val reach = (square.bishopAttacks(occupied) and zone).countOneBits()
-
-            if (reach > 0) {
-                attackers++
-                weight += bishopAttack * reach
-            }
-        }
-
-        enemy.rooks.forEachSquare { square ->
-            val reach = (square.rookAttacks(occupied) and zone).countOneBits()
-
-            if (reach > 0) {
-                attackers++
-                weight += rookAttack * reach
-            }
-        }
-
-        enemy.queens.forEachSquare { square ->
-            val reach = (square.queenAttacks(occupied) and zone).countOneBits()
-
-            if (reach > 0) {
-                attackers++
-                weight += queenAttack * reach
-            }
-        }
+    private fun kingDanger(side: Side, beside: Bitboard, against: Pressure): Int {
+        val attackers = against.attackers
+        val weight = against.weight
 
         val exposed = (shelterPawns - (side.pawns and beside).countOneBits()).coerceAtLeast(0) * shelterPenalty
 
