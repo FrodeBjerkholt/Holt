@@ -195,11 +195,30 @@ class Positions(private val records: List<String>, private val results: DoubleAr
 /**
  * Fits the weights and prints them.
  *
- * The first argument is the labelled set to read, the second how many of its lines to keep one of.
+ * The first argument is the labelled set to read, the second how many of its lines to keep one of, and the third where
+ * to start from: `hand` for the numbers chosen by hand, which is a fit of everything from scratch, or `default` for
+ * the numbers the engine already plays with.
+ *
+ * Starting from `default` is what to use when a term has just been added. Everything else is already at the bottom of
+ * its valley, so the walk moves the new weights and leaves the rest, and the difference in playing strength afterwards
+ * is the new term's rather than a whole refit's.
  */
 fun main(args: Array<String>) {
     val path = args.getOrNull(0) ?: "quiet-labeled.epd"
     val every = args.getOrNull(1)?.toIntOrNull() ?: 2
+    val from = if (args.getOrNull(2) == "default") Weights.DEFAULT else Weights.HAND_SET
+
+    // Weights to leave exactly where they start, named as in Weights.NAMES and separated by commas.
+    // Fitting a term with part of it held at nothing is how one half of it is told from the other,
+    // and holding a weight is done by giving it nowhere to go rather than by special casing it.
+    val held =
+        (args.firstOrNull { it.startsWith(HOLD) }?.removePrefix(HOLD)?.split(",") ?: listOf())
+            .map { name -> Weights.NAMES.indexOf(name.trim()) }
+            .filter { it >= 0 }
+
+    val bounds = Weights.BOUNDS.copyOf().also { held.forEach { index -> it[index] = from[index]..from[index] } }
+
+    if (held.isNotEmpty()) println("holding ${held.joinToString(", ") { "${Weights.NAMES[it]}=${from[it]}" }}")
 
     println("reading $path")
 
@@ -210,9 +229,9 @@ fun main(args: Array<String>) {
     val tuning = Positions.read(text, every, 0)
     val holdout = Positions.read(text, every, 1)
 
-    val tuner = Tuner(tuning)
-    val checker = Tuner(holdout)
-    val start = Weights(Weights.HAND_SET.copyOf())
+    val tuner = Tuner(tuning, bounds)
+    val checker = Tuner(holdout, bounds)
+    val start = Weights(from.copyOf())
 
     println("${tuning.size} positions to tune on, ${holdout.size} held back")
 
@@ -253,3 +272,5 @@ fun main(args: Array<String>) {
     println()
     println("moved: ${moved.joinToString(", ") { "${Weights.NAMES[it]} ${start[it]}->${tuned[it]}" }}")
 }
+
+private const val HOLD = "hold="

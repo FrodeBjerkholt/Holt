@@ -47,7 +47,7 @@ private value class Phased(val data: Long) {
  * [PestoEvaluator] scores a position on material and piece squares alone, which says where a piece would like to be
  * but nothing about whether it is doing anything there. A knight on a fine square with every exit covered counts the
  * same as one with the board in front of it, and a king counts the same whether or not three pieces are looking at it.
- * This adds the two terms that answer those, on top of the same tables:
+ * This adds the terms that answer those, on top of the same tables:
  * - **Mobility**, the squares a piece can go to that are neither its own side's nor covered by an enemy pawn, since a
  *   piece that steps in front of a pawn is simply lost. Counted against what that piece usually has, so a piece with
  *   ordinary freedom scores nothing either way and only the trapped and the rampant are paid.
@@ -56,18 +56,22 @@ private value class Phased(val data: Long) {
  *   pieces but how many of those squares they cover between them, squared, since pieces attacking a king help each
  *   other far more than they help themselves. A middlegame term only: once the heavy pieces come off the king wants to
  *   walk out rather than hide, and the endgame tables already say so.
+ * - **King activity**, what the king is doing rather than what is being done to it: how free it is to move and how
+ *   near it stands to the pawns. See [kingActivity], and see [Weights.DEFAULT] for the fit's surprising answer about
+ *   the first half of it.
  *
- * The numbers both terms are built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
- * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Both terms earn their
- * place against [PestoEvaluator] over Win At Chess, which an engine this strength solves enough of for a few positions
- * either way to mean something: at a fixed depth of eight the two together answer 253 of its 300 where the tables
- * alone answer 248, and measured one at a time they are worth about the same as each other.
+ * The numbers every term is built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
+ * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Mobility and king safety
+ * earn their place against [PestoEvaluator] over Win At Chess, which an engine this strength solves enough of for a
+ * few positions either way to mean something: at a fixed depth of eight the two together answer 253 of its 300 where
+ * the tables alone answer 248, and measured one at a time they are worth about the same as each other.
  */
 class DefaultEvaluator(
     weights: Weights = Weights(),
     /** Turning a term off leaves the tables to speak for themselves, which is how each was measured. */
     private val mobility: Boolean = true,
     private val kingSafety: Boolean = true,
+    private val kingActivity: Boolean = true,
 ) : StaticEvaluator {
 
     // Read out once rather than looked up per position: a tuner hands over a whole set and gets
@@ -97,6 +101,12 @@ class DefaultEvaluator(
     private val shelterPawns = weights[Weights.SHELTER_PAWNS]
     private val shelterPenalty = weights[Weights.SHELTER_PENALTY]
 
+    private val kingMoves = weights[Weights.KING_MOVES]
+    private val kingMiddlegame = weights[Weights.KING_MIDDLEGAME]
+    private val kingEndgame = weights[Weights.KING_ENDGAME]
+    private val kingTropismMiddlegame = weights[Weights.KING_TROPISM_MIDDLEGAME]
+    private val kingTropismEndgame = weights[Weights.KING_TROPISM_ENDGAME]
+
     override fun evaluate(position: Position): Int {
         var middlegame = 0
         var endgame = 0
@@ -124,6 +134,18 @@ class DefaultEvaluator(
         if (kingSafety) {
             middlegame -= kingDanger(position, position.whiteKingSquare, position.whitePawns, position.black, true)
             middlegame += kingDanger(position, position.blackKingSquare, position.blackPawns, position.white, false)
+        }
+
+        if (kingActivity) {
+            val pawns = position.pawns
+            val whitePawnAttacks = pawnAttacks(position.whitePawns, Color.WHITE)
+            val blackPawnAttacks = pawnAttacks(position.blackPawns, Color.BLACK)
+
+            val white = kingActivity(position, position.whiteKingSquare, position.white, blackPawnAttacks, pawns)
+            val black = kingActivity(position, position.blackKingSquare, position.black, whitePawnAttacks, pawns)
+
+            middlegame += white.middlegame - black.middlegame
+            endgame += white.endgame - black.endgame
         }
 
         // Promotions can put more material on the board than the opening had, so the blend has to
@@ -194,6 +216,45 @@ class DefaultEvaluator(
     }
 
     /**
+     * What the king on [king] is doing, rather than what is being done to it.
+     *
+     * [kingDanger] asks whether the king is safe, which is the only question worth asking while the heavy pieces are
+     * on. It is not the only one afterwards. A king with nothing left to fear is a piece like any other, and a strong
+     * one: it defends what it stands beside and attacks what it stands next to, and a game between equal material is
+     * very often decided by whose king walked towards the pawns first.
+     *
+     * The piece square tables already say a king belongs in the middle of an endgame board. They say it about the
+     * board and not about the position, so a king on a fine central square with the pawns all on the other wing scores
+     * exactly as well as one standing among them. This adds the two things they cannot see:
+     * - **Freedom**, the squares the king can actually step to, counted the same way and against the same kind of
+     *   baseline as every other piece in [mobility]. The king was the one piece that term left out.
+     * - **Nearness to the pawns**, summed over every pawn on the board, both sides'. Close to its own is defending
+     *   them and close to the enemy's is attacking them, and in an endgame both are the same virtue: being where the
+     *   game is. Summed rather than taken to the nearest, so that a king among four pawns beats one beside a single
+     *   pawn on the edge.
+     *
+     * Both are carried as a middlegame and an endgame weight so that the fit can say what they are worth in each, and
+     * both started at nothing. See [Weights.DEFAULT] for what it made of them.
+     */
+    private fun kingActivity(
+        board: Board,
+        king: Square,
+        own: Bitboard,
+        enemyPawnAttacks: Bitboard,
+        pawns: Bitboard,
+    ): Phased {
+        val free = (king.kingMoves() and (own or enemyPawnAttacks).inv()).countOneBits() - kingMoves
+
+        var near = 0
+        pawns.forEachSquare { near += FURTHEST - king.distanceTo(it) }
+
+        return Phased.of(
+            free * kingMiddlegame + near * kingTropismMiddlegame,
+            free * kingEndgame + near * kingTropismEndgame,
+        )
+    }
+
+    /**
      * How much trouble the king on [king] is in, as a penalty to take off its own side's score.
      *
      * Two things count. Pawns still standing beside the king are what keeps an attack out, so the ones missing are
@@ -258,5 +319,15 @@ class DefaultEvaluator(
         if (attackers < attackersNeeded) return exposed
 
         return exposed + (weight * weight / dangerScale).coerceAtMost(maxDanger)
+    }
+
+    private companion object {
+        /**
+         * The most king moves there can be between any two squares, which nearness is counted down from.
+         *
+         * Subtracting from it rather than using the distance itself is what makes the term a bonus for being close
+         * instead of a penalty for existing, so that a side with no pawns left scores nothing either way.
+         */
+        const val FURTHEST = 7
     }
 }

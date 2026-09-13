@@ -152,3 +152,104 @@ internal class DefaultEvaluatorTest :
                 .forEach { fen -> evaluate(fen).let { Search.isMate(it) shouldEqual false } }
         }
     })
+
+internal class KingDistanceTest :
+    FunSpec({
+        test("distance is counted in king moves, so a diagonal is one and not two") {
+            Square.e4.distanceTo(Square.e4) shouldEqual 0
+            Square.e4.distanceTo(Square.e5) shouldEqual 1
+            Square.e4.distanceTo(Square.f5) shouldEqual 1
+            Square.e4.distanceTo(Square.g6) shouldEqual 2
+            Square.a1.distanceTo(Square.h8) shouldEqual 7
+            Square.a1.distanceTo(Square.h1) shouldEqual 7
+        }
+
+        test("distance does not care which way round it is asked") {
+            listOf(Square.a1 to Square.d7, Square.h4 to Square.b2, Square.e4 to Square.e4).forEach { (from, to) ->
+                from.distanceTo(to) shouldEqual to.distanceTo(from)
+            }
+        }
+    })
+
+internal class KingActivityTest :
+    FunSpec({
+        /**
+         * What the king activity term alone makes of a position.
+         *
+         * Taken as the difference between an evaluator that has the term and one that does not, so that the tables,
+         * the mobility of everything else and the material are all subtracted away and only the term is left. The
+         * middlegame and endgame weights are set together, which takes the phase blend out of it too: a term worth the
+         * same in both is worth that whatever the blend.
+         *
+         * The weights are handed in rather than taken from [Weights.DEFAULT], so that these say what the term does and
+         * not what the fit happened to set it to. A fit that sends a weight to nothing should turn the term off in the
+         * engine, not turn these tests green.
+         */
+        fun activity(fen: String, freedom: Int = 0, nearness: Int = 0): Int {
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+
+            val weights = Weights()
+            weights[Weights.KING_MIDDLEGAME] = freedom
+            weights[Weights.KING_ENDGAME] = freedom
+            weights[Weights.KING_TROPISM_MIDDLEGAME] = nearness
+            weights[Weights.KING_TROPISM_ENDGAME] = nearness
+
+            return DefaultEvaluator(weights).evaluate(position) -
+                DefaultEvaluator(weights, kingActivity = false).evaluate(position)
+        }
+
+        test("a term whose weights are nothing is worth nothing") {
+            // What lets the term be added and left switched off until the fit has something to say
+            // about it.
+            listOf("8/8/4k3/8/8/3PPP2/8/4K3 w - -", "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -")
+                .forEach { activity(it) shouldEqual 0 }
+        }
+
+        test("a king standing among the pawns beats one that has stayed at home") {
+            // The same men either way, black's king out of the way on h8 in both. White's king has
+            // walked to e4, a move from every pawn on the board, instead of sitting on e1 where it
+            // is four from some of them.
+            val walked = activity("7k/8/3ppp2/8/4K3/3PPP2/8/8 w - -", nearness = 1)
+            val athome = activity("7k/8/3ppp2/8/8/3PPP2/8/4K3 w - -", nearness = 1)
+
+            walked shouldBeGreaterThan athome
+        }
+
+        test("nearness counts the enemy pawns too, since attacking them is also being where the game is") {
+            // Only black pawns on the board, so nothing here is about defending anything. The king
+            // that has walked towards them still scores better than the one that has not.
+            val towards = activity("7k/8/3ppp2/8/4K3/8/8/8 w - -", nearness = 1)
+            val away = activity("7k/8/3ppp2/8/8/8/8/4K3 w - -", nearness = 1)
+
+            towards shouldBeGreaterThan away
+        }
+
+        test("a king with somewhere to go beats one boxed in by its own men") {
+            // The kings stand on the same square and the board holds the same pieces. In the first
+            // they are packed around the king; in the second they are not.
+            val boxed = activity("4k3/8/8/8/8/8/3RRR2/3RKR2 w - -", freedom = 1)
+            val free = activity("4k3/8/8/8/3RRR2/3R1R2/8/4K3 w - -", freedom = 1)
+
+            free shouldBeGreaterThan boxed
+        }
+
+        test("the term keeps the two colours worth the same") {
+            // The whole evaluation is built to score a position and its mirror alike. A term that
+            // measured one king and not the other, or counted a rank from the wrong end, would
+            // show up here and nowhere else.
+            fun mirrored(fen: String): String {
+                val parts = fen.split(" ")
+                val board =
+                    parts[0].split("/").reversed().joinToString("/") { rank ->
+                        rank.map { if (it.isUpperCase()) it.lowercaseChar() else it.uppercaseChar() }.joinToString("")
+                    }
+
+                return (listOf(board, if (parts[1] == "w") "b" else "w") + parts.drop(2)).joinToString(" ")
+            }
+
+            listOf("8/5ppp/8/4k3/3K4/8/PPP5/8 w - -", "8/2p2p2/3k4/8/8/4K3/2P2P2/8 b - -").forEach { fen ->
+                activity(fen, freedom = 3, nearness = 2) shouldEqual activity(mirrored(fen), freedom = 3, nearness = 2)
+            }
+        }
+    })

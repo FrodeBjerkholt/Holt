@@ -71,6 +71,12 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val SHELTER_PAWNS = 19
         const val SHELTER_PENALTY = 20
 
+        const val KING_MOVES = 21
+        const val KING_MIDDLEGAME = 22
+        const val KING_ENDGAME = 23
+        const val KING_TROPISM_MIDDLEGAME = 24
+        const val KING_TROPISM_ENDGAME = 25
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -94,10 +100,21 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "MAX_DANGER",
                 "SHELTER_PAWNS",
                 "SHELTER_PENALTY",
+                "KING_MOVES",
+                "KING_MIDDLEGAME",
+                "KING_ENDGAME",
+                "KING_TROPISM_MIDDLEGAME",
+                "KING_TROPISM_ENDGAME",
             )
 
-        /** What the weights were before anything was fitted: chosen by hand, and the thing to improve on. */
-        val HAND_SET = intArrayOf(4, 6, 7, 14, 4, 4, 4, 5, 2, 4, 1, 2, 2, 2, 3, 5, 2, 8, 200, 3, 10)
+        /**
+         * What the weights were before anything was fitted: chosen by hand, and the thing to improve on.
+         *
+         * The king terms start at nothing rather than at a guess. They were added to answer a suite that said the
+         * engine does not understand where its king belongs, and starting them at zero is what makes the fit's answer
+         * worth reading: whatever it moves them to, it moved them there because the games said so.
+         */
+        val HAND_SET = intArrayOf(4, 6, 7, 14, 4, 4, 4, 5, 2, 4, 1, 2, 2, 2, 3, 5, 2, 8, 200, 3, 10, 3, 0, 0, 0, 0)
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
         val BOUNDS =
@@ -123,6 +140,11 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0..600, // MAX_DANGER
                 0..4, // SHELTER_PAWNS
                 0..60, // SHELTER_PENALTY
+                0..8, // KING_MOVES
+                -16..16, // KING_MIDDLEGAME
+                -16..16, // KING_ENDGAME
+                -4..4, // KING_TROPISM_MIDDLEGAME
+                -4..4, // KING_TROPISM_ENDGAME
             )
 
         /**
@@ -130,13 +152,35 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          *
          * Fitted by [Tuner] from three hundred and sixty two thousand quiet positions, each labelled with how the game
          * it came from finished, with as many again held back to check the fit on. Both halves came down by about a
-         * quarter of a percent, which is what says the weights learned the game rather than the sample.
+         * quarter of a percent when the mobility and king safety terms were first fitted, and by a further sixth of
+         * one when the king activity terms were added on top, which is what says the weights learned the game rather
+         * than the sample.
          *
-         * What the fit had to say, where it disagreed with the hand-set numbers: a knight's freedom is worth nothing
-         * at all in an endgame, where it is too short a piece for the count to mean much, while a queen's is worth
-         * three times what was guessed once the board opens and nothing before it does. The king safety weights it
-         * left alone, which is its way of saying they were already at the bottom of that valley.
+         * What the first fit had to say, where it disagreed with the hand-set numbers: a knight's freedom is worth
+         * nothing at all in an endgame, where it is too short a piece for the count to mean much, while a queen's is
+         * worth three times what was guessed once the board opens and nothing before it does.
+         *
+         * The king terms were added afterwards to answer the Strategic Test Suite, which had the engine worst of all
+         * at knowing where its king belongs, and what came back was not what was expected of them.
+         *
+         * Let loose on both halves, the fit made a king's **freedom** worth minus four in the middlegame and nothing
+         * in the endgame: squares around a king are not somewhere to go but somewhere to be got at, which is a second
+         * king safety term found by accident. It duplicated the one already there, dragging the shelter weights from
+         * two pawns and nine a pawn down to one and five, and on the suite it was worth almost nothing while costing
+         * sixteen best moves across the fifteen hundred. So freedom is held at nothing and not played.
+         *
+         * **Nearness to the pawns** is the half that works, at one a square in both halves. It takes the king activity
+         * theme from 474 of a thousand to 546 and the whole suite from 794 best moves to 785, which is the shape of
+         * the thing: a term that helps a great deal where it was aimed and costs a little everywhere else. Win At
+         * Chess goes from 279 of 300 to 281 and the Eigenmann suite from seven of a hundred and eleven to five, which
+         * on a suite that has swung between five and nine all week is no evidence of anything.
+         *
+         * A version with nearness in the endgame alone, at two a square and with every other weight held exactly where
+         * it was, was also measured. It is the cleaner change and the better one on the games, a single weight moved
+         * for the same eighteen hundredths of a percent off the held back error. It is not the one played, because on
+         * the suite it costs three times as much: 9713 points of the fifteen thousand against 9804. Worth revisiting
+         * against a match, which is the only judge that settles a disagreement like that one.
          */
-        val DEFAULT = intArrayOf(5, 6, 7, 16, 3, 0, 3, 2, 3, 3, 0, 7, 2, 2, 3, 5, 2, 8, 203, 2, 9)
+        val DEFAULT = intArrayOf(4, 5, 6, 15, 3, 0, 4, 1, 3, 3, 0, 7, 2, 2, 3, 5, 2, 8, 203, 1, 9, 3, 0, 0, 1, 1)
     }
 }
