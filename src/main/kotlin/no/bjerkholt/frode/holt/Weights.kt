@@ -208,8 +208,29 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * often a weakness as an asset. And a king of its own beside it is worth more than the other king being far
          * away, five against two, which is the same thing said from the other end: seeing a passer home is worth more
          * than chasing one down.
+         *
+         * Then everything was fitted together, which is the first time the whole set has been let loose at once since
+         * the tables and the shelter were the only things in it. Another quarter of a percent off the held back error,
+         * and — for the first time in any of this — the suites agreed rather than argued: Win At Chess 283 to 286, the
+         * Strategic Test Suite 9829 to 9928, the Eigenmann five to seven.
+         *
+         * It moved two things that are worth knowing about rather than merely recording.
+         *
+         * The mobility baselines went to nothing. They were there so that a piece with ordinary freedom scored nothing
+         * either way and only the trapped and the rampant were paid; at nought, every piece is paid for every square
+         * it can see, which is a count that rises with the material still on the board. Some of what mobility now says
+         * is therefore a second and quieter way of saying how many pieces there are. It measured better and it is
+         * played, but it is not the term it was written to be, and a set of positions filtered to be quiet is exactly
+         * the place where that difference would fail to show.
+         *
+         * The pawn shelter was switched off. [SHELTER_PAWNS] at nought leaves nothing for [SHELTER_PENALTY] to
+         * multiply, and [KING_MIDDLEGAME] at minus five has taken the work over: a king with room around it is a king
+         * without cover, which is the same observation reached by counting squares instead of pawns. That weight was
+         * held at nought once before, when it cost the suite sixteen best moves; with the passed pawns in place it
+         * pays. Terms that overlap are settled by whichever the fit can make most of, and that answer moves as the
+         * terms around it move.
          */
         val DEFAULT =
-            intArrayOf(4, 5, 6, 15, 3, 0, 4, 1, 3, 3, 0, 7, 2, 2, 3, 5, 2, 8, 203, 1, 9, 3, 0, 0, 1, 1, 0, 7, 5, 2)
+            intArrayOf(0, 0, 0, 5, 4, 2, 4, 2, 4, 3, 0, 7, 3, 2, 3, 5, 2, 8, 205, 0, 7, 3, -5, -1, 1, 1, 0, 10, 7, 3)
     }
 }

@@ -96,8 +96,12 @@ internal class DefaultEvaluatorTest :
         }
 
         test("a rook on an open file beats one shut in behind its own pawns") {
+            // The file that opens is the a file, away from the king on e1. Opening one beside the
+            // king would be asking two questions at once: the rook gains a file and the king loses
+            // a pawn from beside it, and once king safety is weighed at all the second answer can
+            // drown the first. This position asks only about the rook.
             val shut = added("4k3/8/8/8/8/8/PPPPPPPP/R3K3 w - -")
-            val open = added("4k3/8/8/8/8/8/PPP1PPPP/3RK3 w - -")
+            val open = added("4k3/8/8/8/8/8/1PPPPPPP/R3K3 w - -")
 
             open shouldBeGreaterThan shut
         }
