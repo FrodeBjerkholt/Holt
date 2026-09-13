@@ -31,98 +31,112 @@ object PieceValues {
 }
 
 /**
- * Static exchange evaluation, answering whether [move] wins at least [threshold] centipawns once the whole sequence of
- * recaptures on the destination square has been played out.
+ * Static exchange evaluation, bound to one board and one colour the way an evaluator and a move generator are.
  *
- * Answering the threshold question rather than computing an exact score lets the swap loop stop as soon as the outcome
- * is settled, which is usually after one or two captures.
- *
- * Castling captures nothing, and en passant and promotions are treated as an even trade. That is the usual
- * simplification: both are rare enough that the swap list is not worth complicating.
+ * [ownSide] is the colour whose move is being weighed. The exchange itself alternates, so both sides are held and the
+ * loop swaps between them rather than working out a colour and then asking the board to take itself apart by it.
  */
-fun Position.seeGreaterOrEqual(move: Move, threshold: Int): Boolean {
-    if (move.type != MoveType.NORMAL) return 0 >= threshold
+class See(private val position: Position, private val ownSide: Side, private val enemySide: Side) {
 
-    val from = move.from
-    val to = move.to
+    /**
+     * Whether [move] wins at least [threshold] centipawns once the whole sequence of recaptures on the destination
+     * square has been played out.
+     *
+     * Answering the threshold question rather than computing an exact score lets the swap loop stop as soon as the
+     * outcome is settled, which is usually after one or two captures.
+     *
+     * Castling captures nothing, and en passant and promotions are treated as an even trade. That is the usual
+     * simplification: both are rare enough that the swap list is not worth complicating.
+     */
+    fun greaterOrEqual(move: Move, threshold: Int): Boolean {
+        if (move.type != MoveType.NORMAL) return 0 >= threshold
 
-    // What we stand to win by capturing, measured against the threshold.
-    var swap = PieceValues[getPiece(to).type] - threshold
-    if (swap < 0) return false
+        val from = move.from
+        val to = move.to
 
-    // If losing the capturing piece still clears the threshold, nothing later can change the
-    // answer.
-    swap = PieceValues[getPiece(from).type] - swap
-    if (swap <= 0) return true
+        // What we stand to win by capturing, measured against the threshold.
+        var swap = PieceValues[position.getPiece(to).type] - threshold
+        if (swap < 0) return false
 
-    var occupied = (occupied xor from.toBitboard()) xor to.toBitboard()
-    var attackers = attackersTo(to, occupied)
-    var whiteToMove = isWhiteToMove()
-    var result = 1
+        // If losing the capturing piece still clears the threshold, nothing later can change the
+        // answer.
+        swap = PieceValues[position.getPiece(from).type] - swap
+        if (swap <= 0) return true
 
-    while (true) {
-        whiteToMove = !whiteToMove
-        attackers = attackers and occupied
+        var occupied = (position.occupied xor from.toBitboard()) xor to.toBitboard()
+        var attackers = position.attackersTo(to, occupied)
+        var ownToMove = true
+        var result = 1
 
-        val side = if (whiteToMove) white else black
-        val sideAttackers = attackers and side
+        while (true) {
+            ownToMove = !ownToMove
+            attackers = attackers and occupied
 
-        if (sideAttackers.isEmpty()) break
+            // Asked of the side rather than of the board. The board holds a knight of each colour
+            // in the one place and has to put them together to be asked for knights, which is work
+            // done only to undo it a line later against the colour to move.
+            val side = if (ownToMove) ownSide else enemySide
+            val sideAttackers = attackers and side.pieces
 
-        result = result xor 1
+            if (sideAttackers.isEmpty()) break
 
-        // Recapture with the least valuable attacker, revealing any slider lined up behind it.
-        val pawn = sideAttackers and pawns
-        if (pawn.isNotEmpty()) {
-            swap = PieceValues[PieceType.PAWN] - swap
-            if (swap < result) break
-            occupied = occupied xor pawn.first()
-            attackers = attackers or (to.bishopAttacks(occupied) and bishopsAndQueens)
-            continue
+            result = result xor 1
+
+            // Recapture with the least valuable attacker, revealing any slider lined up behind it.
+            // What is revealed may belong to either side, so the boards the sliders are looked for
+            // in stay the ones holding both colours.
+            val pawn = sideAttackers and side.pawns
+            if (pawn.isNotEmpty()) {
+                swap = PieceValues[PieceType.PAWN] - swap
+                if (swap < result) break
+                occupied = occupied xor pawn.first()
+                attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
+                continue
+            }
+
+            val knight = sideAttackers and side.knights
+            if (knight.isNotEmpty()) {
+                swap = PieceValues[PieceType.KNIGHT] - swap
+                if (swap < result) break
+                occupied = occupied xor knight.first()
+                continue
+            }
+
+            val bishop = sideAttackers and side.bishops
+            if (bishop.isNotEmpty()) {
+                swap = PieceValues[PieceType.BISHOP] - swap
+                if (swap < result) break
+                occupied = occupied xor bishop.first()
+                attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
+                continue
+            }
+
+            val rook = sideAttackers and side.rooks
+            if (rook.isNotEmpty()) {
+                swap = PieceValues[PieceType.ROOK] - swap
+                if (swap < result) break
+                occupied = occupied xor rook.first()
+                attackers = attackers or (to.rookAttacks(occupied) and position.rooksAndQueens)
+                continue
+            }
+
+            val queen = sideAttackers and side.queens
+            if (queen.isNotEmpty()) {
+                swap = PieceValues[PieceType.QUEEN] - swap
+                if (swap < result) break
+                occupied = occupied xor queen.first()
+                attackers =
+                    attackers or
+                        (to.bishopAttacks(occupied) and position.bishopsAndQueens) or
+                        (to.rookAttacks(occupied) and position.rooksAndQueens)
+                continue
+            }
+
+            // Only the king is left, and it may not recapture into a square the other side still
+            // attacks.
+            return if ((attackers and side.pieces.inv()).isNotEmpty()) (result xor 1) == 1 else result == 1
         }
 
-        val knight = sideAttackers and knights
-        if (knight.isNotEmpty()) {
-            swap = PieceValues[PieceType.KNIGHT] - swap
-            if (swap < result) break
-            occupied = occupied xor knight.first()
-            continue
-        }
-
-        val bishop = sideAttackers and bishops
-        if (bishop.isNotEmpty()) {
-            swap = PieceValues[PieceType.BISHOP] - swap
-            if (swap < result) break
-            occupied = occupied xor bishop.first()
-            attackers = attackers or (to.bishopAttacks(occupied) and bishopsAndQueens)
-            continue
-        }
-
-        val rook = sideAttackers and rooks
-        if (rook.isNotEmpty()) {
-            swap = PieceValues[PieceType.ROOK] - swap
-            if (swap < result) break
-            occupied = occupied xor rook.first()
-            attackers = attackers or (to.rookAttacks(occupied) and rooksAndQueens)
-            continue
-        }
-
-        val queen = sideAttackers and queens
-        if (queen.isNotEmpty()) {
-            swap = PieceValues[PieceType.QUEEN] - swap
-            if (swap < result) break
-            occupied = occupied xor queen.first()
-            attackers =
-                attackers or
-                    (to.bishopAttacks(occupied) and bishopsAndQueens) or
-                    (to.rookAttacks(occupied) and rooksAndQueens)
-            continue
-        }
-
-        // Only the king is left, and it may not recapture into a square the other side still
-        // attacks.
-        return if ((attackers and side.inv()).isNotEmpty()) (result xor 1) == 1 else result == 1
+        return result == 1
     }
-
-    return result == 1
 }

@@ -45,7 +45,14 @@ data class SearchResult(val bestMove: Move, val score: Int, val depth: Int, val 
  */
 class Search(
     private val position: Chess,
-    private val evaluator: StaticEvaluator = DefaultEvaluator(),
+    /**
+     * How this search's two evaluators are made, one for each colour of [position].
+     *
+     * An evaluator is built for a board and a side and cannot be lent to another board, so a search is handed the way
+     * to make one rather than one already made. That is also what lets a suite measure against the piece square tables
+     * alone: it passes [Evaluators.PESTO] and nothing else changes.
+     */
+    evaluators: Evaluators = Evaluators.DEFAULT,
     private val table: TranspositionTable = TranspositionTable(),
     /**
      * Turning this off leaves a plain alpha beta search that looks at every move to the depth it was asked for and no
@@ -112,6 +119,9 @@ class Search(
      */
     private val threads: Int = 1,
 ) {
+
+    private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
+    private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
 
     private val history = HistoryHeuristic()
     private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
@@ -214,9 +224,19 @@ class Search(
         return best.copy(nodes = nodes)
     }
 
+    /**
+     * The score from the point of view of whoever is to move.
+     *
+     * Two evaluators, one a colour, and the one matching the side to move is asked. A negamax search wants the score
+     * relative to the mover at every node, and an evaluator built for a colour answers for that colour, so which of
+     * them to ask is the whole of the conversion.
+     */
+    private fun evaluate(): Int =
+        if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
+
     private fun terminalOrEvaluated(): Int {
         val state = position.gameState
-        return if (state.finished) terminalScore(state, 0) else evaluator.evaluate(position)
+        return if (state.finished) terminalScore(state, 0) else evaluate()
     }
 
     /**
@@ -351,7 +371,7 @@ class Search(
         if (state.finished) return terminalScore(state, ply)
 
         if (depth <= 0) return quiescence(ply, originalAlpha, beta)
-        if (ply >= MAX_PLY) return evaluator.evaluate(position)
+        if (ply >= MAX_PLY) return evaluate()
 
         nodes++
 
@@ -540,7 +560,7 @@ class Search(
         val state = position.gameState
         if (state.finished) return terminalScore(state, ply)
 
-        if (ply >= MAX_PLY) return evaluator.evaluate(position)
+        if (ply >= MAX_PLY) return evaluate()
 
         nodes++
 
@@ -549,7 +569,7 @@ class Search(
         var bestScore = -INFINITE
 
         if (!inCheck) {
-            bestScore = evaluator.evaluate(position)
+            bestScore = evaluate()
             if (bestScore >= beta) return bestScore
             if (bestScore > alpha) alpha = bestScore
         }
@@ -618,7 +638,7 @@ class Search(
         }
 
         val picker = pickers[ply]
-        picker.resetTactical(target - evaluator.evaluate(position))
+        picker.resetTactical(target - evaluate())
 
         while (true) {
             val move = picker.next()
@@ -657,7 +677,7 @@ class Search(
         val side = position.ownSide
         if (side.knights.isEmpty() && side.sliders.isEmpty()) return false
 
-        return evaluator.evaluate(position) >= beta
+        return evaluate() >= beta
     }
 
     /**

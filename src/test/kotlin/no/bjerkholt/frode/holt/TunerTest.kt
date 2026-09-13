@@ -78,7 +78,11 @@ internal class WeightsTest :
             loud[Weights.KNIGHT_MIDDLEGAME] = 20
             loud[Weights.KNIGHT_ENDGAME] = 20
 
-            DefaultEvaluator(loud).evaluate(position) shouldBeGreaterThan DefaultEvaluator(quiet).evaluate(position)
+            val own = position.ownSide
+            val enemy = position.enemySide
+
+            DefaultEvaluator(position, own, enemy, loud).evaluate() shouldBeGreaterThan
+                DefaultEvaluator(position, own, enemy, quiet).evaluate()
         }
     })
 

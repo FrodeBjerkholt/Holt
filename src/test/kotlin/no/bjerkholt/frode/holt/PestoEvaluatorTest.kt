@@ -26,12 +26,15 @@ import io.kotest.matchers.equals.shouldEqual
 
 internal class PestoEvaluatorTest :
     FunSpec({
-        val evaluator = PestoEvaluator()
-
         fun evaluate(fen: String): Int {
             val position = DefaultPosition()
             position.load(FEN(fen))
-            return evaluator.evaluate(position)
+
+            // The evaluator for whoever is to move, which is the score a search reads.
+            val own = if (position.isWhiteToMove()) position.whiteSide else position.blackSide
+            val enemy = if (position.isWhiteToMove()) position.blackSide else position.whiteSide
+
+            return PestoEvaluator(position, own, enemy).evaluate()
         }
 
         /** The same position with the colours swapped and the board turned around. */

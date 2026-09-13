@@ -239,7 +239,7 @@ class Suite(val records: List<EPD>) {
         depth: Int = Search.MAX_PLY,
         nodes: Long = Long.MAX_VALUE,
         table: TranspositionTable = TranspositionTable(),
-        evaluator: StaticEvaluator = DefaultEvaluator(),
+        evaluators: Evaluators = Evaluators.DEFAULT,
         singular: Boolean = true,
         multiCut: Boolean = true,
         singularMargin: Int = Search.SINGULAR_MARGIN,
@@ -271,10 +271,10 @@ class Suite(val records: List<EPD>) {
 
             val started = System.nanoTime()
             val result =
-                ParallelSearch(position, evaluator, table, threads) { board, index ->
+                ParallelSearch(position, evaluators, table, threads) { board, index ->
                         Search(
                             board,
-                            evaluator,
+                            evaluators,
                             table,
                             singular = singular,
                             multiCut = multiCut,
@@ -443,7 +443,7 @@ fun main(args: Array<String>) {
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
     val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
     val threads = positional.getOrNull(3)?.toIntOrNull() ?: 1
-    val evaluator = if (args.contains(PESTO)) PestoEvaluator() else DefaultEvaluator()
+    val evaluators = if (args.contains(PESTO)) Evaluators.PESTO else Evaluators.DEFAULT
     val aspiration = !args.contains(WIDE)
     val delta =
         args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
@@ -453,7 +453,7 @@ fun main(args: Array<String>) {
 
     println(
         "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "$threads thread(s), $hash MB of table, ${evaluator.javaClass.simpleName}, " +
+            "$threads thread(s), $hash MB of table, ${if (args.contains(PESTO)) "PestoEvaluator" else "DefaultEvaluator"}, " +
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     println()
@@ -464,7 +464,7 @@ fun main(args: Array<String>) {
             millisPerPosition = Long.MAX_VALUE,
             nodes = nodes,
             table = table,
-            evaluator = evaluator,
+            evaluators = evaluators,
             aspiration = aspiration,
             aspirationDelta = delta,
             threads = threads,

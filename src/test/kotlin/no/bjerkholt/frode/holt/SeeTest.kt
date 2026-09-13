@@ -52,8 +52,11 @@ internal class SeeTest :
             position.load(fen)
             val move = position.legalMoves.first { it.toString() == uci }
 
+            // Built for whoever is to move, which is the side the exchange is being weighed for.
+            val see = See(position, position.ownSide, position.enemySide)
+
             // Winning exactly `value` means clearing every threshold up to it, and none above it.
-            position.seeGreaterOrEqual(move, value) shouldEqual true
-            position.seeGreaterOrEqual(move, value + 1) shouldEqual false
+            see.greaterOrEqual(move, value) shouldEqual true
+            see.greaterOrEqual(move, value + 1) shouldEqual false
         }
     })

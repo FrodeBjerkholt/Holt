@@ -30,6 +30,16 @@ interface Position : Board, MutableState {
     val ownSide: Side
     val enemySide: Side
 
+    /**
+     * The two sides by colour rather than by whose turn it is.
+     *
+     * [ownSide] and [enemySide] are what a move generator wants, since it is always generating for whoever is to move.
+     * Anything that scores a position wants these instead: an evaluation is a difference between the colours and does
+     * not change its mind about which way round it is halfway through.
+     */
+    val whiteSide: Side
+    val blackSide: Side
+
     val history: History
 
     val checkers: Bitboard
@@ -130,8 +140,11 @@ open class DefaultPosition(
 
     var depth: Int = 0
 
-    val whiteSide: Side = WhiteSide(this)
-    val blackSide: Side = BlackSide(this)
+    // Held as fields rather than made where they are wanted. Side is a value class over the
+    // position, so it costs nothing as itself, but handing one to something that asked for the
+    // interface boxes it. Boxed once here is boxed once ever.
+    final override val whiteSide: Side = WhiteSide(this)
+    final override val blackSide: Side = BlackSide(this)
 
     var calculated: Calculated = Calculated()
 

@@ -18,6 +18,8 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
+import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
 /**
@@ -67,12 +69,25 @@ private value class Phased(val data: Long) {
  * the tables alone answer 248, and measured one at a time they are worth about the same as each other.
  */
 class DefaultEvaluator(
+    private val position: Position,
+    /** The colour this evaluator answers for. Every term is read off this side and taken away from [enemySide]'s. */
+    private val ownSide: Side,
+    private val enemySide: Side,
     weights: Weights = Weights(),
     /** Turning a term off leaves the tables to speak for themselves, which is how each was measured. */
     private val mobility: Boolean = true,
     private val kingSafety: Boolean = true,
     private val kingActivity: Boolean = true,
 ) : StaticEvaluator {
+
+    /**
+     * Which way round the piece square tables have to be turned to be this side's score.
+     *
+     * The tables are white's, so their sum is white's. Everything else here is already this side's, being a difference
+     * between [ownSide] and [enemySide], so the tables are the only part needing turning and they are turned once
+     * rather than at every term.
+     */
+    private val squares = if (ownSide.color == Color.WHITE) 1 else -1
 
     // Read out once rather than looked up per position: a tuner hands over a whole set and gets
     // back a new evaluator, so within one search none of these move.
@@ -107,67 +122,73 @@ class DefaultEvaluator(
     private val kingTropismMiddlegame = weights[Weights.KING_TROPISM_MIDDLEGAME]
     private val kingTropismEndgame = weights[Weights.KING_TROPISM_ENDGAME]
 
-    override fun evaluate(position: Position): Int {
-        var middlegame = 0
-        var endgame = 0
+    /**
+     * Whether either half of [kingActivity] is worth anything, settled here rather than at every leaf.
+     *
+     * A weight of nothing is a term that is not being played, and working out a number that is about to be multiplied
+     * by nought is the one kind of work with no argument for it at all. The fit currently leaves freedom at nothing in
+     * both halves, so this is not a guard against a case that never happens: it is a guard against the case that is.
+     */
+    private val freedomPlayed = kingMiddlegame != 0 || kingEndgame != 0
+    private val tropismPlayed = kingTropismMiddlegame != 0 || kingTropismEndgame != 0
+
+    override fun evaluate(): Int {
+        var tableMiddlegame = 0
+        var tableEndgame = 0
         var phase = 0
 
         position.occupied.forEachSquare { square ->
             val offset = (position.getPiece(square).index shl 6) or square.index
 
-            middlegame += PestoEvaluator.MIDDLEGAME[offset]
-            endgame += PestoEvaluator.ENDGAME[offset]
+            tableMiddlegame += PestoEvaluator.MIDDLEGAME[offset]
+            tableEndgame += PestoEvaluator.ENDGAME[offset]
             phase += PestoEvaluator.PHASE_WEIGHTS[offset ushr 6]
         }
 
+        var middlegame = squares * tableMiddlegame
+        var endgame = squares * tableEndgame
+
+        // Worked out once and lent to whichever terms want them. Two of the three do, and a pawn
+        // attack map is a walk over the pawns rather than a field to read.
+        val ownPawnAttacks =
+            if (mobility || kingActivity)
+                (ownSide.pawnsCapturesLeft(ownSide.pawns and notLeftFile) or
+                    ownSide.pawnsCapturesRight(ownSide.pawns and notRightFile))
+            else Bitboard()
+        val enemyPawnAttacks =
+            if (mobility || kingActivity)
+                (enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
+                    enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile))
+            else Bitboard()
+
         if (mobility) {
-            val whitePawnAttacks = pawnAttacks(position.whitePawns, Color.WHITE)
-            val blackPawnAttacks = pawnAttacks(position.blackPawns, Color.BLACK)
+            val mine = mobility(ownSide, enemyPawnAttacks)
+            val theirs = mobility(enemySide, ownPawnAttacks)
 
-            val white = mobility(position, position.white, blackPawnAttacks)
-            val black = mobility(position, position.black, whitePawnAttacks)
-
-            middlegame += white.middlegame - black.middlegame
-            endgame += white.endgame - black.endgame
+            middlegame += mine.middlegame - theirs.middlegame
+            endgame += mine.endgame - theirs.endgame
         }
 
         if (kingSafety) {
-            middlegame -= kingDanger(position, position.whiteKingSquare, position.whitePawns, position.black, true)
-            middlegame += kingDanger(position, position.blackKingSquare, position.blackPawns, position.white, false)
+            middlegame -= kingDanger(ownSide, enemySide)
+            middlegame += kingDanger(enemySide, ownSide)
         }
 
         if (kingActivity) {
-            val pawns = position.pawns
-            val whitePawnAttacks = pawnAttacks(position.whitePawns, Color.WHITE)
-            val blackPawnAttacks = pawnAttacks(position.blackPawns, Color.BLACK)
+            val pawns = ownSide.pawns or enemySide.pawns
 
-            val white = kingActivity(position, position.whiteKingSquare, position.white, blackPawnAttacks, pawns)
-            val black = kingActivity(position, position.blackKingSquare, position.black, whitePawnAttacks, pawns)
+            val mine = kingActivity(ownSide, enemyPawnAttacks, pawns)
+            val theirs = kingActivity(enemySide, ownPawnAttacks, pawns)
 
-            middlegame += white.middlegame - black.middlegame
-            endgame += white.endgame - black.endgame
+            middlegame += mine.middlegame - theirs.middlegame
+            endgame += mine.endgame - theirs.endgame
         }
 
         // Promotions can put more material on the board than the opening had, so the blend has to
         // be clamped.
         val opening = phase.coerceAtMost(PestoEvaluator.TOTAL_PHASE)
-        val score =
-            (middlegame * opening + endgame * (PestoEvaluator.TOTAL_PHASE - opening)) / PestoEvaluator.TOTAL_PHASE
 
-        return if (position.isWhiteToMove()) score else -score
-    }
-
-    /** Every square this side's pawns cover, which is where the other side's pieces cannot safely stand. */
-    private fun pawnAttacks(pawns: Bitboard, color: Color): Bitboard {
-        var attacked = Bitboard()
-
-        if (color == Color.WHITE) {
-            pawns.forEachSquare { attacked = attacked or it.whitePawnAttacks() }
-        } else {
-            pawns.forEachSquare { attacked = attacked or it.blackPawnAttacks() }
-        }
-
-        return attacked
+        return (middlegame * opening + endgame * (PestoEvaluator.TOTAL_PHASE - opening)) / PestoEvaluator.TOTAL_PHASE
     }
 
     /**
@@ -177,35 +198,35 @@ class DefaultEvaluator(
      * neither is counted. Sliders are looked at through the whole board, which means a rook behind its own rook is
      * paid for what it can reach today rather than for what it would reach if the one in front moved.
      */
-    private fun mobility(board: Board, own: Bitboard, enemyPawnAttacks: Bitboard): Phased {
-        val area = (own or enemyPawnAttacks).inv()
-        val occupied = board.occupied
+    private fun mobility(side: Side, enemyPawnAttacks: Bitboard): Phased {
+        val area = (side.pieces or enemyPawnAttacks).inv()
+        val occupied = position.occupied
 
         var middlegame = 0
         var endgame = 0
 
-        (board.knights and own).forEachSquare { square ->
+        side.knights.forEachSquare { square ->
             val moves = (square.knightMoves() and area).countOneBits() - knightMoves
 
             middlegame += moves * knightMiddlegame
             endgame += moves * knightEndgame
         }
 
-        (board.bishops and own).forEachSquare { square ->
+        side.bishops.forEachSquare { square ->
             val moves = (square.bishopAttacks(occupied) and area).countOneBits() - bishopMoves
 
             middlegame += moves * bishopMiddlegame
             endgame += moves * bishopEndgame
         }
 
-        (board.rooks and own).forEachSquare { square ->
+        side.rooks.forEachSquare { square ->
             val moves = (square.rookAttacks(occupied) and area).countOneBits() - rookMoves
 
             middlegame += moves * rookMiddlegame
             endgame += moves * rookEndgame
         }
 
-        (board.queens and own).forEachSquare { square ->
+        side.queens.forEachSquare { square ->
             val moves = (square.queenAttacks(occupied) and area).countOneBits() - queenMoves
 
             middlegame += moves * queenMiddlegame
@@ -236,17 +257,15 @@ class DefaultEvaluator(
      * Both are carried as a middlegame and an endgame weight so that the fit can say what they are worth in each, and
      * both started at nothing. See [Weights.DEFAULT] for what it made of them.
      */
-    private fun kingActivity(
-        board: Board,
-        king: Square,
-        own: Bitboard,
-        enemyPawnAttacks: Bitboard,
-        pawns: Bitboard,
-    ): Phased {
-        val free = (king.kingMoves() and (own or enemyPawnAttacks).inv()).countOneBits() - kingMoves
+    private fun kingActivity(side: Side, enemyPawnAttacks: Bitboard, pawns: Bitboard): Phased {
+        val king = side.kingSquare
+
+        val free =
+            if (!freedomPlayed) 0
+            else (king.kingMoves() and (side.pieces or enemyPawnAttacks).inv()).countOneBits() - kingMoves
 
         var near = 0
-        pawns.forEachSquare { near += FURTHEST - king.distanceTo(it) }
+        if (tropismPlayed) pawns.forEachSquare { near += FURTHEST - king.distanceTo(it) }
 
         return Phased.of(
             free * kingMiddlegame + near * kingTropismMiddlegame,
@@ -266,19 +285,20 @@ class DefaultEvaluator(
      * time it changed nothing at all over three hundred positions, and weighed by pressure it is worth as much as
      * mobility is.
      */
-    private fun kingDanger(board: Board, king: Square, ownPawns: Bitboard, enemy: Bitboard, white: Boolean): Int {
+    private fun kingDanger(side: Side, enemy: Side): Int {
+        val king = side.kingSquare
         val beside = king.kingMoves() or king.toBitboard()
 
         // The rank in front of the king counts too. An attack arrives there first, and a king
         // whose next rank is covered is in trouble before anything reaches the squares it stands
-        // among.
-        val zone = if (white) beside or beside.up() else beside or beside.down()
-        val occupied = board.occupied
+        // among. Which way is forward is the side's own business, so it is asked rather than told.
+        val zone = beside or side.pawnsForward(beside)
+        val occupied = position.occupied
 
         var attackers = 0
         var weight = 0
 
-        (board.knights and enemy).forEachSquare { square ->
+        enemy.knights.forEachSquare { square ->
             val reach = (square.knightMoves() and zone).countOneBits()
 
             if (reach > 0) {
@@ -287,7 +307,7 @@ class DefaultEvaluator(
             }
         }
 
-        (board.bishops and enemy).forEachSquare { square ->
+        enemy.bishops.forEachSquare { square ->
             val reach = (square.bishopAttacks(occupied) and zone).countOneBits()
 
             if (reach > 0) {
@@ -296,7 +316,7 @@ class DefaultEvaluator(
             }
         }
 
-        (board.rooks and enemy).forEachSquare { square ->
+        enemy.rooks.forEachSquare { square ->
             val reach = (square.rookAttacks(occupied) and zone).countOneBits()
 
             if (reach > 0) {
@@ -305,7 +325,7 @@ class DefaultEvaluator(
             }
         }
 
-        (board.queens and enemy).forEachSquare { square ->
+        enemy.queens.forEachSquare { square ->
             val reach = (square.queenAttacks(occupied) and zone).countOneBits()
 
             if (reach > 0) {
@@ -314,7 +334,7 @@ class DefaultEvaluator(
             }
         }
 
-        val exposed = (shelterPawns - (ownPawns and beside).countOneBits()).coerceAtLeast(0) * shelterPenalty
+        val exposed = (shelterPawns - (side.pawns and beside).countOneBits()).coerceAtLeast(0) * shelterPenalty
 
         if (attackers < attackersNeeded) return exposed
 

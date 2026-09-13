@@ -18,13 +18,40 @@
 */
 package no.bjerkholt.frode.holt
 
-/** Scores a position on what is on the board, without searching. */
+/**
+ * Scores a position on what is on the board, without searching.
+ *
+ * An evaluator is built for one board and one colour and holds both, the way a move generator does, so that asking it
+ * anything is a matter of reading the fields it was given rather than of working out whose turn it is and which half
+ * of the board belongs to whom. A board therefore wants two of them, and [Evaluators] is how they are made.
+ */
 interface StaticEvaluator {
 
     /**
-     * The score in centipawns from the point of view of the side to move, positive when that side stands better.
+     * The score in centipawns from the point of view of the colour this evaluator was built for, positive when that
+     * side stands better.
      *
-     * Relative rather than absolute so that a negamax search can simply negate it as it alternates sides.
+     * Relative rather than absolute so that a negamax search can simply negate it as it alternates sides, which is
+     * also why a search holds one of these a colour and asks whichever one matches the side to move.
      */
-    fun evaluate(position: Position): Int
+    fun evaluate(): Int
+}
+
+/**
+ * Makes an evaluator for one colour of one board.
+ *
+ * Handed about rather than the evaluators themselves, since an evaluator is tied to the board it was built for and
+ * every thread of a search has a board of its own. [ownSide] is the colour the evaluator will answer for.
+ */
+fun interface Evaluators {
+
+    fun of(position: Position, ownSide: Side, enemySide: Side): StaticEvaluator
+
+    companion object {
+        /** The evaluation the engine plays with. */
+        val DEFAULT = Evaluators { position, own, enemy -> DefaultEvaluator(position, own, enemy) }
+
+        /** Material and piece squares alone, which is what the added terms are measured against. */
+        val PESTO = Evaluators { position, own, enemy -> PestoEvaluator(position, own, enemy) }
+    }
 }

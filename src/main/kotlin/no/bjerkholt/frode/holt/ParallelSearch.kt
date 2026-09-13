@@ -38,12 +38,12 @@ import kotlin.concurrent.thread
  * measured in seconds. The [Search] objects outlive them, so that the killers and history each thread has built up are
  * still there for the next search on that thread.
  *
- * [evaluator] is shared by every thread and so must be able to answer several at once, which an evaluator built out of
- * nothing but weights and the board in front of it is.
+ * [evaluators] is how each thread makes the two evaluators its own board needs. Nothing is shared between threads by
+ * it: an evaluator belongs to the board it was built for, and every thread here has a board of its own.
  */
 class ParallelSearch(
     position: DefaultChess,
-    evaluator: StaticEvaluator = DefaultEvaluator(),
+    evaluators: Evaluators = Evaluators.DEFAULT,
     /**
      * The table the threads share, and the one this marks as having begun a new search.
      *
@@ -60,7 +60,7 @@ class ParallelSearch(
      * together.
      */
     newSearch: (board: DefaultChess, thread: Int) -> Search = { board, index ->
-        Search(board, evaluator, table, thread = index, threads = threads)
+        Search(board, evaluators, table, thread = index, threads = threads)
     },
 ) {
 

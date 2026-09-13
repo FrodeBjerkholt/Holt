@@ -48,7 +48,7 @@ internal class MovePickerTest :
         fun DefaultPosition.rank(move: Move): Int =
             when {
                 !isTactical(move) -> 1
-                seeGreaterOrEqual(move, 0) -> 2
+                See(this, ownSide, enemySide).greaterOrEqual(move, 0) -> 2
                 else -> 0
             }
 

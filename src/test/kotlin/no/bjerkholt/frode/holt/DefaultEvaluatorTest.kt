@@ -25,15 +25,22 @@ import io.kotest.matchers.equals.shouldEqual
 
 internal class DefaultEvaluatorTest :
     FunSpec({
-        val evaluator = DefaultEvaluator()
-        val pesto = PestoEvaluator()
+        /** A board loaded from [fen], for an evaluator to be built around. */
+        fun board(fen: String): DefaultPosition = DefaultPosition().apply { load(FEN(fen)) }
 
-        fun evaluate(fen: String): Int {
-            val position = DefaultPosition()
-            position.load(FEN(fen))
+        /**
+         * An evaluator for whoever is to move on [board], which is the score the engine reads.
+         *
+         * An evaluator is built for a colour and answers for that colour, so a test wanting the same number the search
+         * sees has to ask the one whose turn it is.
+         */
+        fun mover(board: DefaultPosition, evaluators: Evaluators = Evaluators.DEFAULT): StaticEvaluator =
+            if (board.isWhiteToMove()) evaluators.of(board, board.whiteSide, board.blackSide)
+            else evaluators.of(board, board.blackSide, board.whiteSide)
 
-            return evaluator.evaluate(position)
-        }
+        fun evaluate(fen: String): Int = board(fen).let { mover(it).evaluate() }
+
+        fun pesto(fen: String): Int = board(fen).let { mover(it, Evaluators.PESTO).evaluate() }
 
         /**
          * What the added terms are worth on their own.
@@ -43,10 +50,9 @@ internal class DefaultEvaluatorTest :
          * terms from being answered by the material on the board.
          */
         fun added(fen: String): Int {
-            val position = DefaultPosition()
-            position.load(FEN(fen))
+            val position = board(fen)
 
-            return evaluator.evaluate(position) - pesto.evaluate(position)
+            return mover(position).evaluate() - mover(position, Evaluators.PESTO).evaluate()
         }
 
         /** The same position with the colours swapped and the board turned round, which must score the same. */
@@ -136,8 +142,7 @@ internal class DefaultEvaluatorTest :
 
             positions.forEach { (better, worse) ->
                 evaluate(better) shouldBeGreaterThan evaluate(worse)
-                pesto.evaluate(DefaultPosition().apply { load(FEN(better)) }) shouldBeGreaterThan
-                    pesto.evaluate(DefaultPosition().apply { load(FEN(worse)) })
+                pesto(better) shouldBeGreaterThan pesto(worse)
             }
         }
 
@@ -195,8 +200,11 @@ internal class KingActivityTest :
             weights[Weights.KING_TROPISM_MIDDLEGAME] = nearness
             weights[Weights.KING_TROPISM_ENDGAME] = nearness
 
-            return DefaultEvaluator(weights).evaluate(position) -
-                DefaultEvaluator(weights, kingActivity = false).evaluate(position)
+            val own = position.whiteSide
+            val enemy = position.blackSide
+
+            return DefaultEvaluator(position, own, enemy, weights).evaluate() -
+                DefaultEvaluator(position, own, enemy, weights, kingActivity = false).evaluate()
         }
 
         test("a term whose weights are nothing is worth nothing") {

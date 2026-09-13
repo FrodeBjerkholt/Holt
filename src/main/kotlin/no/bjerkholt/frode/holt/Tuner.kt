@@ -46,11 +46,14 @@ class Tuner(private val positions: Positions, private val bounds: Array<IntRange
      * afterwards would move the error without any weight having improved.
      */
     fun error(weights: Weights, scale: Double): Double {
-        val evaluator = DefaultEvaluator(weights)
+        // White's, because a result is written from white's. An evaluator built for a colour
+        // already answers for that colour, so there is nothing to turn round afterwards.
+        val board = positions.board
+        val evaluator = DefaultEvaluator(board, board.whiteSide, board.blackSide, weights)
         var total = 0.0
 
-        positions.forEach { position, result ->
-            val score = evaluator.evaluate(position).let { if (position.isWhiteToMove()) it else -it }
+        positions.forEach { _, result ->
+            val score = evaluator.evaluate()
             val difference = result - sigmoid(score, scale)
 
             total += difference * difference
@@ -142,6 +145,15 @@ class Tuner(private val positions: Positions, private val bounds: Array<IntRange
 class Positions(private val records: List<String>, private val results: DoubleArray) {
 
     private val position = DefaultPosition()
+
+    /**
+     * The one board every position is loaded onto.
+     *
+     * Named so that anything wanting to be built around a board can be built once, before the walk starts, rather than
+     * remade for each of three hundred thousand positions that are all going to arrive here anyway.
+     */
+    val board: DefaultPosition
+        get() = position
 
     val size: Int
         get() = records.size

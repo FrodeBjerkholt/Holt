@@ -29,9 +29,19 @@ package no.bjerkholt.frode.holt
  * Tables from Ronald Friederich's PeSTO, which arrived at them by tuning rather than by hand. Each is written the way
  * the board is read, a8 first, from white's point of view.
  */
-class PestoEvaluator : StaticEvaluator {
+class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("unused") enemySide: Side) :
+    StaticEvaluator {
 
-    override fun evaluate(position: Position): Int {
+    /**
+     * Whether this evaluator answers for white.
+     *
+     * The tables are written from white's side and read upside down for black, so the sum of them is white's score
+     * however it is going to be reported. Which way round that has to be turned is settled once, here, rather than
+     * asked of the board at every leaf.
+     */
+    private val ownIsWhite = ownSide.color == Color.WHITE
+
+    override fun evaluate(): Int {
         var middlegame = 0
         var endgame = 0
         var phase = 0
@@ -49,7 +59,7 @@ class PestoEvaluator : StaticEvaluator {
         val opening = phase.coerceAtMost(TOTAL_PHASE)
         val score = (middlegame * opening + endgame * (TOTAL_PHASE - opening)) / TOTAL_PHASE
 
-        return if (position.isWhiteToMove()) score else -score
+        return if (ownIsWhite) score else -score
     }
 
     /** Open to the module because [DefaultEvaluator] builds on the same tables rather than keeping a second copy. */

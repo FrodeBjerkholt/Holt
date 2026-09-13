@@ -30,8 +30,8 @@ fun Position.isTactical(move: Move): Boolean =
  * they have done elsewhere in the search, and last the captures that lose material.
  *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first. Whether a
- * capture counts as winning is decided by [seeGreaterOrEqual] against a threshold, so a queen grab that loses the
- * queen to a recapture is searched after the quiet moves rather than before them.
+ * capture counts as winning is decided by [See] against a threshold, so a queen grab that loses the queen to a
+ * recapture is searched after the quiet moves rather than before them.
  *
  * Moves are handed out by scanning for the best remaining score on each call rather than by sorting up front. A search
  * usually stops after the first few moves, and this way the rest is never ordered. The scan works over a plain
@@ -48,6 +48,15 @@ class MovePicker(
 
     private val moves = UShortArray(MoveList.MAX_MOVES)
     private val scores = IntArray(MoveList.MAX_MOVES)
+
+    /**
+     * One exchange evaluator a colour, since each is built knowing which side of the board is its own.
+     *
+     * Both are kept rather than the one for this ply's colour, because a ply does not have a colour: a null move hands
+     * the turn over without going anywhere, so the same picker can be asked about either side.
+     */
+    private val whiteSee = See(position, position.whiteSide, position.blackSide)
+    private val blackSee = See(position, position.blackSide, position.whiteSide)
 
     private var count = 0
     private var index = 0
@@ -134,7 +143,7 @@ class MovePicker(
             val move = legalMoves[i]
 
             if (!position.isTactical(move)) continue
-            if (!position.seeGreaterOrEqual(move, threshold)) continue
+            if (!see(move, threshold)) continue
 
             moves[count] = move.data
             scores[count] = materialSwing(move)
@@ -155,8 +164,12 @@ class MovePicker(
 
         val value = materialSwing(move)
 
-        return if (position.seeGreaterOrEqual(move, threshold)) WINNING + value else LOSING + value
+        return if (see(move, threshold)) WINNING + value else LOSING + value
     }
+
+    /** Whether the exchange on this move clears [threshold], asked of whichever side is to move. */
+    private fun see(move: Move, threshold: Int): Boolean =
+        (if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, threshold)
 
     /** Most valuable victim first, and among equal victims the least valuable attacker. */
     private fun materialSwing(move: Move): Int {
