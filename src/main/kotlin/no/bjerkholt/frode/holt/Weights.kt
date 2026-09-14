@@ -99,6 +99,12 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val BISHOP_PAIR_MIDDLEGAME = 42
         const val BISHOP_PAIR_ENDGAME = 43
 
+        const val CANDIDATE_MIDDLEGAME = 44
+        const val CANDIDATE_ENDGAME = 45
+
+        const val MAJORITY_MIDDLEGAME = 46
+        const val MAJORITY_ENDGAME = 47
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -145,6 +151,10 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "ROOK_SEMI_OPEN_ENDGAME",
                 "BISHOP_PAIR_MIDDLEGAME",
                 "BISHOP_PAIR_ENDGAME",
+                "CANDIDATE_MIDDLEGAME",
+                "CANDIDATE_ENDGAME",
+                "MAJORITY_MIDDLEGAME",
+                "MAJORITY_ENDGAME",
             )
 
         /**
@@ -200,6 +210,10 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0, // ROOK_SEMI_OPEN_ENDGAME
                 0, // BISHOP_PAIR_MIDDLEGAME
                 0, // BISHOP_PAIR_ENDGAME
+                0, // CANDIDATE_MIDDLEGAME
+                0, // CANDIDATE_ENDGAME
+                0, // MAJORITY_MIDDLEGAME
+                0, // MAJORITY_ENDGAME
             )
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
@@ -249,6 +263,10 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0..100, // ROOK_SEMI_OPEN_ENDGAME
                 0..80, // BISHOP_PAIR_MIDDLEGAME
                 0..80, // BISHOP_PAIR_ENDGAME
+                0..40, // CANDIDATE_MIDDLEGAME
+                0..40, // CANDIDATE_ENDGAME
+                0..80, // MAJORITY_MIDDLEGAME
+                0..80, // MAJORITY_ENDGAME
             )
 
         /**
@@ -350,6 +368,34 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * at a million nodes went from 288 to 284 and ERET at twenty million from 11 to 12, and both of those move by
          * more than that when nothing at all has changed but a constant the search reads. The held back error is the
          * measurement here, and the suites are the check that nothing has gone badly wrong.
+         *
+         * Candidate passed pawns and pawn majorities came next: four weights, started at nothing, and the smallest
+         * thing the fit has been given so far. Fitted alone they took a tenth of a percent off the held back error,
+         * and fitted with everything else a ninth, from 0.059188 to 0.059124, with nothing landing on a bound.
+         *
+         * The **outside majority** is where all of that came from. It is worth sixteen in the endgame and nothing
+         * before: a majority on the wing far from the enemy king, one able to make a passed pawn, pays once there is
+         * little left to stop that pawn but the king. That is the endgame advice as it has always been written.
+         *
+         * The **candidate passed pawn** is worth one a rank in the middlegame and nothing in the endgame, which is to
+         * say nothing. In case the majority had simply taken its value from it, it was fitted again with the majority
+         * held at nothing, and it came to one a rank in both halves and a hundredth of a percent. So the games do not
+         * pay a pawn for being on its way to passed, only for being passed. It stays in anyway, because the majority
+         * needs it: a majority with no candidate in it cannot make a passer, and that test is what keeps a crippled
+         * majority from being paid.
+         *
+         * The suites liked it more than the fit did. The Strategic Test Suite went from 10156 points to 10325 and from
+         * 837 best moves to 854, a t of 1.36 paired position by position and the largest move on it yet, though still
+         * short of what it can resolve. The gains were not where they were aimed: simplification, offering it, and
+         * open files each gained forty odd points of a thousand, while the two pawn advancement themes and king
+         * activity barely moved. Deciding whether to trade into an endgame is exactly where knowing which pawn endgame
+         * is won would help, but that is a reading and has not been tested. Win At Chess went from 284 to 283.
+         *
+         * And ERET, the suite this was aimed at, went the wrong way: 13 of 111 at thirty million nodes before, 10
+         * after, with its endgame positions going from 4 solved to 2. Eleven positions changed hands, nearly all at
+         * the same depth, which is the same churn a change of search constant produces, so it is no evidence the terms
+         * do harm. It is plain evidence they do not do what they were added for: the endgames ERET is missing are not
+         * missed for want of knowing about majorities.
          */
         val DEFAULT =
             intArrayOf(
@@ -371,32 +417,36 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 5, // QUEEN_ATTACK
                 2, // ATTACKERS_NEEDED
                 7, // DANGER_SCALE
-                209, // MAX_DANGER
+                210, // MAX_DANGER
                 2, // SHELTER_PAWNS
-                6, // SHELTER_PENALTY
+                7, // SHELTER_PENALTY
                 3, // KING_MOVES
                 -4, // KING_MIDDLEGAME
                 -1, // KING_ENDGAME
                 0, // KING_TROPISM_MIDDLEGAME
                 1, // KING_TROPISM_ENDGAME
-                2, // PASSED_MIDDLEGAME
-                11, // PASSED_ENDGAME
+                1, // PASSED_MIDDLEGAME
+                10, // PASSED_ENDGAME
                 7, // PASSED_OWN_KING
                 3, // PASSED_ENEMY_KING
                 6, // ISOLATED_MIDDLEGAME
                 4, // ISOLATED_ENDGAME
                 1, // DOUBLED_MIDDLEGAME
-                27, // DOUBLED_ENDGAME
-                6, // BACKWARD_MIDDLEGAME
-                1, // BACKWARD_ENDGAME
+                29, // DOUBLED_ENDGAME
+                5, // BACKWARD_MIDDLEGAME
+                0, // BACKWARD_ENDGAME
                 5, // CONNECTED_MIDDLEGAME
                 0, // CONNECTED_ENDGAME
-                40, // ROOK_OPEN_MIDDLEGAME
+                42, // ROOK_OPEN_MIDDLEGAME
                 0, // ROOK_OPEN_ENDGAME
                 7, // ROOK_SEMI_OPEN_MIDDLEGAME
-                19, // ROOK_SEMI_OPEN_ENDGAME
-                30, // BISHOP_PAIR_MIDDLEGAME
-                51, // BISHOP_PAIR_ENDGAME
+                22, // ROOK_SEMI_OPEN_ENDGAME
+                29, // BISHOP_PAIR_MIDDLEGAME
+                53, // BISHOP_PAIR_ENDGAME
+                1, // CANDIDATE_MIDDLEGAME
+                0, // CANDIDATE_ENDGAME
+                0, // MAJORITY_MIDDLEGAME
+                16, // MAJORITY_ENDGAME
             )
     }
 }

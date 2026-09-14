@@ -22,6 +22,12 @@ import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
+/** The a to d files, which is where a queenside pawn majority is counted. See [DefaultEvaluator.outsideMajority]. */
+private val QUEENSIDE_FILES = Bitboard(0x0F0F0F0F0F0F0F0FL)
+
+/** The e to h files. */
+private val KINGSIDE_FILES = Bitboard(0xF0F0F0F0F0F0F0F0UL.toLong())
+
 /**
  * What one side's pawns came to, and which of them are passed.
  *
@@ -34,13 +40,17 @@ private class Structure {
     var middlegame = 0
     var endgame = 0
     var passed = Bitboard()
+    var candidates = Bitboard()
     var files = 0
+    var majorities = 0
 
     fun clear() {
         middlegame = 0
         endgame = 0
         passed = Bitboard()
+        candidates = Bitboard()
         files = 0
+        majorities = 0
     }
 }
 
@@ -119,6 +129,9 @@ private value class Phased(val data: Long) {
  *   pawns are. Paid separately for a file with no pawn on it and one with only an enemy pawn. See [rookFiles].
  * - **The bishop pair**, one bishop on each colour of square, which no other two minor pieces are. See
  *   [hasBishopPair].
+ * - **Candidate passed pawns and majorities**, pawns that will become passed once the pawns beside them have traded
+ *   off, and a majority on the wing away from the enemy king that can make one. The passed pawn term only pays once a
+ *   pawn is passed, which is often too late for a search to see coming. See [structure] and [outsideMajority].
  *
  * The numbers every term is built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
  * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Mobility and king safety
@@ -212,6 +225,12 @@ class DefaultEvaluator(
     private val bishopPairMiddlegame = weights[Weights.BISHOP_PAIR_MIDDLEGAME]
     private val bishopPairEndgame = weights[Weights.BISHOP_PAIR_ENDGAME]
 
+    private val candidateMiddlegame = weights[Weights.CANDIDATE_MIDDLEGAME]
+    private val candidateEndgame = weights[Weights.CANDIDATE_ENDGAME]
+
+    private val majorityMiddlegame = weights[Weights.MAJORITY_MIDDLEGAME]
+    private val majorityEndgame = weights[Weights.MAJORITY_ENDGAME]
+
     /** Whether anything the pawns have to say about themselves is worth anything. See [structure]. */
     private val passedPlayed =
         passedMiddlegame != 0 ||
@@ -225,20 +244,25 @@ class DefaultEvaluator(
             backwardMiddlegame != 0 ||
             backwardEndgame != 0 ||
             connectedMiddlegame != 0 ||
-            connectedEndgame != 0
+            connectedEndgame != 0 ||
+            candidateMiddlegame != 0 ||
+            candidateEndgame != 0
 
     /** Whether the rooks care where the pawns are standing. See [rookFiles]. */
     private val rookFilesPlayed =
         rookOpenMiddlegame != 0 || rookOpenEndgame != 0 || rookSemiOpenMiddlegame != 0 || rookSemiOpenEndgame != 0
 
+    /** Whether a majority on the far wing is worth anything. See [outsideMajority]. */
+    private val majorityPlayed = majorityMiddlegame != 0 || majorityEndgame != 0
+
     /**
      * Whether the pawn table is worth filling at all.
      *
-     * Two quite different terms read out of the same slot now, and either of them alone is reason enough to work it
+     * Three quite different terms read out of the same slot now, and any of them alone is reason enough to work it
      * out. What each does with what it finds is still asked separately, since a fit that silenced one of them should
      * not leave the other paying for it.
      */
-    private val pawnsPlayed = passedPlayed || rookFilesPlayed
+    private val pawnsPlayed = passedPlayed || rookFilesPlayed || majorityPlayed
 
     private val bishopPairPlayed = bishopPairMiddlegame != 0 || bishopPairEndgame != 0
 
@@ -332,6 +356,16 @@ class DefaultEvaluator(
                 middlegame += mine.middlegame - theirs.middlegame
                 endgame += mine.endgame - theirs.endgame
             }
+
+            if (majorityPlayed) {
+                val majorities = pawnTable.majoritiesAt(slot)
+
+                val mine = outsideMajority(ownSide, enemySide, majorities)
+                val theirs = outsideMajority(enemySide, ownSide, majorities)
+
+                middlegame += (mine - theirs) * majorityMiddlegame
+                endgame += (mine - theirs) * majorityEndgame
+            }
         }
 
         if (bishopPairPlayed) {
@@ -398,6 +432,7 @@ class DefaultEvaluator(
             blackStructure.passed,
             whiteStructure.files,
             blackStructure.files,
+            whiteStructure.majorities or (blackStructure.majorities shl 2),
         )
 
         return slot
@@ -406,11 +441,15 @@ class DefaultEvaluator(
     /**
      * What one side's pawns are worth on their own account, and which of them are passed.
      *
-     * Five things are asked of every pawn, and they are asked together because the answers share their reading of the
-     * board and because all five are functions of the pawns and nothing else, which is what puts the lot of them
-     * behind one lookup.
+     * Six things are asked of every pawn, and they are asked together because the answers share their reading of the
+     * board and because all six are functions of the pawns and nothing else, which is what puts the lot of them behind
+     * one lookup.
      * - **Passed**, with no enemy pawn ahead on its file or either file beside it. Nothing can block it and nothing
      *   can step across to take it, so only a piece will stop it queening.
+     * - **Candidate**, not passed yet but on its way: no pawn of either colour ahead of it on its own file, and at
+     *   least as many of its own on the files beside it, level or behind, as there are enemy pawns ahead of it there.
+     *   Advanced together, the pawns trade off and this one comes out passed. It is how a majority turns into a queen,
+     *   and it is worth paying for before the trades happen, because they happen beyond what a search can see.
      * - **Isolated**, with no pawn of its own on either neighbouring file. Nothing can ever defend it, so a piece
      *   must, and a piece tied to a pawn is a piece not doing anything else.
      * - **Doubled**, with another of its own ahead on the same file. Counted from the rear pawn only, so a pair is
@@ -421,6 +460,10 @@ class DefaultEvaluator(
      *   square a piece can sit in front of for ever.
      * - **Connected**, defended by a pawn of its own or standing level with one. Two pawns abreast cover the squares
      *   ahead of each other, which is the whole of why a pawn chain is worth more than the pawns in it.
+     *
+     * And once the pawns have been looked at, which wings this side holds a majority on that can make a passed pawn: a
+     * candidate or a passer of its own there, and more pawns there than the other side. What that is worth depends on
+     * the kings, so it is kept for [outsideMajority] rather than scored here.
      */
     private fun structure(into: Structure, white: Boolean, own: Bitboard, enemy: Bitboard) {
         into.clear()
@@ -432,11 +475,23 @@ class DefaultEvaluator(
 
         own.forEachSquare { square ->
             val advance = square.pawnAdvance(white)
+            val stoppers = enemy and square.passedMask(white)
 
-            if ((enemy and square.passedMask(white)).isEmpty()) {
+            if (stoppers.isEmpty()) {
                 into.passed = into.passed or square.toBitboard()
                 into.middlegame += advance * passedMiddlegame
                 into.endgame += advance * passedEndgame
+            } else if (
+                (enemy and square.aheadMask(white)).isEmpty() &&
+                    (own and square.aheadMask(white)).isEmpty() &&
+                    (own and square.supportMask(white)).countOneBits() >= stoppers.countOneBits()
+            ) {
+                // Nothing in front of it on its own file, so every pawn that could stop it is on a
+                // file beside it, and it has at least as many friends there to trade them off
+                // against.
+                into.candidates = into.candidates or square.toBitboard()
+                into.middlegame += advance * candidateMiddlegame
+                into.endgame += advance * candidateEndgame
             }
 
             val beside = own and square.adjacentFiles()
@@ -467,6 +522,14 @@ class DefaultEvaluator(
                 into.endgame -= backwardEndgame
             }
         }
+
+        // A majority is only worth having if it can make a passed pawn, which is what a candidate
+        // or
+        // a passer already standing on that wing says it can. See [outsideMajority].
+        val makers = into.passed or into.candidates
+
+        if (majorityOn(QUEENSIDE_FILES, own, enemy, makers)) into.majorities = into.majorities or PawnTable.QUEENSIDE
+        if (majorityOn(KINGSIDE_FILES, own, enemy, makers)) into.majorities = into.majorities or PawnTable.KINGSIDE
     }
 
     /**
@@ -528,6 +591,34 @@ class DefaultEvaluator(
 
         return (bishops and Bitboard.lightSquares).isNotEmpty() && (bishops and Bitboard.darkSquares).isNotEmpty()
     }
+
+    /**
+     * Whether this side has a pawn majority on the wing farther from [other]'s king, one that can make a passed pawn,
+     * as one or nought.
+     *
+     * Counting pawns on a wing would only count material a second time: with the material level, each side has more
+     * pawns than the other on one wing or the other. What makes a majority an asset is where it stands. Far from the
+     * enemy king, the passed pawn it makes has to be chased by that king, and a king chasing a pawn on one wing is not
+     * defending the other. That is the old reason a queenside majority is an endgame advantage when both sides have
+     * castled short.
+     *
+     * And it has to be able to make one. A majority with its pawns doubled cannot, however many of them there are: the
+     * crippled queenside majority of the Exchange Ruy Lopez is the classic case, and exactly the one a count would pay
+     * for. So only a wing holding a candidate or a passed pawn of its own counts. See [structure].
+     *
+     * The wings are the a to d files and the e to h files, so every pawn belongs to one of them, and a king on the d
+     * file is on the queenside.
+     */
+    private fun outsideMajority(side: Side, other: Side, majorities: Int): Int {
+        val wings = if (side.color == Color.WHITE) majorities else majorities shr 2
+        val far = if (other.kingSquare.file.index <= 3) PawnTable.KINGSIDE else PawnTable.QUEENSIDE
+
+        return if ((wings and far) != 0) 1 else 0
+    }
+
+    /** Whether [own] has more pawns than [enemy] on this [wing], with a pawn there that can become a passed one. */
+    private fun majorityOn(wing: Bitboard, own: Bitboard, enemy: Bitboard, makers: Bitboard): Boolean =
+        (own and wing).countOneBits() > (enemy and wing).countOneBits() && (makers and wing).isNotEmpty()
     /** The square this pawn would step to, as a board of one square, or an empty one from the last rank. */
     private fun stopSquare(square: Square, white: Boolean): Bitboard {
         val board = square.toBitboard()

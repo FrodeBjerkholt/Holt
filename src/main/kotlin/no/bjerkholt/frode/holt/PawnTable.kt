@@ -45,22 +45,26 @@ object PawnKey {
 /**
  * What the pawns alone are worth, remembered by pawn structure so it is worked out once rather than at every leaf.
  *
- * Holds three things, and the split between them matters. The score is what the pawns come to on their own account.
- * The passed pawns come back out as bitboards, because what a passed pawn is worth in itself depends only on the pawns
- * and belongs in here, while what it is worth given where the kings are standing does not and cannot. And the occupied
+ * Holds four things, and the split between them matters. The score is what the pawns come to on their own account. The
+ * passed pawns come back out as bitboards, because what a passed pawn is worth in itself depends only on the pawns and
+ * belongs in here, while what it is worth given where the kings are standing does not and cannot. And the occupied
  * files come back out as eight bit masks, one a colour, because which files are open is a fact about the pawns that
  * the rooks want and the pawns themselves have no use for.
  *
  * That last one is the argument for the whole arrangement in miniature. A rook's file is asked about at every leaf and
  * changes only when a pawn moves, which is the definition of what a table like this is for.
  *
+ * The fourth is which wings each side has a pawn majority on that can make a passed pawn. Whether a majority is worth
+ * anything depends on which wing the enemy king is on, and the king is no part of a pawn structure, so the table keeps
+ * the wings and the evaluator asks about the king.
+ *
  * One slot a structure, and a structure landing on a slot another one holds simply takes it. There is nothing to
  * choose between two pawn structures, and a table of this size is wanted for how often it hits rather than for keeping
  * anything in particular.
  *
  * An empty slot reads as a structure with no pawns, which is exactly what it is: key nought, no passed pawns, no
- * occupied files, worth nothing. A real structure hashing to nought would be read as that too, which is a chance of
- * one in two to the sixty four and the same chance every other hash in the engine runs.
+ * occupied files, no majorities, worth nothing. A real structure hashing to nought would be read as that too, which is
+ * a chance of one in two to the sixty four and the same chance every other hash in the engine runs.
  */
 class PawnTable {
 
@@ -71,6 +75,7 @@ class PawnTable {
     private val blackPassed = LongArray(SIZE)
     private val whiteFiles = IntArray(SIZE)
     private val blackFiles = IntArray(SIZE)
+    private val majorities = IntArray(SIZE)
 
     fun slotFor(key: Long): Int = (key and MASK).toInt()
 
@@ -89,6 +94,12 @@ class PawnTable {
 
     fun blackFilesAt(slot: Int): Int = blackFiles[slot]
 
+    /**
+     * Which wings each side holds a pawn majority on that can make a passed pawn, four bits: white's queenside and
+     * kingside in the lowest two, black's in the two above. See [QUEENSIDE] and [KINGSIDE].
+     */
+    fun majoritiesAt(slot: Int): Int = majorities[slot]
+
     fun store(
         slot: Int,
         key: Long,
@@ -98,6 +109,7 @@ class PawnTable {
         black: Bitboard,
         whiteFiles: Int,
         blackFiles: Int,
+        majorities: Int,
     ) {
         keys[slot] = key
         this.middlegame[slot] = middlegame
@@ -106,6 +118,7 @@ class PawnTable {
         blackPassed[slot] = black.toLong()
         this.whiteFiles[slot] = whiteFiles
         this.blackFiles[slot] = blackFiles
+        this.majorities[slot] = majorities
     }
 
     companion object {
@@ -113,6 +126,12 @@ class PawnTable {
         const val SIZE = 1 shl 13
 
         const val MASK = (SIZE - 1).toLong()
+
+        /** The bit in [majoritiesAt] for a majority on the a to d files, shifted up by two for black. */
+        const val QUEENSIDE = 1
+
+        /** The bit in [majoritiesAt] for a majority on the e to h files, shifted up by two for black. */
+        const val KINGSIDE = 2
 
         /**
          * The files these pawns stand on, folded into the low eight bits.
