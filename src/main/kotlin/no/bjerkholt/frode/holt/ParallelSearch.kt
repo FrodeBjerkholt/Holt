@@ -52,6 +52,8 @@ class ParallelSearch(
      */
     private val table: TranspositionTable = TranspositionTable(),
     threads: Int = 1,
+    /** Endgame tables every thread's search probes, or null for none. See [Search]. */
+    tablebases: Tablebases? = null,
     /**
      * How each thread's search is built, for a caller wanting them set up some way of its own.
      *
@@ -60,7 +62,7 @@ class ParallelSearch(
      * together.
      */
     newSearch: (board: DefaultChess, thread: Int) -> Search = { board, index ->
-        Search(board, evaluators, table, thread = index, threads = threads)
+        Search(board, evaluators, table, thread = index, threads = threads, tablebases = tablebases)
     },
 ) {
 
@@ -156,7 +158,10 @@ class ParallelSearch(
             }
 
         try {
-            answers[0] = searches[0].search(maxDepth, maxNodes, maxMillis) { onIteration(it.copy(nodes = visited())) }
+            answers[0] =
+                searches[0].search(maxDepth, maxNodes, maxMillis) {
+                    onIteration(it.copy(nodes = visited(), tablebaseHits = probed()))
+                }
         } finally {
             // Whatever happened on this thread, the others are searching a question nobody is
             // waiting on the answer to any more.
@@ -164,7 +169,7 @@ class ParallelSearch(
             helpers.forEach { it.join() }
         }
 
-        return best(answers).copy(nodes = visited())
+        return best(answers).copy(nodes = visited(), tablebaseHits = probed())
     }
 
     /**
@@ -174,6 +179,9 @@ class ParallelSearch(
      * is quoted and not acted on.
      */
     private fun visited(): Long = searches.sumOf { it.visited }
+
+    /** Positions the whole group has looked up in the tablebases, read the same way as [visited]. */
+    private fun probed(): Long = searches.sumOf { it.probed }
 
     /** The best of what the threads came back with, threads that came back with nothing passed over. */
     private fun best(answers: Array<SearchResult?>): SearchResult {

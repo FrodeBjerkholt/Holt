@@ -1,0 +1,97 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.datatest.withTests
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.equals.shouldEqual
+import kotlin.random.Random
+
+/**
+ * Six pieces, one capture from five: the king takes the loose rook, and every position after that is in the tables.
+ * The only thing of white's attacked is the d pawn, by that same rook, so there is no better move to find first.
+ */
+internal const val INTO_THE_TABLES = "8/8/4k3/7p/2R5/3P4/3r4/4K3 w - - 0 1"
+
+internal class SyzygySearchTest :
+    FunSpec({
+        val tablebases = if (tablebasesPresent) Tablebases.open(SYZYGY_PATH) else null
+
+        afterSpec { tablebases?.close() }
+
+        withTests(
+            nameFn = { "a search from a root in the tables plays a move keeping the result, in $it positions" },
+            listOf("KQvKR", "KRPvKR", "KPPvKP", "KBNvK", "KNPvKB"),
+        ) { material ->
+            if (!tablebasesPresent) return@withTests
+
+            val random = Random(material.hashCode() + 2)
+            var checked = 0
+
+            while (checked < 10) {
+                val chess = randomPosition(material, random) ?: continue
+                if (chess.gameState.finished) continue
+
+                val probe = SyzygyProbe(tablebases!!, chess)
+                val result = probe.probeWdl()
+
+                // A budget far too small to work these out by searching, so that a move keeping the
+                // result can only have come from the tables.
+                val played = Search(chess, tablebases = tablebases).search(Search.MAX_PLY, maxNodes = 2_000).bestMove
+
+                chess.make(played)
+                val after =
+                    if (chess.legalMoves.isEmpty()) {
+                        if (chess.checkers.isNotEmpty()) -1 else 0
+                    } else {
+                        Integer.signum(probe.probeWdl())
+                    }
+                chess.unmake()
+
+                withClue("${chess.toFEN()} played $played") { -after shouldEqual Integer.signum(result) }
+                checked++
+            }
+        }
+
+        test("a search capturing its way into the tables looks positions up in them").config(
+            enabled = tablebasesPresent
+        ) {
+            val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
+
+            val result = ParallelSearch(chess, tablebases = tablebases, threads = 2).search(6)
+
+            result.bestMove.toString() shouldEqual "e1d2"
+            result.tablebaseHits shouldBeGreaterThan 0L
+        }
+
+        test("a search given no tables looks nothing up") {
+            val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
+
+            Search(chess).search(6).tablebaseHits shouldEqual 0L
+        }
+
+        test("a win found in the tables scores below every mate and is not itself a mate") {
+            Search.isMate(Search.TABLEBASE_WIN) shouldEqual false
+            Search.isDecisive(Search.TABLEBASE_WIN - Search.MAX_PLY + 1) shouldEqual true
+            // The slowest mate the search reports still outranks the fastest tablebase win.
+            Search.LONGEST_MATE shouldBeGreaterThan Search.TABLEBASE_WIN
+        }
+    })

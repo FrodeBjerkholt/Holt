@@ -24,7 +24,14 @@ import kotlin.math.abs
 import kotlin.math.ln
 
 /** What a search settled on. */
-data class SearchResult(val bestMove: Move, val score: Int, val depth: Int, val nodes: Long)
+data class SearchResult(
+    val bestMove: Move,
+    val score: Int,
+    val depth: Int,
+    val nodes: Long,
+    /** Positions looked up in the tablebases along the way. */
+    val tablebaseHits: Long = 0,
+)
 
 /**
  * Principal variation search, an alpha beta search that bets on the move ordering being right.
@@ -118,6 +125,11 @@ class Search(
      * Doing it here instead would leave the mark landing after the other threads had already begun writing.
      */
     private val threads: Int = 1,
+    /**
+     * Syzygy endgame tables to look positions up in, shared by every search given them, or null to search without. See
+     * [rankRoot] for what is done with them at the root, and [alphaBeta] for below it.
+     */
+    private val tablebases: Tablebases? = null,
 ) {
 
     private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
@@ -140,6 +152,28 @@ class Search(
     private val quietsTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
     private val quietCounts = IntArray(MAX_PLY + 1)
 
+    private val prober = tablebases?.let { SyzygyProbe(it, position) }
+
+    /**
+     * The most pieces a position may have and still be looked up during the search, or nought for none.
+     *
+     * Set afresh by every search from the tables it was given, and taken back down to nought where the root is in the
+     * tables already. See [rankRoot].
+     */
+    private var probeLimit = 0
+
+    private var tablebaseHits = 0L
+
+    private val rootMoves = UShortArray(MoveList.MAX_MOVES)
+    private val rootRanks = IntArray(MoveList.MAX_MOVES)
+
+    /** The root moves the tables leave worth searching, or none at all where the root is not in the tables. */
+    private val allowedRootMoves = UShortArray(MoveList.MAX_MOVES)
+    private var allowedRootMoveCount = 0
+
+    /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
+    private var rootTablebaseScore = NO_TABLEBASE_SCORE
+
     private var nodes = 0L
     private var nodeLimit = Long.MAX_VALUE
     private var deadline = Long.MAX_VALUE
@@ -154,6 +188,10 @@ class Search(
      */
     val visited: Long
         get() = nodes
+
+    /** Positions this search has looked up in the tablebases, read the same way as [visited]. */
+    val probed: Long
+        get() = tablebaseHits
 
     /** Written by whoever wants the search to give up, read by the thread running it. */
     @Volatile private var aborted = false
@@ -198,6 +236,8 @@ class Search(
         // where somebody else has already done it. See [threads].
         if (threads <= 1) table.newSearch()
 
+        rankRoot()
+
         var best = SearchResult(Move.NONE, terminalOrEvaluated(), 0, 0)
 
         val last = maxDepth.coerceAtMost(MAX_PLY)
@@ -216,12 +256,12 @@ class Search(
             // score the search already had.
             best = if (result.score == -INFINITE) result.copy(score = best.score) else result
 
-            onIteration(best)
+            onIteration(reported(best))
 
             if (stopped || isMate(result.score)) break
         }
 
-        return best.copy(nodes = nodes)
+        return reported(best).copy(nodes = nodes)
     }
 
     /**
@@ -237,6 +277,82 @@ class Search(
     private fun terminalOrEvaluated(): Int {
         val state = position.gameState
         return if (state.finished) terminalScore(state, 0) else evaluate()
+    }
+
+    /**
+     * Asks the tablebases about the root, if it is in them, and narrows the moves the search looks at to the best they
+     * allow.
+     *
+     * Ranked by distance to zeroing where the DTZ files are there, and by win, draw or loss where only the WDL files
+     * are. Every move keeping a win the fifty move rule cannot take away ranks the same, so the search chooses among
+     * them rather than the shortest count to the next capture choosing for it: the fastest way to zeroing is often not
+     * the move a player would call best, and the search is better placed to find that one.
+     *
+     * With the distances in hand nothing is probed below the root, as in Stockfish. The search already knows which
+     * moves keep the result, and a probe inside would give every winning line the same score and leave it nothing to
+     * choose with. Ranked by result alone, a winning root still probes below, since those ranks cannot tell a win that
+     * makes progress from one going round in circles.
+     */
+    private fun rankRoot() {
+        allowedRootMoveCount = 0
+        rootTablebaseScore = NO_TABLEBASE_SCORE
+        tablebaseHits = 0
+        probeLimit = tablebases?.largest ?: 0
+
+        val probe = prober ?: return
+        if (!position.castlingAbilities.isEmpty() || position.occupied.countOneBits() > probeLimit) return
+        if (position.gameState.finished) return
+
+        val moves = position.legalMoves
+        val count = moves.size
+        for (i in 0 ..< count) rootMoves[i] = moves[i].data
+
+        val ranking = probe.rankRootMoves(rootMoves, count, rootRanks)
+        if (ranking == SyzygyProbe.NOT_RANKED) return
+
+        var best = Int.MIN_VALUE
+        for (i in 0 ..< count) best = maxOf(best, rootRanks[i])
+        for (i in 0 ..< count) if (rootRanks[i] == best) allowedRootMoves[allowedRootMoveCount++] = rootMoves[i]
+
+        rootTablebaseScore = rootScore(best, ranking == SyzygyProbe.RANKED_BY_DTZ)
+
+        if (ranking == SyzygyProbe.RANKED_BY_DTZ || rootTablebaseScore <= DRAW) probeLimit = 0
+    }
+
+    /**
+     * The score to report for a root move of this [rank]: a tablebase win or loss where the result is certain, a draw,
+     * and a few centipawns either side for a result the fifty move rule is about to take away.
+     */
+    private fun rootScore(rank: Int, byDistance: Boolean): Int {
+        if (!byDistance) {
+            return when (rank) {
+                SyzygyProbe.MAX_DTZ -> TABLEBASE_WIN
+                -SyzygyProbe.MAX_DTZ -> -TABLEBASE_WIN
+                else -> 2 * Integer.signum(rank)
+            }
+        }
+
+        return when {
+            rank >= SyzygyProbe.MAX_DTZ - 100 -> TABLEBASE_WIN
+            rank > 0 -> maxOf(3, rank - (SyzygyProbe.MAX_DTZ - 200)) / 2
+            rank == 0 -> DRAW
+            rank > -(SyzygyProbe.MAX_DTZ - 100) -> minOf(-3, rank + (SyzygyProbe.MAX_DTZ - 200)) / 2
+            else -> -TABLEBASE_WIN
+        }
+    }
+
+    /**
+     * [result] as it is reported: with the tablebase hits so far, and with the tables' score where the root is in
+     * them.
+     */
+    private fun reported(result: SearchResult): SearchResult =
+        if (rootTablebaseScore != NO_TABLEBASE_SCORE && !isMate(result.score))
+            result.copy(score = rootTablebaseScore, tablebaseHits = tablebaseHits)
+        else result.copy(tablebaseHits = tablebaseHits)
+
+    private fun allowedAtRoot(move: Move): Boolean {
+        for (i in 0 ..< allowedRootMoveCount) if (allowedRootMoves[i] == move.data) return true
+        return false
     }
 
     /**
@@ -260,9 +376,9 @@ class Search(
      * it is real and the move that did it is already known.
      */
     private fun aspirate(depth: Int, previousBest: Move, previousScore: Int): SearchResult {
-        // Too shallow to be guessing from, and a mate score is a number to prove rather than to
-        // search around.
-        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || isMate(previousScore)) {
+        // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
+        // not to search around.
+        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || isDecisive(previousScore)) {
             return searchRoot(depth, previousBest, -INFINITE, INFINITE)
         }
 
@@ -291,7 +407,7 @@ class Search(
 
             delta += delta / 2
 
-            if (delta > ASPIRATION_MAX_DELTA || isMate(result.score)) {
+            if (delta > ASPIRATION_MAX_DELTA || isDecisive(result.score)) {
                 alpha = -INFINITE
                 beta = INFINITE
             }
@@ -316,6 +432,9 @@ class Search(
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
+
+            // A root in the tables is searched only among the moves they allow. See [rankRoot].
+            if (allowedRootMoveCount > 0 && !allowedAtRoot(move)) continue
 
             // A move the search never got to score is still better than no move at all, for an
             // iteration cut short before the first one came back.
@@ -395,6 +514,49 @@ class Search(
             }
         }
 
+        // Straight after a capture or pawn move, with few enough pieces left, the tablebases know
+        // the result outright. Only then, since it is the one moment the fifty move rule cannot
+        // have eaten into what they say, and it is also when Stockfish asks.
+        if (
+            probeLimit > 0 &&
+                !verifying &&
+                position.halfMoveClock == 0 &&
+                position.castlingAbilities.isEmpty() &&
+                position.occupied.countOneBits() <= probeLimit
+        ) {
+            val probe = prober!!
+            val wdl = probe.probeWdl()
+
+            if (probe.succeeded) {
+                tablebaseHits++
+
+                val score =
+                    when {
+                        wdl < SyzygyProbe.BLESSED_LOSS -> -TABLEBASE_WIN + ply
+                        wdl > SyzygyProbe.CURSED_WIN -> TABLEBASE_WIN - ply
+                        else -> 2 * wdl
+                    }
+
+                // A win is at least what the tables say, since the search could still find a mate,
+                // and a loss at most. A draw, cursed or blessed or neither, is simply the answer.
+                val bound =
+                    when {
+                        wdl < SyzygyProbe.BLESSED_LOSS -> Bound.UPPER
+                        wdl > SyzygyProbe.CURSED_WIN -> Bound.LOWER
+                        else -> Bound.EXACT
+                    }
+
+                if (
+                    bound == Bound.EXACT ||
+                        (bound == Bound.LOWER && score >= beta) ||
+                        (bound == Bound.UPPER && score <= alpha)
+                ) {
+                    table.store(key, Move.NONE, scoreToTable(score, ply), (depth + 6).coerceAtMost(MAX_PLY - 1), bound)
+                    return score
+                }
+            }
+        }
+
         val inCheck = position.checkers.isNotEmpty()
 
         // A node given the full window is one the answer runs through, rather than one being shown
@@ -410,9 +572,9 @@ class Search(
 
             if (stopped) return DRAW
 
-            // A mate that only exists because one side was allowed to pass has not been proved, so
-            // report the bound.
-            if (score >= beta) return if (isMate(score)) beta else score
+            // A mate or tablebase win that only exists because one side was allowed to pass has not
+            // been proved, so report the bound.
+            if (score >= beta) return if (isDecisive(score)) beta else score
         }
 
         // Before the move list is built, since it borrows the same picker to run through the
@@ -515,9 +677,9 @@ class Search(
         if (!entry.present || move != entry.move) return 0
         if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return 0
 
-        // A mate score is already as far from the rest as a score can be, so it would call every
-        // move singular.
-        if (isMate(scoreFromTable(entry.score, ply))) return 0
+        // A mate or tablebase score is already as far from the rest as a score can be, so it would
+        // call every move singular.
+        if (isDecisive(scoreFromTable(entry.score, ply))) return 0
 
         val target = singularTarget(entry, depth, ply)
 
@@ -626,8 +788,8 @@ class Search(
     ): Int {
         if (!pruning || !probCut || principal || inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
-        // A margin added to a mate score is not a number worth searching towards.
-        if (isMate(beta)) return NO_CUT
+        // A margin added to a mate or tablebase score is not a number worth searching towards.
+        if (isDecisive(beta)) return NO_CUT
 
         val target = beta + probCutMargin
 
@@ -860,24 +1022,40 @@ class Search(
 
         fun isMate(score: Int): Boolean = abs(score) >= LONGEST_MATE
 
+        /**
+         * The score of a win the tablebases proved, less the plies from the root it was found at: below every mate, so
+         * that a mate the search finds is still preferred, and falling with distance like a mate does, so that the
+         * nearer of two such wins is preferred too.
+         */
+        const val TABLEBASE_WIN = LONGEST_MATE - 1
+
+        /** Any score this large is a mate, or a win the tablebases proved. */
+        const val LONGEST_TABLEBASE_WIN = LONGEST_MATE - MAX_PLY
+
+        fun isDecisive(score: Int): Boolean = abs(score) >= LONGEST_TABLEBASE_WIN
+
+        /** No tablebase score for the root, the root not being in the tables. */
+        private const val NO_TABLEBASE_SCORE = Int.MIN_VALUE
+
         /** Plies to mate, for a score that [isMate]. Positive when the side to move gives mate. */
         fun matePlies(score: Int): Int = if (score > 0) MATE - score else -MATE - score
 
         /**
-         * A mate score counts plies from the position it was found in, but the table is shared by every path that
-         * reaches that position, so it has to be stored as a distance from the position rather than from the root.
+         * A mate score, and a tablebase win, counts plies from the position it was found in, but the table is shared
+         * by every path that reaches that position, so it has to be stored as a distance from the position rather than
+         * from the root.
          */
         fun scoreToTable(score: Int, ply: Int): Int =
             when {
-                score >= LONGEST_MATE -> score + ply
-                score <= -LONGEST_MATE -> score - ply
+                score >= LONGEST_TABLEBASE_WIN -> score + ply
+                score <= -LONGEST_TABLEBASE_WIN -> score - ply
                 else -> score
             }
 
         fun scoreFromTable(score: Int, ply: Int): Int =
             when {
-                score >= LONGEST_MATE -> score - ply
-                score <= -LONGEST_MATE -> score + ply
+                score >= LONGEST_TABLEBASE_WIN -> score - ply
+                score <= -LONGEST_TABLEBASE_WIN -> score + ply
                 else -> score
             }
     }

@@ -470,3 +470,36 @@ internal class UciLimitsTest :
             }
         }
     })
+
+internal class UciSyzygyTest :
+    FunSpec({
+        test("the engine offers a path to the endgame tables") {
+            TestEngine().send("uci").lines shouldContain "option name SyzygyPath type string default <empty>"
+        }
+
+        test("a path to the tables loads them and says how many were found").config(enabled = tablebasesPresent) {
+            TestEngine().send("setoption name SyzygyPath value $SYZYGY_PATH").lines shouldContain
+                "info string found 145 tablebases of up to 5 pieces"
+        }
+
+        test("a search capturing its way into the tables reports what it looked up").config(
+            enabled = tablebasesPresent
+        ) {
+            val engine =
+                TestEngine().send("setoption name SyzygyPath value $SYZYGY_PATH", "position fen $INTO_THE_TABLES")
+
+            val said = engine.think("go depth 6")
+
+            engine.bestMove shouldEqual "e1d2"
+            said.any { Regex(" tbhits [1-9]").containsMatchIn(it) } shouldEqual true
+        }
+
+        test("an empty path puts the tables away again").config(enabled = tablebasesPresent) {
+            val engine =
+                TestEngine()
+                    .send("setoption name SyzygyPath value $SYZYGY_PATH")
+                    .send("setoption name SyzygyPath value <empty>", "position fen $INTO_THE_TABLES")
+
+            engine.think("go depth 4").none { it.contains(" tbhits ") } shouldEqual true
+        }
+    })

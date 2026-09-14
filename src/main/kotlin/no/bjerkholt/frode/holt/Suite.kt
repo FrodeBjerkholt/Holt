@@ -36,6 +36,8 @@ data class SuiteEntry(
     val points: Int = 0,
     /** The most the record had to give, or zero on a record that does not score its moves at all. */
     val available: Int = 0,
+    /** Positions looked up in the tablebases on the way to the move. */
+    val tablebaseHits: Long = 0,
 ) {
 
     /** Whether this record scores what was played rather than only saying whether it was right. */
@@ -249,6 +251,7 @@ class Suite(val records: List<EPD>) {
         aspiration: Boolean = true,
         aspirationDelta: Int = Search.ASPIRATION_DELTA,
         threads: Int = 1,
+        tablebases: Tablebases? = null,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -271,7 +274,7 @@ class Suite(val records: List<EPD>) {
 
             val started = System.nanoTime()
             val result =
-                ParallelSearch(position, evaluators, table, threads) { board, index ->
+                ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
                         Search(
                             board,
                             evaluators,
@@ -286,6 +289,7 @@ class Suite(val records: List<EPD>) {
                             aspirationDelta = aspirationDelta,
                             thread = index,
                             threads = threads,
+                            tablebases = tablebases,
                         )
                     }
                     .search(depth, nodes, millisPerPosition)
@@ -315,6 +319,7 @@ class Suite(val records: List<EPD>) {
                     millis = elapsed,
                     points = points,
                     available = available,
+                    tablebaseHits = result.tablebaseHits,
                 )
 
             entries.add(entry)
@@ -437,13 +442,17 @@ class Suite(val records: List<EPD>) {
  * against, and `wide` gives every iteration the widest window there is, which is what the aspiration window is worth
  * measuring against.
  *
+ * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
+ * paths.
+ *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
     val words = setOf(PESTO, WIDE)
-    val positional = args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) }
+    val positional =
+        args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
@@ -459,6 +468,9 @@ fun main(args: Array<String>) {
     // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
     val depth = args.firstOrNull { it.startsWith(DEPTH) }?.removePrefix(DEPTH)?.toIntOrNull() ?: Search.MAX_PLY
 
+    // Tables to probe, found in the directories named after the flag. See Tablebases.open.
+    val tablebases = args.firstOrNull { it.startsWith(SYZYGY) }?.removePrefix(SYZYGY)?.let { Tablebases.open(it) }
+
     val suite = Suite.of(File(path).readText())
     val table = TranspositionTable(hash)
 
@@ -467,6 +479,7 @@ fun main(args: Array<String>) {
             "${if (depth < Search.MAX_PLY) "depth $depth, " else ""}$threads thread(s), $hash MB of table, ${if (args.contains(PESTO)) "PestoEvaluator" else "DefaultEvaluator"}, " +
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
+    tablebases?.let { println("probing $it") }
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -480,6 +493,7 @@ fun main(args: Array<String>) {
             aspiration = aspiration,
             aspirationDelta = delta,
             threads = threads,
+            tablebases = tablebases,
         ) {
             println(it)
         }
@@ -495,6 +509,11 @@ fun main(args: Array<String>) {
 
     println()
     println(result.summary())
+
+    if (tablebases != null) {
+        println("${result.entries.sumOf { it.tablebaseHits }} positions looked up in $tablebases")
+        tablebases.close()
+    }
 
     // Said plainly and once, with what it rests on, rather than printed as though it were a
     // measurement of anything. See SuiteResult.rating.
@@ -513,3 +532,5 @@ private const val WIDE = "wide"
 private const val DELTA = "delta="
 
 private const val DEPTH = "depth="
+
+private const val SYZYGY = "syzygy="

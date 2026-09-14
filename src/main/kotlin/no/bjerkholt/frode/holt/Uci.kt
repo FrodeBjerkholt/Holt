@@ -148,6 +148,9 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
      */
     private var threads = 1
 
+    /** The endgame tables searches probe, or null until a SyzygyPath is set. See [Tablebases]. */
+    private var tablebases: Tablebases? = null
+
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -222,6 +225,7 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
         )
         output("option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}")
         output("option name Clear Hash type button")
+        output("option name SyzygyPath type string default <empty>")
         output("uciok")
     }
 
@@ -252,6 +256,21 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
                 search = null
             }
             "clear hash" -> table.clear()
+            "syzygypath" -> {
+                stopSearch()
+
+                // The old tables are closed first: only a search could still be reading them, and
+                // the search has just been stopped.
+                tablebases?.close()
+                tablebases = null
+                search = null
+
+                if (value.isNotBlank() && value != "<empty>") {
+                    val found = Tablebases.open(value)
+                    tablebases = found
+                    output("info string found $found")
+                }
+            }
         }
     }
 
@@ -313,7 +332,8 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
      * onto the board, which is why this waits to be asked rather than being built in [setUp].
      */
     private fun group(): ParallelSearch =
-        search ?: ParallelSearch(position, table = table, threads = threads).also { search = it }
+        search
+            ?: ParallelSearch(position, table = table, threads = threads, tablebases = tablebases).also { search = it }
 
     private fun go(arguments: List<String>) {
         stopSearch()
@@ -362,7 +382,8 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
 
         val info =
             "info depth ${result.depth} score ${scoreOf(result.score)} " +
-                "nodes ${result.nodes} nps $nps time $millis"
+                "nodes ${result.nodes} nps $nps time $millis" +
+                (if (tablebases == null) "" else " tbhits ${result.tablebaseHits}")
 
         val principalVariation = principalVariation(result.bestMove, result.depth)
 
