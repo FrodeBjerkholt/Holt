@@ -45,18 +45,22 @@ object PawnKey {
 /**
  * What the pawns alone are worth, remembered by pawn structure so it is worked out once rather than at every leaf.
  *
- * Holds the score and, separately, which pawns are passed. The split matters: what a passed pawn is worth in itself
- * depends only on the pawns and belongs in here, while what it is worth given where the kings are standing does not
- * and cannot. So the bitboards come back out and the king part is worked out afresh, which is still far cheaper than
- * finding the passed pawns again.
+ * Holds three things, and the split between them matters. The score is what the pawns come to on their own account.
+ * The passed pawns come back out as bitboards, because what a passed pawn is worth in itself depends only on the pawns
+ * and belongs in here, while what it is worth given where the kings are standing does not and cannot. And the occupied
+ * files come back out as eight bit masks, one a colour, because which files are open is a fact about the pawns that
+ * the rooks want and the pawns themselves have no use for.
+ *
+ * That last one is the argument for the whole arrangement in miniature. A rook's file is asked about at every leaf and
+ * changes only when a pawn moves, which is the definition of what a table like this is for.
  *
  * One slot a structure, and a structure landing on a slot another one holds simply takes it. There is nothing to
  * choose between two pawn structures, and a table of this size is wanted for how often it hits rather than for keeping
  * anything in particular.
  *
- * An empty slot reads as a structure with no pawns, which is exactly what it is: key nought, no passed pawns, worth
- * nothing. A real structure hashing to nought would be read as that too, which is a chance of one in two to the sixty
- * four and the same chance every other hash in the engine runs.
+ * An empty slot reads as a structure with no pawns, which is exactly what it is: key nought, no passed pawns, no
+ * occupied files, worth nothing. A real structure hashing to nought would be read as that too, which is a chance of
+ * one in two to the sixty four and the same chance every other hash in the engine runs.
  */
 class PawnTable {
 
@@ -65,6 +69,8 @@ class PawnTable {
     private val endgame = IntArray(SIZE)
     private val whitePassed = LongArray(SIZE)
     private val blackPassed = LongArray(SIZE)
+    private val whiteFiles = IntArray(SIZE)
+    private val blackFiles = IntArray(SIZE)
 
     fun slotFor(key: Long): Int = (key and MASK).toInt()
 
@@ -78,12 +84,28 @@ class PawnTable {
 
     fun blackPassedAt(slot: Int): Bitboard = Bitboard(blackPassed[slot])
 
-    fun store(slot: Int, key: Long, middlegame: Int, endgame: Int, white: Bitboard, black: Bitboard) {
+    /** Which of the eight files hold a white pawn, bit nought being the a file. See [filesOf]. */
+    fun whiteFilesAt(slot: Int): Int = whiteFiles[slot]
+
+    fun blackFilesAt(slot: Int): Int = blackFiles[slot]
+
+    fun store(
+        slot: Int,
+        key: Long,
+        middlegame: Int,
+        endgame: Int,
+        white: Bitboard,
+        black: Bitboard,
+        whiteFiles: Int,
+        blackFiles: Int,
+    ) {
         keys[slot] = key
         this.middlegame[slot] = middlegame
         this.endgame[slot] = endgame
         whitePassed[slot] = white.toLong()
         blackPassed[slot] = black.toLong()
+        this.whiteFiles[slot] = whiteFiles
+        this.blackFiles[slot] = blackFiles
     }
 
     companion object {
@@ -91,5 +113,22 @@ class PawnTable {
         const val SIZE = 1 shl 13
 
         const val MASK = (SIZE - 1).toLong()
+
+        /**
+         * The files these pawns stand on, folded into the low eight bits.
+         *
+         * Every rank of the board is folded onto the first by shifting and merging, so the eight bits left at the
+         * bottom say which files hold at least one of them. Three shifts rather than a walk of the pawns, since a
+         * count of what is on each file is not wanted here, only whether anything is.
+         */
+        fun filesOf(pawns: Bitboard): Int {
+            var folded = pawns.toLong()
+
+            folded = folded or (folded ushr 32)
+            folded = folded or (folded ushr 16)
+            folded = folded or (folded ushr 8)
+
+            return (folded and 0xFFL).toInt()
+        }
     }
 }

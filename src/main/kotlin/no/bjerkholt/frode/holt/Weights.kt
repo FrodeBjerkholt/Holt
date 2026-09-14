@@ -91,6 +91,14 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val CONNECTED_MIDDLEGAME = 36
         const val CONNECTED_ENDGAME = 37
 
+        const val ROOK_OPEN_MIDDLEGAME = 38
+        const val ROOK_OPEN_ENDGAME = 39
+        const val ROOK_SEMI_OPEN_MIDDLEGAME = 40
+        const val ROOK_SEMI_OPEN_ENDGAME = 41
+
+        const val BISHOP_PAIR_MIDDLEGAME = 42
+        const val BISHOP_PAIR_ENDGAME = 43
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -131,13 +139,19 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "BACKWARD_ENDGAME",
                 "CONNECTED_MIDDLEGAME",
                 "CONNECTED_ENDGAME",
+                "ROOK_OPEN_MIDDLEGAME",
+                "ROOK_OPEN_ENDGAME",
+                "ROOK_SEMI_OPEN_MIDDLEGAME",
+                "ROOK_SEMI_OPEN_ENDGAME",
+                "BISHOP_PAIR_MIDDLEGAME",
+                "BISHOP_PAIR_ENDGAME",
             )
 
         /**
          * What the weights were before anything was fitted: chosen by hand, and the thing to improve on.
          *
-         * The king terms start at nothing rather than at a guess. They were added to answer a suite that said the
-         * engine does not understand where its king belongs, and starting them at zero is what makes the fit's answer
+         * Every term added since the first fit starts at nothing rather than at a guess: the king terms, the pawn
+         * structure, the rooks on open files and the bishop pair. Starting them at zero is what makes the fit's answer
          * worth reading: whatever it moves them to, it moved them there because the games said so.
          */
         val HAND_SET =
@@ -180,6 +194,12 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0, // BACKWARD_ENDGAME
                 0, // CONNECTED_MIDDLEGAME
                 0, // CONNECTED_ENDGAME
+                0, // ROOK_OPEN_MIDDLEGAME
+                0, // ROOK_OPEN_ENDGAME
+                0, // ROOK_SEMI_OPEN_MIDDLEGAME
+                0, // ROOK_SEMI_OPEN_ENDGAME
+                0, // BISHOP_PAIR_MIDDLEGAME
+                0, // BISHOP_PAIR_ENDGAME
             )
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
@@ -223,6 +243,12 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0..40, // BACKWARD_ENDGAME
                 0..20, // CONNECTED_MIDDLEGAME
                 0..20, // CONNECTED_ENDGAME
+                0..100, // ROOK_OPEN_MIDDLEGAME
+                0..100, // ROOK_OPEN_ENDGAME
+                0..100, // ROOK_SEMI_OPEN_MIDDLEGAME
+                0..100, // ROOK_SEMI_OPEN_ENDGAME
+                0..80, // BISHOP_PAIR_MIDDLEGAME
+                0..80, // BISHOP_PAIR_ENDGAME
             )
 
         /**
@@ -293,47 +319,84 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * held at nought once before, when it cost the suite sixteen best moves; with the passed pawns in place it
          * pays. Terms that overlap are settled by whichever the fit can make most of, and that answer moves as the
          * terms around it move.
+         *
+         * Rooks on open files and the bishop pair came after the rest of the pawn structure: six weights, started at
+         * nothing, and the second largest thing the fit has been given after the passed pawns. Fitted alone, with the
+         * other thirty eight held exactly where they were, they took nearly half a percent off the held back error,
+         * from 0.059582 to 0.059297. Fitted together with everything else, two thirds of one, to 0.059188. The open
+         * file weight in the middlegame landed on forty, which was then the edge of what it was allowed, so the edge
+         * was moved out to a hundred and the whole set fitted again from where it stood. Nothing moved: forty is where
+         * it wants to be and not where it was stopped.
+         *
+         * The **bishop pair** came out at thirty in the middlegame and fifty one in the endgame, the textbook answer
+         * arrived at from the games: two bishops are worth more the emptier the board, with less in their way.
+         *
+         * The **rooks** did not give the textbook answer. An open file is worth forty in the middlegame and nothing in
+         * the endgame, while a semi-open one is worth seven and nineteen, so in an endgame a rook facing an enemy pawn
+         * is paid and a rook facing nothing is not. The likeliest reading, and it is only a reading, is that mobility
+         * has already paid the rook on the open file for every square it sees, leaving this term nothing to add in an
+         * endgame except that the semi-open rook has a pawn to attack. Fitting again with the rook's endgame mobility
+         * held at nothing would settle it, and has not been done.
+         *
+         * The joint fit also moved two of the things described above. The shelter is stronger than it has been, at two
+         * pawns and six a pawn against one and three, and the bishop's and queen's mobility baselines are three and
+         * two where they were nothing and five. The new terms touch neither; both are the fit settling an overlap
+         * between older terms differently once it had more to work with.
+         *
+         * On the suites it is a step forward that the suites cannot confirm. The Strategic Test Suite went from 10106
+         * points to 10156 and from 825 best moves to 837, which paired position by position is a t of 0.37. Its worst
+         * theme, the advancement of the f, g and h pawns, gained the most of any, 483 to 563 of a thousand; that may
+         * owe more to the stronger shelter than to either new term, and the two have not been separated. Win At Chess
+         * at a million nodes went from 288 to 284 and ERET at twenty million from 11 to 12, and both of those move by
+         * more than that when nothing at all has changed but a constant the search reads. The held back error is the
+         * measurement here, and the suites are the check that nothing has gone badly wrong.
          */
         val DEFAULT =
             intArrayOf(
                 0, // KNIGHT_MOVES
-                0, // BISHOP_MOVES
+                3, // BISHOP_MOVES
                 0, // ROOK_MOVES
-                5, // QUEEN_MOVES
-                4, // KNIGHT_MIDDLEGAME
+                2, // QUEEN_MOVES
+                6, // KNIGHT_MIDDLEGAME
                 1, // KNIGHT_ENDGAME
                 4, // BISHOP_MIDDLEGAME
                 2, // BISHOP_ENDGAME
-                4, // ROOK_MIDDLEGAME
+                3, // ROOK_MIDDLEGAME
                 3, // ROOK_ENDGAME
                 0, // QUEEN_MIDDLEGAME
                 7, // QUEEN_ENDGAME
-                3, // KNIGHT_ATTACK
+                2, // KNIGHT_ATTACK
                 2, // BISHOP_ATTACK
                 3, // ROOK_ATTACK
                 5, // QUEEN_ATTACK
                 2, // ATTACKERS_NEEDED
-                8, // DANGER_SCALE
-                207, // MAX_DANGER
-                1, // SHELTER_PAWNS
-                3, // SHELTER_PENALTY
+                7, // DANGER_SCALE
+                209, // MAX_DANGER
+                2, // SHELTER_PAWNS
+                6, // SHELTER_PENALTY
                 3, // KING_MOVES
-                -5, // KING_MIDDLEGAME
+                -4, // KING_MIDDLEGAME
                 -1, // KING_ENDGAME
-                1, // KING_TROPISM_MIDDLEGAME
+                0, // KING_TROPISM_MIDDLEGAME
                 1, // KING_TROPISM_ENDGAME
-                0, // PASSED_MIDDLEGAME
+                2, // PASSED_MIDDLEGAME
                 11, // PASSED_ENDGAME
                 7, // PASSED_OWN_KING
                 3, // PASSED_ENEMY_KING
-                5, // ISOLATED_MIDDLEGAME
+                6, // ISOLATED_MIDDLEGAME
                 4, // ISOLATED_ENDGAME
-                0, // DOUBLED_MIDDLEGAME
-                26, // DOUBLED_ENDGAME
+                1, // DOUBLED_MIDDLEGAME
+                27, // DOUBLED_ENDGAME
                 6, // BACKWARD_MIDDLEGAME
                 1, // BACKWARD_ENDGAME
-                4, // CONNECTED_MIDDLEGAME
+                5, // CONNECTED_MIDDLEGAME
                 0, // CONNECTED_ENDGAME
+                40, // ROOK_OPEN_MIDDLEGAME
+                0, // ROOK_OPEN_ENDGAME
+                7, // ROOK_SEMI_OPEN_MIDDLEGAME
+                19, // ROOK_SEMI_OPEN_ENDGAME
+                30, // BISHOP_PAIR_MIDDLEGAME
+                51, // BISHOP_PAIR_ENDGAME
             )
     }
 }

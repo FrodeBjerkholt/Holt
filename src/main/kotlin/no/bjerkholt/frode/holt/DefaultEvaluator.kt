@@ -34,11 +34,13 @@ private class Structure {
     var middlegame = 0
     var endgame = 0
     var passed = Bitboard()
+    var files = 0
 
     fun clear() {
         middlegame = 0
         endgame = 0
         passed = Bitboard()
+        files = 0
     }
 }
 
@@ -110,6 +112,13 @@ private value class Phased(val data: Long) {
  * - **King activity**, what the king is doing rather than what is being done to it: how free it is to move and how
  *   near it stands to the pawns. See [kingActivity], and see [Weights.DEFAULT] for the fit's surprising answer about
  *   the first half of it.
+ * - **Pawn structure**, what the pawns are worth on their own account: passed, isolated, doubled, backward and
+ *   connected. All of it depends on the pawns and nothing else, so it is worked out once a structure and kept in
+ *   [PawnTable]. See [structure].
+ * - **Rooks on open files**, since a rook does nothing until a file opens for it and the tables cannot know where the
+ *   pawns are. Paid separately for a file with no pawn on it and one with only an enemy pawn. See [rookFiles].
+ * - **The bishop pair**, one bishop on each colour of square, which no other two minor pieces are. See
+ *   [hasBishopPair].
  *
  * The numbers every term is built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
  * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Mobility and king safety
@@ -195,7 +204,15 @@ class DefaultEvaluator(
     private val connectedMiddlegame = weights[Weights.CONNECTED_MIDDLEGAME]
     private val connectedEndgame = weights[Weights.CONNECTED_ENDGAME]
 
-    /** Whether anything the pawns have to say is worth anything, which is what decides if they are looked at. */
+    private val rookOpenMiddlegame = weights[Weights.ROOK_OPEN_MIDDLEGAME]
+    private val rookOpenEndgame = weights[Weights.ROOK_OPEN_ENDGAME]
+    private val rookSemiOpenMiddlegame = weights[Weights.ROOK_SEMI_OPEN_MIDDLEGAME]
+    private val rookSemiOpenEndgame = weights[Weights.ROOK_SEMI_OPEN_ENDGAME]
+
+    private val bishopPairMiddlegame = weights[Weights.BISHOP_PAIR_MIDDLEGAME]
+    private val bishopPairEndgame = weights[Weights.BISHOP_PAIR_ENDGAME]
+
+    /** Whether anything the pawns have to say about themselves is worth anything. See [structure]. */
     private val passedPlayed =
         passedMiddlegame != 0 ||
             passedEndgame != 0 ||
@@ -209,6 +226,21 @@ class DefaultEvaluator(
             backwardEndgame != 0 ||
             connectedMiddlegame != 0 ||
             connectedEndgame != 0
+
+    /** Whether the rooks care where the pawns are standing. See [rookFiles]. */
+    private val rookFilesPlayed =
+        rookOpenMiddlegame != 0 || rookOpenEndgame != 0 || rookSemiOpenMiddlegame != 0 || rookSemiOpenEndgame != 0
+
+    /**
+     * Whether the pawn table is worth filling at all.
+     *
+     * Two quite different terms read out of the same slot now, and either of them alone is reason enough to work it
+     * out. What each does with what it finds is still asked separately, since a fit that silenced one of them should
+     * not leave the other paying for it.
+     */
+    private val pawnsPlayed = passedPlayed || rookFilesPlayed
+
+    private val bishopPairPlayed = bishopPairMiddlegame != 0 || bishopPairEndgame != 0
 
     private val whiteStructure = Structure()
     private val blackStructure = Structure()
@@ -275,17 +307,39 @@ class DefaultEvaluator(
             middlegame += kingDanger(enemySide, enemyBeside, ownPressure)
         }
 
-        if (passedPlayed) {
+        if (pawnsPlayed) {
             val slot = passed()
 
-            // White's, like the tables, so it is turned the same way round.
-            middlegame += squares * pawnTable.middlegameAt(slot)
-            endgame += squares * pawnTable.endgameAt(slot)
+            if (passedPlayed) {
+                // White's, like the tables, so it is turned the same way round.
+                middlegame += squares * pawnTable.middlegameAt(slot)
+                endgame += squares * pawnTable.endgameAt(slot)
 
-            // And then the half that the pawns cannot answer on their own. Where the kings are
-            // standing is no part of a pawn structure, so it is worked out here from the passed
-            // pawns the structure gave back rather than remembered alongside them.
-            endgame += squares * kingsAgainstPassed(pawnTable.whitePassedAt(slot), pawnTable.blackPassedAt(slot))
+                // And then the half that the pawns cannot answer on their own. Where the kings are
+                // standing is no part of a pawn structure, so it is worked out here from the passed
+                // pawns the structure gave back rather than remembered alongside them.
+                endgame += squares * kingsAgainstPassed(pawnTable.whitePassedAt(slot), pawnTable.blackPassedAt(slot))
+            }
+
+            if (rookFilesPlayed) {
+                // Already this side's, being a difference, so it is not turned like the tables are.
+                val white = pawnTable.whiteFilesAt(slot)
+                val black = pawnTable.blackFilesAt(slot)
+
+                val mine = rookFiles(ownSide, white, black)
+                val theirs = rookFiles(enemySide, white, black)
+
+                middlegame += mine.middlegame - theirs.middlegame
+                endgame += mine.endgame - theirs.endgame
+            }
+        }
+
+        if (bishopPairPlayed) {
+            val mine = if (hasBishopPair(ownSide)) 1 else 0
+            val theirs = if (hasBishopPair(enemySide)) 1 else 0
+
+            middlegame += (mine - theirs) * bishopPairMiddlegame
+            endgame += (mine - theirs) * bishopPairEndgame
         }
 
         if (kingActivity) {
@@ -342,6 +396,8 @@ class DefaultEvaluator(
             whiteStructure.endgame - blackStructure.endgame,
             whiteStructure.passed,
             blackStructure.passed,
+            whiteStructure.files,
+            blackStructure.files,
         )
 
         return slot
@@ -368,6 +424,8 @@ class DefaultEvaluator(
      */
     private fun structure(into: Structure, white: Boolean, own: Bitboard, enemy: Bitboard) {
         into.clear()
+
+        into.files = PawnTable.filesOf(own)
 
         val ownAttacks = pawnAttacks(own, white)
         val enemyAttacks = pawnAttacks(enemy, !white)
@@ -411,6 +469,65 @@ class DefaultEvaluator(
         }
     }
 
+    /**
+     * What this side's rooks get for the files they stand on.
+     *
+     * A rook is a piece that does nothing until a file opens for it. Behind its own pawn it sees three squares and is
+     * waiting; on a file with no pawn at all on it it sees the whole board and is the reason the position is winning.
+     * The piece square tables cannot say this, because the square a rook wants depends entirely on where the pawns
+     * are, and the pawns are not in the tables.
+     *
+     * Two cases, with weights of their own, because they are not the same thing:
+     * - **Open**, with no pawn of either colour on the file. The rook bears on everything from where it stands, and a
+     *   pair doubled on one is most of what an attack on a castled king is made of.
+     * - **Semi-open**, with none of its own but one of the enemy's. Something still blocks it, but the pawn it is
+     *   looking at cannot be defended by another pawn from in front and is a target worth aiming at.
+     *
+     * Which of the two is worth more is left to the fit, and it does not give the answer a textbook would in every
+     * phase. See [Weights.DEFAULT].
+     *
+     * Counted a rook at a time rather than a file at a time, so that two rooks doubled on one file are paid twice. It
+     * is worth more than one rook there, not the same.
+     *
+     * Which files hold pawns comes from the pawn table, since it is a fact about the pawns and nothing else. See
+     * [PawnTable.filesOf].
+     */
+    private fun rookFiles(side: Side, whiteFiles: Int, blackFiles: Int): Phased {
+        val own = if (side.color == Color.WHITE) whiteFiles else blackFiles
+        val enemy = if (side.color == Color.WHITE) blackFiles else whiteFiles
+
+        var open = 0
+        var semiOpen = 0
+
+        side.rooks.forEachSquare { square ->
+            val file = 1 shl square.file.index
+
+            if ((own and file) != 0) return@forEachSquare
+
+            if ((enemy and file) == 0) open++ else semiOpen++
+        }
+
+        return Phased.of(
+            open * rookOpenMiddlegame + semiOpen * rookSemiOpenMiddlegame,
+            open * rookOpenEndgame + semiOpen * rookSemiOpenEndgame,
+        )
+    }
+
+    /**
+     * Whether this side has the two bishops, meaning one on each colour of square.
+     *
+     * Two bishops cover both colours between them, which no other pair of minor pieces does, and the advantage grows
+     * as the board empties and there is less to block the diagonals. It is the oldest imbalance in the game and the
+     * evaluation had nothing to say about it: three minor pieces score the same whichever three they are.
+     *
+     * Asked by colour of square rather than by counting to two, so that two bishops off the same promotion are not
+     * mistaken for a pair. They cover one colour between them and are worth no more than one bishop and a spare.
+     */
+    private fun hasBishopPair(side: Side): Boolean {
+        val bishops = side.bishops
+
+        return (bishops and Bitboard.lightSquares).isNotEmpty() && (bishops and Bitboard.darkSquares).isNotEmpty()
+    }
     /** The square this pawn would step to, as a board of one square, or an empty one from the last rank. */
     private fun stopSquare(square: Square, white: Boolean): Bitboard {
         val board = square.toBitboard()
