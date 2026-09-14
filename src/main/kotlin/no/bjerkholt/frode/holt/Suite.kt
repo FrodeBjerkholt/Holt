@@ -22,6 +22,8 @@ package no.bjerkholt.frode.holt
 
 import java.io.File
 import java.util.Locale
+import kotlin.math.log10
+import kotlin.math.pow
 
 /** How one record went: what it asked for, what the search answered, and what the answer cost. */
 data class SuiteEntry(
@@ -38,6 +40,11 @@ data class SuiteEntry(
     val available: Int = 0,
     /** Positions looked up in the tablebases on the way to the move. */
     val tablebaseHits: Long = 0,
+    /**
+     * Nodes the search had visited when its best move became one that solves the record and stayed one through every
+     * iteration after, or nought where that never happened. See [SuiteResult.solutionNodes].
+     */
+    val solvedAtNodes: Long = 0,
 ) {
 
     /** Whether this record scores what was played rather than only saying whether it was right. */
@@ -45,17 +52,23 @@ data class SuiteEntry(
         get() = available > 0
 
     /**
-     * What the record calls the theme it belongs to, which is its name with the number taken off the end.
+     * What the record calls the theme it belongs to.
+     *
+     * Two ways of writing it are understood. The Strategic Test Suite and Win At Chess put a number after a full stop,
+     * `STS(v1.0) Undermine.001`, and the theme is what comes before it. ERET puts the number first and the theme after
+     * a dash, `ERET 004 - Endspiel`, and one of its themes has a full stop of its own, `Pos. Opfer`, which is why the
+     * dash is looked for first.
      *
      * A suite that groups its positions this way is saying something a single rate cannot: not how strong the engine
-     * is but what it is weak at. A suite that does not simply ends up with one theme to a position.
+     * is but what it is weak at. A suite that does neither simply ends up with one theme to a position.
      */
     val theme: String
-        get() = id.substringBeforeLast('.', id).ifEmpty { id }
+        get() = (if (" - " in id) id.substringAfter(" - ") else id.substringBeforeLast('.', id)).ifEmpty { id }
 
     override fun toString(): String =
         "${if (solved) "ok" else "--"}  ${id.padEnd(ID_WIDTH)} ${wanted.padEnd(WANTED_WIDTH)} " +
             "played ${played.toString().padEnd(6)} ${if (scored) "$points/$available".padStart(6) else "".padStart(6)} " +
+            "found ${(if (solvedAtNodes > 0) solvedAtNodes.toString() else "-").padStart(11)} " +
             "depth ${depth.toString().padStart(3)} " +
             "${nodes.toString().padStart(11)} nodes ${millis.toString().padStart(6)} ms"
 
@@ -68,14 +81,27 @@ data class SuiteEntry(
 /** How the positions of one theme went, for a suite that groups them. */
 data class ThemeResult(val theme: String, val points: Int, val available: Int, val solved: Int, val total: Int) {
 
-    /** Points won out of points offered, which is what the themes are worth ranking by. */
+    /**
+     * Points won out of points offered where the records score their moves, and solved out of asked where they do not,
+     * which is what the themes are worth ranking by.
+     */
     val rate: Double
-        get() = if (available == 0) 0.0 else 100.0 * points / available
+        get() =
+            when {
+                available > 0 -> 100.0 * points / available
+                total > 0 -> 100.0 * solved / total
+                else -> 0.0
+            }
 
     override fun toString(): String =
-        "    ${theme.padEnd(THEME_WIDTH)} ${"%5.1f".format(Locale.ROOT, rate)}%  " +
-            "${points.toString().padStart(5)} of ${available.toString().padStart(5)}  " +
-            "best move in ${solved.toString().padStart(4)} of ${total.toString().padStart(4)}"
+        if (available > 0) {
+            "    ${theme.padEnd(THEME_WIDTH)} ${"%5.1f".format(Locale.ROOT, rate)}%  " +
+                "${points.toString().padStart(5)} of ${available.toString().padStart(5)}  " +
+                "best move in ${solved.toString().padStart(4)} of ${total.toString().padStart(4)}"
+        } else {
+            "    ${theme.padEnd(THEME_WIDTH)} ${"%5.1f".format(Locale.ROOT, rate)}%  " +
+                "solved ${solved.toString().padStart(4)} of ${total.toString().padStart(4)}"
+        }
 
     private companion object {
         /**
@@ -113,6 +139,30 @@ data class SuiteResult(
     /** Whether the records scored what was played rather than only counting what was right. */
     val scored: Boolean
         get() = entries.any { it.scored }
+
+    /**
+     * How long the answers took, as the geometric mean of the nodes each position needed: the nodes at which its
+     * answer was found and kept, or everything it was given where it never was.
+     *
+     * A count of positions solved moves in whole positions, and only at the edge of the budget, so a change that finds
+     * twenty answers twice as fast and loses none does not show in it at all. This moves with every one of them. It is
+     * how ERET is meant to be scored, by how long each answer took rather than whether it came in time, with nodes
+     * standing in for seconds so that a run means the same on any machine. Lower is better.
+     */
+    val solutionNodes: Double
+        get() =
+            if (entries.isEmpty()) 0.0
+            else {
+                10.0.pow(
+                    entries
+                        .map {
+                            log10(
+                                (if (it.solvedAtNodes > 0) it.solvedAtNodes else it.nodes).coerceAtLeast(1).toDouble()
+                            )
+                        }
+                        .average()
+                )
+            }
 
     /** What the answers were worth in all, on a suite that scores them. */
     val points: Int
@@ -192,7 +242,8 @@ data class SuiteResult(
 
         // Written one fixed way rather than the machine's, so two runs can be read side by side.
         return "${found}$solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()}, " +
-            "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all$skippedNote"
+            "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all, answers found at a geometric " +
+            "mean of ${"%.0f".format(Locale.ROOT, solutionNodes)} nodes$skippedNote"
     }
 
     companion object {
@@ -206,7 +257,8 @@ data class SuiteResult(
     /** Every record, then how each theme went where there is more than one of them, and then the summary. */
     fun report(): String {
         val themes = themes()
-        val breakdown = if (!scored || themes.size < 2) listOf() else listOf("") + themes.map { it.toString() }
+        val breakdown =
+            if (themes.size < 2 || themes.size == total) listOf() else listOf("") + themes.map { it.toString() }
 
         return (entries.map { it.toString() } + breakdown + listOf("", summary())).joinToString(System.lineSeparator())
     }
@@ -272,6 +324,22 @@ class Suite(val records: List<EPD>) {
 
             table.clear()
 
+            val available = scores.values.maxOrNull() ?: 0
+
+            // Where the moves are scored, having answered the position means having found a move
+            // worth as much as any of them, which is not always the one written as the best: two
+            // of the Strategic Test Suite's positions name a pair of moves worth ten apiece.
+            fun solves(move: Move): Boolean =
+                when {
+                    scores.isNotEmpty() -> (scores[move] ?: 0) == available
+                    wanted.isEmpty() -> move !in avoided
+                    else -> move in wanted
+                }
+
+            // When the answer arrived and was never let go of again, in nodes. An iteration playing
+            // anything else starts the count over.
+            var solvedSince = 0L
+
             val started = System.nanoTime()
             val result =
                 ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
@@ -292,21 +360,19 @@ class Suite(val records: List<EPD>) {
                             tablebases = tablebases,
                         )
                     }
-                    .search(depth, nodes, millisPerPosition)
+                    .search(depth, nodes, millisPerPosition) { iteration ->
+                        if (!solves(iteration.bestMove)) solvedSince = 0L
+                        else if (solvedSince == 0L) solvedSince = iteration.nodes.coerceAtLeast(1)
+                    }
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
-            val available = scores.values.maxOrNull() ?: 0
             val points = scores[result.bestMove] ?: 0
+            val solved = solves(result.bestMove)
 
-            // Where the moves are scored, having answered the position means having found a move
-            // worth as much as any of them, which is not always the one written as the best: two
-            // of the Strategic Test Suite's positions name a pair of moves worth ten apiece.
-            val solved =
-                when {
-                    scores.isNotEmpty() -> points == available
-                    wanted.isEmpty() -> result.bestMove !in avoided
-                    else -> result.bestMove in wanted
-                }
+            // A group of threads can answer with a move its own first thread never reported, which
+            // was then found by the end at the latest.
+            val solvedAtNodes =
+                if (!solved) 0L else if (solvedSince > 0) solvedSince else result.nodes.coerceAtLeast(1)
 
             val entry =
                 SuiteEntry(
@@ -320,6 +386,7 @@ class Suite(val records: List<EPD>) {
                     points = points,
                     available = available,
                     tablebaseHits = result.tablebaseHits,
+                    solvedAtNodes = solvedAtNodes,
                 )
 
             entries.add(entry)
@@ -502,7 +569,7 @@ fun main(args: Array<String>) {
     // answer a single rate cannot give.
     val themes = result.themes()
 
-    if (result.scored && themes.size > 1) {
+    if (themes.size > 1 && themes.size < result.total) {
         println()
         themes.forEach { println(it) }
     }

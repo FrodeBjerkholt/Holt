@@ -370,6 +370,45 @@ internal class SuiteTest :
             result.nodes shouldBeGreaterThan 0
         }
 
+        test("a solved record was solved within what its search used, and a missed record at no point at all") {
+            val result =
+                Suite.of("$mateInOne\n6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
+                    .run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
+
+            val (found, missed) = result.entries
+
+            found.solved shouldEqual true
+            found.solvedAtNodes shouldBeGreaterThan 0L
+            found.solvedAtNodes shouldBeLessThanOrEqualTo found.nodes
+            missed.solvedAtNodes shouldEqual 0L
+        }
+
+        test("the time to solution counts a missed record at everything its search used") {
+            val result =
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
+                    .run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
+
+            (Math.abs(result.solutionNodes - result.entries.first().nodes) < 1.0) shouldEqual true
+            result.summary() shouldContain "geometric mean of"
+        }
+
+        test("ERET names its theme after a dash, and a full stop inside the theme does not cut it short") {
+            fun entry(id: String) =
+                SuiteEntry(id, "bm e4", Move.NONE, solved = false, depth = 0, nodes = 0, millis = 0)
+
+            entry("ERET 004 - Endspiel").theme shouldEqual "Endspiel"
+            entry("ERET 069 - Pos. Opfer").theme shouldEqual "Pos. Opfer"
+            entry("STS(v1.0) Undermine.001").theme shouldEqual "STS(v1.0) Undermine"
+            entry("WAC.001").theme shouldEqual "WAC"
+        }
+
+        test("a theme of a suite that only counts its answers is ranked and shown by how many it solved") {
+            val theme = ThemeResult("Endspiel", points = 0, available = 0, solved = 1, total = 4)
+
+            theme.rate shouldEqual 25.0
+            theme.toString() shouldContain "solved    1 of    4"
+        }
+
         test("a report shows every record and then the summary") {
             val result = Suite.of("$mateInOne\n$freeQueen").run(millisPerPosition = 300)
             val report = result.report()
