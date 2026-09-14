@@ -330,17 +330,16 @@ class Suite(val records: List<EPD>) {
         /**
          * Nodes a position gets when a run is to be reproducible.
          *
-         * Twenty million, doubled from ten to bring ERET's hundred and eleven nearer the ten to fifteen seconds a
-         * position the suite is meant to be run at. How near depends more on the machine than on the engine. On the
-         * laptop this was set on, ten million took under four seconds a position with nothing else running, so twenty
-         * is a little over seven; with other work on the machine, twenty million came to about eleven seconds held on
-         * one performance core, and to seventeen left to a scheduler that moves a thread between fast cores and slow
-         * ones.
+         * Thirty million, which is meant to put ERET's hundred and eleven inside the ten to fifteen seconds a position
+         * the suite is meant to be run at. How long it really takes depends more on the machine than on the engine. On
+         * the laptop this was set on, ten million took under four seconds a position with nothing else running, which
+         * makes thirty about eleven and a whole run about twenty minutes. With other work on the machine it has run at
+         * as little as half that speed, and a run then takes twice as long.
          *
          * A count rather than a clock because a count is the same number on any machine and on any day, and a suite
          * whose answer moves with the weather cannot be used to tell one change from another.
          */
-        const val DEFAULT_NODES = 20_000_000L
+        const val DEFAULT_NODES = 30_000_000L
 
         /** A table big enough that a run of this length is not measuring how often it had to throw something away. */
         const val DEFAULT_HASH_MEGABYTES = 1024
