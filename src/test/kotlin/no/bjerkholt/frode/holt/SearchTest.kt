@@ -565,3 +565,32 @@ internal class CheckExtensionTest :
             Search.matePlies(search(5, checkExtension = false).score) shouldEqual 5
         }
     })
+
+internal class ReverseFutilityTest :
+    FunSpec({
+        // Black without a queen: nearly every node is far above any beta a sensible line would set,
+        // which is the position the pruning is for.
+        val queenUp = "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        val quiet = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+
+        fun search(fen: String, depth: Int, reverseFutility: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, reverseFutility = reverseFutility).search(depth)
+        }
+
+        withTests(
+            nameFn = { "a node far above beta is given up on rather than searched, from $it" },
+            listOf(queenUp, quiet),
+        ) { fen ->
+            search(fen, 8, reverseFutility = true).nodes shouldBeLessThan search(fen, 8, reverseFutility = false).nodes
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, reverseFutility = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })

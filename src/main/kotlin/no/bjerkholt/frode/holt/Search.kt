@@ -108,6 +108,8 @@ class Search(
     private val aspirationDelta: Int = ASPIRATION_DELTA,
     /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
     private val checkExtension: Boolean = true,
+    /** Turning this off stops a node being given up on from its evaluation alone. See [reverseFutilityCut]. */
+    private val reverseFutility: Boolean = true,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -574,7 +576,13 @@ class Search(
         // not to matter. Every other node here was asked a yes or no question.
         val principal = beta - originalAlpha > 1
 
-        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck)) {
+        // Worked out once, for the shortcuts below that judge a node by it, and only at the nodes
+        // they are allowed at. Nought everywhere else, where nothing reads it.
+        val staticEval = if (pruning && !principal && !inCheck && !verifying) evaluate() else 0
+
+        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, staticEval)) return staticEval
+
+        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, staticEval)) {
             val reduction = NULL_MOVE_REDUCTION + depth / 6
 
             position.makeNull()
@@ -866,14 +874,42 @@ class Search(
      * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
      * variation is the line the result actually rests on.
      */
-    private fun nullMoveAllowed(depth: Int, alpha: Int, beta: Int, inCheck: Boolean): Boolean {
+    private fun nullMoveAllowed(depth: Int, alpha: Int, beta: Int, inCheck: Boolean, staticEval: Int): Boolean {
         if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
         if (beta - alpha > 1) return false
 
         val side = position.ownSide
         if (side.knights.isEmpty() && side.sliders.isEmpty()) return false
 
-        return evaluate() >= beta
+        return staticEval >= beta
+    }
+
+    /**
+     * Whether this node can be given up on from its evaluation alone: reverse futility pruning, sometimes called a
+     * static null move.
+     *
+     * A node a few plies from the horizon whose side to move is already so far ahead that it would still be above beta
+     * after losing a margin for every ply left is not going to fall below beta in those few plies either. Only a bad
+     * move could take it there, and the side to move is not obliged to play one. So the evaluation is taken as the
+     * answer and the moves are never searched. The margin grows with the plies left, since a deeper search has more
+     * room to find what the evaluation cannot see.
+     *
+     * Only off the principal variation; never in check, where the evaluation of a position under attack says little;
+     * never while a move's uniqueness is being checked; and never against a mate or tablebase score, which no margin
+     * of centipawns reaches.
+     */
+    private fun reverseFutilityCut(
+        depth: Int,
+        beta: Int,
+        principal: Boolean,
+        inCheck: Boolean,
+        verifying: Boolean,
+        staticEval: Int,
+    ): Boolean {
+        if (!pruning || !reverseFutility || principal || inCheck || verifying) return false
+        if (depth > REVERSE_FUTILITY_MAX_DEPTH || isDecisive(beta)) return false
+
+        return staticEval - REVERSE_FUTILITY_MARGIN * depth >= beta
     }
 
     /**
@@ -942,6 +978,14 @@ class Search(
 
         const val NULL_MOVE_MIN_DEPTH = 3
         const val NULL_MOVE_REDUCTION = 2
+
+        /**
+         * The most plies a node may have left and still be given up on from its evaluation. See [reverseFutilityCut].
+         */
+        const val REVERSE_FUTILITY_MAX_DEPTH = 7
+
+        /** Centipawns above beta the evaluation must stand for every ply left. See [reverseFutilityCut]. */
+        const val REVERSE_FUTILITY_MARGIN = 100
 
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3
