@@ -106,6 +106,8 @@ class Search(
     private val aspiration: Boolean = true,
     /** How far either side of the last iteration's score the window opens. See [ASPIRATION_DELTA]. */
     private val aspirationDelta: Int = ASPIRATION_DELTA,
+    /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
+    private val checkExtension: Boolean = true,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -137,6 +139,14 @@ class Search(
 
     private val history = HistoryHeuristic()
     private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
+
+    // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
+    // move.
+    private val whiteSee = See(position, position.whiteSide, position.blackSide)
+    private val blackSee = See(position, position.blackSide, position.whiteSide)
+
+    /** The depth the current iteration was asked for, which is what bounds how far extensions may carry a line. */
+    private var rootDepth = 0
 
     /**
      * A second set for the searches that ask whether one move stands alone.
@@ -423,6 +433,7 @@ class Search(
 
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)
+        rootDepth = depth
 
         var alpha = originalAlpha
         var bestMove = Move.NONE
@@ -601,14 +612,19 @@ class Search(
             val quiet = !position.isTactical(move)
             if (quiet && !verifying) rememberQuiet(ply, move)
 
-            val extension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
+            val checking = position.givesCheck(move)
+            val singularExtension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
             // which of them hardly matters. Nothing is written down, since the score came from a
             // shallow search and is a claim rather than a finding.
-            if (extension == MULTI_CUT) return singularTarget(entry, depth, ply)
+            if (singularExtension == MULTI_CUT) return singularTarget(entry, depth, ply)
 
-            val reduction = reductionFor(depth, searched, quiet, inCheck, move)
+            // The larger of the two rather than both: a move that stands alone and gives check is
+            // worth one more ply of looking, not two.
+            val extension = maxOf(singularExtension, checkExtensionFor(move, checking, ply))
+
+            val reduction = reductionFor(depth, searched, quiet, inCheck, checking)
 
             position.make(move)
             val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction)
@@ -699,6 +715,24 @@ class Search(
         if (multiCut && !principal && target >= beta) return MULTI_CUT
 
         return 0
+    }
+
+    /**
+     * One more ply for a move that gives check without losing material doing it.
+     *
+     * A check is the move the horizon hides worst. It leaves the other side a handful of replies, so looking one ply
+     * further costs little, and the line after it is the kind that decides games: an attack on a king is a run of
+     * checks, and a search that stops two plies short of the mate at the end of one reports the position as quiet. The
+     * quiescence search is no help, since it plays captures and a mating move is usually not one.
+     *
+     * Only checks the exchange does not lose, so that a side cannot push the search deeper with checks that give a
+     * piece away for nothing, and never past twice the depth of the iteration, so that a line of checks going round in
+     * circles still ends.
+     */
+    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Int): Int {
+        if (!checkExtension || !checking || ply >= 2 * rootDepth) return 0
+
+        return if ((if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, 0)) 1 else 0
     }
 
     /**
@@ -848,10 +882,9 @@ class Search(
      * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
      * answering or giving check, and the first few moves are searched in full.
      */
-    private fun reductionFor(depth: Int, searched: Int, quiet: Boolean, inCheck: Boolean, move: Move): Int {
-        if (!pruning || !quiet || inCheck) return 0
+    private fun reductionFor(depth: Int, searched: Int, quiet: Boolean, inCheck: Boolean, checking: Boolean): Int {
+        if (!pruning || !quiet || inCheck || checking) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
-        if (position.givesCheck(move)) return 0
 
         val reduction = REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)]
 

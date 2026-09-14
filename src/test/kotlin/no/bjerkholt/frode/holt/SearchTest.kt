@@ -537,3 +537,31 @@ internal class SearchAspirationTest :
             search(tactical, 7).nodes shouldEqual search(tactical, 7).nodes
         }
     })
+
+internal class CheckExtensionTest :
+    FunSpec({
+        // A ladder: each rook check drives the king up a rank until the last one mates on the back
+        // rank, three checks and five plies in all. Rb6+ Kg7 Ra7+ Kg8 Rb8#.
+        val ladder = "8/8/6k1/R7/1R6/8/8/2K5 w - - 0 1"
+
+        fun search(depth: Int, checkExtension: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(ladder))
+
+            return Search(chess, checkExtension = checkExtension).search(depth)
+        }
+
+        test("a mate by checks is seen a ply sooner when the checks are searched deeper") {
+            // Four plies leave the last check to the quiescence search, which only plays captures,
+            // so the mate is out of sight; extending the check in the middle brings it back in.
+            val extended = search(4, checkExtension = true)
+
+            Search.isMate(extended.score) shouldEqual true
+            Search.matePlies(extended.score) shouldEqual 5
+        }
+
+        test("the same mate is out of sight at that depth without the extension, and in sight one ply deeper") {
+            Search.isMate(search(4, checkExtension = false).score) shouldEqual false
+            Search.matePlies(search(5, checkExtension = false).score) shouldEqual 5
+        }
+    })

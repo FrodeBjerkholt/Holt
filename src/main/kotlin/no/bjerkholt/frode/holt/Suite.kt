@@ -304,6 +304,7 @@ class Suite(val records: List<EPD>) {
         aspirationDelta: Int = Search.ASPIRATION_DELTA,
         threads: Int = 1,
         tablebases: Tablebases? = null,
+        checkExtension: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -358,6 +359,7 @@ class Suite(val records: List<EPD>) {
                             thread = index,
                             threads = threads,
                             tablebases = tablebases,
+                            checkExtension = checkExtension,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -510,14 +512,14 @@ class Suite(val records: List<EPD>) {
  * measuring against.
  *
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
- * paths.
+ * paths, and `nocheckext` searches checks no deeper than any other move.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
-    val words = setOf(PESTO, WIDE)
+    val words = setOf(PESTO, WIDE, NO_CHECK_EXTENSION)
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
 
@@ -547,6 +549,7 @@ fun main(args: Array<String>) {
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     tablebases?.let { println("probing $it") }
+    if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -561,6 +564,7 @@ fun main(args: Array<String>) {
             aspirationDelta = delta,
             threads = threads,
             tablebases = tablebases,
+            checkExtension = !args.contains(NO_CHECK_EXTENSION),
         ) {
             println(it)
         }
@@ -601,3 +605,5 @@ private const val DELTA = "delta="
 private const val DEPTH = "depth="
 
 private const val SYZYGY = "syzygy="
+
+private const val NO_CHECK_EXTENSION = "nocheckext"
