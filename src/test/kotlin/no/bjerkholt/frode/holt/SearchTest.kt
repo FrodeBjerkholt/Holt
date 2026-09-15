@@ -636,3 +636,34 @@ internal class LateMovePruningTest :
             search(fen, 10, lateMovePruning = true).nodes shouldEqual search(fen, 10, lateMovePruning = false).nodes
         }
     })
+
+internal class FutilityPruningTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, futilityPruning: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, futilityPruning = futilityPruning).search(depth)
+        }
+
+        test("quiet moves that cannot reach alpha are left out rather than searched") {
+            fun nodes(futilityPruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, futilityPruning).nodes }
+
+            nodes(futilityPruning = true) shouldBeLessThan nodes(futilityPruning = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, futilityPruning = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so nothing is left out
+            // and the two searches are the same search.
+            val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
+
+            search(fen, 10, futilityPruning = true).nodes shouldEqual search(fen, 10, futilityPruning = false).nodes
+        }
+    })

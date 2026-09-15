@@ -126,6 +126,11 @@ class Search(
      */
     private val lateMovePruning: Boolean = false,
     /**
+     * Turning this off searches every quiet move, however far short of alpha the evaluation leaves it. See
+     * [futilityValue].
+     */
+    private val futilityPruning: Boolean = true,
+    /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
      *
@@ -630,6 +635,9 @@ class Search(
         // How many moves go by before the quiet ones stop being searched. See [lateMoveLimit].
         val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying)
 
+        // The most a quiet move can be hoped to bring this node. See [futilityValue].
+        val futility = futilityValue(depth, alpha, principal, inCheck, verifying, staticEval)
+
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
@@ -638,17 +646,19 @@ class Search(
             val quiet = !position.isTactical(move)
             val checking = position.givesCheck(move)
 
-            // Past the limit a quiet move is left out, though never one that gives check or has
-            // already cut a sibling off, and not while everything searched so far loses outright,
-            // since a quiet move may be the one way out.
-            if (
-                quiet &&
-                    searched >= quietLimit &&
-                    !checking &&
-                    !picker.isKiller(move) &&
-                    bestScore > -LONGEST_TABLEBASE_WIN
-            ) {
-                continue
+            // A quiet move is left out past the limit, or where the most it can be hoped to bring
+            // does not reach alpha. Never one that gives check or has already cut a sibling off,
+            // and not while everything searched so far loses outright, since a quiet move may be
+            // the one way out: which also means the first move is always searched.
+            if (quiet && !checking && !picker.isKiller(move) && bestScore > -LONGEST_TABLEBASE_WIN) {
+                if (searched >= quietLimit) continue
+
+                if (futility <= alpha) {
+                    // The hope stands in for the move, so that the node does not claim to be worse
+                    // than a move it never looked at might have made it.
+                    bestScore = maxOf(bestScore, futility)
+                    continue
+                }
             }
 
             if (quiet && !verifying) rememberQuiet(ply, move)
@@ -909,11 +919,20 @@ class Search(
     private fun nullMoveAllowed(depth: Int, alpha: Int, beta: Int, inCheck: Boolean, staticEval: Int): Boolean {
         if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
         if (beta - alpha > 1) return false
-
-        val side = position.ownSide
-        if (side.knights.isEmpty() && side.sliders.isEmpty()) return false
+        if (!sideHasPieces()) return false
 
         return staticEval >= beta
+    }
+
+    /**
+     * Whether the side to move has a piece besides its king and pawns, which every shortcut that passes over moves
+     * asks first: with nothing but pawns, having to move is often the whole problem, and the quiet moves are the whole
+     * game.
+     */
+    private fun sideHasPieces(): Boolean {
+        val side = position.ownSide
+
+        return side.knights.isNotEmpty() || side.sliders.isNotEmpty()
     }
 
     /**
@@ -961,12 +980,38 @@ class Search(
      */
     private fun lateMoveLimit(depth: Int, principal: Boolean, inCheck: Boolean, verifying: Boolean): Int {
         if (!pruning || !lateMovePruning || principal || inCheck || verifying) return NO_LATE_MOVE_LIMIT
-        if (depth > LATE_MOVE_PRUNING_MAX_DEPTH) return NO_LATE_MOVE_LIMIT
-
-        val side = position.ownSide
-        if (side.knights.isEmpty() && side.sliders.isEmpty()) return NO_LATE_MOVE_LIMIT
+        if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !sideHasPieces()) return NO_LATE_MOVE_LIMIT
 
         return LATE_MOVE_PRUNING_BASE + depth * depth
+    }
+
+    /**
+     * The most a quiet move can be hoped to bring this node, a few plies from the horizon: futility pruning.
+     *
+     * One ply from the horizon, a quiet move is followed by nothing but captures, and what a quiet move does to the
+     * evaluation is small next to what a capture does. So where the evaluation with a margin added for whatever the
+     * move might gain still does not reach alpha, the move is not going to be the one that raises it, and searching it
+     * would only show as much. Two and three plies out the other side has a move of its own in between, and so the
+     * margin grows. The moves that change material are searched whatever this says, since the margin is no guess at
+     * what they gain, and so are checks and killers.
+     *
+     * Only off the principal variation; never in check, where the evaluation of a position under attack says little;
+     * never while a move's uniqueness is being checked; never against a mate or tablebase score, which no margin of
+     * centipawns reaches; and never for a side with nothing but pawns. Anywhere it does not apply, the answer is a
+     * value no alpha reaches.
+     */
+    private fun futilityValue(
+        depth: Int,
+        alpha: Int,
+        principal: Boolean,
+        inCheck: Boolean,
+        verifying: Boolean,
+        staticEval: Int,
+    ): Int {
+        if (!pruning || !futilityPruning || principal || inCheck || verifying) return NO_FUTILITY_VALUE
+        if (depth > FUTILITY_MAX_DEPTH || isDecisive(alpha) || !sideHasPieces()) return NO_FUTILITY_VALUE
+
+        return staticEval + FUTILITY_MARGINS[depth]
     }
 
     /**
@@ -1055,6 +1100,18 @@ class Search(
 
         /** What [lateMoveLimit] answers where it does not apply: a count of moves no node reaches. */
         private const val NO_LATE_MOVE_LIMIT = Int.MAX_VALUE
+
+        /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
+        const val FUTILITY_MAX_DEPTH = 3
+
+        /**
+         * Centipawns allowed for what a quiet move might gain, by plies left. The usual values to begin from, not yet
+         * tuned here. See [futilityValue].
+         */
+        private val FUTILITY_MARGINS = intArrayOf(0, 200, 300, 500)
+
+        /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
+        private const val NO_FUTILITY_VALUE = Int.MAX_VALUE
 
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3

@@ -307,6 +307,7 @@ class Suite(val records: List<EPD>) {
         checkExtension: Boolean = true,
         reverseFutility: Boolean = true,
         lateMovePruning: Boolean = false,
+        futilityPruning: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -364,6 +365,7 @@ class Suite(val records: List<EPD>) {
                             checkExtension = checkExtension,
                             reverseFutility = reverseFutility,
                             lateMovePruning = lateMovePruning,
+                            futilityPruning = futilityPruning,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -413,16 +415,19 @@ class Suite(val records: List<EPD>) {
          * nodes out also changes how long each node takes. Late move pruning, when it was tried, took about a quarter
          * off the speed, timed with each build pinned to the same cores in turn.
          *
-         * Twenty million, from the last run of the search as it stands: one thread at thirty million, 18 seconds a
-         * position with other work on the machine, which is 12 at twenty. Four threads each given the count take as
-         * long as the first of them takes to reach it. That is no less than one thread alone, and more if they slow
-         * each other down, which the first run on four will show.
+         * Five million, from the runs that measured futility pruning: four threads at ten million took 24 seconds a
+         * position, which is 12 at five. Four threads each given the count take as long as the first of them takes to
+         * reach it, and on this laptop each of four runs at around half the speed of one thread alone.
+         *
+         * How long a run takes depends on the machine's state as much as on the count. The first of those runs took 13
+         * seconds a position at the same ten million, before hours of full load had the processor running at little
+         * more than half its speed.
          *
          * A count rather than a clock because a count is the same amount of work on any machine and on any day. Four
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
          * table in.
          */
-        const val DEFAULT_NODES = 20_000_000L
+        const val DEFAULT_NODES = 5_000_000L
 
         /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
         const val DEFAULT_THREADS = 4
@@ -525,15 +530,15 @@ class Suite(val records: List<EPD>) {
  * measuring against.
  *
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
- * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off and
- * `lmp` turns late move pruning on.
+ * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `lmp`
+ * turns late move pruning on and `nofp` turns futility pruning off.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
-    val words = setOf(PESTO, WIDE, NO_CHECK_EXTENSION, NO_REVERSE_FUTILITY, LATE_MOVE_PRUNING)
+    val words = setOf(PESTO, WIDE, NO_CHECK_EXTENSION, NO_REVERSE_FUTILITY, LATE_MOVE_PRUNING, NO_FUTILITY_PRUNING)
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
 
@@ -566,6 +571,7 @@ fun main(args: Array<String>) {
     if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
     if (args.contains(NO_REVERSE_FUTILITY)) println("no reverse futility pruning")
     if (args.contains(LATE_MOVE_PRUNING)) println("late move pruning")
+    if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -583,6 +589,7 @@ fun main(args: Array<String>) {
             checkExtension = !args.contains(NO_CHECK_EXTENSION),
             reverseFutility = !args.contains(NO_REVERSE_FUTILITY),
             lateMovePruning = args.contains(LATE_MOVE_PRUNING),
+            futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
         ) {
             println(it)
         }
@@ -629,3 +636,5 @@ private const val NO_CHECK_EXTENSION = "nocheckext"
 private const val NO_REVERSE_FUTILITY = "norfp"
 
 private const val LATE_MOVE_PRUNING = "lmp"
+
+private const val NO_FUTILITY_PRUNING = "nofp"
