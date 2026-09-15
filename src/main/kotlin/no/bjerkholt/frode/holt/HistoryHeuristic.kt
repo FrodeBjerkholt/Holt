@@ -52,13 +52,14 @@ class HistoryHeuristic {
         entries[index] += bonus - entries[index] * abs(bonus) / MAX_SCORE
     }
 
-    private fun bonusFor(depth: Int): Int = (depth * depth).coerceIn(0, MAX_SCORE)
-
     private fun indexOf(color: Color, move: Move): Int =
         (color.index shl 12) or (move.from.index shl 6) or move.to.index
 
     companion object {
         /** Chosen so that scores stay well inside the band the move picker reserves for quiet moves. */
         const val MAX_SCORE = 1 shl 14
+
+        /** How far a cutoff at [depth] moves a score. Deeper cutoffs say more, so they count for more. */
+        fun bonusFor(depth: Int): Int = (depth * depth).coerceIn(0, MAX_SCORE)
     }
 }

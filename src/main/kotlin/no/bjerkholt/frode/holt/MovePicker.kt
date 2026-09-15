@@ -27,7 +27,7 @@ fun Position.isTactical(move: Move): Boolean =
 /**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
  * then captures that win material, then the killers of this ply, then the remaining quiet moves ordered by how well
- * they have done elsewhere in the search, and last the captures that lose material.
+ * they have done elsewhere in the search and after the moves that led here, and last the captures that lose material.
  *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first. Whether a
  * capture counts as winning is decided by [See] against a threshold, so a queen grab that loses the queen to a
@@ -44,6 +44,8 @@ class MovePicker(
     private val position: Position,
     /** Share one instance across every ply: the point of the table is what it learns from the whole search. */
     private val history: HistoryHeuristic = HistoryHeuristic(),
+    /** Shared the same way, or none at all to order the quiet moves by [history] alone. */
+    private val continuation: ContinuationHistory? = null,
 ) {
 
     private val moves = UShortArray(MoveList.MAX_MOVES)
@@ -64,6 +66,10 @@ class MovePicker(
     private var firstKiller = Move.NONE
     private var secondKiller = Move.NONE
 
+    // The moves played one and two plies before this position, as ContinuationHistory knows them.
+    private var previous = ContinuationHistory.NONE
+    private var beforeThat = ContinuationHistory.NONE
+
     /** Moves still to be handed out. */
     val remaining: Int
         get() = count - index
@@ -77,12 +83,24 @@ class MovePicker(
      *
      * Killers are deliberately left alone: they belong to the ply rather than to one node, and are what makes them
      * useful for the siblings searched after this one.
+     *
+     * [previous] and [beforeThat] are the moves played one and two plies before this position, as
+     * [ContinuationHistory] knows them, and the quiet moves are scored by how well they have done after those as well
+     * as anywhere.
      */
-    fun reset(threshold: Int = 0, transpositionMove: Move = Move.NONE) {
+    fun reset(
+        threshold: Int = 0,
+        transpositionMove: Move = Move.NONE,
+        previous: Int = ContinuationHistory.NONE,
+        beforeThat: Int = ContinuationHistory.NONE,
+    ) {
         val legalMoves = position.legalMoves
 
         count = legalMoves.size
         index = 0
+
+        this.previous = previous
+        this.beforeThat = beforeThat
 
         val color = position.colorToMove
 
@@ -161,13 +179,21 @@ class MovePicker(
             return when (move) {
                 firstKiller -> KILLER + 1
                 secondKiller -> KILLER
-                else -> history.score(color, move)
+                else -> history.score(color, move) + continuationScore(move)
             }
         }
 
         val value = materialSwing(move)
 
         return if (see(move, threshold)) WINNING + value else LOSING + value
+    }
+
+    /** How well a quiet [move] has done after the two moves before it, nought with no table to ask. */
+    private fun continuationScore(move: Move): Int {
+        val table = continuation ?: return 0
+        val piece = position.getPiece(move.from)
+
+        return table.score(previous, piece, move) + table.score(beforeThat, piece, move)
     }
 
     /** Whether the exchange on this move clears [threshold], asked of whichever side is to move. */
@@ -190,8 +216,8 @@ class MovePicker(
         /** Weighted so the victim decides the order and the attacker only breaks ties. */
         const val VICTIM_WEIGHT = 16
 
-        // Far enough apart that neither a victim and attacker combination nor a history score can
-        // carry a move out of the band it belongs to.
+        // Far enough apart that neither a victim and attacker combination nor the history scores
+        // added together can carry a move out of the band it belongs to.
         const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
         const val KILLER = 1 shl 16

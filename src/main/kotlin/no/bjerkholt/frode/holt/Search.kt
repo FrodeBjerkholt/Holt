@@ -131,6 +131,11 @@ class Search(
      */
     private val futilityPruning: Boolean = true,
     /**
+     * Turning this off orders quiet moves by how they have done anywhere, and not by how they have done after the
+     * moves played before them. See [ContinuationHistory].
+     */
+    private val continuationHistory: Boolean = true,
+    /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
      *
@@ -160,7 +165,8 @@ class Search(
     private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
 
     private val history = HistoryHeuristic()
-    private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
+    private val continuation = ContinuationHistory()
+    private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
@@ -176,13 +182,19 @@ class Search(
      * Those run at the ply they are asked from rather than below it, so they would otherwise walk over the move list
      * the node asking is halfway through.
      */
-    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history) }
+    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation) }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = UShortArray(MAX_PLY + 1)
 
     private val quietsTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
     private val quietCounts = IntArray(MAX_PLY + 1)
+
+    /**
+     * The move each ply played on the way down to the node being searched, as [ContinuationHistory] knows a move, or
+     * [ContinuationHistory.NONE] for a null move.
+     */
+    private val played = IntArray(MAX_PLY + 1)
 
     private val prober = tablebases?.let { SyzygyProbe(it, position) }
 
@@ -473,6 +485,7 @@ class Search(
             // iteration cut short before the first one came back.
             if (bestMove == Move.NONE) bestMove = move
 
+            played[0] = contextOf(move)
             position.make(move)
             val score = searchChild(depth - 1, 1, alpha, beta, searched == 0, reduction = 0)
             position.unmake()
@@ -605,6 +618,7 @@ class Search(
         if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, staticEval)) {
             val reduction = NULL_MOVE_REDUCTION + depth / 6
 
+            played[ply] = ContinuationHistory.NONE
             position.makeNull()
             val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false)
             position.unmakeNull()
@@ -625,7 +639,7 @@ class Search(
         }
 
         val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
-        picker.reset(transpositionMove = entry.move)
+        picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
         if (!verifying) quietCounts[ply] = 0
 
         var bestScore = -INFINITE
@@ -676,6 +690,7 @@ class Search(
 
             val reduction = reductionFor(depth, searched, quiet, inCheck, checking)
 
+            played[ply] = contextOf(move)
             position.make(move)
             val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction)
             position.unmake()
@@ -890,6 +905,7 @@ class Search(
             val move = picker.next()
             if (move == Move.NONE) break
 
+            played[ply] = contextOf(move)
             position.make(move)
 
             var score = -quiescence(ply + 1, -target, -target + 1)
@@ -1039,19 +1055,40 @@ class Search(
         }
     }
 
-    /** Credits the move that cut the search off, and holds the quiet moves that did not against them. */
+    /**
+     * Credits the move that cut the search off, and holds the quiet moves that did not against them: anywhere, and
+     * after each of the two moves before this node.
+     */
     private fun rewardQuiet(ply: Int, move: Move, depth: Int) {
         val color = position.colorToMove
+        val previous = earlier(ply, 1)
+        val beforeThat = earlier(ply, 2)
 
         history.reward(color, move, depth)
+        continuation.reward(previous, position.getPiece(move.from), move, depth)
+        continuation.reward(beforeThat, position.getPiece(move.from), move, depth)
 
         val tried = quietsTried[ply]
 
         for (i in 0 ..< quietCounts[ply]) {
             val failed = Move(tried[i])
-            if (failed != move) history.penalize(color, failed, depth)
+            if (failed == move) continue
+
+            history.penalize(color, failed, depth)
+            continuation.penalize(previous, position.getPiece(failed.from), failed, depth)
+            continuation.penalize(beforeThat, position.getPiece(failed.from), failed, depth)
         }
     }
+
+    /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
+    private fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.to)
+
+    /**
+     * The move played [back] plies above the node at [ply], or [ContinuationHistory.NONE] where there is none, or
+     * where the moves before a node are not to be taken into account at all.
+     */
+    private fun earlier(ply: Int, back: Int): Int =
+        if (!continuationHistory || ply < back) ContinuationHistory.NONE else played[ply - back]
 
     private fun checkStopped(): Boolean {
         if (stopped) return true

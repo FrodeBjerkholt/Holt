@@ -234,6 +234,58 @@ internal class MovePickerTest :
             picker.next().toString() shouldEqual "e4h4"
         }
 
+        test("a quiet move that has answered the move just played is tried before the other quiet moves") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val queenToE7 = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.e7)
+            val continuation = ContinuationHistory()
+            continuation.reward(queenToE7, Piece.WHITE_ROOK, position.moveFor("e4h4"), 8)
+
+            val picker = MovePicker(position, HistoryHeuristic(), continuation)
+            picker.reset(previous = queenToE7)
+
+            picker.next().toString() shouldEqual "e4e7" // the winning capture still leads
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("the side to move's own move before that counts too") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val rookToE4 = ContinuationHistory.contextOf(Piece.WHITE_ROOK, Square.e4)
+            val continuation = ContinuationHistory()
+            continuation.reward(rookToE4, Piece.WHITE_ROOK, position.moveFor("e4h4"), 8)
+
+            val picker = MovePicker(position, HistoryHeuristic(), continuation)
+            picker.reset(beforeThat = rookToE4)
+
+            picker.next().toString() shouldEqual "e4e7"
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("an answer to some other move leaves the order as it was") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val baseline = position.pickAll().map { it.toString() }
+
+            val continuation = ContinuationHistory()
+            continuation.reward(
+                ContinuationHistory.contextOf(Piece.BLACK_KING, Square.d8),
+                Piece.WHITE_ROOK,
+                position.moveFor("e4h4"),
+                8,
+            )
+
+            val picker = MovePicker(position, HistoryHeuristic(), continuation)
+            picker.reset(previous = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.e7))
+
+            generateSequence { picker.next().takeIf { move -> move != Move.NONE } }
+                .map { it.toString() }
+                .toList() shouldEqual baseline
+        }
+
         test("history is read for the side to move") {
             val position = DefaultPosition()
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
