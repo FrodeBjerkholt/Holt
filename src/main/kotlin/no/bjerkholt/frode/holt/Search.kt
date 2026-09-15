@@ -136,6 +136,11 @@ class Search(
      */
     private val continuationHistory: Boolean = true,
     /**
+     * Turning this off reduces a late quiet move by how deep the node is and how late the move comes, and not also by
+     * what the history tables make of it. See [lateMoveReduction].
+     */
+    private val historyReductions: Boolean = true,
+    /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
      *
@@ -688,7 +693,7 @@ class Search(
             // worth one more ply of looking, not two.
             val extension = maxOf(singularExtension, checkExtensionFor(move, checking, ply))
 
-            val reduction = reductionFor(depth, searched, quiet, inCheck, checking)
+            val reduction = reductionFor(move, ply, depth, searched, quiet, inCheck, checking)
 
             played[ply] = contextOf(move)
             position.make(move)
@@ -1036,15 +1041,31 @@ class Search(
      * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
      * answering or giving check, and the first few moves are searched in full.
      */
-    private fun reductionFor(depth: Int, searched: Int, quiet: Boolean, inCheck: Boolean, checking: Boolean): Int {
+    private fun reductionFor(
+        move: Move,
+        ply: Int,
+        depth: Int,
+        searched: Int,
+        quiet: Boolean,
+        inCheck: Boolean,
+        checking: Boolean,
+    ): Int {
         if (!pruning || !quiet || inCheck || checking) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
-        val reduction = REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)]
+        return lateMoveReduction(depth, searched, if (historyReductions) quietHistory(move, ply) else 0)
+    }
 
-        // Never reduce into the quiescence search: that would skip the rest of the depth rather
-        // than shorten it.
-        return reduction.coerceAtMost(depth - 2)
+    /**
+     * What the history tables make of a quiet [move] at [ply], added up: how it has done anywhere, and after each of
+     * the two moves before it. The same sum the move picker orders the quiet moves by.
+     */
+    private fun quietHistory(move: Move, ply: Int): Int {
+        val piece = position.getPiece(move.from)
+
+        return history.score(position.colorToMove, move) +
+            continuation.score(earlier(ply, 1), piece, move) +
+            continuation.score(earlier(ply, 2), piece, move)
     }
 
     private fun rememberQuiet(ply: Int, move: Move) {
@@ -1242,18 +1263,50 @@ class Search(
 
         private const val MAX_REDUCTION_INDEX = 63
 
+        /** Parts of a ply the reductions are worked out in, so that the history can move one by less than a ply. */
+        private const val REDUCTION_SCALE = 1024
+
+        /**
+         * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
+         * move's reduction, or puts one on: as much as one of the tables holds at its limit.
+         */
+        const val HISTORY_PER_PLY = HistoryHeuristic.MAX_SCORE
+
         /**
          * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
          * both: there is more to give away when the subtree is large, and less to lose the further down the list a
-         * move sits.
+         * move sits. In [REDUCTION_SCALE] parts of a ply.
          */
         private val REDUCTIONS =
             Array(MAX_REDUCTION_INDEX + 1) { depth ->
                 IntArray(MAX_REDUCTION_INDEX + 1) { searched ->
                     if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) 0
-                    else (0.75 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.25).toInt()
+                    else ((0.75 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.25) * REDUCTION_SCALE).toInt()
                 }
             }
+
+        /**
+         * How many plies to take off a quiet move that comes [searched] moves into a node with [depth] plies left,
+         * when the history tables add up to [history] for it.
+         *
+         * The reduction [REDUCTIONS] gives for the depth and the place in the list, less a ply for every
+         * [HISTORY_PER_PLY] of history: a move that has been cutting off in positions like this one is searched nearer
+         * its full depth, and one that has kept failing shallower still. Worked out in parts of a ply and only then
+         * rounded down, so that history too slight to be worth a ply can still tip a reduction over the edge of one.
+         * With no history at all it is the reduction the table gives.
+         *
+         * Never below nothing, and never so deep that the move lands in the quiescence search, which would skip the
+         * rest of the depth rather than shorten it.
+         */
+        fun lateMoveReduction(depth: Int, searched: Int, history: Int): Int {
+            if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
+
+            val scaled =
+                REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)] -
+                    history * REDUCTION_SCALE / HISTORY_PER_PLY
+
+            return (scaled / REDUCTION_SCALE).coerceIn(0, depth - 2)
+        }
 
         /** Any score this large can only have come from a forced mate. */
         const val LONGEST_MATE = MATE - MAX_PLY

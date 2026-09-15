@@ -667,3 +667,39 @@ internal class FutilityPruningTest :
             search(fen, 10, futilityPruning = true).nodes shouldEqual search(fen, 10, futilityPruning = false).nodes
         }
     })
+
+internal class LateMoveReductionTest :
+    FunSpec({
+        test("the first moves of a node, and the nodes near the horizon, are not reduced whatever their history") {
+            Search.lateMoveReduction(depth = 2, searched = 30, history = -40000) shouldEqual 0
+            Search.lateMoveReduction(depth = 12, searched = 2, history = -40000) shouldEqual 0
+        }
+
+        test("with nothing known of a move it is reduced more the deeper the node and the later it comes") {
+            Search.lateMoveReduction(depth = 12, searched = 20, history = 0) shouldBeGreaterThan
+                Search.lateMoveReduction(depth = 4, searched = 4, history = 0)
+        }
+
+        test("a move the history likes is reduced less, and one it has seen fail is reduced more") {
+            val likes = Search.lateMoveReduction(depth = 12, searched = 20, history = 2 * Search.HISTORY_PER_PLY)
+            val unknown = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
+            val dislikes = Search.lateMoveReduction(depth = 12, searched = 20, history = -2 * Search.HISTORY_PER_PLY)
+
+            likes shouldEqual unknown - 2
+            dislikes shouldEqual unknown + 2
+        }
+
+        test("history too slight for a ply of its own still counts") {
+            // The table puts this move only just past four plies, so a quarter of a ply of history
+            // is enough to take one off.
+            val unknown = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
+
+            Search.lateMoveReduction(depth = 12, searched = 20, history = Search.HISTORY_PER_PLY / 4) shouldEqual
+                unknown - 1
+        }
+
+        test("never below nothing, and never into the quiescence search") {
+            Search.lateMoveReduction(depth = 4, searched = 60, history = 3 * Search.HISTORY_PER_PLY) shouldEqual 0
+            Search.lateMoveReduction(depth = 4, searched = 60, history = -3 * Search.HISTORY_PER_PLY) shouldEqual 2
+        }
+    })

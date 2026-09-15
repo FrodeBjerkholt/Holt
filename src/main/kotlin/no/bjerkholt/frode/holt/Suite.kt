@@ -309,6 +309,7 @@ class Suite(val records: List<EPD>) {
         lateMovePruning: Boolean = false,
         futilityPruning: Boolean = true,
         continuationHistory: Boolean = true,
+        historyReductions: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -368,6 +369,7 @@ class Suite(val records: List<EPD>) {
                             lateMovePruning = lateMovePruning,
                             futilityPruning = futilityPruning,
                             continuationHistory = continuationHistory,
+                            historyReductions = historyReductions,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -417,20 +419,20 @@ class Suite(val records: List<EPD>) {
          * nodes out also changes how long each node takes. Late move pruning, when it was tried, took about a quarter
          * off the speed, timed with each build pinned to the same cores in turn.
          *
-         * Fourteen million, from the run that measured continuation history: four threads at five million took 4.6
-         * seconds a position, which is 13 at fourteen. Four threads each given the count take as long as the first of
-         * them takes to reach it, and on this laptop each of four runs a good deal slower than one thread alone.
+         * Eighteen million, from the run that measured history in the reductions: four threads at fourteen million
+         * took 9.9 seconds a position, which is 13 at eighteen. Four threads each given the count take as long as the
+         * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
+         * alone.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
-         * times. The runs before that took 13 seconds a position at ten million on a cool machine and 24 once hours of
-         * full load had the processor running at little more than half its speed, and the five million those 24
-         * seconds led to took 4 to 5 seconds a position on a cool machine again.
+         * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
+         * processor running at little more than half its speed, and five million 4 to 5 seconds on a cool one.
          *
          * A count rather than a clock because a count is the same amount of work on any machine and on any day. Four
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
          * table in.
          */
-        const val DEFAULT_NODES = 14_000_000L
+        const val DEFAULT_NODES = 18_000_000L
 
         /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
         const val DEFAULT_THREADS = 4
@@ -551,6 +553,7 @@ fun main(args: Array<String>) {
             LATE_MOVE_PRUNING,
             NO_FUTILITY_PRUNING,
             NO_CONTINUATION,
+            NO_HISTORY_REDUCTIONS,
         )
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
@@ -586,6 +589,7 @@ fun main(args: Array<String>) {
     if (args.contains(LATE_MOVE_PRUNING)) println("late move pruning")
     if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
     if (args.contains(NO_CONTINUATION)) println("no continuation history")
+    if (args.contains(NO_HISTORY_REDUCTIONS)) println("reductions without history")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -605,6 +609,7 @@ fun main(args: Array<String>) {
             lateMovePruning = args.contains(LATE_MOVE_PRUNING),
             futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
             continuationHistory = !args.contains(NO_CONTINUATION),
+            historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
         ) {
             println(it)
         }
@@ -655,3 +660,5 @@ private const val LATE_MOVE_PRUNING = "lmp"
 private const val NO_FUTILITY_PRUNING = "nofp"
 
 private const val NO_CONTINUATION = "nocont"
+
+private const val NO_HISTORY_REDUCTIONS = "nohistred"
