@@ -306,6 +306,7 @@ class Suite(val records: List<EPD>) {
         tablebases: Tablebases? = null,
         checkExtension: Boolean = true,
         reverseFutility: Boolean = true,
+        lateMovePruning: Boolean = false,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -362,6 +363,7 @@ class Suite(val records: List<EPD>) {
                             tablebases = tablebases,
                             checkExtension = checkExtension,
                             reverseFutility = reverseFutility,
+                            lateMovePruning = lateMovePruning,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -404,18 +406,26 @@ class Suite(val records: List<EPD>) {
         const val DEFAULT_MILLIS = 1000L
 
         /**
-         * Nodes a position gets when a run is to be reproducible.
+         * Nodes each thread gets a position when a run is not told otherwise, which is set for ERET: a hundred and
+         * eleven positions meant to be given ten to fifteen seconds each, searched on [DEFAULT_THREADS] threads.
          *
-         * Thirty million, which is meant to put ERET's hundred and eleven inside the ten to fifteen seconds a position
-         * the suite is meant to be run at. How long it really takes depends more on the machine than on the engine. On
-         * the laptop this was set on, ten million took under four seconds a position with nothing else running, which
-         * makes thirty about eleven and a whole run about twenty minutes. With other work on the machine it has run at
-         * as little as half that speed, and a run then takes twice as long.
+         * Set again after every change to the search, from how long the last run took, since a change that leaves
+         * nodes out also changes how long each node takes. Late move pruning, when it was tried, took about a quarter
+         * off the speed, timed with each build pinned to the same cores in turn.
          *
-         * A count rather than a clock because a count is the same number on any machine and on any day, and a suite
-         * whose answer moves with the weather cannot be used to tell one change from another.
+         * Twenty million, from the last run of the search as it stands: one thread at thirty million, 18 seconds a
+         * position with other work on the machine, which is 12 at twenty. Four threads each given the count take as
+         * long as the first of them takes to reach it. That is no less than one thread alone, and more if they slow
+         * each other down, which the first run on four will show.
+         *
+         * A count rather than a clock because a count is the same amount of work on any machine and on any day. Four
+         * threads still cost the run its reproducibility, since what they find depends on the order they reach the
+         * table in.
          */
-        const val DEFAULT_NODES = 30_000_000L
+        const val DEFAULT_NODES = 20_000_000L
+
+        /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
+        const val DEFAULT_THREADS = 4
 
         /** A table big enough that a run of this length is not measuring how often it had to throw something away. */
         const val DEFAULT_HASH_MEGABYTES = 1024
@@ -508,27 +518,29 @@ class Suite(val records: List<EPD>) {
  * engine's and not the machine's.
  *
  * The first argument is the file to read, the second how many nodes each position may have, the third how many
- * megabytes of table to give it and the fourth how many threads to search on. Two words may appear anywhere among
+ * megabytes of table to give it and the fourth how many threads to search on. Left out, they run ERET the way it is
+ * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Two words may appear anywhere among
  * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
  * against, and `wide` gives every iteration the widest window there is, which is what the aspiration window is worth
  * measuring against.
  *
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
- * paths. `nocheckext` searches checks no deeper than any other move, and `norfp` turns reverse futility pruning off.
+ * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off and
+ * `lmp` turns late move pruning on.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
-    val words = setOf(PESTO, WIDE, NO_CHECK_EXTENSION, NO_REVERSE_FUTILITY)
+    val words = setOf(PESTO, WIDE, NO_CHECK_EXTENSION, NO_REVERSE_FUTILITY, LATE_MOVE_PRUNING)
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
     val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
-    val threads = positional.getOrNull(3)?.toIntOrNull() ?: 1
+    val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
     val evaluators = if (args.contains(PESTO)) Evaluators.PESTO else Evaluators.DEFAULT
     val aspiration = !args.contains(WIDE)
     val delta =
@@ -553,6 +565,7 @@ fun main(args: Array<String>) {
     tablebases?.let { println("probing $it") }
     if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
     if (args.contains(NO_REVERSE_FUTILITY)) println("no reverse futility pruning")
+    if (args.contains(LATE_MOVE_PRUNING)) println("late move pruning")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -569,6 +582,7 @@ fun main(args: Array<String>) {
             tablebases = tablebases,
             checkExtension = !args.contains(NO_CHECK_EXTENSION),
             reverseFutility = !args.contains(NO_REVERSE_FUTILITY),
+            lateMovePruning = args.contains(LATE_MOVE_PRUNING),
         ) {
             println(it)
         }
@@ -613,3 +627,5 @@ private const val SYZYGY = "syzygy="
 private const val NO_CHECK_EXTENSION = "nocheckext"
 
 private const val NO_REVERSE_FUTILITY = "norfp"
+
+private const val LATE_MOVE_PRUNING = "lmp"

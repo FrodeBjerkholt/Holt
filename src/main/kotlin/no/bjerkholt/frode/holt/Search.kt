@@ -111,6 +111,21 @@ class Search(
     /** Turning this off stops a node being given up on from its evaluation alone. See [reverseFutilityCut]. */
     private val reverseFutility: Boolean = true,
     /**
+     * Whether to leave out the late quiet moves described on [lateMoveLimit].
+     *
+     * Off, because it did not pay on the suite it was aimed at. Against the search as it was before, on one thread and
+     * over node budgets, Win At Chess went from 283 to 291 of 300 at a million nodes and the Strategic Test Suite from
+     * 10455 to 10790 points, but ERET at thirty million went from 15 to 11 of 111 and took longer to reach its
+     * answers. Each node costs more with it on, so the same budget buys it more time. Given the same time instead, the
+     * Strategic Test Suite gained 203 points, which is inside its noise, and ERET worked out at 9. It does reach a
+     * depth in about two thirds of the time.
+     *
+     * A likely reason is the move ordering. A quiet move is only safe to leave out for being late where the order is
+     * good enough that it is late because it is bad, and nothing here yet orders quiet moves by what was played before
+     * them. Worth trying again once something does, and once the search knows whether a side is improving.
+     */
+    private val lateMovePruning: Boolean = false,
+    /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
      *
@@ -612,15 +627,32 @@ class Search(
         var bestMove = Move.NONE
         var searched = 0
 
+        // How many moves go by before the quiet ones stop being searched. See [lateMoveLimit].
+        val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying)
+
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
             if (move == excludedMove) continue
 
             val quiet = !position.isTactical(move)
+            val checking = position.givesCheck(move)
+
+            // Past the limit a quiet move is left out, though never one that gives check or has
+            // already cut a sibling off, and not while everything searched so far loses outright,
+            // since a quiet move may be the one way out.
+            if (
+                quiet &&
+                    searched >= quietLimit &&
+                    !checking &&
+                    !picker.isKiller(move) &&
+                    bestScore > -LONGEST_TABLEBASE_WIN
+            ) {
+                continue
+            }
+
             if (quiet && !verifying) rememberQuiet(ply, move)
 
-            val checking = position.givesCheck(move)
             val singularExtension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
@@ -913,6 +945,31 @@ class Search(
     }
 
     /**
+     * How many moves a node searches before it stops searching its quiet ones: late move pruning, sometimes called
+     * move count pruning.
+     *
+     * A few plies from the horizon, the move that matters is nearly always among the first a well ordered list hands
+     * out: the table's move, the captures that win material, the killers, and the quiet moves the history table rates
+     * highest. A quiet move further down than that has too little depth left to show it was better after all, and the
+     * reductions would take most of what it had. So once enough moves have been searched, the rest of the quiet ones
+     * are left out. How many is enough grows with the square of the plies left, since a deeper node leaves a late move
+     * more room to matter. Captures, checks and killers are searched wherever in the list they come.
+     *
+     * Only off the principal variation; never in check, where every legal move is an answer to the check; never while
+     * a move's uniqueness is being checked; and never for a side with nothing but pawns, where the quiet moves are the
+     * whole game. Anywhere it does not apply, the answer is a count no node reaches.
+     */
+    private fun lateMoveLimit(depth: Int, principal: Boolean, inCheck: Boolean, verifying: Boolean): Int {
+        if (!pruning || !lateMovePruning || principal || inCheck || verifying) return NO_LATE_MOVE_LIMIT
+        if (depth > LATE_MOVE_PRUNING_MAX_DEPTH) return NO_LATE_MOVE_LIMIT
+
+        val side = position.ownSide
+        if (side.knights.isEmpty() && side.sliders.isEmpty()) return NO_LATE_MOVE_LIMIT
+
+        return LATE_MOVE_PRUNING_BASE + depth * depth
+    }
+
+    /**
      * How much to shave off a late quiet move.
      *
      * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
@@ -986,6 +1043,18 @@ class Search(
 
         /** Centipawns above beta the evaluation must stand for every ply left. See [reverseFutilityCut]. */
         const val REVERSE_FUTILITY_MARGIN = 100
+
+        /** The most plies a node may have left and still stop searching its late quiet moves. See [lateMoveLimit]. */
+        const val LATE_MOVE_PRUNING_MAX_DEPTH = 5
+
+        /**
+         * A node searches this many moves, and as many again as the square of the plies it has left, before it stops
+         * searching its quiet ones. See [lateMoveLimit].
+         */
+        const val LATE_MOVE_PRUNING_BASE = 3
+
+        /** What [lateMoveLimit] answers where it does not apply: a count of moves no node reaches. */
+        private const val NO_LATE_MOVE_LIMIT = Int.MAX_VALUE
 
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3

@@ -566,13 +566,25 @@ internal class CheckExtensionTest :
         }
     })
 
+/**
+ * Positions of several kinds to measure what a shortcut in the search saves: the opening, a quiet middlegame, a
+ * crowded tactical one, and one where Black has no queen and nearly every node is far above any beta a sensible line
+ * would set.
+ *
+ * What it saves is added up over all of them. What one search of one position to one depth visits swings with whatever
+ * its last iteration happened to change its mind about, by more than a shortcut saves: when late move pruning came in,
+ * the quiet middlegame took more nodes to eight plies with it than without it, and fewer to seven and to nine.
+ */
+private val SHORTCUT_POSITIONS =
+    listOf(
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -",
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    )
+
 internal class ReverseFutilityTest :
     FunSpec({
-        // Black without a queen: nearly every node is far above any beta a sensible line would set,
-        // which is the position the pruning is for.
-        val queenUp = "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        val quiet = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
-
         fun search(fen: String, depth: Int, reverseFutility: Boolean): SearchResult {
             val chess = DefaultChess()
             chess.load(FEN(fen))
@@ -580,11 +592,10 @@ internal class ReverseFutilityTest :
             return Search(chess, reverseFutility = reverseFutility).search(depth)
         }
 
-        withTests(
-            nameFn = { "a node far above beta is given up on rather than searched, from $it" },
-            listOf(queenUp, quiet),
-        ) { fen ->
-            search(fen, 8, reverseFutility = true).nodes shouldBeLessThan search(fen, 8, reverseFutility = false).nodes
+        test("nodes far above beta are given up on rather than searched") {
+            fun nodes(reverseFutility: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, reverseFutility).nodes }
+
+            nodes(reverseFutility = true) shouldBeLessThan nodes(reverseFutility = false)
         }
 
         test("a mate is still found through it") {
@@ -592,5 +603,36 @@ internal class ReverseFutilityTest :
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class LateMovePruningTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, lateMovePruning: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, lateMovePruning = lateMovePruning).search(depth)
+        }
+
+        test("the late quiet moves near the horizon are left out rather than searched") {
+            fun nodes(lateMovePruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, lateMovePruning).nodes }
+
+            nodes(lateMovePruning = true) shouldBeLessThan nodes(lateMovePruning = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, lateMovePruning = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so nothing is left out
+            // and the two searches are the same search.
+            val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
+
+            search(fen, 10, lateMovePruning = true).nodes shouldEqual search(fen, 10, lateMovePruning = false).nodes
         }
     })

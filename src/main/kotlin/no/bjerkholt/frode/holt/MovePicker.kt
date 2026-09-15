@@ -106,6 +106,9 @@ class MovePicker(
         firstKiller = move
     }
 
+    /** Whether [move] is one of the quiet moves that cut off a sibling at this ply. See [addKiller]. */
+    fun isKiller(move: Move): Boolean = move == firstKiller || move == secondKiller
+
     /** The next best move, or [Move.NONE] once every move has been handed out. */
     fun next(): Move {
         if (index >= count) return Move.NONE
