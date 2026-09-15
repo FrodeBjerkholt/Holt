@@ -306,7 +306,7 @@ class Suite(val records: List<EPD>) {
         tablebases: Tablebases? = null,
         checkExtension: Boolean = true,
         reverseFutility: Boolean = true,
-        lateMovePruning: Boolean = false,
+        lateMovePruning: Boolean = true,
         futilityPruning: Boolean = true,
         continuationHistory: Boolean = true,
         historyReductions: Boolean = true,
@@ -416,13 +416,13 @@ class Suite(val records: List<EPD>) {
          * eleven positions meant to be given ten to fifteen seconds each, searched on [DEFAULT_THREADS] threads.
          *
          * Set again after every change to the search, from how long the last run took, since a change that leaves
-         * nodes out also changes how long each node takes. Late move pruning, when it was tried, took about a quarter
-         * off the speed, timed with each build pinned to the same cores in turn.
+         * nodes out also changes how long each node takes. Late move pruning took about a quarter off the speed the
+         * first time it was tried and a sixth the second, timed with each build pinned to the same cores in turn.
          *
-         * Eighteen million, from the run that measured history in the reductions: four threads at fourteen million
-         * took 9.9 seconds a position, which is 13 at eighteen. Four threads each given the count take as long as the
-         * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
-         * alone.
+         * Fifteen million, from the run that measured late move pruning the second time: four threads at eighteen
+         * million took 15.3 seconds a position, which is 13 at fifteen. Four threads each given the count take as long
+         * as the first of them takes to reach it, and on this laptop each of four runs a good deal slower than one
+         * thread alone.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -432,7 +432,7 @@ class Suite(val records: List<EPD>) {
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
          * table in.
          */
-        const val DEFAULT_NODES = 18_000_000L
+        const val DEFAULT_NODES = 15_000_000L
 
         /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
         const val DEFAULT_THREADS = 4
@@ -535,9 +535,9 @@ class Suite(val records: List<EPD>) {
  * measuring against.
  *
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
- * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `lmp`
- * turns late move pruning on, `nofp` turns futility pruning off and `nocont` orders quiet moves without asking what
- * was played before them.
+ * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off,
+ * `nolmp` turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking
+ * what was played before them and `nohistred` reduces them without asking their history.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
@@ -550,7 +550,7 @@ fun main(args: Array<String>) {
             WIDE,
             NO_CHECK_EXTENSION,
             NO_REVERSE_FUTILITY,
-            LATE_MOVE_PRUNING,
+            NO_LATE_MOVE_PRUNING,
             NO_FUTILITY_PRUNING,
             NO_CONTINUATION,
             NO_HISTORY_REDUCTIONS,
@@ -586,7 +586,7 @@ fun main(args: Array<String>) {
     tablebases?.let { println("probing $it") }
     if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
     if (args.contains(NO_REVERSE_FUTILITY)) println("no reverse futility pruning")
-    if (args.contains(LATE_MOVE_PRUNING)) println("late move pruning")
+    if (args.contains(NO_LATE_MOVE_PRUNING)) println("no late move pruning")
     if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
     if (args.contains(NO_CONTINUATION)) println("no continuation history")
     if (args.contains(NO_HISTORY_REDUCTIONS)) println("reductions without history")
@@ -606,7 +606,7 @@ fun main(args: Array<String>) {
             tablebases = tablebases,
             checkExtension = !args.contains(NO_CHECK_EXTENSION),
             reverseFutility = !args.contains(NO_REVERSE_FUTILITY),
-            lateMovePruning = args.contains(LATE_MOVE_PRUNING),
+            lateMovePruning = !args.contains(NO_LATE_MOVE_PRUNING),
             futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
             continuationHistory = !args.contains(NO_CONTINUATION),
             historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
@@ -655,7 +655,7 @@ private const val NO_CHECK_EXTENSION = "nocheckext"
 
 private const val NO_REVERSE_FUTILITY = "norfp"
 
-private const val LATE_MOVE_PRUNING = "lmp"
+private const val NO_LATE_MOVE_PRUNING = "nolmp"
 
 private const val NO_FUTILITY_PRUNING = "nofp"
 

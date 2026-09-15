@@ -113,18 +113,21 @@ class Search(
     /**
      * Whether to leave out the late quiet moves described on [lateMoveLimit].
      *
-     * Off, because it did not pay on the suite it was aimed at. Against the search as it was before, on one thread and
-     * over node budgets, Win At Chess went from 283 to 291 of 300 at a million nodes and the Strategic Test Suite from
-     * 10455 to 10790 points, but ERET at thirty million went from 15 to 11 of 111 and took longer to reach its
-     * answers. Each node costs more with it on, so the same budget buys it more time. Given the same time instead, the
-     * Strategic Test Suite gained 203 points, which is inside its noise, and ERET worked out at 9. It does reach a
-     * depth in about two thirds of the time.
+     * On, the second time of asking. The first time, on a search that ordered its quiet moves by their history alone,
+     * it cost ERET more than it gave anything else: on one thread at thirty million nodes, 15 of 111 went to 11 and
+     * the answers came later, while Win At Chess went from 283 to 291 at a million nodes and the Strategic Test Suite
+     * gained 335 points, 203 of them still there given the same time rather than the same nodes. It was turned off.
      *
-     * A likely reason is the move ordering. A quiet move is only safe to leave out for being late where the order is
-     * good enough that it is late because it is bad, and nothing here yet orders quiet moves by what was played before
-     * them. Worth trying again once something does, and once the search knows whether a side is improving.
+     * The second time the quiet moves were ordered by what had been played before them as well, the reductions took
+     * their history into account, and futility pruning was in. On four threads at eighteen million nodes each, ERET
+     * came to 20 against 14 for each of two runs without it, and to about 17 given the same time; the Strategic Test
+     * Suite gained 174 points at a million nodes and 42 at the same time, and Win At Chess found its answers sooner
+     * either way. Each node costs about a fifth more with it on, and a depth is reached in four fifths of the time.
+     *
+     * The ordering is the likeliest reason for the difference. A quiet move is only safe to leave out for being late
+     * where the order is good enough that it is late because it is bad.
      */
-    private val lateMovePruning: Boolean = false,
+    private val lateMovePruning: Boolean = true,
     /**
      * Turning this off searches every quiet move, however far short of alpha the evaluation leaves it. See
      * [futilityValue].
