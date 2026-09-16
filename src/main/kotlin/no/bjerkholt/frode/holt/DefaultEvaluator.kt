@@ -63,7 +63,8 @@ private class Structure {
  * board had its attack squares worked out twice at every leaf.
  *
  * So they are asked together and the answers kept apart. [middlegame] and [endgame] are this side's mobility;
- * [attackers] and [weight] are what it is doing to the other side's king.
+ * [attackers] and [weight] are what it is doing to the other side's king; and [attacked], [attackedByMinors] and
+ * [attackedByRooks] are the squares themselves, which is what a threat is read off. See [DefaultEvaluator.threatened].
  *
  * Reused rather than made afresh: an evaluator belongs to one board and one search thread, so there is never a second
  * walk going on to confuse this one.
@@ -75,11 +76,23 @@ private class Pressure {
     var attackers = 0
     var weight = 0
 
+    /** Every square one of this side's pieces attacks, its pawns and its king aside. */
+    var attacked = Bitboard()
+
+    /** The squares its knights and bishops attack. */
+    var attackedByMinors = Bitboard()
+
+    /** The squares its rooks attack. */
+    var attackedByRooks = Bitboard()
+
     fun clear() {
         middlegame = 0
         endgame = 0
         attackers = 0
         weight = 0
+        attacked = Bitboard()
+        attackedByMinors = Bitboard()
+        attackedByRooks = Bitboard()
     }
 }
 
@@ -132,6 +145,10 @@ private value class Phased(val data: Long) {
  * - **Candidate passed pawns and majorities**, pawns that will become passed once the pawns beside them have traded
  *   off, and a majority on the wing away from the enemy king that can make one. The passed pawn term only pays once a
  *   pawn is passed, which is often too late for a search to see coming. See [structure] and [outsideMajority].
+ * - **Threats**, pieces standing where they can be taken for less than they are worth: attacked by a pawn, a rook or
+ *   queen attacked by a knight or bishop, a queen attacked by a rook, and any piece attacked and not defended at all.
+ *   The tables and mobility see where a piece stands and how far it can go, and neither sees that it is about to be
+ *   lost. See [threatened].
  *
  * The numbers every term is built from are in [Weights], fitted to game results by [Tuner] rather than guessed, and
  * are deliberately modest: they break ties the tables cannot see rather than outvoting them. Mobility and king safety
@@ -255,6 +272,26 @@ class DefaultEvaluator(
     /** Whether a majority on the far wing is worth anything. See [outsideMajority]. */
     private val majorityPlayed = majorityMiddlegame != 0 || majorityEndgame != 0
 
+    private val threatPawnMiddlegame = weights[Weights.THREAT_PAWN_MIDDLEGAME]
+    private val threatPawnEndgame = weights[Weights.THREAT_PAWN_ENDGAME]
+    private val threatMinorMiddlegame = weights[Weights.THREAT_MINOR_MIDDLEGAME]
+    private val threatMinorEndgame = weights[Weights.THREAT_MINOR_ENDGAME]
+    private val threatRookMiddlegame = weights[Weights.THREAT_ROOK_MIDDLEGAME]
+    private val threatRookEndgame = weights[Weights.THREAT_ROOK_ENDGAME]
+    private val hangingMiddlegame = weights[Weights.HANGING_MIDDLEGAME]
+    private val hangingEndgame = weights[Weights.HANGING_ENDGAME]
+
+    /** Whether a piece standing where it can be taken for less than it is worth costs anything. See [threatened]. */
+    private val threatsPlayed =
+        threatPawnMiddlegame != 0 ||
+            threatPawnEndgame != 0 ||
+            threatMinorMiddlegame != 0 ||
+            threatMinorEndgame != 0 ||
+            threatRookMiddlegame != 0 ||
+            threatRookEndgame != 0 ||
+            hangingMiddlegame != 0 ||
+            hangingEndgame != 0
+
     /**
      * Whether the pawn table is worth filling at all.
      *
@@ -289,15 +326,15 @@ class DefaultEvaluator(
         var middlegame = squares * tables.middlegame
         var endgame = squares * tables.endgame
 
-        // Worked out once and lent to whichever terms want them. Two of the three do, and a pawn
-        // attack map is a walk over the pawns rather than a field to read.
+        // Worked out once and lent to whichever terms want them, since a pawn attack map is a walk
+        // over the pawns rather than a field to read.
         val ownPawnAttacks =
-            if (mobility || kingActivity)
+            if (mobility || kingActivity || threatsPlayed)
                 (ownSide.pawnsCapturesLeft(ownSide.pawns and notLeftFile) or
                     ownSide.pawnsCapturesRight(ownSide.pawns and notRightFile))
             else Bitboard()
         val enemyPawnAttacks =
-            if (mobility || kingActivity)
+            if (mobility || kingActivity || threatsPlayed)
                 (enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
                     enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile))
             else Bitboard()
@@ -307,7 +344,7 @@ class DefaultEvaluator(
         val ownBeside = ownSide.kingSquare.let { it.kingMoves() or it.toBitboard() }
         val enemyBeside = enemySide.kingSquare.let { it.kingMoves() or it.toBitboard() }
 
-        if (mobility || kingSafety) {
+        if (mobility || kingSafety || threatsPlayed) {
             // The rank in front of a king counts as its own. An attack arrives there first, and a
             // king whose next rank is covered is in trouble before anything reaches the squares it
             // stands among. Which way is forward is the side's own business, so it is asked.
@@ -374,6 +411,16 @@ class DefaultEvaluator(
 
             middlegame += (mine - theirs) * bishopPairMiddlegame
             endgame += (mine - theirs) * bishopPairEndgame
+        }
+
+        if (threatsPlayed) {
+            // Penalties, so what this side stands to lose is taken away and what the other side
+            // does is given back.
+            val mine = threatened(ownSide, enemySide, ownPressure, enemyPressure, ownPawnAttacks, enemyPawnAttacks)
+            val theirs = threatened(enemySide, ownSide, enemyPressure, ownPressure, enemyPawnAttacks, ownPawnAttacks)
+
+            middlegame -= mine.middlegame - theirs.middlegame
+            endgame -= mine.endgame - theirs.endgame
         }
 
         if (kingActivity) {
@@ -524,8 +571,7 @@ class DefaultEvaluator(
         }
 
         // A majority is only worth having if it can make a passed pawn, which is what a candidate
-        // or
-        // a passer already standing on that wing says it can. See [outsideMajority].
+        // or a passer already standing on that wing says it can. See [outsideMajority].
         val makers = into.passed or into.candidates
 
         if (majorityOn(QUEENSIDE_FILES, own, enemy, makers)) into.majorities = into.majorities or PawnTable.QUEENSIDE
@@ -669,19 +715,24 @@ class DefaultEvaluator(
         into.clear()
 
         side.knights.forEachSquare { square ->
-            into.count(square.knightMoves(), area, zone, knightMoves, knightMiddlegame, knightEndgame, knightAttack)
+            val attacks = square.knightMoves()
+
+            into.count(attacks, area, zone, knightMoves, knightMiddlegame, knightEndgame, knightAttack)
+            into.attackedByMinors = into.attackedByMinors or attacks
         }
 
         side.bishops.forEachSquare { square ->
             val attacks = square.bishopAttacks(occupied)
 
             into.count(attacks, area, zone, bishopMoves, bishopMiddlegame, bishopEndgame, bishopAttack)
+            into.attackedByMinors = into.attackedByMinors or attacks
         }
 
         side.rooks.forEachSquare { square ->
             val attacks = square.rookAttacks(occupied)
 
             into.count(attacks, area, zone, rookMoves, rookMiddlegame, rookEndgame, rookAttack)
+            into.attackedByRooks = into.attackedByRooks or attacks
         }
 
         side.queens.forEachSquare { square ->
@@ -707,6 +758,8 @@ class DefaultEvaluator(
         endgameWeight: Int,
         attackWeight: Int,
     ) {
+        attacked = attacked or attacks
+
         val moves = (attacks and area).countOneBits() - usual
 
         middlegame += moves * middlegameWeight
@@ -718,6 +771,57 @@ class DefaultEvaluator(
             attackers++
             weight += attackWeight * reach
         }
+    }
+
+    /**
+     * What [side] stands to lose to [other], as a penalty to take off its own score: its pieces standing where they
+     * can be taken for less than they are worth.
+     *
+     * Four things are paid for, each with a middlegame and an endgame weight, and one piece can be paid for under more
+     * than one of them:
+     * - a knight, bishop, rook or queen attacked by a pawn, which is worth less than any of them;
+     * - a rook or queen attacked by a knight or a bishop;
+     * - a queen attacked by a rook;
+     * - a knight, bishop, rook or queen attacked by anything and defended by nothing, pawns and kings counted on both
+     *   sides.
+     *
+     * None of it asks whose move it is. With the other side to move a piece attacked by a pawn is often simply lost,
+     * and with its own side to move it merely has to go somewhere, and telling the two apart is the search's business.
+     * What this says is that the position has something in it that has to be answered.
+     *
+     * Everything is read off what [walk] already gathered, which is what makes the term cheap enough to have:
+     * [defence] is what [side]'s pieces attack and [attack] what [other]'s do, and [sidePawnAttacks] and
+     * [otherPawnAttacks] the squares each side's pawns cover. The weights started at nothing; see [Weights.DEFAULT]
+     * for what the fit made of them.
+     */
+    private fun threatened(
+        side: Side,
+        other: Side,
+        defence: Pressure,
+        attack: Pressure,
+        sidePawnAttacks: Bitboard,
+        otherPawnAttacks: Bitboard,
+    ): Phased {
+        val pieces = side.knights or side.bishops or side.rooks or side.queens
+
+        val byPawn = (otherPawnAttacks and pieces).countOneBits()
+        val byMinor = (attack.attackedByMinors and (side.rooks or side.queens)).countOneBits()
+        val byRook = (attack.attackedByRooks and side.queens).countOneBits()
+
+        val defended = defence.attacked or sidePawnAttacks or side.kingSquare.kingMoves()
+        val attacked = attack.attacked or otherPawnAttacks or other.kingSquare.kingMoves()
+        val hanging = (pieces and attacked and defended.inv()).countOneBits()
+
+        return Phased.of(
+            byPawn * threatPawnMiddlegame +
+                byMinor * threatMinorMiddlegame +
+                byRook * threatRookMiddlegame +
+                hanging * hangingMiddlegame,
+            byPawn * threatPawnEndgame +
+                byMinor * threatMinorEndgame +
+                byRook * threatRookEndgame +
+                hanging * hangingEndgame,
+        )
     }
 
     /**

@@ -105,6 +105,18 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
         const val MAJORITY_MIDDLEGAME = 46
         const val MAJORITY_ENDGAME = 47
 
+        const val THREAT_PAWN_MIDDLEGAME = 48
+        const val THREAT_PAWN_ENDGAME = 49
+
+        const val THREAT_MINOR_MIDDLEGAME = 50
+        const val THREAT_MINOR_ENDGAME = 51
+
+        const val THREAT_ROOK_MIDDLEGAME = 52
+        const val THREAT_ROOK_ENDGAME = 53
+
+        const val HANGING_MIDDLEGAME = 54
+        const val HANGING_ENDGAME = 55
+
         val NAMES =
             arrayOf(
                 "KNIGHT_MOVES",
@@ -155,14 +167,22 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 "CANDIDATE_ENDGAME",
                 "MAJORITY_MIDDLEGAME",
                 "MAJORITY_ENDGAME",
+                "THREAT_PAWN_MIDDLEGAME",
+                "THREAT_PAWN_ENDGAME",
+                "THREAT_MINOR_MIDDLEGAME",
+                "THREAT_MINOR_ENDGAME",
+                "THREAT_ROOK_MIDDLEGAME",
+                "THREAT_ROOK_ENDGAME",
+                "HANGING_MIDDLEGAME",
+                "HANGING_ENDGAME",
             )
 
         /**
          * What the weights were before anything was fitted: chosen by hand, and the thing to improve on.
          *
          * Every term added since the first fit starts at nothing rather than at a guess: the king terms, the pawn
-         * structure, the rooks on open files and the bishop pair. Starting them at zero is what makes the fit's answer
-         * worth reading: whatever it moves them to, it moved them there because the games said so.
+         * structure, the rooks on open files, the bishop pair and the threats. Starting them at zero is what makes the
+         * fit's answer worth reading: whatever it moves them to, it moved them there because the games said so.
          */
         val HAND_SET =
             intArrayOf(
@@ -214,6 +234,14 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0, // CANDIDATE_ENDGAME
                 0, // MAJORITY_MIDDLEGAME
                 0, // MAJORITY_ENDGAME
+                0, // THREAT_PAWN_MIDDLEGAME
+                0, // THREAT_PAWN_ENDGAME
+                0, // THREAT_MINOR_MIDDLEGAME
+                0, // THREAT_MINOR_ENDGAME
+                0, // THREAT_ROOK_MIDDLEGAME
+                0, // THREAT_ROOK_ENDGAME
+                0, // HANGING_MIDDLEGAME
+                0, // HANGING_ENDGAME
             )
 
         /** How far each weight may be moved. A divisor of nought and a shelter of minus one are not answers. */
@@ -267,6 +295,14 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 0..40, // CANDIDATE_ENDGAME
                 0..80, // MAJORITY_MIDDLEGAME
                 0..80, // MAJORITY_ENDGAME
+                0..100, // THREAT_PAWN_MIDDLEGAME
+                0..100, // THREAT_PAWN_ENDGAME
+                0..100, // THREAT_MINOR_MIDDLEGAME
+                0..100, // THREAT_MINOR_ENDGAME
+                0..100, // THREAT_ROOK_MIDDLEGAME
+                0..100, // THREAT_ROOK_ENDGAME
+                0..100, // HANGING_MIDDLEGAME
+                0..100, // HANGING_ENDGAME
             )
 
         /**
@@ -396,16 +432,47 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * the same depth, which is the same churn a change of search constant produces, so it is no evidence the terms
          * do harm. It is plain evidence they do not do what they were added for: the endgames ERET is missing are not
          * missed for want of knowing about majorities.
+         *
+         * Threats came next: eight weights, a middlegame and an endgame one each for a piece attacked by a pawn, a
+         * rook or queen attacked by a knight or bishop, a queen attacked by a rook, and a piece attacked by anything
+         * and defended by nothing, all read off the attacks the mobility walk had already worked out. See
+         * [DefaultEvaluator.threatened]. They are the largest thing the fit has been given since the passed pawns.
+         * Fitted alone, with everything else held, they took the held back error from 0.059123 to 0.058798, and fitted
+         * with everything else to 0.058784, more than half a percent.
+         *
+         * What they came to is a middlegame term. A piece **attacked by a pawn** costs 53, a **queen attacked by a
+         * rook** 42, and a **rook or queen attacked by a minor piece** 22, and all three are worth nothing in the
+         * endgame, where their weights stayed at nothing even when they were allowed below it. A piece left
+         * **hanging** costs 6 in the middlegame and 5 in the endgame, little next to the others. The likeliest
+         * reading, and it is only a reading, is that a piece attacked by something worth less than itself is already
+         * paid for, and that a piece nothing defends is as often attacked by nothing worth fearing.
+         *
+         * The joint fit moved the older weights by a point or two, apart from three: the pawn shelter went from 7 a
+         * pawn to 10, the most king danger can come to from 210 to 220, and a doubled pawn in the middlegame from 1
+         * to 5.
+         *
+         * The Strategic Test Suite agreed with the fit more clearly than it has with any term before: 11105 points to
+         * 11267 at a million nodes, a t of 1.20 paired position by position, and 11241 given the same time, the
+         * threats costing about 4 percent of the speed. The advancement of the a, b and c pawns gained most, and open
+         * files after it. Win At Chess stayed at 291. ERET at twelve million nodes on four threads solved 16 against
+         * 14 and 20 for two runs without them, which is inside what it swings by, and found its answers a little later
+         * than both, a t of about one against each.
+         *
+         * The search noticed them too. The shortcuts that judge a node by its evaluation save less with the threats in
+         * it: over the shortcut test positions and every twentieth one of Win At Chess, to depths seven to nine,
+         * reverse futility pruning went from saving 58 percent of the nodes to 38, and late move pruning from 35
+         * to 18. A piece attacked on one ply and moved away on the next swings the evaluation by fifty either way, and
+         * nothing here asks whose move it is. Threats weighed by whose move it is are the obvious thing to try next.
          */
         val DEFAULT =
             intArrayOf(
                 0, // KNIGHT_MOVES
                 3, // BISHOP_MOVES
                 0, // ROOK_MOVES
-                2, // QUEEN_MOVES
+                1, // QUEEN_MOVES
                 6, // KNIGHT_MIDDLEGAME
-                1, // KNIGHT_ENDGAME
-                4, // BISHOP_MIDDLEGAME
+                2, // KNIGHT_ENDGAME
+                5, // BISHOP_MIDDLEGAME
                 2, // BISHOP_ENDGAME
                 3, // ROOK_MIDDLEGAME
                 3, // ROOK_ENDGAME
@@ -417,11 +484,11 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 5, // QUEEN_ATTACK
                 2, // ATTACKERS_NEEDED
                 7, // DANGER_SCALE
-                210, // MAX_DANGER
+                220, // MAX_DANGER
                 2, // SHELTER_PAWNS
-                7, // SHELTER_PENALTY
+                10, // SHELTER_PENALTY
                 3, // KING_MOVES
-                -4, // KING_MIDDLEGAME
+                -3, // KING_MIDDLEGAME
                 -1, // KING_ENDGAME
                 0, // KING_TROPISM_MIDDLEGAME
                 1, // KING_TROPISM_ENDGAME
@@ -431,22 +498,30 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
                 3, // PASSED_ENEMY_KING
                 6, // ISOLATED_MIDDLEGAME
                 4, // ISOLATED_ENDGAME
-                1, // DOUBLED_MIDDLEGAME
-                29, // DOUBLED_ENDGAME
+                5, // DOUBLED_MIDDLEGAME
+                27, // DOUBLED_ENDGAME
                 5, // BACKWARD_MIDDLEGAME
                 0, // BACKWARD_ENDGAME
                 5, // CONNECTED_MIDDLEGAME
                 0, // CONNECTED_ENDGAME
-                42, // ROOK_OPEN_MIDDLEGAME
+                43, // ROOK_OPEN_MIDDLEGAME
                 0, // ROOK_OPEN_ENDGAME
-                7, // ROOK_SEMI_OPEN_MIDDLEGAME
-                22, // ROOK_SEMI_OPEN_ENDGAME
-                29, // BISHOP_PAIR_MIDDLEGAME
-                53, // BISHOP_PAIR_ENDGAME
+                5, // ROOK_SEMI_OPEN_MIDDLEGAME
+                24, // ROOK_SEMI_OPEN_ENDGAME
+                30, // BISHOP_PAIR_MIDDLEGAME
+                54, // BISHOP_PAIR_ENDGAME
                 1, // CANDIDATE_MIDDLEGAME
                 0, // CANDIDATE_ENDGAME
                 0, // MAJORITY_MIDDLEGAME
-                16, // MAJORITY_ENDGAME
+                17, // MAJORITY_ENDGAME
+                53, // THREAT_PAWN_MIDDLEGAME
+                0, // THREAT_PAWN_ENDGAME
+                22, // THREAT_MINOR_MIDDLEGAME
+                0, // THREAT_MINOR_ENDGAME
+                42, // THREAT_ROOK_MIDDLEGAME
+                0, // THREAT_ROOK_ENDGAME
+                6, // HANGING_MIDDLEGAME
+                5, // HANGING_ENDGAME
             )
     }
 }

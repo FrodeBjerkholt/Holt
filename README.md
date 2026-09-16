@@ -51,8 +51,8 @@ which is how the engine's own strength gains have been measured.
 - A tapered, material-and-piece-square evaluation built on
   [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
 - A fuller evaluation adding mobility, king safety, king activity, pawn structure (passed, candidate passed,
-  isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop pair, and outside
-  pawn majorities
+  isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop pair, outside pawn
+  majorities, and threats (pieces attacked by pawns or by lesser pieces, and pieces left hanging)
 - Weights fitted to game outcomes by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method)
   rather than hand-picked
 
@@ -124,7 +124,9 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
   root, follow the approach used in Stockfish (and, for the improving-side reduction,
   [Ethereal](https://github.com/AndyGrant/Ethereal) too)
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The threat terms, pieces attacked by pawns or
+  by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
+  ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)).
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
   on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than
   generating pseudo-legal moves and filtering them.
