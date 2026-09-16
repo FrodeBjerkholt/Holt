@@ -425,9 +425,10 @@ class Suite(val records: List<EPD>) {
          * nodes out also changes how long each node takes. Late move pruning took about a quarter off the speed the
          * first time it was tried and a sixth the second, timed with each build pinned to the same cores in turn.
          *
-         * Ten million, from the run that measured improving in the reductions: four threads at twelve million took
-         * 15.1 seconds a position, which is 12.6 at ten. Four threads each given the count take as long as the first
-         * of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread alone.
+         * Twelve million, from the run that measured the king's shelter read file by file: four threads at ten million
+         * took 10.4 seconds a position, which is 12.5 at twelve. Four threads each given the count take as long as the
+         * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
+         * alone.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -437,7 +438,7 @@ class Suite(val records: List<EPD>) {
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
          * table in.
          */
-        const val DEFAULT_NODES = 10_000_000L
+        const val DEFAULT_NODES = 12_000_000L
 
         /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
         const val DEFAULT_THREADS = 4

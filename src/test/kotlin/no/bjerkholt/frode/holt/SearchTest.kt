@@ -571,9 +571,13 @@ internal class CheckExtensionTest :
  * crowded tactical one, and one where Black has no queen and nearly every node is far above any beta a sensible line
  * would set.
  *
- * What it saves is added up over all of them. What one search of one position to one depth visits swings with whatever
- * its last iteration happened to change its mind about, by more than a shortcut saves: when late move pruning came in,
- * the quiet middlegame took more nodes to eight plies with it than without it, and fewer to seven and to nine.
+ * What it saves is added up over all of them, and over [SHORTCUT_DEPTHS]. What one search of one position to one depth
+ * visits swings with whatever its last iteration happened to change its mind about, by more than a shortcut saves:
+ * when late move pruning came in, the quiet middlegame took more nodes to eight plies with it than without it, and
+ * fewer to seven and to nine. Four positions to one depth are not enough either: the extra reduction for a side that
+ * is not improving costs the four together 8 percent more nodes to eight plies and saves them 27 percent to ten, and
+ * an evaluation that was tried and put back made SEE pruning and improving a cost to eight plies as well. Added up
+ * over four depths as well as four positions, every shortcut saves, futility pruning least at 12 percent.
  */
 private val SHORTCUT_POSITIONS =
     listOf(
@@ -582,6 +586,13 @@ private val SHORTCUT_POSITIONS =
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
         "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
     )
+
+/** The depths a shortcut's saving is added up over, as well as over [SHORTCUT_POSITIONS]. */
+private val SHORTCUT_DEPTHS = 7..10
+
+/** The nodes [search] visits to each of [SHORTCUT_DEPTHS] in each of [SHORTCUT_POSITIONS], added up. */
+private fun shortcutNodes(search: (fen: String, depth: Int) -> SearchResult): Long =
+    SHORTCUT_POSITIONS.sumOf { fen -> SHORTCUT_DEPTHS.sumOf { depth -> search(fen, depth).nodes } }
 
 internal class ReverseFutilityTest :
     FunSpec({
@@ -593,7 +604,7 @@ internal class ReverseFutilityTest :
         }
 
         test("nodes far above beta are given up on rather than searched") {
-            fun nodes(reverseFutility: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, reverseFutility).nodes }
+            fun nodes(reverseFutility: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, reverseFutility) }
 
             nodes(reverseFutility = true) shouldBeLessThan nodes(reverseFutility = false)
         }
@@ -616,7 +627,7 @@ internal class LateMovePruningTest :
         }
 
         test("the late quiet moves near the horizon are left out rather than searched") {
-            fun nodes(lateMovePruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, lateMovePruning).nodes }
+            fun nodes(lateMovePruning: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, lateMovePruning) }
 
             nodes(lateMovePruning = true) shouldBeLessThan nodes(lateMovePruning = false)
         }
@@ -647,7 +658,7 @@ internal class FutilityPruningTest :
         }
 
         test("quiet moves that cannot reach alpha are left out rather than searched") {
-            fun nodes(futilityPruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, futilityPruning).nodes }
+            fun nodes(futilityPruning: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, futilityPruning) }
 
             nodes(futilityPruning = true) shouldBeLessThan nodes(futilityPruning = false)
         }
@@ -724,7 +735,7 @@ internal class SeePruningTest :
         }
 
         test("moves that give material away near the horizon are left out rather than searched") {
-            fun nodes(seePruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, seePruning).nodes }
+            fun nodes(seePruning: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, seePruning) }
 
             nodes(seePruning = true) shouldBeLessThan nodes(seePruning = false)
         }
@@ -774,7 +785,7 @@ internal class ImprovingTest :
         }
 
         test("knowing whether a side is improving prunes more than not knowing") {
-            fun nodes(trackImproving: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, trackImproving).nodes }
+            fun nodes(trackImproving: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, trackImproving) }
 
             nodes(trackImproving = true) shouldBeLessThan nodes(trackImproving = false)
         }
@@ -797,11 +808,9 @@ internal class ImprovingReductionTest :
         }
 
         test("reducing the quiet moves of a side that is not improving further costs fewer nodes") {
-            // Ten plies rather than the eight the other shortcuts are measured at: to eight the
-            // extra ply happens to cost these positions more nodes than it saves, and to seven,
-            // nine, ten and eleven it saves 2, 15, 27 and 36 percent.
-            fun nodes(improvingReductions: Boolean) =
-                SHORTCUT_POSITIONS.sumOf { search(it, 10, improvingReductions).nodes }
+            fun nodes(improvingReductions: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, improvingReductions)
+            }
 
             nodes(improvingReductions = true) shouldBeLessThan nodes(improvingReductions = false)
         }
