@@ -148,6 +148,11 @@ class Search(
     /** Turning this off searches every move however much its exchange gives away. See [givesTooMuchAway]. */
     private val seePruning: Boolean = true,
     /**
+     * Turning this off prunes the same whether or not the side to move is doing better than at its previous move. See
+     * [isImproving].
+     */
+    private val trackImproving: Boolean = true,
+    /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
      *
@@ -207,6 +212,12 @@ class Search(
      * [ContinuationHistory.NONE] for a null move.
      */
     private val played = IntArray(MAX_PLY + 1)
+
+    /**
+     * The static evaluation of each node on the way down to the one being searched, from the point of view of the side
+     * to move there, or [NO_STATIC_EVAL] for a node in check. See [isImproving].
+     */
+    private val staticEvals = IntArray(MAX_PLY + 1)
 
     private val prober = tablebases?.let { SyzygyProbe(it, position) }
 
@@ -481,6 +492,11 @@ class Search(
         picker.reset(transpositionMove = previousBest)
         rootDepth = depth
 
+        // For the nodes two plies down to measure themselves against. See [isImproving].
+        if (pruning && trackImproving) {
+            staticEvals[0] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
+        }
+
         var alpha = originalAlpha
         var bestMove = Move.NONE
         var bestScore = -INFINITE
@@ -621,11 +637,18 @@ class Search(
         // not to matter. Every other node here was asked a yes or no question.
         val principal = beta - originalAlpha > 1
 
-        // Worked out once, for the shortcuts below that judge a node by it, and only at the nodes
-        // they are allowed at. Nought everywhere else, where nothing reads it.
-        val staticEval = if (pruning && !principal && !inCheck && !verifying) evaluate() else 0
+        // Worked out once, for the shortcuts below that judge a node by it and for the nodes two
+        // plies down that measure themselves against it. Nought where neither needs it. A search
+        // asking whether a move stands alone is on the same board as the node that asks it, and
+        // leaves what that node wrote down where it is.
+        val staticEval = if (pruning && !inCheck && !verifying && (!principal || trackImproving)) evaluate() else 0
 
-        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, staticEval)) return staticEval
+        if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
+
+        // Whether the side to move is doing better than at its previous move. See [isImproving].
+        val improving = isImproving(ply, inCheck)
+
+        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, staticEval, improving)) return staticEval
 
         if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, staticEval)) {
             val reduction = NULL_MOVE_REDUCTION + depth / 6
@@ -659,7 +682,7 @@ class Search(
         var searched = 0
 
         // How many moves go by before the quiet ones stop being searched. See [lateMoveLimit].
-        val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying)
+        val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying, improving)
 
         // The most a quiet move can be hoped to bring this node. See [futilityValue].
         val futility = futilityValue(depth, alpha, principal, inCheck, verifying, staticEval)
@@ -691,9 +714,8 @@ class Search(
             }
 
             // A move whose exchange gives away more than the plies left can hope to win back is
-            // left
-            // out as well, a capture as much as a quiet move, on the same terms: never a check or a
-            // killer, and not while everything searched so far loses outright.
+            // left out as well, a capture as much as a quiet move, on the same terms: never a check
+            // or a killer, and not while everything searched so far loses outright.
             if (
                 exchangesPruned &&
                     !checking &&
@@ -981,6 +1003,26 @@ class Search(
     }
 
     /**
+     * Whether the side to move at [ply] is improving: whether its static evaluation stands higher than it did at its
+     * previous move, two plies up.
+     *
+     * An evaluation on its way up is likelier to stay up, and a position that is getting no better is less likely to
+     * be turned round by a quiet move from late in the list. So an improving side is trusted with a lead on a smaller
+     * margin by [reverseFutilityCut], and a side that is not improving stops searching its quiet moves sooner in
+     * [lateMoveLimit], both as Stockfish has them. See [hasImproved] for what is measured against what.
+     *
+     * Never improving in check, where the evaluation says little, and never where the search is not keeping track.
+     */
+    private fun isImproving(ply: Int, inCheck: Boolean): Boolean {
+        if (!pruning || !trackImproving || inCheck) return false
+
+        val before = if (ply >= 2) staticEvals[ply - 2] else NO_STATIC_EVAL
+        val longBefore = if (ply >= 4) staticEvals[ply - 4] else NO_STATIC_EVAL
+
+        return hasImproved(staticEvals[ply], before, longBefore)
+    }
+
+    /**
      * Whether this node can be given up on from its evaluation alone: reverse futility pruning, sometimes called a
      * static null move.
      *
@@ -988,7 +1030,8 @@ class Search(
      * after losing a margin for every ply left is not going to fall below beta in those few plies either. Only a bad
      * move could take it there, and the side to move is not obliged to play one. So the evaluation is taken as the
      * answer and the moves are never searched. The margin grows with the plies left, since a deeper search has more
-     * room to find what the evaluation cannot see.
+     * room to find what the evaluation cannot see. A side that is [improving][isImproving] is allowed a ply less of
+     * margin, since an evaluation on its way up is likelier to stay above beta than one on its way down.
      *
      * Only off the principal variation; never in check, where the evaluation of a position under attack says little;
      * never while a move's uniqueness is being checked; and never against a mate or tablebase score, which no margin
@@ -1001,11 +1044,14 @@ class Search(
         inCheck: Boolean,
         verifying: Boolean,
         staticEval: Int,
+        improving: Boolean,
     ): Boolean {
         if (!pruning || !reverseFutility || principal || inCheck || verifying) return false
         if (depth > REVERSE_FUTILITY_MAX_DEPTH || isDecisive(beta)) return false
 
-        return staticEval - REVERSE_FUTILITY_MARGIN * depth >= beta
+        val plies = if (trackImproving && improving) depth - 1 else depth
+
+        return staticEval - REVERSE_FUTILITY_MARGIN * plies >= beta
     }
 
     /**
@@ -1017,17 +1063,27 @@ class Search(
      * highest. A quiet move further down than that has too little depth left to show it was better after all, and the
      * reductions would take most of what it had. So once enough moves have been searched, the rest of the quiet ones
      * are left out. How many is enough grows with the square of the plies left, since a deeper node leaves a late move
-     * more room to matter. Captures, checks and killers are searched wherever in the list they come.
+     * more room to matter. Captures, checks and killers are searched wherever in the list they come. A side that is
+     * not [improving][isImproving] stops after half as many, since a position getting no better is less likely to be
+     * turned round by a quiet move from late in the list.
      *
      * Only off the principal variation; never in check, where every legal move is an answer to the check; never while
      * a move's uniqueness is being checked; and never for a side with nothing but pawns, where the quiet moves are the
      * whole game. Anywhere it does not apply, the answer is a count no node reaches.
      */
-    private fun lateMoveLimit(depth: Int, principal: Boolean, inCheck: Boolean, verifying: Boolean): Int {
+    private fun lateMoveLimit(
+        depth: Int,
+        principal: Boolean,
+        inCheck: Boolean,
+        verifying: Boolean,
+        improving: Boolean,
+    ): Int {
         if (!pruning || !lateMovePruning || principal || inCheck || verifying) return NO_LATE_MOVE_LIMIT
         if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !sideHasPieces()) return NO_LATE_MOVE_LIMIT
 
-        return LATE_MOVE_PRUNING_BASE + depth * depth
+        val limit = LATE_MOVE_PRUNING_BASE + depth * depth
+
+        return if (trackImproving && !improving) limit / 2 else limit
     }
 
     /**
@@ -1216,6 +1272,24 @@ class Search(
 
         /** What [lateMoveLimit] answers where it does not apply: a count of moves no node reaches. */
         private const val NO_LATE_MOVE_LIMIT = Int.MAX_VALUE
+
+        /** The static evaluation of a node in check, which has none worth measuring anything against. */
+        const val NO_STATIC_EVAL = Int.MIN_VALUE
+
+        /**
+         * Whether a side whose static evaluation is [now] is improving, given what it was at its previous move,
+         * [before], and at the move before that, [longBefore]. Either may be [NO_STATIC_EVAL], for a move made in
+         * check or one from before the root.
+         *
+         * Measured against the previous move where there is one to measure against, else against the one before it.
+         * Where there is neither, the side is taken to be improving, as Stockfish takes it.
+         */
+        fun hasImproved(now: Int, before: Int, longBefore: Int): Boolean =
+            when {
+                before != NO_STATIC_EVAL -> now > before
+                longBefore != NO_STATIC_EVAL -> now > longBefore
+                else -> true
+            }
 
         /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
         const val FUTILITY_MAX_DEPTH = 3

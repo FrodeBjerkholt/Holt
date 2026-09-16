@@ -734,3 +734,45 @@ internal class SeePruningTest :
             search(fen, 10, seePruning = true).nodes shouldEqual search(fen, 10, seePruning = false).nodes
         }
     })
+
+internal class ImprovingTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, trackImproving: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, trackImproving = trackImproving).search(depth)
+        }
+
+        test("a side is improving when its evaluation has risen since its previous move, and not otherwise") {
+            Search.hasImproved(now = 30, before = 20, longBefore = 50) shouldEqual true
+            Search.hasImproved(now = 20, before = 20, longBefore = 0) shouldEqual false
+            Search.hasImproved(now = 10, before = 20, longBefore = 0) shouldEqual false
+        }
+
+        test("a previous move made in check is passed over for the one before it") {
+            Search.hasImproved(now = 30, before = Search.NO_STATIC_EVAL, longBefore = 20) shouldEqual true
+            Search.hasImproved(now = 10, before = Search.NO_STATIC_EVAL, longBefore = 20) shouldEqual false
+        }
+
+        test("a side with nothing to measure itself against is taken to be improving") {
+            Search.hasImproved(
+                now = -500,
+                before = Search.NO_STATIC_EVAL,
+                longBefore = Search.NO_STATIC_EVAL,
+            ) shouldEqual true
+        }
+
+        test("knowing whether a side is improving prunes more than not knowing") {
+            fun nodes(trackImproving: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, trackImproving).nodes }
+
+            nodes(trackImproving = true) shouldBeLessThan nodes(trackImproving = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, trackImproving = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
