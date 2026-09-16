@@ -310,6 +310,7 @@ class Suite(val records: List<EPD>) {
         futilityPruning: Boolean = true,
         continuationHistory: Boolean = true,
         historyReductions: Boolean = true,
+        seePruning: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -370,6 +371,7 @@ class Suite(val records: List<EPD>) {
                             futilityPruning = futilityPruning,
                             continuationHistory = continuationHistory,
                             historyReductions = historyReductions,
+                            seePruning = seePruning,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -419,10 +421,9 @@ class Suite(val records: List<EPD>) {
          * nodes out also changes how long each node takes. Late move pruning took about a quarter off the speed the
          * first time it was tried and a sixth the second, timed with each build pinned to the same cores in turn.
          *
-         * Fifteen million, from the run that measured late move pruning the second time: four threads at eighteen
-         * million took 15.3 seconds a position, which is 13 at fifteen. Four threads each given the count take as long
-         * as the first of them takes to reach it, and on this laptop each of four runs a good deal slower than one
-         * thread alone.
+         * Fourteen million, from the run that measured SEE pruning: four threads at fifteen million took 13.1 seconds
+         * a position, which is 12 at fourteen. Four threads each given the count take as long as the first of them
+         * takes to reach it, and on this laptop each of four runs a good deal slower than one thread alone.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -432,7 +433,7 @@ class Suite(val records: List<EPD>) {
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
          * table in.
          */
-        const val DEFAULT_NODES = 15_000_000L
+        const val DEFAULT_NODES = 14_000_000L
 
         /** Threads a run searches on when not told otherwise, which is how ERET is run. See [DEFAULT_NODES]. */
         const val DEFAULT_THREADS = 4
@@ -537,7 +538,8 @@ class Suite(val records: List<EPD>) {
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
  * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off,
  * `nolmp` turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking
- * what was played before them and `nohistred` reduces them without asking their history.
+ * what was played before them, `nohistred` reduces them without asking their history and `nosee` searches moves
+ * however much they give away.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
@@ -554,6 +556,7 @@ fun main(args: Array<String>) {
             NO_FUTILITY_PRUNING,
             NO_CONTINUATION,
             NO_HISTORY_REDUCTIONS,
+            NO_SEE_PRUNING,
         )
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
@@ -590,6 +593,7 @@ fun main(args: Array<String>) {
     if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
     if (args.contains(NO_CONTINUATION)) println("no continuation history")
     if (args.contains(NO_HISTORY_REDUCTIONS)) println("reductions without history")
+    if (args.contains(NO_SEE_PRUNING)) println("no SEE pruning")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -610,6 +614,7 @@ fun main(args: Array<String>) {
             futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
             continuationHistory = !args.contains(NO_CONTINUATION),
             historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
+            seePruning = !args.contains(NO_SEE_PRUNING),
         ) {
             println(it)
         }
@@ -662,3 +667,5 @@ private const val NO_FUTILITY_PRUNING = "nofp"
 private const val NO_CONTINUATION = "nocont"
 
 private const val NO_HISTORY_REDUCTIONS = "nohistred"
+
+private const val NO_SEE_PRUNING = "nosee"

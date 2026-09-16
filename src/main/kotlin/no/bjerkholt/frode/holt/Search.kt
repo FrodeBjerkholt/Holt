@@ -143,6 +143,8 @@ class Search(
      * what the history tables make of it. See [lateMoveReduction].
      */
     private val historyReductions: Boolean = true,
+    /** Turning this off searches every move however much its exchange gives away. See [givesTooMuchAway]. */
+    private val seePruning: Boolean = true,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -660,6 +662,9 @@ class Search(
         // The most a quiet move can be hoped to bring this node. See [futilityValue].
         val futility = futilityValue(depth, alpha, principal, inCheck, verifying, staticEval)
 
+        // Whether a move giving material away may be passed over here. See [givesTooMuchAway].
+        val exchangesPruned = seePruningAllowed(depth, principal, inCheck, verifying)
+
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
@@ -681,6 +686,20 @@ class Search(
                     bestScore = maxOf(bestScore, futility)
                     continue
                 }
+            }
+
+            // A move whose exchange gives away more than the plies left can hope to win back is
+            // left
+            // out as well, a capture as much as a quiet move, on the same terms: never a check or a
+            // killer, and not while everything searched so far loses outright.
+            if (
+                exchangesPruned &&
+                    !checking &&
+                    !picker.isKiller(move) &&
+                    bestScore > -LONGEST_TABLEBASE_WIN &&
+                    givesTooMuchAway(move, quiet, depth)
+            ) {
+                continue
             }
 
             if (quiet && !verifying) rememberQuiet(ply, move)
@@ -1039,6 +1058,40 @@ class Search(
     }
 
     /**
+     * Whether this node may pass over moves that give material away: SEE pruning, after the static exchange evaluation
+     * it rests on.
+     *
+     * Only off the principal variation; never in check, where the moves are answers to the check rather than offers;
+     * never while a move's uniqueness is being checked; never for a side with nothing but pawns; and only within
+     * [SEE_PRUNING_MAX_DEPTH] plies of the horizon, where there is too little search left for a sacrifice to be shown
+     * to pay.
+     */
+    private fun seePruningAllowed(depth: Int, principal: Boolean, inCheck: Boolean, verifying: Boolean): Boolean =
+        pruning &&
+            seePruning &&
+            !principal &&
+            !inCheck &&
+            !verifying &&
+            depth <= SEE_PRUNING_MAX_DEPTH &&
+            sideHasPieces()
+
+    /**
+     * Whether [move] gives away more material than a node with [depth] plies left can hope to win back.
+     *
+     * The exchange on the square the move goes to is played out, and a move that comes out of it further behind than
+     * the margin is not searched. A quiet move is allowed [SEE_QUIET_MARGIN] for the square of the plies left, and a
+     * capture [SEE_CAPTURE_MARGIN] for each: a quiet move standing a piece where it can be taken for nothing is rarely
+     * the point of anything, while a capture that loses on the exchange may still be breaking something open, so
+     * captures are given more room close to the horizon and quiet moves more further from it. Castling, en passant and
+     * promotions count as an even trade to the exchange evaluation, and so are never left out here.
+     */
+    private fun givesTooMuchAway(move: Move, quiet: Boolean, depth: Int): Boolean {
+        val margin = if (quiet) SEE_QUIET_MARGIN * depth * depth else SEE_CAPTURE_MARGIN * depth
+
+        return !(if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, -margin)
+    }
+
+    /**
      * How much to shave off a late quiet move.
      *
      * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
@@ -1173,6 +1226,15 @@ class Search(
 
         /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
         private const val NO_FUTILITY_VALUE = Int.MAX_VALUE
+
+        /** The most plies a node may have left and still pass over moves that give material away. */
+        const val SEE_PRUNING_MAX_DEPTH = 6
+
+        /** Centipawns a capture may lose on its exchange for every ply left and still be searched. */
+        const val SEE_CAPTURE_MARGIN = 100
+
+        /** Centipawns a quiet move may lose on its exchange for the square of the plies left and still be searched. */
+        const val SEE_QUIET_MARGIN = 20
 
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3

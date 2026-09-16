@@ -703,3 +703,34 @@ internal class LateMoveReductionTest :
             Search.lateMoveReduction(depth = 4, searched = 60, history = -3 * Search.HISTORY_PER_PLY) shouldEqual 2
         }
     })
+
+internal class SeePruningTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, seePruning: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, seePruning = seePruning).search(depth)
+        }
+
+        test("moves that give material away near the horizon are left out rather than searched") {
+            fun nodes(seePruning: Boolean) = SHORTCUT_POSITIONS.sumOf { search(it, 8, seePruning).nodes }
+
+            nodes(seePruning = true) shouldBeLessThan nodes(seePruning = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, seePruning = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so nothing is left out
+            // and the two searches are the same search.
+            val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
+
+            search(fen, 10, seePruning = true).nodes shouldEqual search(fen, 10, seePruning = false).nodes
+        }
+    })
