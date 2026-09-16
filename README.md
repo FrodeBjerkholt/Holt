@@ -1,2 +1,143 @@
 # Holt
-Holt chess engine
+
+Holt is a [UCI](https://en.wikipedia.org/wiki/Universal_Chess_Interface) chess engine written in Kotlin by
+[Frode Bjerkholt](https://github.com/FrodeBjerkholt).
+
+It has no GUI of its own: point a UCI-compatible chess GUI (e.g. [Arena](http://www.playwitharena.de/),
+[CuteChess](https://cutechess.com/), [Banksia](https://banksiagui.com/)) at the built jar, or run it directly from a
+terminal and talk UCI to it by hand.
+
+## Features
+
+### Search
+
+- Iterative deepening with [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows)
+- Negamax alpha-beta search with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search)
+- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) at the leaves
+- A shared [transposition table](https://www.chessprogramming.org/Transposition_Table) with lockless synchronization
+  for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
+  entries
+- [Null-move pruning](https://www.chessprogramming.org/Null_Move_Pruning)
+- [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning)
+- [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
+- [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
+  [late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), scaled by move history and by
+  whether the side to move is "improving"
+- Pruning and reductions of bad captures and losing quiet moves driven by
+  [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation)
+- Check extensions and singular extensions with multi-cut
+- [ProbCut](https://www.chessprogramming.org/ProbCut)
+- [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
+- [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
+  and choose the best move at the root
+
+Most of these can be switched off individually from the command line (see [`Suite`](#test-suites--tuning) below),
+which is how the engine's own strength gains have been measured.
+
+### Move ordering
+
+- Transposition table move first
+- Winning captures ordered by victim then attacker value, gated by SEE
+- Two killer moves per ply
+- [History heuristic](https://www.chessprogramming.org/History_Heuristic) and continuation ("counter-move") history
+  for ordering the remaining quiet moves
+- Losing captures last
+
+### Evaluation
+
+- A tapered, material-and-piece-square evaluation built on
+  [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
+- A fuller evaluation adding mobility, king safety, king activity, pawn structure (passed, candidate passed,
+  isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop pair, and outside
+  pawn majorities
+- Weights fitted to game outcomes by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method)
+  rather than hand-picked
+
+### Board representation
+
+- [Bitboards](https://www.chessprogramming.org/Bitboards) with [magic bitboard](https://www.chessprogramming.org/Magic_Bitboards)
+  move generation for sliding pieces, with magic numbers found at startup
+- Incrementally updated [Zobrist hashing](https://www.chessprogramming.org/Zobrist_Hashing), compatible with the
+  [Polyglot](http://hgm.nubati.net/book_format.html) key format
+- Incrementally updated piece-square and pawn-structure scores
+
+### UCI protocol and tooling
+
+- `Hash`, `Threads`, `Clear Hash`, and `SyzygyPath` UCI options
+- `perft` and full-position perft for move generator verification
+- FEN and [EPD](https://www.chessprogramming.org/Extended_Position_Description) reading and writing, and a SAN
+  parser for interpreting EPD best/avoid-move fields
+
+### Test suites & tuning
+
+- A command-line test-suite runner (`Suite`) that plays a fixed node budget per position and scores results against
+  three published EPD suites bundled in `src/test/resources`: the
+  [Eigenmann Rapid Engine Test (ERET)](https://www.sp-cc.de/eret.htm), the
+  [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
+  Dann Corbit's Silent But Deadly (SBD) suite
+- The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
+  `noimp`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
+- A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
+  in `Weights.kt` to labelled game positions by coordinate descent
+
+## Building and running
+
+Holt is built with Maven and requires JDK 25.
+
+```bash
+mvn package
+```
+
+This produces a shaded jar under `target/` containing the engine and its Kotlin runtime, which any UCI GUI can run
+directly, or which can be driven by hand over stdin/stdout:
+
+```bash
+java -jar target/holt-DEV-SNAPSHOT.jar
+```
+
+## License
+
+Holt is free software, licensed under the [GNU General Public License v3.0](LICENSE) or (at your option) any later
+version. See the [`LICENSE`](LICENSE) file for the full text.
+
+## Credits
+
+Holt's own search, evaluation, and board representation code is original, but it builds on published chess
+programming techniques and a few pieces of data and code from elsewhere in the chess programming community. In the
+spirit of the GPL's requirement to credit and preserve notices on work you build on, and simply because it is owed:
+
+- **[Ronald Friederich](https://www.chessprogramming.org/PeSTO)** — the piece-square tables used by `PestoEvaluator`
+  are [PeSTO](https://www.chessprogramming.org/PeSTO)'s, arrived at by tuning rather than by hand
+  ([`PestoEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/PestoEvaluator.kt)).
+- **[Peter Österlund](https://www.chessprogramming.org/Texel%27s_Tuning_Method)** — the evaluation tuner
+  (`Tuner.kt`) implements the tuning method from his engine Texel: fit weights by minimizing the mean-square error
+  between a sigmoid of the static evaluation and each position's game result
+  ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
+- **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** — `Move`'s compact 16-bit encoding is
+  based on [Stockfish's `Move` type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
+  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale late
+  move pruning and reductions, and probing endgame tablebases no deeper than the root, follow the approach used in
+  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal) too)
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+- **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing (`Syzygy.kt`) follows the Syzygy
+  tablebase file format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp`
+  ([`Syzygy.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Syzygy.kt)).
+- **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
+  technique, in the form modern engines use it
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+- **[Fabien Letouzey](http://hgm.nubati.net/book_format.html) and the Polyglot project** — Zobrist hashing follows
+  the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible
+  ([`Zobrist.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Zobrist.kt)).
+- **[Dan Eigenmann](https://www.sp-cc.de/eret.htm)** — the Eigenmann Rapid Engine Test (`eret.epd`) is bundled and
+  used as the default test suite for benchmarking search changes.
+- **Dann Corbit and Swaminathan Natarajan** — the [Strategic Test Suite](https://github.com/fsmosca/STS-Rating)
+  (`sts.epd`) is bundled and used to measure positional understanding, and the suite runner's STS-Rating Elo
+  estimate follows the regression published alongside that suite.
+- **Dann Corbit** — the Silent But Deadly suite (`sbd.epd`) is bundled and used as a quiet-position test set.
+- **[Stefan Meyer-Kahlen](https://www.shredderchess.com/)** — Holt implements the
+  [Universal Chess Interface](https://www.chessprogramming.org/UCI) protocol he specified for Shredder; a copy of
+  that specification is kept in [`engine-interface.txt`](engine-interface.txt) for reference.
+- The wider [Chess Programming Wiki](https://www.chessprogramming.org/) community, whose write-ups of the
+  techniques linked throughout this README document decades of collected engine-building knowledge.
+
+If you believe something here is misattributed or missing a credit it deserves, please open an issue.
