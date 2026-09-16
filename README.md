@@ -18,15 +18,18 @@ terminal and talk UCI to it by hand.
   for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
   entries
 - [Null-move pruning](https://www.chessprogramming.org/Null_Move_Pruning)
-- [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning)
+- [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning), trusting
+  a side that is "improving" (its static evaluation higher than at its previous move) with a ply less of margin
 - [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
-- [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
-  [late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), scaled by move history and by
-  whether the side to move is "improving"
-- Pruning and reductions of bad captures and losing quiet moves driven by
-  [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation)
+- [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), stopping after half
+  as many quiet moves for a side that is not improving
+- [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), worked out in fractions of a ply:
+  less for a quiet move with a good history, and a ply more for a side that is not improving
+- Pruning of captures and quiet moves that lose material, judged by
+  [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
+  and in the quiescence search
 - Check extensions and singular extensions with multi-cut
-- [ProbCut](https://www.chessprogramming.org/ProbCut)
+- [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
 - [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
   and choose the best move at the root
@@ -78,7 +81,7 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
+  `noimp`, `noimpred`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` to labelled game positions by coordinate descent
 
@@ -117,9 +120,10 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
 - **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** — `Move`'s compact 16-bit encoding is
   based on [Stockfish's `Move` type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
-  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale late
-  move pruning and reductions, and probing endgame tablebases no deeper than the root, follow the approach used in
-  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal) too)
+  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale reverse
+  futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
+  root, follow the approach used in Stockfish (and, for the improving-side reduction,
+  [Ethereal](https://github.com/AndyGrant/Ethereal) too)
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
   on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than

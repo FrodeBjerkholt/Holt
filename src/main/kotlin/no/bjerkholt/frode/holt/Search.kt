@@ -148,10 +148,15 @@ class Search(
     /** Turning this off searches every move however much its exchange gives away. See [givesTooMuchAway]. */
     private val seePruning: Boolean = true,
     /**
-     * Turning this off prunes the same whether or not the side to move is doing better than at its previous move. See
-     * [isImproving].
+     * Turning this off prunes and reduces the same whether or not the side to move is doing better than at its
+     * previous move. See [isImproving].
      */
     private val trackImproving: Boolean = true,
+    /**
+     * Turning this off reduces a quiet move the same whether or not the side to move is improving, while the pruning
+     * still asks. See [lateMoveReduction].
+     */
+    private val improvingReductions: Boolean = true,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -739,7 +744,7 @@ class Search(
             // worth one more ply of looking, not two.
             val extension = maxOf(singularExtension, checkExtensionFor(move, checking, ply))
 
-            val reduction = reductionFor(move, ply, depth, searched, quiet, inCheck, checking)
+            val reduction = reductionFor(move, ply, depth, searched, quiet, inCheck, checking, improving)
 
             played[ply] = contextOf(move)
             position.make(move)
@@ -1009,7 +1014,8 @@ class Search(
      * An evaluation on its way up is likelier to stay up, and a position that is getting no better is less likely to
      * be turned round by a quiet move from late in the list. So an improving side is trusted with a lead on a smaller
      * margin by [reverseFutilityCut], and a side that is not improving stops searching its quiet moves sooner in
-     * [lateMoveLimit], both as Stockfish has them. See [hasImproved] for what is measured against what.
+     * [lateMoveLimit] and has the ones it does search reduced further by [lateMoveReduction], all as Stockfish has
+     * them. See [hasImproved] for what is measured against what.
      *
      * Never improving in check, where the evaluation says little, and never where the search is not keeping track.
      */
@@ -1153,7 +1159,7 @@ class Search(
      * How much to shave off a late quiet move.
      *
      * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
-     * answering or giving check, and the first few moves are searched in full.
+     * answering or giving check, and the first few moves are searched in full. See [lateMoveReduction] for the rest.
      */
     private fun reductionFor(
         move: Move,
@@ -1163,11 +1169,19 @@ class Search(
         quiet: Boolean,
         inCheck: Boolean,
         checking: Boolean,
+        improving: Boolean,
     ): Int {
         if (!pruning || !quiet || inCheck || checking) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
-        return lateMoveReduction(depth, searched, if (historyReductions) quietHistory(move, ply) else 0)
+        return lateMoveReduction(
+            depth,
+            searched,
+            history = if (historyReductions) quietHistory(move, ply) else 0,
+            // Where the search is not to tell the two apart, every side is reduced as one that is
+            // improving, which is as it was before anything asked.
+            improving = improving || !trackImproving || !improvingReductions,
+        )
     }
 
     /**
@@ -1428,7 +1442,7 @@ class Search(
 
         /**
          * How many plies to take off a quiet move that comes [searched] moves into a node with [depth] plies left,
-         * when the history tables add up to [history] for it.
+         * when the history tables add up to [history] for it and its side is [improving] or not.
          *
          * The reduction [REDUCTIONS] gives for the depth and the place in the list, less a ply for every
          * [HISTORY_PER_PLY] of history: a move that has been cutting off in positions like this one is searched nearer
@@ -1436,15 +1450,19 @@ class Search(
          * rounded down, so that history too slight to be worth a ply can still tip a reduction over the edge of one.
          * With no history at all it is the reduction the table gives.
          *
+         * A side that is not improving has a ply more taken off, as in Stockfish and Ethereal, for the reason late
+         * move pruning gives it fewer moves: a position getting no better is less likely to be turned round by a quiet
+         * move from late in the list. The ply goes in before the rounding, alongside the history.
+         *
          * Never below nothing, and never so deep that the move lands in the quiescence search, which would skip the
          * rest of the depth rather than shorten it.
          */
-        fun lateMoveReduction(depth: Int, searched: Int, history: Int): Int {
+        fun lateMoveReduction(depth: Int, searched: Int, history: Int, improving: Boolean = true): Int {
             if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
             val scaled =
                 REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)] -
-                    history * REDUCTION_SCALE / HISTORY_PER_PLY
+                    history * REDUCTION_SCALE / HISTORY_PER_PLY + (if (improving) 0 else REDUCTION_SCALE)
 
             return (scaled / REDUCTION_SCALE).coerceIn(0, depth - 2)
         }
