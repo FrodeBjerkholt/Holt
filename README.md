@@ -57,6 +57,8 @@ which is how the engine's own strength gains have been measured.
 
 - [Bitboards](https://www.chessprogramming.org/Bitboards) with [magic bitboard](https://www.chessprogramming.org/Magic_Bitboards)
   move generation for sliding pieces, with magic numbers found at startup
+- A fully legal move generator built directly from pin and check masks, rather than generating pseudo-legal moves
+  and filtering them
 - Incrementally updated [Zobrist hashing](https://www.chessprogramming.org/Zobrist_Hashing), compatible with the
   [Polyglot](http://hgm.nubati.net/book_format.html) key format
 - Incrementally updated piece-square and pawn-structure scores
@@ -119,6 +121,9 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   move pruning and reductions, and probing endgame tablebases no deeper than the root, follow the approach used in
   Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal) too)
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+- **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
+  on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than
+  generating pseudo-legal moves and filtering them.
 - **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing (`Syzygy.kt`) follows the Syzygy
   tablebase file format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp`
   ([`Syzygy.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Syzygy.kt)).
