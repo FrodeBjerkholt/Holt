@@ -49,6 +49,10 @@ class MoveList(maxSize: Int = MAX_MOVES, val storage: UShortArray = UShortArray(
         return Move(storage[index])
     }
 
+    operator fun set(index: Int, move: Move) {
+        storage[index] = move.data
+    }
+
     override operator fun iterator(): Iterator<Move> = Iter()
 
     override fun containsAll(elements: Collection<Move>): Boolean {

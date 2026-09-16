@@ -26,6 +26,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import kotlin.math.abs
 
 // The layouts are held once, as constants, which is what lets the compiler see through a read from
 // a mapped segment to a single load from memory.
@@ -82,7 +83,7 @@ internal object SyzygyIndex {
     fun offA1H8(square: Int): Int = rank(square) - file(square)
 
     private fun touching(first: Int, second: Int): Boolean =
-        Math.abs(rank(first) - rank(second)) <= 1 && Math.abs(file(first) - file(second)) <= 1
+        abs(rank(first) - rank(second)) <= 1 && abs(file(first) - file(second)) <= 1
 
     init {
         var code = 0
@@ -344,18 +345,22 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         var k = 0
 
         while (next < n || k == order[0] || k == order[1]) {
-            if (k == order[0]) {
-                d.groupIndex[0] = index
-                index *=
-                    if (hasPawns) SyzygyIndex.LEAD_PAWNS_SIZE[d.groupLength[0]][f]
-                    else if (hasUniquePieces) 31332L else 462L
-            } else if (k == order[1]) {
-                d.groupIndex[1] = index
-                index *= SyzygyIndex.BINOMIAL[d.groupLength[1]][48 - d.groupLength[0]]
-            } else {
-                d.groupIndex[next] = index
-                index *= SyzygyIndex.BINOMIAL[d.groupLength[next]][freeSquares]
-                freeSquares -= d.groupLength[next++]
+            when (k) {
+                order[0] -> {
+                    d.groupIndex[0] = index
+                    index *=
+                        if (hasPawns) SyzygyIndex.LEAD_PAWNS_SIZE[d.groupLength[0]][f]
+                        else if (hasUniquePieces) 31332L else 462L
+                }
+                order[1] -> {
+                    d.groupIndex[1] = index
+                    index *= SyzygyIndex.BINOMIAL[d.groupLength[1]][48 - d.groupLength[0]]
+                }
+                else -> {
+                    d.groupIndex[next] = index
+                    index *= SyzygyIndex.BINOMIAL[d.groupLength[next]][freeSquares]
+                    freeSquares -= d.groupLength[next++]
+                }
             }
 
             k++
@@ -720,7 +725,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         var best = 0xFFFF
         val moves = position.legalMoves
 
-        for (i in 0 ..< moves.size) {
+        for (i in moves.indices) {
             val move = moves[i]
             val zeroing = isCapture(move) || position.getPiece(move.from).type == PieceType.PAWN
 
@@ -750,18 +755,18 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      *
      * @return [RANKED_BY_DTZ], [RANKED_BY_WDL], or [NOT_RANKED] when the position is not in the tables.
      */
-    fun rankRootMoves(moves: UShortArray, count: Int, ranks: IntArray): Int {
+    fun rankRootMoves(moves: MoveList, count: Int, ranks: IntArray): Int {
         if (rankByDtz(moves, count, ranks)) return RANKED_BY_DTZ
         if (rankByWdl(moves, count, ranks)) return RANKED_BY_WDL
 
         return NOT_RANKED
     }
 
-    private fun rankByDtz(moves: UShortArray, count: Int, ranks: IntArray): Boolean {
+    private fun rankByDtz(moves: MoveList, count: Int, ranks: IntArray): Boolean {
         val clock = position.halfMoveClock
 
         for (i in 0 ..< count) {
-            position.make(Move(moves[i]))
+            position.make(moves[i])
 
             outcome = OK
             var distance: Int
@@ -796,9 +801,9 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         return true
     }
 
-    private fun rankByWdl(moves: UShortArray, count: Int, ranks: IntArray): Boolean {
+    private fun rankByWdl(moves: MoveList, count: Int, ranks: IntArray): Boolean {
         for (i in 0 ..< count) {
-            position.make(Move(moves[i]))
+            position.make(moves[i])
             val wdl = -probeWdl()
             position.unmake()
 

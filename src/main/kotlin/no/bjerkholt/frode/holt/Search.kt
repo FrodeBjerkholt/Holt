@@ -22,6 +22,8 @@ package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
 import kotlin.math.ln
+import no.bjerkholt.frode.holt.Search.Companion.REDUCTIONS
+import no.bjerkholt.frode.holt.Search.Companion.REDUCTION_SCALE
 
 /** What a search settled on. */
 data class SearchResult(
@@ -218,11 +220,11 @@ class Search(
 
     private var tablebaseHits = 0L
 
-    private val rootMoves = UShortArray(MoveList.MAX_MOVES)
+    private val rootMoves = MoveList(MoveList.MAX_MOVES)
     private val rootRanks = IntArray(MoveList.MAX_MOVES)
 
     /** The root moves the tables leave worth searching, or none at all where the root is not in the tables. */
-    private val allowedRootMoves = UShortArray(MoveList.MAX_MOVES)
+    private val allowedRootMoves = MoveList(MoveList.MAX_MOVES)
     private var allowedRootMoveCount = 0
 
     /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
@@ -359,7 +361,7 @@ class Search(
 
         val moves = position.legalMoves
         val count = moves.size
-        for (i in 0 ..< count) rootMoves[i] = moves[i].data
+        for (i in 0 ..< count) rootMoves[i] = moves[i]
 
         val ranking = probe.rankRootMoves(rootMoves, count, rootRanks)
         if (ranking == SyzygyProbe.NOT_RANKED) return
@@ -405,7 +407,7 @@ class Search(
         else result.copy(tablebaseHits = tablebaseHits)
 
     private fun allowedAtRoot(move: Move): Boolean {
-        for (i in 0 ..< allowedRootMoveCount) if (allowedRootMoves[i] == move.data) return true
+        for (i in 0 ..< allowedRootMoveCount) if (allowedRootMoves[i] == move) return true
         return false
     }
 
@@ -448,7 +450,7 @@ class Search(
             // position that somehow scores at the very edge of what a score can be.
             if (stopped) return result
             if (alpha == -INFINITE && beta == INFINITE) return result
-            if (result.score > alpha && result.score < beta) return result
+            if (result.score in (alpha + 1) ..< beta) return result
 
             if (result.score <= alpha) {
                 // Down, but not the whole way down: the other side comes in to meet it, so the
@@ -536,7 +538,7 @@ class Search(
 
         val score = -alphaBeta(depth, ply, -alpha - 1, -alpha, allowNull = true)
 
-        return if (score > alpha && score < beta) -alphaBeta(depth, ply, -beta, -alpha, allowNull = true) else score
+        return if (score in (alpha + 1) ..< beta) -alphaBeta(depth, ply, -beta, -alpha, allowNull = true) else score
     }
 
     private fun alphaBeta(depth: Int, ply: Int, originalAlpha: Int, beta: Int, allowNull: Boolean): Int {
