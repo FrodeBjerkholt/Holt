@@ -313,6 +313,7 @@ class Suite(val records: List<EPD>) {
         seePruning: Boolean = true,
         trackImproving: Boolean = true,
         improvingReductions: Boolean = true,
+        iterativeReductions: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -376,6 +377,7 @@ class Suite(val records: List<EPD>) {
                             seePruning = seePruning,
                             trackImproving = trackImproving,
                             improvingReductions = improvingReductions,
+                            iterativeReductions = iterativeReductions,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -544,8 +546,8 @@ class Suite(val records: List<EPD>) {
  * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off,
  * `nolmp` turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking
  * what was played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however
- * much they give away, `noimp` prunes and reduces the same whether or not a side is improving and `noimpred` only
- * reduces the same.
+ * much they give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces
+ * the same, and `noiir` searches a node the table has no move for as deep as any other.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
@@ -565,6 +567,7 @@ fun main(args: Array<String>) {
             NO_SEE_PRUNING,
             NO_IMPROVING,
             NO_IMPROVING_REDUCTIONS,
+            NO_ITERATIVE_REDUCTIONS,
         )
     val positional =
         args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
@@ -604,6 +607,7 @@ fun main(args: Array<String>) {
     if (args.contains(NO_SEE_PRUNING)) println("no SEE pruning")
     if (args.contains(NO_IMPROVING)) println("pruning and reductions blind to improving")
     if (args.contains(NO_IMPROVING_REDUCTIONS)) println("reductions blind to improving")
+    if (args.contains(NO_ITERATIVE_REDUCTIONS)) println("no internal iterative reductions")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -627,6 +631,7 @@ fun main(args: Array<String>) {
             seePruning = !args.contains(NO_SEE_PRUNING),
             trackImproving = !args.contains(NO_IMPROVING),
             improvingReductions = !args.contains(NO_IMPROVING_REDUCTIONS),
+            iterativeReductions = !args.contains(NO_ITERATIVE_REDUCTIONS),
         ) {
             println(it)
         }
@@ -685,3 +690,5 @@ private const val NO_SEE_PRUNING = "nosee"
 private const val NO_IMPROVING = "noimp"
 
 private const val NO_IMPROVING_REDUCTIONS = "noimpred"
+
+private const val NO_ITERATIVE_REDUCTIONS = "noiir"

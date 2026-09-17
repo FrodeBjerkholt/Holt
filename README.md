@@ -18,6 +18,8 @@ terminal and talk UCI to it by hand.
   for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
   entries
 - [Null-move pruning](https://www.chessprogramming.org/Null_Move_Pruning)
+- [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions): a node the
+  transposition table has no move for is searched a ply shallower, and leaves one there for the next visit
 - [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning), trusting
   a side that is "improving" (its static evaluation higher than at its previous move) with a ply less of margin
 - [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
@@ -88,7 +90,7 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
+  `noimp`, `noimpred`, `noiir`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each

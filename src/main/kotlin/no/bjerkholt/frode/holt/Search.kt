@@ -157,6 +157,8 @@ class Search(
      * still asks. See [lateMoveReduction].
      */
     private val improvingReductions: Boolean = true,
+    /** Turning this off searches a node the table has no move for as deep as any other. See [alphaBeta]. */
+    private val iterativeReductions: Boolean = true,
     /**
      * Which of a group of threads sharing one table this search is, zero being the one on its own or the one whose
      * answer is reported. See [ParallelSearch].
@@ -589,13 +591,13 @@ class Search(
         return if (score in (alpha + 1) ..< beta) -alphaBeta(depth, ply, -beta, -alpha, allowNull = true) else score
     }
 
-    private fun alphaBeta(depth: Int, ply: Int, originalAlpha: Int, beta: Int, allowNull: Boolean): Int {
+    private fun alphaBeta(wanted: Int, ply: Int, originalAlpha: Int, beta: Int, allowNull: Boolean): Int {
         if (checkStopped()) return DRAW
 
         val state = position.gameState
         if (state.finished) return terminalScore(state, ply)
 
-        if (depth <= 0) return quiescence(ply, originalAlpha, beta)
+        if (wanted <= 0) return quiescence(ply, originalAlpha, beta)
         if (ply >= MAX_PLY) return evaluate()
 
         nodes++
@@ -610,7 +612,7 @@ class Search(
         val excludedMove = Move(excluded[ply])
         val verifying = excludedMove != Move.NONE
 
-        if (!verifying && entry.present && entry.depth >= depth) {
+        if (!verifying && entry.present && entry.depth >= wanted) {
             val score = scoreFromTable(entry.score, ply)
 
             when (entry.bound) {
@@ -657,11 +659,33 @@ class Search(
                         (bound == Bound.LOWER && score >= beta) ||
                         (bound == Bound.UPPER && score <= alpha)
                 ) {
-                    table.store(key, Move.NONE, scoreToTable(score, ply), (depth + 6).coerceAtMost(MAX_PLY - 1), bound)
+                    table.store(
+                        key,
+                        Move.NONE,
+                        scoreToTable(score, ply),
+                        (wanted + 6).coerceAtMost(MAX_PLY - 1),
+                        bound,
+                    )
                     return score
                 }
             }
         }
+
+        // A node the table has no move for is a node nothing has looked at before, or not deeply
+        // enough to be remembered for it. Its moves will come out in a poorer order than most, so
+        // it is searched a ply shallower than it was asked for: the ply is not lost, since the
+        // shallower search leaves a move in the table for the next visit to begin with. Internal
+        // iterative reductions, which took over from searching such a node twice.
+        val depth =
+            if (
+                pruning &&
+                    iterativeReductions &&
+                    !verifying &&
+                    wanted >= ITERATIVE_REDUCTION_MIN_DEPTH &&
+                    (!entry.present || entry.move == Move.NONE)
+            )
+                wanted - 1
+            else wanted
 
         val inCheck = position.checkers.isNotEmpty()
 
@@ -1290,6 +1314,9 @@ class Search(
 
         const val MAX_PLY = 128
         const val MAX_QUIETS = 64
+
+        /** The fewest plies a node must have left to be searched a ply shallower for want of a table move. */
+        const val ITERATIVE_REDUCTION_MIN_DEPTH = 4
 
         const val NULL_MOVE_MIN_DEPTH = 3
         const val NULL_MOVE_REDUCTION = 2
