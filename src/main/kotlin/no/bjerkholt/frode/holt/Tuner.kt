@@ -136,7 +136,8 @@ class Tuner(private val positions: Positions, private val bounds: Array<IntRange
 }
 
 /**
- * Positions to fit against, and how the game each came from finished.
+ * Positions to fit against, and what the fit is to aim at for each: how the game it came from finished, or the
+ * expected score a stronger engine gave it. See [read].
  *
  * Held as the text they were read as rather than as boards, since a board carries a thousand plies of history and
  * calculations with it and there is no room for a hundred thousand of those. One board is loaded over and over
@@ -174,13 +175,23 @@ class Positions(private val records: List<String>, private val results: DoubleAr
         /** What the result opcode says, as the nought, half or one a fit is measured against. */
         const val RESULT = "c9"
 
+        /**
+         * The expected score a stronger engine gives the position, nought to one from white's side, which a fit can
+         * aim at in place of the result: the same answer to the same question, from something that has seen far more
+         * of the game than one result can carry. A comment opcode, as the result is, since the standard has none for
+         * it. `ce` holds a centipawn evaluation, and a centipawn means something different to every engine.
+         */
+        const val EXPECTED = "c8"
+
         private val RESULTS = mapOf("1-0" to 1.0, "0-1" to 0.0, "1/2-1/2" to 0.5)
 
         /**
          * Reads a labelled set, one record to a line, keeping the [offset]th line of every [every] so that a sample
          * can be taken without reading only the openings, and so that two sets can be taken that share no position.
+         * What each position is read with is what its [target] opcode says, [RESULT] unless asked otherwise, and a
+         * record without it is left out.
          */
-        fun read(text: String, every: Int = 1, offset: Int = 0): Positions {
+        fun read(text: String, every: Int = 1, offset: Int = 0, target: String = RESULT): Positions {
             val records = mutableListOf<String>()
             val results = mutableListOf<Double>()
             var seen = 0
@@ -191,7 +202,7 @@ class Positions(private val records: List<String>, private val results: DoubleAr
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
 
                 val epd = EPD(trimmed)
-                val result = RESULTS[epd.operand(RESULT)] ?: return@forEach
+                val result = targetOf(epd, target) ?: return@forEach
 
                 if (seen++ % every != offset) return@forEach
 
@@ -201,6 +212,11 @@ class Positions(private val records: List<String>, private val results: DoubleAr
 
             return Positions(records, results.toDoubleArray())
         }
+
+        /** What [epd] says a fit should aim at under [target], or null where it says nothing usable. */
+        private fun targetOf(epd: EPD, target: String): Double? =
+            if (target == RESULT) RESULTS[epd.operand(RESULT)]
+            else epd.operand(target)?.toDoubleOrNull()?.takeIf { it in 0.0..1.0 }
     }
 }
 
@@ -214,11 +230,19 @@ class Positions(private val records: List<String>, private val results: DoubleAr
  * Starting from `default` is what to use when a term has just been added. Everything else is already at the bottom of
  * its valley, so the walk moves the new weights and leaves the rest, and the difference in playing strength afterwards
  * is the new term's rather than a whole refit's.
+ *
+ * Two words may follow those. `hold=NAME,NAME` leaves the named weights exactly where they start. `evals` fits against
+ * the expected scores a stronger engine gave the positions, held in the [Positions.EXPECTED] opcode, rather than
+ * against how the games finished: a result is one noisy sample of what a position was worth, and a strong engine's
+ * expected score is its estimate of the same thing, so the same weights fitted to it settle in fewer positions and
+ * with less to argue about. How well the fitted weights still predict the results is printed alongside, since the
+ * results are what they are for in the end.
  */
 fun main(args: Array<String>) {
     val path = args.getOrNull(0) ?: "quiet-labeled.epd"
     val every = args.getOrNull(1)?.toIntOrNull() ?: 2
     val from = if (args.getOrNull(2) == "default") Weights.DEFAULT else Weights.HAND_SET
+    val target = if (args.contains(EVALS)) Positions.EXPECTED else Positions.RESULT
 
     // Weights to leave exactly where they start, named as in Weights.NAMES and separated by commas.
     // Fitting a term with part of it held at nothing is how one half of it is told from the other,
@@ -232,14 +256,14 @@ fun main(args: Array<String>) {
 
     if (held.isNotEmpty()) println("holding ${held.joinToString(", ") { "${Weights.NAMES[it]}=${from[it]}" }}")
 
-    println("reading $path")
+    println("reading $path, fitting to ${if (target == Positions.RESULT) "the results" else "the expected scores"}")
 
     val text = File(path).readText()
 
     // Half the positions to fit against and the other half to check the fit on. Weights better only
     // on the ones they were fitted to have learned the sample rather than the game.
-    val tuning = Positions.read(text, every, 0)
-    val holdout = Positions.read(text, every, 1)
+    val tuning = Positions.read(text, every, 0, target)
+    val holdout = Positions.read(text, every, 1, target)
 
     val tuner = Tuner(tuning, bounds)
     val checker = Tuner(holdout, bounds)
@@ -274,6 +298,21 @@ fun main(args: Array<String>) {
         "held back  ${"%.6f".format(Locale.ROOT, afterHeld)}, " +
             "down ${"%.2f".format(Locale.ROOT, 100.0 * (beforeHeld - afterHeld) / beforeHeld)}%"
     )
+
+    if (target != Positions.RESULT) {
+        // What the fit did to how well the weights predict the results themselves. Measured at the
+        // scale that suits the starting weights, so that the two numbers differ in the weights
+        // alone.
+        val results = Positions.read(text, every, 1)
+        val judge = Tuner(results, bounds)
+        val resultScale = judge.fitScale(start)
+
+        println(
+            "against the results themselves ${"%.6f".format(Locale.ROOT, judge.error(start, resultScale))} before, " +
+                "${"%.6f".format(Locale.ROOT, judge.error(tuned, resultScale))} after"
+        )
+    }
+
     println()
     println(tuned.asSource())
     println()
@@ -286,3 +325,5 @@ fun main(args: Array<String>) {
 }
 
 private const val HOLD = "hold="
+
+private const val EVALS = "evals"

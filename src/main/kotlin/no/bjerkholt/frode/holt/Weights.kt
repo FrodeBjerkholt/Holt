@@ -463,6 +463,23 @@ class Weights(private val values: IntArray = DEFAULT.copyOf()) {
          * reverse futility pruning went from saving 58 percent of the nodes to 38, and late move pruning from 35
          * to 18. A piece attacked on one ply and moved away on the next swings the evaluation by fifty either way, and
          * nothing here asks whose move it is. Threats weighed by whose move it is are the obvious thing to try next.
+         *
+         * The same weights were then fitted to a different answer. Each of the 725 thousand positions was given the
+         * expected score Stockfish 17.1 puts on it, its NNUE evaluation passed through its own win rate model, and
+         * every weight was let loose against those instead of against how the games finished; see
+         * [Positions.EXPECTED]. A result is one noisy sample of what a position was worth and a strong engine's
+         * expected score is an estimate of the same thing, so the two fits ought to agree, and mostly they did. The
+         * held back error against the expected scores came down by two thirds of a percent, from 0.028319 to 0.028138,
+         * and the weights moved by a point or two, with the threats the exception: a queen attacked by a rook went
+         * from 42 to 68, a rook or queen attacked by a minor piece from 22 to 36, a hanging piece from 6 and 5 to 18
+         * and 11, and a piece attacked by a pawn gained 18 in the endgame. A doubled pawn in the middlegame went from
+         * 5 to 13.
+         *
+         * Those weights are not the ones played. They predict the results themselves slightly worse on the held back
+         * half, 0.058893 against 0.058783, and the suites could not tell the two sets apart: the Strategic Test Suite
+         * 11267 to 11177, a t of minus 0.68, Win At Chess 291 to 290, and ERET 19 against 16 and 14 for two runs of
+         * the weights played, with the answers found no sooner. What the second answer is for is the terms still to
+         * come, small ones that a result is too noisy to weigh.
          */
         val DEFAULT =
             intArrayOf(

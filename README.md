@@ -83,7 +83,9 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
-  in `Weights.kt` to labelled game positions by coordinate descent
+  in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
+  to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
+  one is worth
 
 ## Building and running
 
@@ -126,7 +128,9 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   [Ethereal](https://github.com/AndyGrant/Ethereal) too)
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The threat terms, pieces attacked by pawns or
   by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
-  ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)).
+  ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
+  tuner can be pointed at are Stockfish 17.1's NNUE evaluation of each tuning position, passed through Stockfish's
+  own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
   on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than
   generating pseudo-legal moves and filtering them.

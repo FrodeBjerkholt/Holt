@@ -38,6 +38,15 @@ private val LABELLED =
     """
         .trimIndent()
 
+/** Three of the same, two of them with the expected score a stronger engine gave the position as well. */
+private val EVALUATED =
+    """
+    4k3/8/8/8/8/8/4P3/4K3 w - - c9 "1-0"; ce 120; c8 "0.7312";
+    4k3/4p3/8/8/8/8/8/4K3 b - - c9 "0-1"; c8 "0.25";
+    8/8/1p1k4/1P6/8/3p3P/1r4P1/5K2 w - - c9 "0-1";
+    """
+        .trimIndent()
+
 internal class WeightsTest :
     FunSpec({
         test("every weight has a name and a range it may move in") {
@@ -101,6 +110,18 @@ internal class PositionsTest :
             val positions = Positions.read("4k3/8/8/8/8/8/4P3/4K3 w - - bm e2e4; id \"no result\";")
 
             positions.size shouldEqual 0
+        }
+
+        test("a record can be read against the expected score a stronger engine gave it instead of the result") {
+            val positions = Positions.read(EVALUATED, target = Positions.EXPECTED)
+
+            positions.size shouldEqual 2
+            positions.resultAt(0) shouldEqual 0.7312
+            positions.resultAt(1) shouldEqual 0.25
+        }
+
+        test("a record without an expected score is left out of a fit against them, and its result still read") {
+            Positions.read(EVALUATED).size shouldEqual 3
         }
 
         test("two halves of a set share no position between them") {
