@@ -25,6 +25,12 @@ import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
 
+/** For every square, the squares a bishop standing on it would reach across an empty board. See [givesCheck]. */
+private val DIAGONALS_THROUGH = LongArray(64) { Square(it).bishopAttacks(Bitboard.empty).toLong() }
+
+/** For every square, the squares a rook standing on it would reach across an empty board. */
+private val LINES_THROUGH = LongArray(64) { Square(it).rookAttacks(Bitboard.empty).toLong() }
+
 interface Position : Board, MutableState {
 
     val ownSide: Side
@@ -332,6 +338,69 @@ open class DefaultPosition(
     }
 
     override fun givesCheck(move: Move): Boolean {
+        val moveType = move.type
+
+        // En passant and castling move a second piece, and are rare enough to be worked out in
+        // full.
+        if (moveType == MoveType.EN_PASSANT || moveType == MoveType.CASTLING) return givesCheckInFull(move)
+
+        val from = move.from
+        val to = move.to
+        val fromBit = from.toBitboard()
+        val toBit = to.toBitboard()
+        val king = enemySide.kingSquare
+        val diagonals = Bitboard(DIAGONALS_THROUGH[king.index])
+        val lines = Bitboard(LINES_THROUGH[king.index])
+        val occupiedAfter = (occupied xor fromBit) or toBit
+
+        // The piece that arrives, which for a promotion is not the one that left. It gives check
+        // itself only from a square that piece attacks the king from, and for a bishop, rook or
+        // queen that means a square on a line through the king, which is asked first, since it is
+        // cheap and the look along the line is not.
+        val arriving = if (moveType == MoveType.PROMOTION) move.promoteTo else getPiece(from).type
+        val onDiagonal = diagonals contains toBit
+        val onLine = lines contains toBit
+
+        val direct =
+            when (arriving) {
+                // A pawn of ours attacks the king exactly when it stands on a square an enemy pawn
+                // there would attack.
+                PieceType.PAWN -> king.pawnAttacks(enemySide.color) contains toBit
+                PieceType.KNIGHT -> king.knightMoves() contains toBit
+                PieceType.BISHOP -> onDiagonal && king.bishopAttacks(occupiedAfter) contains toBit
+                PieceType.ROOK -> onLine && king.rookAttacks(occupiedAfter) contains toBit
+                PieceType.QUEEN ->
+                    (onDiagonal && king.bishopAttacks(occupiedAfter) contains toBit) ||
+                        (onLine && king.rookAttacks(occupiedAfter) contains toBit)
+                else -> false
+            }
+
+        if (direct) return true
+
+        // What is left is a check the move uncovers, from a piece standing behind the square that
+        // was left. Nothing was giving check before the move, since the side that would have been
+        // giving it was not the side to move, so only a move off a line through the king can open
+        // one. The piece that left is not the one giving it, wherever it came to rest.
+        if (diagonals contains fromBit) {
+            val behind = ownSide.bishopsAndQueens and fromBit.inv()
+
+            if ((king.bishopAttacks(occupiedAfter) and behind).isNotEmpty()) return true
+        }
+
+        if (lines contains fromBit) {
+            val behind = ownSide.rooksAndQueens and fromBit.inv()
+
+            if ((king.rookAttacks(occupiedAfter) and behind).isNotEmpty()) return true
+        }
+
+        return false
+    }
+
+    /**
+     * [givesCheck] for any move at all, by putting every piece where the move leaves it and looking at the king from
+     * each kind of piece in turn.
+     */
+    private fun givesCheckInFull(move: Move): Boolean {
         val from = move.from
         val to = move.to
         val fromBit = from.toBitboard()

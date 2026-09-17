@@ -852,8 +852,15 @@ class DefaultEvaluator(
             if (!freedomPlayed) 0
             else (king.kingMoves() and (side.pieces or enemyPawnAttacks).inv()).countOneBits() - kingMoves
 
+        // A pawn so many king moves away counts for the furthest less that many, which is once for
+        // every ring around the king it lies within, out to the last ring but one. Counting the
+        // pawns inside each ring is the same sum without a walk over the pawns.
         var near = 0
-        if (tropismPlayed) pawns.forEachSquare { near += FURTHEST - king.distanceTo(it) }
+        if (tropismPlayed) {
+            val rings = king.index * RINGS
+
+            for (ring in 0 ..< RINGS) near += (pawns and WITHIN[rings + ring]).countOneBits()
+        }
 
         return Phased.of(
             free * kingMiddlegame + near * kingTropismMiddlegame,
@@ -892,5 +899,26 @@ class DefaultEvaluator(
          * instead of a penalty for existing, so that a side with no pawns left scores nothing either way.
          */
         const val FURTHEST = 7
+
+        /** The rings around a king that nearness is counted in: one to [FURTHEST] less one king moves away. */
+        const val RINGS = FURTHEST - 1
+
+        /**
+         * For every square, the squares within one king move of it, within two, and so on to [RINGS], the square
+         * itself left out: [RINGS] bitboards a square, one after another.
+         */
+        val WITHIN =
+            LongArray(64 * RINGS) { index ->
+                val centre = Square(index / RINGS)
+                val reach = index % RINGS + 1
+                var squares = 0L
+
+                for (other in 0 ..< 64) {
+                    if (other != centre.index && centre.distanceTo(Square(other)) <= reach)
+                        squares = squares or (1L shl other)
+                }
+
+                squares
+            }
     }
 }
