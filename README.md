@@ -86,6 +86,8 @@ which is how the engine's own strength gains have been measured.
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
   one is worth
+- [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
+  embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
 
 ## Building and running
 
