@@ -391,6 +391,10 @@ open class DefaultPosition(
     }
 
     override fun afterSetup() {
+        // A position that has just been set up has no moves behind it, whatever the board was
+        // holding before.
+        depth = 0
+
         board.afterSetup()
         calculate()
     }

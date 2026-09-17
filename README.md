@@ -48,6 +48,8 @@ which is how the engine's own strength gains have been measured.
 - [History heuristic](https://www.chessprogramming.org/History_Heuristic) and continuation ("counter-move") history
   for ordering the remaining quiet moves
 - Losing captures last
+- What the search has learned is kept from one move of a game to the next, not only the transposition table but
+  the history tables, the killers and the pawn hash table as well, and cleared by `ucinewgame`
 
 ### Evaluation
 

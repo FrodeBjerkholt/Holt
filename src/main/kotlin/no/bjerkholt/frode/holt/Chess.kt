@@ -128,6 +128,9 @@ open class DefaultChess : DefaultPosition(), Chess {
     override fun afterSetup() {
         super.afterSetup()
         keyHistory[depth] = polyglot.key
+
+        // Whatever was worked out about the game the board held before says nothing about this one.
+        this._gameState = null
     }
 
     override fun make(move: Move) {
@@ -227,16 +230,20 @@ open class DefaultChess : DefaultPosition(), Chess {
  * point at which it can be written as a position, and then played forward to exactly where it was; it is left as it
  * was found, and nothing may be searching it while this runs.
  */
-fun DefaultChess.replica(): DefaultChess {
-    val played = (0 ..< depth).map { history[it].move }
+fun DefaultChess.replica(): DefaultChess = DefaultChess().also { it.follow(this) }
 
-    repeat(played.size) { unmake() }
-    val opening = toFEN()
+/**
+ * Makes this board hold the game [other] holds, whatever it held before, the way [replica] makes a new board do: from
+ * the position the game began at, move by move. [other] is left as it was found, and nothing may be searching either
+ * board while this runs.
+ */
+fun DefaultChess.follow(other: DefaultChess) {
+    val played = (0 ..< other.depth).map { other.history[it].move }
+
+    repeat(played.size) { other.unmake() }
+    val opening = other.toFEN()
+    played.forEach { other.make(it) }
+
+    load(opening)
     played.forEach { make(it) }
-
-    val copy = DefaultChess()
-    copy.load(opening)
-    played.forEach { copy.make(it) }
-
-    return copy
 }

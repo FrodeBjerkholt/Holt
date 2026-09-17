@@ -72,10 +72,23 @@ class ParallelSearch(
      * That one matters: it is the board the caller still holds, and giving it to the thread whose iterations are
      * reported is what lets the caller read a principal variation off it between them.
      */
-    private val searches: List<Search> =
-        (0 ..< threads.coerceIn(1, MAX_THREADS)).map { index ->
-            newSearch(if (index == 0) position else position.replica(), index)
-        }
+    /** The board each thread searches: the caller's own for the first of them, and a replica of it for every other. */
+    private val boards: List<DefaultChess> =
+        (0 ..< threads.coerceIn(1, MAX_THREADS)).map { index -> if (index == 0) position else position.replica() }
+
+    private val searches: List<Search> = boards.mapIndexed { index, board -> newSearch(board, index) }
+
+    /**
+     * Brings the other threads' boards to the game the first one now holds, for a caller that has moved its board on
+     * and wants the same group to search again.
+     *
+     * Keeping a group from one move of a game to the next keeps everything its searches have learned that is still
+     * true a move later: which quiet moves have been cutting off, after which moves, and what the pawn structures on
+     * the board are worth. Nothing may be searching while this runs.
+     */
+    fun follow() {
+        for (index in 1 ..< boards.size) boards[index].follow(boards[0])
+    }
 
     /** How many threads a search will actually run on, the asked for count having been brought into range. */
     val threads: Int

@@ -85,8 +85,8 @@ internal class UciCommandTest :
             val engine =
                 TestEngine()
                     .send("setoption name Threads value 4")
-                    // The group is built around the boards it searches, so a new position builds
-                    // another one; the count has to outlast it.
+                    // The group is kept from one position to the next and its boards brought up to
+                    // date, and the count has to outlast that.
                     .send("position startpos moves e2e4 e7e5", "position fen $MATE_IN_ONE")
 
             engine.think("go depth 4")

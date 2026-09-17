@@ -186,9 +186,13 @@ class Uci(
     /** Whether [warmUp] has had its turn, which it gets once. */
     private var warmedUp = false
 
-    private lateinit var position: DefaultChess
+    /**
+     * The one board the game is kept on. It is loaded afresh for every `position` command rather than replaced, since
+     * the searches in [search] are built around it and are kept from move to move.
+     */
+    private val position = DefaultChess()
 
-    /** Cleared rather than rebuilt whenever the position or the thread count moves on. See [group]. */
+    /** Cleared rather than rebuilt whenever a new game begins or the thread count moves on. See [group]. */
     private var search: ParallelSearch? = null
 
     /**
@@ -363,6 +367,10 @@ class Uci(
     private fun newGame() {
         stopSearch()
         table.clear()
+
+        // What the searches learned belongs to the game they learned it in.
+        search = null
+
         setUp(FEN.STARTING_POSITION)
     }
 
@@ -405,13 +413,11 @@ class Uci(
         if (limit == Long.MAX_VALUE) limit else (limit - gone).coerceAtLeast(1)
 
     private fun setUp(fen: FEN) {
-        // Loaded before either field is moved over, so that a FEN the engine cannot read leaves
-        // it playing the game it already had rather than an empty board.
-        val loaded = DefaultChess()
-        loaded.load(fen)
+        // Tried on a board of its own first, so that a FEN the engine cannot read leaves it playing
+        // the game it already had rather than half of another one.
+        DefaultChess().load(fen)
 
-        position = loaded
-        search = null
+        position.load(fen)
     }
 
     /**
@@ -422,7 +428,7 @@ class Uci(
      * onto the board, which is why this waits to be asked rather than being built in [setUp].
      */
     private fun group(): ParallelSearch =
-        search
+        search?.also { it.follow() }
             ?: ParallelSearch(position, table = table, threads = threads, tablebases = tablebases).also { search = it }
 
     private fun go(arguments: List<String>) {

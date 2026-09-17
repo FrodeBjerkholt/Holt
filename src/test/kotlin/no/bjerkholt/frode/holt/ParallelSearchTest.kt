@@ -78,6 +78,46 @@ internal class ReplicaTest :
             board.legalMoves.map { it.toString() } shouldEqual moves
         }
 
+        test("a board loaded again has forgotten the game it held") {
+            val board = DefaultChess()
+            board.load(FEN.STARTING_POSITION)
+
+            // Fool's mate: the game is over, and the board knows it.
+            board.play(listOf("f2f3", "e7e5", "g2g4", "d8h4"))
+            board.gameState.finished shouldEqual true
+
+            board.load(FEN.STARTING_POSITION)
+
+            board.depth shouldEqual 0
+            board.gameState.finished shouldEqual false
+
+            // And the four plies it had played count towards no repetition of the new game.
+            board.play(ROUND_TRIP)
+            board.gameState.finished shouldEqual false
+        }
+
+        test("a board can be made to follow another, whatever it held before") {
+            val board = DefaultChess()
+            board.load(FEN.STARTING_POSITION)
+            board.play(ROUND_TRIP)
+
+            val follower = DefaultChess()
+            follower.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            follower.play(listOf("e1g1", "e8g8"))
+
+            follower.follow(board)
+
+            follower.zobristKey shouldEqual board.zobristKey
+            follower.toFEN() shouldEqual board.toFEN()
+            follower.depth shouldEqual board.depth
+
+            // The same game and not merely the same position: both see the third repetition.
+            board.play(ROUND_TRIP)
+            follower.play(ROUND_TRIP)
+
+            follower.gameState.endReason shouldEqual GameEndReason.REPETITION
+        }
+
         test("the two boards are no longer the same board") {
             val board = DefaultChess()
             board.load(FEN.STARTING_POSITION)
