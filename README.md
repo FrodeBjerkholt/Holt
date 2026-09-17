@@ -31,6 +31,9 @@ terminal and talk UCI to it by hand.
 - Check extensions and singular extensions with multi-cut
 - [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
+- [Time management](https://www.chessprogramming.org/Time_Management) with two limits: a soft one, past which no
+  further iteration is begun, stretched while the best move keeps changing and shortened once it has settled, and a
+  hard one several times as long that is only there to be safe
 - [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
   and choose the best move at the root
 

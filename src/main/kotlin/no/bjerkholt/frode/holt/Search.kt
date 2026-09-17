@@ -292,16 +292,25 @@ class Search(
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
      * position back at the root.
+     *
+     * [maxMillis] stops the search wherever it has got to, and an iteration it interrupts is thrown away, so it is the
+     * limit to be kept from rather than aimed at. [softMillis] is the one to aim at: past it, no further iteration is
+     * begun. It is stretched where the best move has just changed and shortened where it has held for several
+     * iterations, by [STABILITY_PERCENT], since a move that keeps changing is a position not yet understood and one
+     * that has stood for five iterations is unlikely to fall in the sixth.
      */
     fun search(
         maxDepth: Int,
         maxNodes: Long = Long.MAX_VALUE,
         maxMillis: Long = Long.MAX_VALUE,
+        softMillis: Long = Long.MAX_VALUE,
         onIteration: (SearchResult) -> Unit = {},
     ): SearchResult {
+        val started = System.nanoTime()
+
         nodes = 0
         nodeLimit = maxNodes
-        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else System.nanoTime() + maxMillis * 1_000_000
+        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement
@@ -314,6 +323,9 @@ class Search(
 
         val last = maxDepth.coerceAtMost(MAX_PLY)
 
+        // How many iterations in a row have ended on the same best move as the one before them.
+        var steady = 0
+
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
         for (depth in (1 + thread % 2).coerceAtMost(last.coerceAtLeast(1))..last) {
@@ -323,6 +335,8 @@ class Search(
             // the honest answer.
             if (stopped && best.bestMove != Move.NONE) break
 
+            steady = if (result.bestMove == best.bestMove) steady + 1 else 0
+
             // An iteration cut short before it scored even one move knows nothing about the
             // position, and the empty window it opened with would read as a mate. It keeps the
             // score the search already had.
@@ -331,9 +345,22 @@ class Search(
             onIteration(reported(best))
 
             if (stopped || isMate(result.score)) break
+            if (spent(started, softMillis, steady)) break
         }
 
         return reported(best).copy(nodes = nodes)
+    }
+
+    /**
+     * Whether a search begun at [started] has used what it was meant to, given that its best move has held for
+     * [steady] iterations. See [search].
+     */
+    private fun spent(started: Long, softMillis: Long, steady: Int): Boolean {
+        if (softMillis == Long.MAX_VALUE) return false
+
+        val percent = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
+
+        return (System.nanoTime() - started) / 1_000_000 >= softMillis * percent / 100
     }
 
     /**
@@ -1471,6 +1498,13 @@ class Search(
         const val LONGEST_MATE = MATE - MAX_PLY
 
         private const val TIME_CHECK_INTERVAL = 2047L
+
+        /**
+         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
+         * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
+         * shape, not yet tuned here. See [search].
+         */
+        private val STABILITY_PERCENT = intArrayOf(250, 120, 90, 80, 75)
 
         fun isMate(score: Int): Boolean = abs(score) >= LONGEST_MATE
 

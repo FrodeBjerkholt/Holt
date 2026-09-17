@@ -63,26 +63,57 @@ data class Limits(
 ) {
 
     /**
-     * How long the side to move may spend, or [Long.MAX_VALUE] when nothing is pressing.
+     * The most the side to move may spend, or [Long.MAX_VALUE] when nothing is pressing.
      *
-     * A `movetime` is an instruction and is obeyed. A clock is a budget: the engine spends an even share of what is
-     * left over the moves it expects to still have to play, plus most of the increment, since the increment comes back
-     * after the move. The share is then held well short of the whole clock, so that one bad guess at how long a move
-     * would take cannot lose the game on time.
+     * A `movetime` is an instruction and is obeyed. A clock is a budget, and a move's share of it is worked out by
+     * [shareFor]. What a move is meant to take is a part of that share, see [softMillisFor], and what it may take is
+     * [HARD_SHARES] of them: the room a search is given to finish the iteration it is in the middle of, or to settle a
+     * best move that keeps changing. It is held to half the clock whatever the share says, so that one bad guess at
+     * how long a move would take cannot lose the game on time.
      */
     fun millisFor(whiteToMove: Boolean): Long {
         if (infinite) return Long.MAX_VALUE
         if (moveMillis > 0) return (moveMillis - OVERHEAD_MILLIS).coerceAtLeast(1)
 
+        val share = shareFor(whiteToMove)
+        if (share == NO_CLOCK) return Long.MAX_VALUE
+
         val remaining = if (whiteToMove) whiteMillis else blackMillis
-        if (remaining <= 0) return Long.MAX_VALUE
+
+        return ((share * HARD_SHARES).coerceAtMost(remaining / 2) - OVERHEAD_MILLIS).coerceAtLeast(1)
+    }
+
+    /**
+     * What the side to move is meant to spend: once a search has used this much it does not begin another iteration.
+     * [Long.MAX_VALUE] where there is no clock to budget, a `movetime` included, which is to be spent and not saved.
+     *
+     * [SOFT_PERCENT] of the move's share rather than the whole of it, for two reasons. An iteration takes two or three
+     * times as long as the one before it, so a search that stops at the first iteration to end past the mark has on
+     * average spent a good deal more than the mark. And the search stretches the mark itself where the best move has
+     * only just changed, see [Search.search], which has to be paid for out of the moves where it has not.
+     */
+    fun softMillisFor(whiteToMove: Boolean): Long {
+        if (infinite || moveMillis > 0) return Long.MAX_VALUE
+
+        val share = shareFor(whiteToMove)
+        if (share == NO_CLOCK) return Long.MAX_VALUE
+
+        return (share * SOFT_PERCENT / 100).coerceAtMost(millisFor(whiteToMove)).coerceAtLeast(1)
+    }
+
+    /**
+     * The side to move's share of its clock for this move, or [NO_CLOCK] where it has none: an even part of what is
+     * left over the moves the engine expects to still have to play, plus most of the increment, since the increment
+     * comes back after the move.
+     */
+    private fun shareFor(whiteToMove: Boolean): Long {
+        val remaining = if (whiteToMove) whiteMillis else blackMillis
+        if (remaining <= 0) return NO_CLOCK
 
         val increment = if (whiteToMove) whiteIncrement else blackIncrement
         val moves = if (movesToGo > 0) movesToGo else EXPECTED_MOVES
 
-        val share = remaining / moves + increment * 3 / 4
-
-        return (share.coerceAtMost(remaining * 4 / 5) - OVERHEAD_MILLIS).coerceAtLeast(1)
+        return remaining / moves + increment * 3 / 4
     }
 
     companion object {
@@ -91,6 +122,15 @@ data class Limits(
 
         /** Moves the game is assumed to have left when the GUI does not say. */
         const val EXPECTED_MOVES = 30
+
+        /** How much of a move's share of the clock the move is meant to take, in hundredths. See [softMillisFor]. */
+        const val SOFT_PERCENT = 60
+
+        /** How many of its shares of the clock a move may take at the most. See [millisFor]. */
+        const val HARD_SHARES = 3
+
+        /** What [shareFor] answers for a side with no clock running. */
+        private const val NO_CLOCK = -1L
 
         /**
          * Reads the arguments of a `go` command.
@@ -340,6 +380,7 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
 
         val limits = Limits.parse(arguments)
         val millis = limits.millisFor(position.isWhiteToMove())
+        val softMillis = limits.softMillisFor(position.isWhiteToMove())
         val searching = group()
         val started = System.nanoTime()
 
@@ -353,7 +394,9 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
                 // coming, so one is sent whatever happens in here.
                 val best =
                     try {
-                        searching.search(limits.depth, limits.nodes, millis) { report(it, started) }.bestMove
+                        searching
+                            .search(limits.depth, limits.nodes, millis, softMillis) { report(it, started) }
+                            .bestMove
                     } catch (e: Exception) {
                         output("info string search failed: ${e.message}")
                         Move.NONE

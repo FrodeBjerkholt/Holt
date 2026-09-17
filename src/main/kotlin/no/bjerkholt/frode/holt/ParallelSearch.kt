@@ -120,18 +120,22 @@ class ParallelSearch(
      * [onIteration] is handed the iterations of the first thread alone, with the node count of the whole group, and is
      * called from that thread with its board back at the root. A search is not reproducible: the threads race for the
      * table, so the same position searched twice under the same limits may answer differently.
+     *
+     * [softMillis] is the first thread's alone as well. It is the one whose answer is reported, so it is the one to
+     * say when enough time has gone, and the others stop when it does. See [Search.search].
      */
     fun search(
         maxDepth: Int,
         maxNodes: Long = Long.MAX_VALUE,
         maxMillis: Long = Long.MAX_VALUE,
+        softMillis: Long = Long.MAX_VALUE,
         onIteration: (SearchResult) -> Unit = {},
     ): SearchResult {
         failure = null
 
         // On one thread there is no group to co-ordinate, and running it here rather than somewhere
         // else keeps a single threaded search exactly the search it was.
-        if (searches.size == 1) return searches[0].search(maxDepth, maxNodes, maxMillis, onIteration)
+        if (searches.size == 1) return searches[0].search(maxDepth, maxNodes, maxMillis, softMillis, onIteration)
 
         // Before any of them start, since a thread that began writing while the table still
         // counted the last search as the current one would have its entries taken for stale.
@@ -159,7 +163,7 @@ class ParallelSearch(
 
         try {
             answers[0] =
-                searches[0].search(maxDepth, maxNodes, maxMillis) {
+                searches[0].search(maxDepth, maxNodes, maxMillis, softMillis) {
                     onIteration(it.copy(nodes = visited(), tablebaseHits = probed()))
                 }
         } finally {

@@ -407,6 +407,7 @@ internal class UciLimitsTest :
             limits.depth shouldEqual Search.MAX_PLY
             limits.nodes shouldEqual Long.MAX_VALUE
             limits.millisFor(true) shouldEqual Long.MAX_VALUE
+            limits.softMillisFor(true) shouldEqual Long.MAX_VALUE
         }
 
         test("what the go asked for is read back") {
@@ -431,16 +432,30 @@ internal class UciLimitsTest :
             Limits.parse(listOf("infinite")).millisFor(true) shouldEqual Long.MAX_VALUE
         }
 
-        test("a move time is spent, less what it costs to answer") {
-            Limits.parse("movetime 1000".split(" ")).millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+        test("a move time is spent, less what it costs to answer, and nothing ends it sooner") {
+            val limits = Limits.parse("movetime 1000".split(" "))
+
+            limits.millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+            limits.softMillisFor(true) shouldEqual Long.MAX_VALUE
         }
 
         test("a clock is shared out over the moves that are left") {
             val limits = Limits.parse("wtime 60000 btime 60000 movestogo 20".split(" "))
 
-            // A twentieth of a minute, near enough, and the same for either side here.
-            limits.millisFor(true) shouldEqual 60_000 / 20 - Limits.OVERHEAD_MILLIS
+            // A twentieth of a minute is the share. Part of it is what a move is meant to take, and
+            // several of them the most it may, the same for either side here.
+            limits.softMillisFor(true) shouldEqual 60_000L / 20 * Limits.SOFT_PERCENT / 100
+            limits.millisFor(true) shouldEqual 60_000 / 20 * Limits.HARD_SHARES - Limits.OVERHEAD_MILLIS
             limits.millisFor(false) shouldEqual limits.millisFor(true)
+        }
+
+        test("what a move is meant to take is never more than it may take") {
+            listOf("wtime 60000 winc 1000", "wtime 300 winc 80", "wtime 100 winc 5000", "wtime 8000 movestogo 1")
+                .forEach {
+                    val limits = Limits.parse(it.split(" "))
+
+                    (limits.softMillisFor(true) <= limits.millisFor(true)) shouldEqual true
+                }
         }
 
         test("each side is given its own clock") {
@@ -450,8 +465,8 @@ internal class UciLimitsTest :
         }
 
         test("an increment is mostly spent, since it comes back") {
-            val without = Limits.parse("wtime 60000 movestogo 30".split(" ")).millisFor(true)
-            val with = Limits.parse("wtime 60000 winc 4000 movestogo 30".split(" ")).millisFor(true)
+            val without = Limits.parse("wtime 60000 movestogo 30".split(" ")).softMillisFor(true)
+            val with = Limits.parse("wtime 60000 winc 4000 movestogo 30".split(" ")).softMillisFor(true)
 
             with shouldBeGreaterThan without
             with shouldBeLessThan without + 4_000
@@ -467,6 +482,7 @@ internal class UciLimitsTest :
         test("a clock nearly run out still leaves time to move with") {
             listOf("wtime 1", "wtime 10 winc 0 movestogo 1", "wtime 40").forEach { go ->
                 Limits.parse(go.split(" ")).millisFor(true) shouldBeGreaterThan 0
+                Limits.parse(go.split(" ")).softMillisFor(true) shouldBeGreaterThan 0
             }
         }
     })

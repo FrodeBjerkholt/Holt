@@ -838,3 +838,27 @@ internal class ImprovingReductionTest :
             result.score shouldEqual Search.MATE - 1
         }
     })
+
+internal class SoftLimitTest :
+    FunSpec({
+        test("a search past its soft limit does not begin another iteration") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val started = System.nanoTime()
+            val result = Search(chess).search(Search.MAX_PLY, maxMillis = 60_000, softMillis = 100)
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+
+            // Left to its hard limit it would run the whole minute. A tenth of a second stretched
+            // as far as it stretches, and the iteration that crossed it, come to far less.
+            elapsed shouldBeLessThan 20_000L
+            result.depth shouldBeGreaterThan 0
+        }
+
+        test("without one a search runs to the depth it was given") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            Search(chess).search(6).depth shouldEqual 6
+        }
+    })
