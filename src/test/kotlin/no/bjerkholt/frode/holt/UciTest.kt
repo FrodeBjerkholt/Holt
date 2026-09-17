@@ -479,6 +479,15 @@ internal class UciLimitsTest :
             limits.millisFor(true) shouldBeLessThan 1_000
         }
 
+        test("a clock that has run out is still a clock, and the move is made at once") {
+            listOf("wtime 0 btime 5000 winc 80 binc 80", "wtime -350 btime 5000").forEach { go ->
+                val limits = Limits.parse(go.split(" "))
+
+                limits.millisFor(true) shouldBeLessThan 100L
+                limits.softMillisFor(true) shouldBeLessThan 100L
+            }
+        }
+
         test("a clock nearly run out still leaves time to move with") {
             listOf("wtime 1", "wtime 10 winc 0 movestogo 1", "wtime 40").forEach { go ->
                 Limits.parse(go.split(" ")).millisFor(true) shouldBeGreaterThan 0

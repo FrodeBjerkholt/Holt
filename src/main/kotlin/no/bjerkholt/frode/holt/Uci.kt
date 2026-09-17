@@ -149,8 +149,12 @@ data class Limits(
                         "depth" -> limits.copy(depth = value.asInt(limits.depth).coerceIn(1, Search.MAX_PLY))
                         "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
                         "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
-                        "wtime" -> limits.copy(whiteMillis = value.asLong(limits.whiteMillis))
-                        "btime" -> limits.copy(blackMillis = value.asLong(limits.blackMillis))
+                        // A clock that has run out, or run past nought as some GUIs let it, is
+                        // still
+                        // a clock. Read as it stands it would look like no clock at all, and the
+                        // engine would think until it was told to stop.
+                        "wtime" -> limits.copy(whiteMillis = value.asLong(limits.whiteMillis).coerceAtLeast(1))
+                        "btime" -> limits.copy(blackMillis = value.asLong(limits.blackMillis).coerceAtLeast(1))
                         "winc" -> limits.copy(whiteIncrement = value.asLong(limits.whiteIncrement))
                         "binc" -> limits.copy(blackIncrement = value.asLong(limits.blackIncrement))
                         "movestogo" -> limits.copy(movesToGo = value.asInt(limits.movesToGo))
