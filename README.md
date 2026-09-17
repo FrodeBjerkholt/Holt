@@ -72,6 +72,8 @@ which is how the engine's own strength gains have been measured.
 ### UCI protocol and tooling
 
 - `Hash`, `Threads`, `Clear Hash`, and `SyzygyPath` UCI options
+- A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
+  its first moves at a fraction of its speed with the clock running
 - `perft` and full-position perft for move generator verification
 - FEN and [EPD](https://www.chessprogramming.org/Extended_Position_Description) reading and writing, and a SAN
   parser for interpreting EPD best/avoid-move fields

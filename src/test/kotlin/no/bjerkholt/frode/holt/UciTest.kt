@@ -27,11 +27,11 @@ import io.kotest.matchers.string.shouldMatch
 import kotlin.time.Duration.Companion.seconds
 
 /** An engine fed commands one at a time, with everything it says back collected. */
-private class TestEngine(input: String = "") {
+private class TestEngine(input: String = "", warmUpMillis: Long = 0) {
 
     val lines = mutableListOf<String>()
 
-    val uci = Uci(input.reader().buffered()) { line -> synchronized(lines) { lines.add(line) } }
+    val uci = Uci(input.reader().buffered(), { line -> synchronized(lines) { lines.add(line) } }, warmUpMillis)
 
     fun send(vararg commands: String): TestEngine {
         commands.forEach { uci.handle(it) }
@@ -517,5 +517,25 @@ internal class UciSyzygyTest :
                     .send("setoption name SyzygyPath value <empty>", "position fen $INTO_THE_TABLES")
 
             engine.think("go depth 4").none { it.contains(" tbhits ") } shouldEqual true
+        }
+    })
+
+internal class UciWarmUpTest :
+    FunSpec({
+        test("warming up says nothing but that the engine is ready") {
+            TestEngine(warmUpMillis = 200).send("isready").lines shouldEqual listOf("readyok")
+        }
+
+        test("the game played afterwards is the one the GUI set up, whatever was warmed up on") {
+            val engine = TestEngine(warmUpMillis = 200).send("isready", "position startpos moves e2e4")
+
+            engine.think("go depth 2")
+
+            // Black's reply to the king's pawn: a move from the seventh or eighth rank.
+            ("78".contains(engine.bestMove[1])) shouldEqual true
+        }
+
+        test("an engine not asked to warm up answers without searching anything") {
+            TestEngine().send("isready").lines shouldEqual listOf("readyok")
         }
     })

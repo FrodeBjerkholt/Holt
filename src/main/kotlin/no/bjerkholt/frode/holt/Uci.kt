@@ -174,9 +174,17 @@ data class Limits(
  * Commands are read on the thread that called [run] while a search runs on its own, which is what lets `stop` and
  * `isready` be answered while the engine is thinking rather than once it has finished.
  */
-class Uci(private val input: BufferedReader, private val send: (String) -> Unit) {
+class Uci(
+    private val input: BufferedReader,
+    private val send: (String) -> Unit,
+    /** How long the first `isready` spends searching before it is answered, or nought not to. See [warmUp]. */
+    private val warmUpMillis: Long = 0,
+) {
 
     private val table = TranspositionTable()
+
+    /** Whether [warmUp] has had its turn, which it gets once. */
+    private var warmedUp = false
 
     private lateinit var position: DefaultChess
 
@@ -230,7 +238,7 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
         try {
             when (command) {
                 "uci" -> identify()
-                "isready" -> output("readyok")
+                "isready" -> ready()
                 "setoption" -> setOption(arguments)
                 "ucinewgame" -> newGame()
                 "position" -> setPosition(arguments)
@@ -314,6 +322,44 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
         }
     }
 
+    /**
+     * Answers `isready`, warming the engine up first if this is the first time of asking and nothing is being
+     * searched. Asked again later, in the middle of a search as a GUI may, it is answered at once.
+     */
+    private fun ready() {
+        if (!warmedUp && worker?.isAlive != true) {
+            warmedUp = true
+            warmUp()
+        }
+
+        output("readyok")
+    }
+
+    /**
+     * Searches a few positions for [warmUpMillis] between them and throws the answers away.
+     *
+     * A virtual machine that has just started reads the search as written, tens of times slower than it will run it
+     * once it has seen which parts are worth compiling, and the first positions it meets also pay for every table that
+     * is built on first use, the magic numbers among them. Left alone, all of that lands on the first moves of a game
+     * with the clock running: started cold on an eight second clock, the first move took two seconds where it was
+     * given a fifth of one, and was searched to a depth that played a rook pawn. `isready` is the one moment a GUI has
+     * said it will wait, so that is when it is paid for instead. The searches use a table of their own, and leave
+     * nothing behind but a warm machine.
+     */
+    private fun warmUp() {
+        if (warmUpMillis <= 0) return
+
+        val scratch = TranspositionTable(WARM_UP_MEGABYTES)
+
+        WARM_UP_POSITIONS.forEach { fen ->
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            ParallelSearch(chess, table = scratch, threads = 1)
+                .search(Search.MAX_PLY, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)
+        }
+    }
+
     private fun newGame() {
         stopSearch()
         table.clear()
@@ -354,6 +400,10 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
      * its killers and history describe the game being left behind. The transposition table is kept: it is keyed by
      * position, so nothing in it becomes wrong by starting somewhere else.
      */
+    /** A time [limit] with the milliseconds already [gone] taken off it, where it is a limit at all. */
+    private fun less(limit: Long, gone: Long): Long =
+        if (limit == Long.MAX_VALUE) limit else (limit - gone).coerceAtLeast(1)
+
     private fun setUp(fen: FEN) {
         // Loaded before either field is moved over, so that a FEN the engine cannot read leaves
         // it playing the game it already had rather than an empty board.
@@ -376,13 +426,16 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
             ?: ParallelSearch(position, table = table, threads = threads, tablebases = tablebases).also { search = it }
 
     private fun go(arguments: List<String>) {
+        // The clock the GUI is watching started when it sent the command, not when the search gets
+        // going, so everything between the two is counted against the move.
+        val started = System.nanoTime()
+
         stopSearch()
 
         val limits = Limits.parse(arguments)
         val millis = limits.millisFor(position.isWhiteToMove())
         val softMillis = limits.softMillisFor(position.isWhiteToMove())
         val searching = group()
-        val started = System.nanoTime()
 
         // Cleared here rather than on the search's own thread, so that a stop arriving straight
         // after cannot be cleared by the very search it was meant to stop.
@@ -394,8 +447,12 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
                 // coming, so one is sent whatever happens in here.
                 val best =
                     try {
+                        val late = (System.nanoTime() - started) / 1_000_000
+
                         searching
-                            .search(limits.depth, limits.nodes, millis, softMillis) { report(it, started) }
+                            .search(limits.depth, limits.nodes, less(millis, late), less(softMillis, late)) {
+                                report(it, started)
+                            }
                             .bestMove
                     } catch (e: Exception) {
                         output("info string search failed: ${e.message}")
@@ -478,6 +535,24 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
 
     companion object {
         const val NAME = "Holt"
+
+        /** How long the engine run from the command line warms up for. See [warmUp]. */
+        const val WARM_UP_MILLIS = 1_000L
+
+        /** The table the warming up is done in, which needs to be no size at all. */
+        private const val WARM_UP_MEGABYTES = 8
+
+        /**
+         * What is searched to warm up: the opening, a middlegame with captures, checks, castling and promotions all
+         * within reach, and an endgame of kings and pawns, so that most of what a game will run has been run once.
+         */
+        private val WARM_UP_POSITIONS =
+            listOf(
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+                "8/5pk1/6p1/8/3K4/6P1/5P2/8 w - - 0 1",
+            )
         const val AUTHOR = "Frode Bjerkholt"
 
         const val MIN_HASH_MEGABYTES = 1
@@ -498,9 +573,13 @@ class Uci(private val input: BufferedReader, private val send: (String) -> Unit)
 fun main() {
     val out = System.out
 
-    Uci(System.`in`.bufferedReader()) { line ->
-            out.println(line)
-            out.flush()
-        }
+    Uci(
+            System.`in`.bufferedReader(),
+            { line ->
+                out.println(line)
+                out.flush()
+            },
+            warmUpMillis = Uci.WARM_UP_MILLIS,
+        )
         .run()
 }
