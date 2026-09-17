@@ -68,6 +68,17 @@ interface Chess : Position {
 
     /** Identifies the position, for a transposition table or for spotting a repetition. */
     val zobristKey: Long
+
+    /**
+     * Whether a search that has come [ply] plies from its root may call this position a draw by repetition.
+     *
+     * The rules want a position three times, and [gameState] answers by the rules. A search need not wait that long. A
+     * line that comes back to a position it has itself passed through has gained nothing by the detour, and a side
+     * that could repeat once can repeat again, so one earlier occurrence below the root is enough. A position from the
+     * game as it was played before the root, or the root itself, is another matter: the players went on from it once
+     * already, and there it still takes two. Stockfish draws the line in the same place.
+     */
+    fun repeats(ply: Int): Boolean
 }
 
 open class DefaultChess : DefaultPosition(), Chess {
@@ -107,15 +118,17 @@ open class DefaultChess : DefaultPosition(), Chess {
     /**
      * Whether the current position has occurred [times] times in the game so far.
      *
-     * Only every second ply is examined, since a repetition needs the same side to move. There is no need to stop at
-     * the last capture or pawn move: those change the position irreversibly, so no earlier key can match anyway.
+     * Only every second ply is examined, since a repetition needs the same side to move, and none before the last
+     * capture or pawn move, since those change the position for good and no earlier key can match. A search asks this
+     * at every node, a hundred moves into a game as well as ten, so the second half matters.
      */
     private fun isRepetition(times: Int): Boolean {
         val key = polyglot.key
+        val oldest = oldestReversible()
         var seen = 1
-        var ply = depth - 2
+        var ply = depth - REPETITION_DISTANCE
 
-        while (ply >= 0) {
+        while (ply >= oldest) {
             if (keyHistory[ply] == key && ++seen >= times) {
                 return true
             }
@@ -124,6 +137,28 @@ open class DefaultChess : DefaultPosition(), Chess {
 
         return false
     }
+
+    override fun repeats(ply: Int): Boolean {
+        val key = polyglot.key
+        val root = depth - ply
+        val oldest = oldestReversible()
+        var seenBefore = 0
+        var at = depth - REPETITION_DISTANCE
+
+        while (at >= oldest) {
+            if (keyHistory[at] == key && (at > root || ++seenBefore >= 2)) return true
+
+            at -= 2
+        }
+
+        return false
+    }
+
+    /**
+     * The earliest ply whose position the current one could still be a repetition of: the one the last capture or pawn
+     * move led to, or the first there is a record of where the game was taken up with its clock already running.
+     */
+    private fun oldestReversible(): Int = (depth - halfMoveClock).coerceAtLeast(0)
 
     override fun afterSetup() {
         super.afterSetup()
@@ -217,6 +252,9 @@ open class DefaultChess : DefaultPosition(), Chess {
         return DefaultGameState.ONGOING
     }
 }
+
+/** The fewest plies a position can come back in: each side has to move a piece away and then back again. */
+private const val REPETITION_DISTANCE = 4
 
 /**
  * Another board holding the same game, for a thread of its own to search from.

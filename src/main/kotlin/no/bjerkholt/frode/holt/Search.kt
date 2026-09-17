@@ -157,6 +157,11 @@ class Search(
      * still asks. See [lateMoveReduction].
      */
     private val improvingReductions: Boolean = true,
+    /**
+     * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
+     * called a draw. See [Chess.repeats].
+     */
+    private val twofoldDraws: Boolean = true,
     /** Turning this off searches a node the table has no move for as deep as any other. See [alphaBeta]. */
     private val iterativeReductions: Boolean = true,
     /**
@@ -597,6 +602,10 @@ class Search(
         val state = position.gameState
         if (state.finished) return terminalScore(state, ply)
 
+        // A line that has come back to where it has been is going nowhere, and is called a draw
+        // the first time rather than the third. See [Chess.repeats].
+        if (twofoldDraws && position.repeats(ply)) return DRAW
+
         if (wanted <= 0) return quiescence(ply, originalAlpha, beta)
         if (ply >= MAX_PLY) return evaluate()
 
@@ -927,6 +936,10 @@ class Search(
 
         val state = position.gameState
         if (state.finished) return terminalScore(state, ply)
+
+        // Only the first node of a quiescence search, or one answering a check, can be a position
+        // seen before, since a capture cannot be taken back.
+        if (twofoldDraws && position.repeats(ply)) return DRAW
 
         if (ply >= MAX_PLY) return evaluate()
 

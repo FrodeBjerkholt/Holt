@@ -893,3 +893,41 @@ internal class IterativeReductionTest :
             result.score shouldEqual Search.MATE - 1
         }
     })
+
+internal class TwofoldDrawTest :
+    FunSpec({
+        // White is a queen and two rooks down, and has a perpetual check: Qe8+ Kh7, Qh5+ Kg8, and
+        // again.
+        val perpetual = "6k1/6p1/8/7Q/8/2q5/rr4PP/7K w - -"
+
+        fun search(fen: String, depth: Int, twofoldDraws: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, twofoldDraws = twofoldDraws).search(depth)
+        }
+
+        test("a perpetual check is a draw as soon as the line comes back to where it has been") {
+            val result = search(perpetual, 4, twofoldDraws = true)
+
+            result.bestMove.toString() shouldEqual "h5e8"
+            result.score shouldEqual Search.DRAW
+        }
+
+        test("waiting for the third occurrence, the same search sees only what it is behind by") {
+            search(perpetual, 4, twofoldDraws = false).score shouldBeLessThan -500
+        }
+
+        test("calling the first repetition a draw changes the search") {
+            fun nodes(twofoldDraws: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, twofoldDraws) }
+
+            nodes(twofoldDraws = true) shouldNotEqual nodes(twofoldDraws = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, twofoldDraws = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })

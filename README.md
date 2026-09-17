@@ -31,6 +31,8 @@ terminal and talk UCI to it by hand.
   [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
   and in the quiescence search
 - Check extensions and singular extensions with multi-cut
+- A line that comes back to a position it has passed through below the root is called a draw at once, without
+  waiting for the third occurrence the rules ask for; a position from the game itself still has to come twice
 - [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
 - [Time management](https://www.chessprogramming.org/Time_Management) with two limits: a soft one, past which no
@@ -90,7 +92,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `nocont`, `pesto`, `wide`, and more), used to measure what each one is worth
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocont`, `pesto`, `wide`, and more), used to measure what each one
+  is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
@@ -135,8 +138,8 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   based on [Stockfish's `Move` type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
   ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale reverse
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
-  root, follow the approach used in Stockfish (and, for the improving-side reduction,
-  [Ethereal](https://github.com/AndyGrant/Ethereal) too)
+  root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
+  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal) too)
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The threat terms, pieces attacked by pawns or
   by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
   ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
