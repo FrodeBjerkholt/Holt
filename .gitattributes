@@ -1,0 +1,2 @@
+# The networks are whole numbers, not text: keep git from touching their line endings.
+*.nn binary

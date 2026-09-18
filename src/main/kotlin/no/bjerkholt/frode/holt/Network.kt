@@ -190,6 +190,25 @@ class Network(
         }
 
         fun read(file: File): Network = file.inputStream().use { read(it) }
+
+        /** The name of the network carried in the jar, beside the classes. */
+        const val EMBEDDED_NAME = "gen1-64.nn"
+
+        /**
+         * The network the engine plays with unless it is given another, read from the jar the first time it is asked
+         * for and kept: it is a hundred kilobytes of whole numbers and every board wants the same one.
+         *
+         * It is 64 wide and was trained on 37.9 million positions of Holt's own play. A wider one fits the same
+         * positions barely better and costs more to ask at every node, which the games showed plainly: 128 wide lost
+         * to this one by 40 Elo over 663 games.
+         */
+        val EMBEDDED: Network by lazy {
+            val stream =
+                Network::class.java.getResourceAsStream("/$EMBEDDED_NAME")
+                    ?: error("the network $EMBEDDED_NAME is missing from the jar")
+
+            stream.use { read(it) }
+        }
     }
 }
 

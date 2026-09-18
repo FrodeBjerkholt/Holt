@@ -29,12 +29,13 @@ internal class DefaultEvaluatorTest :
         fun board(fen: String): DefaultPosition = DefaultPosition().apply { load(FEN(fen)) }
 
         /**
-         * An evaluator for whoever is to move on [board], which is the score the engine reads.
+         * An evaluator for whoever is to move on [board], reading the evaluation that was written down.
          *
          * An evaluator is built for a colour and answers for that colour, so a test wanting the same number the search
-         * sees has to ask the one whose turn it is.
+         * sees has to ask the one whose turn it is. [Evaluators.WRITTEN] is named rather than left to the default,
+         * since the default is the network now and these are tests of the written terms.
          */
-        fun mover(board: DefaultPosition, evaluators: Evaluators = Evaluators.DEFAULT): StaticEvaluator =
+        fun mover(board: DefaultPosition, evaluators: Evaluators = Evaluators.WRITTEN): StaticEvaluator =
             if (board.isWhiteToMove()) evaluators.of(board, board.whiteSide, board.blackSide)
             else evaluators.of(board, board.blackSide, board.whiteSide)
 

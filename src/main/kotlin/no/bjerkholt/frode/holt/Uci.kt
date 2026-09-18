@@ -208,9 +208,7 @@ class Uci(
     /** The endgame tables searches probe, or null until a SyzygyPath is set. See [Tablebases]. */
     private var tablebases: Tablebases? = null
 
-    /**
-     * What judges a position: the evaluation that was written down, until `EvalFile` names a network to ask instead.
-     */
+    /** What judges a position: the network carried in the jar, until `EvalFile` names another one to ask instead. */
     private var evaluators: Evaluators = Evaluators.DEFAULT
 
     private var worker: Thread? = null
@@ -352,7 +350,7 @@ class Uci(
                         evaluators = Evaluators.of(network)
                         output("info string network ${file.name}, (768 -> ${network.hidden})x2 -> 1")
                     } else {
-                        output("info string no network at $value, playing without one")
+                        output("info string no network at $value, playing with the one in the jar")
                     }
                 }
             }

@@ -62,16 +62,21 @@ which is how the engine's own strength gains have been measured.
 
 ### Evaluation
 
+- **A learnt evaluation, which is what the engine plays with**: a `(768 -> 64)x2 -> 1` neural network of the
+  [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
+  up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
+  one to play with instead. It was trained on 37.9 million positions of Holt's own play and beat the written
+  evaluation below by 121 Elo over 221 games at 8+0.08. A 128-wide network of the same data lost to it by 40 Elo
+  over 663 games: twice the accumulator work at every node buys almost no accuracy while the arithmetic is plain
+  Kotlin loops rather than the Vector API
 - A tapered, material-and-piece-square evaluation built on
   [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
-- A fuller evaluation adding mobility, king safety, king activity, pawn structure (passed, candidate passed,
-  isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop pair, outside pawn
-  majorities, and threats (pieces attacked by pawns or by lesser pieces, and pieces left hanging)
+- A fuller evaluation written by hand, adding mobility, king safety, king activity, pawn structure (passed,
+  candidate passed, isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop
+  pair, outside pawn majorities, and threats (pieces attacked by pawns or by lesser pieces, and pieces left
+  hanging), selectable via the `written` flag
 - Weights fitted to game outcomes by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method)
   rather than hand-picked
-- A learnt evaluation that can be played with instead: a small `(768 -> n)x2 -> 1` neural network of the
-  [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
-  up to date as pieces come and go, read from the file the `EvalFile` option names
 
 ### Board representation
 
@@ -85,7 +90,8 @@ which is how the engine's own strength gains have been measured.
 
 ### UCI protocol and tooling
 
-- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath` and `EvalFile` UCI options
+- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath` and `EvalFile` UCI options, the last naming a network to play with
+  in place of the one carried in the jar
 - A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
   its first moves at a fraction of its speed with the clock running
 - `perft` and full-position perft for move generator verification
@@ -100,8 +106,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `wide`, and more), used to
-  measure what each one is worth
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `written`, `wide`, and more),
+  used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each

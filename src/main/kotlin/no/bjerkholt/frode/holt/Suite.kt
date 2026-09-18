@@ -543,21 +543,22 @@ class Suite(val records: List<EPD>) {
  *
  * The first argument is the file to read, the second how many nodes each position may have, the third how many
  * megabytes of table to give it and the fourth how many threads to search on. Left out, they run ERET the way it is
- * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Two words may appear anywhere among
+ * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Three words may appear anywhere among
  * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
- * against, and `wide` gives every iteration the widest window there is, which is what the aspiration window is worth
- * measuring against.
+ * against, `written` judges positions with the evaluation that was written down by hand rather than with the network
+ * in the jar, and `wide` gives every iteration the widest window there is, which is what the aspiration window is
+ * worth measuring against.
  *
- * `net=FILE` judges positions with the network in that file instead of the evaluation that was written down.
- * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
- * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off,
- * `nolmp` turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking
- * what was played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however
- * much they give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces
- * the same, `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that
- * repeats a position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without
- * what the search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main
- * search alone.
+ * `net=FILE` judges positions with the network in that file instead of the one carried in the jar. `syzygy=PATH`
+ * probes the Syzygy tables found in that directory, or in several, separated as the platform separates paths.
+ * `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `nolmp`
+ * turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking what was
+ * played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however much they
+ * give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces the same,
+ * `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that repeats a
+ * position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without what the
+ * search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main search
+ * alone.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
@@ -567,6 +568,7 @@ fun main(args: Array<String>) {
     val words =
         setOf(
             PESTO,
+            WRITTEN,
             WIDE,
             NO_CHECK_EXTENSION,
             NO_REVERSE_FUTILITY,
@@ -596,6 +598,7 @@ fun main(args: Array<String>) {
         when {
             network != null -> Evaluators.of(network)
             args.contains(PESTO) -> Evaluators.PESTO
+            args.contains(WRITTEN) -> Evaluators.WRITTEN
             else -> Evaluators.DEFAULT
         }
 
@@ -603,7 +606,8 @@ fun main(args: Array<String>) {
         when {
             network != null -> "a (768 -> ${network.hidden})x2 -> 1 network"
             args.contains(PESTO) -> "PestoEvaluator"
-            else -> "DefaultEvaluator"
+            args.contains(WRITTEN) -> "DefaultEvaluator"
+            else -> "the (768 -> ${Network.EMBEDDED.hidden})x2 -> 1 network in the jar"
         }
     val aspiration = !args.contains(WIDE)
     val delta =
@@ -698,6 +702,8 @@ fun main(args: Array<String>) {
 }
 
 private const val PESTO = "pesto"
+
+private const val WRITTEN = "written"
 
 private const val WIDE = "wide"
 
