@@ -139,7 +139,9 @@ version. See the [`LICENSE`](LICENSE) file for the full text.
 
 Holt's own search, evaluation, and board representation code is original, but it builds on published chess
 programming techniques and a few pieces of data and code from elsewhere in the chess programming community. In the
-spirit of the GPL's requirement to credit and preserve notices on work you build on, and simply because it is owed:
+spirit of the GPL's requirement to credit and preserve notices on work you build on, and simply because it is owed.
+Where code or a file format was taken from a source rather than a technique, the source's licence is named; Holt is
+itself under the GPL-3.0 or later, which each of them allows:
 
 - **[Ronald Friederich](https://www.chessprogramming.org/PeSTO)** — the piece-square tables used by `PestoEvaluator`
   are [PeSTO](https://www.chessprogramming.org/PeSTO)'s, arrived at by tuning rather than by hand
@@ -148,12 +150,12 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   (`Tuner.kt`) implements the tuning method from his engine Texel: fit weights by minimizing the mean-square error
   between a sigmoid of the static evaluation and each position's game result
   ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
-- **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** — `Move`'s compact 16-bit encoding is
-  based on [Stockfish's `Move` type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
+- **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** (GPL-3.0) — `Move`'s compact 16-bit
+  encoding is based on [Stockfish's](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
   ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale reverse
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
   root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
-  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal) too)
+  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0, too)
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The threat terms, pieces attacked by pawns or
   by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
   ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
@@ -165,11 +167,12 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   network trained with bullet can be read as it is
   ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt),
   [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Trainer.kt)).
-- **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
-  on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than
-  generating pseudo-legal moves and filtering them.
+- **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence is stated) — the legal move generator
+  (`LegalMoves.kt`) is mostly based on Gigantua's approach: generating only fully legal moves directly, using pin and
+  check masks, rather than generating pseudo-legal moves and filtering them; no code was taken.
 - **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing (`Syzygy.kt`) follows the Syzygy
-  tablebase file format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp`
+  tablebase file format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp` (GPL-3.0; his
+  own generator is GPL-2.0 and none of it is used)
   ([`Syzygy.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Syzygy.kt)).
 - **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
   technique, in the form modern engines use it
