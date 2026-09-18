@@ -154,7 +154,7 @@ class MovePicker(
      * Loads only the moves that change material and are not an outright loss by [threshold], which is what a
      * quiescence search wants: it follows the exchanges to a quiet position rather than searching everything.
      */
-    fun resetTactical(threshold: Int = 0) {
+    fun resetTactical(threshold: Int = 0, transpositionMove: Move = Move.NONE) {
         val legalMoves = position.legalMoves
 
         count = 0
@@ -167,7 +167,7 @@ class MovePicker(
             if (!see(move, threshold)) continue
 
             moves[count] = move.data
-            scores[count] = materialSwing(move)
+            scores[count] = if (move == transpositionMove) TRANSPOSITION else materialSwing(move)
             count++
         }
     }

@@ -13,7 +13,9 @@ terminal and talk UCI to it by hand.
 
 - Iterative deepening with [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows)
 - Negamax alpha-beta search with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search)
-- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) at the leaves
+- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) at the leaves, which reads and writes the
+  transposition table as the main search does: what a run of captures came to is kept for the next visit, and the
+  capture that was best is tried first
 - A shared [transposition table](https://www.chessprogramming.org/Transposition_Table) with lockless synchronization
   for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
   entries
@@ -95,8 +97,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `nocont`, `pesto`, `wide`, and more), used to measure what
-  each one is worth
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `wide`, and more), used to
+  measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each

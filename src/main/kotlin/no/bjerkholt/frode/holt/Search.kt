@@ -157,6 +157,8 @@ class Search(
      * still asks. See [lateMoveReduction].
      */
     private val improvingReductions: Boolean = true,
+    /** Turning this off leaves the transposition table to the main search alone. See [quiescence]. */
+    private val quiescenceTable: Boolean = true,
     /**
      * Turning this off takes the evaluation as it comes, without what the search has learnt about the pawn structure
      * added to it. See [CorrectionHistory].
@@ -973,17 +975,43 @@ class Search(
         nodes++
 
         var alpha = originalAlpha
+
+        // The same captures are played out again and again from positions the search reaches by
+        // different orders of moves, so what one visit found is kept for the next: an answer to
+        // take where it settles the question, and otherwise the capture to try first. Whatever is
+        // in the table was searched at least as deep as this, which has no depth at all.
+        val key = position.zobristKey
+        val entry = if (quiescenceTable) table.probe(key) else TranspositionEntry.NONE
+
+        if (entry.present) {
+            val score = scoreFromTable(entry.score, ply)
+
+            when (entry.bound) {
+                Bound.EXACT -> return score
+                Bound.LOWER -> if (score >= beta) return score
+                Bound.UPPER -> if (score <= alpha) return score
+            }
+        }
+
         val inCheck = position.checkers.isNotEmpty()
         var bestScore = -INFINITE
+        var bestMove = Move.NONE
 
         if (!inCheck) {
             bestScore = correctedEvaluation()
-            if (bestScore >= beta) return bestScore
+
+            if (bestScore >= beta) {
+                if (quiescenceTable) table.store(key, Move.NONE, scoreToTable(bestScore, ply), 0, Bound.LOWER)
+
+                return bestScore
+            }
+
             if (bestScore > alpha) alpha = bestScore
         }
 
         val picker = pickers[ply]
-        if (inCheck) picker.reset() else picker.resetTactical()
+        if (inCheck) picker.reset(transpositionMove = entry.move)
+        else picker.resetTactical(transpositionMove = entry.move)
 
         while (true) {
             val move = picker.next()
@@ -998,12 +1026,24 @@ class Search(
             if (score <= bestScore) continue
 
             bestScore = score
+            bestMove = move
 
             if (score <= alpha) continue
 
             alpha = score
 
             if (score >= beta) break
+        }
+
+        if (quiescenceTable) {
+            val bound =
+                when {
+                    bestScore >= beta -> Bound.LOWER
+                    bestScore > originalAlpha -> Bound.EXACT
+                    else -> Bound.UPPER
+                }
+
+            table.store(key, bestMove, scoreToTable(bestScore, ply), 0, bound)
         }
 
         return bestScore

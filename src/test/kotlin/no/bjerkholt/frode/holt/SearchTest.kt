@@ -963,3 +963,33 @@ internal class CorrectionHistorySearchTest :
             result.bestMove.toString().endsWith("d5") shouldEqual true
         }
     })
+
+internal class QuiescenceTableTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, quiescenceTable: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, quiescenceTable = quiescenceTable).search(depth)
+        }
+
+        test("remembering what the captures came to changes the search") {
+            fun nodes(quiescenceTable: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, quiescenceTable) }
+
+            nodes(quiescenceTable = true) shouldNotEqual nodes(quiescenceTable = false)
+        }
+
+        test("a mate is still found through it, and scored from the root") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceTable = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material at the end of a line of captures is still seen") {
+            // The bishop on d5 can be taken for nothing, by the pawn or by the knight.
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, quiescenceTable = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })
