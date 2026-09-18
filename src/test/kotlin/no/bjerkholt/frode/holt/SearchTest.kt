@@ -931,3 +931,35 @@ internal class TwofoldDrawTest :
             result.score shouldEqual Search.MATE - 1
         }
     })
+
+internal class CorrectionHistorySearchTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, correctionHistory: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, correctionHistory = correctionHistory).search(depth)
+        }
+
+        test("an evaluation put right by what the search has found changes the search") {
+            fun nodes(correctionHistory: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, correctionHistory)
+            }
+
+            nodes(correctionHistory = true) shouldNotEqual nodes(correctionHistory = false)
+        }
+
+        test("a mate is still found through it, and scored from the root") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, correctionHistory = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material is still seen") {
+            // The bishop on d5 can be taken for nothing, by the pawn or by the knight.
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, correctionHistory = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })

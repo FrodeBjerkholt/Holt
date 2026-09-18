@@ -158,6 +158,11 @@ class Search(
      */
     private val improvingReductions: Boolean = true,
     /**
+     * Turning this off takes the evaluation as it comes, without what the search has learnt about the pawn structure
+     * added to it. See [CorrectionHistory].
+     */
+    private val correctionHistory: Boolean = true,
+    /**
      * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
      * called a draw. See [Chess.repeats].
      */
@@ -195,6 +200,7 @@ class Search(
 
     private val history = HistoryHeuristic()
     private val continuation = ContinuationHistory()
+    private val corrections = CorrectionHistory()
     private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
@@ -379,6 +385,11 @@ class Search(
      */
     private fun evaluate(): Int =
         if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
+
+    /** The evaluation with what the search has learnt about these pawns added. See [CorrectionHistory]. */
+    private fun correctedEvaluation(): Int =
+        if (correctionHistory) evaluate() + corrections.correction(position.colorToMove, position.pawnKey)
+        else evaluate()
 
     private fun terminalOrEvaluated(): Int {
         val state = position.gameState
@@ -706,7 +717,8 @@ class Search(
         // plies down that measure themselves against it. Nought where neither needs it. A search
         // asking whether a move stands alone is on the same board as the node that asks it, and
         // leaves what that node wrote down where it is.
-        val staticEval = if (pruning && !inCheck && !verifying && (!principal || trackImproving)) evaluate() else 0
+        val evaluated = pruning && !inCheck && !verifying && (!principal || trackImproving || correctionHistory)
+        val staticEval = if (evaluated) correctedEvaluation() else 0
 
         if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
 
@@ -847,6 +859,21 @@ class Search(
                 else -> Bound.UPPER
             }
 
+        // What the node came to is set against what it was taken for before a move was looked at,
+        // wherever the two can be compared: not where the best move was a capture, since the
+        // evaluation never claimed to see those, nor where the score is a bound lying on the side
+        // of the evaluation that says nothing about it, nor where it is a mate.
+        if (
+            correctionHistory &&
+                evaluated &&
+                !isDecisive(bestScore) &&
+                (bestMove == Move.NONE || !position.isTactical(bestMove)) &&
+                !(bound == Bound.LOWER && bestScore <= staticEval) &&
+                !(bound == Bound.UPPER && bestScore >= staticEval)
+        ) {
+            corrections.update(position.colorToMove, position.pawnKey, depth, bestScore - staticEval)
+        }
+
         if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
 
         return bestScore
@@ -950,7 +977,7 @@ class Search(
         var bestScore = -INFINITE
 
         if (!inCheck) {
-            bestScore = evaluate()
+            bestScore = correctedEvaluation()
             if (bestScore >= beta) return bestScore
             if (bestScore > alpha) alpha = bestScore
         }

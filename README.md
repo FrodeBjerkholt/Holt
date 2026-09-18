@@ -23,6 +23,9 @@ terminal and talk UCI to it by hand.
 - [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning), trusting
   a side that is "improving" (its static evaluation higher than at its previous move) with a ply less of margin
 - [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
+- [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History): what the search
+  has found the evaluation to be out by, in positions with the same pawns and the same side to move, is added to
+  it before anything is pruned on its word
 - [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), stopping after half
   as many quiet moves for a side that is not improving
 - [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), worked out in fractions of a ply:
@@ -92,8 +95,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocont`, `pesto`, `wide`, and more), used to measure what each one
-  is worth
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `nocont`, `pesto`, `wide`, and more), used to measure what
+  each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each

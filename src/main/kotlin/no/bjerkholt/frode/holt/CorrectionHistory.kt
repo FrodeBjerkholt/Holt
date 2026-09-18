@@ -1,0 +1,77 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+/**
+ * What the search has learnt about how far out the evaluation is, by pawn structure.
+ *
+ * The evaluation judges a position without looking ahead, and the search then looks ahead and finds what it came to.
+ * Where the two disagree the same way time after time in positions that share a pawn structure, that is a structure
+ * the evaluation misjudges, and the difference is worth remembering: added to the evaluation the next time, it gives
+ * every shortcut that takes the evaluation's word something nearer the truth to go on.
+ *
+ * Kept for each side to move as a running average of the difference, in [GRAIN]ths of a centipawn, in which a deeper
+ * search counts for more. Two structures may share a slot and nothing checks, since the worst a stranger's average
+ * does is move an evaluation by [LIMIT] centipawns. Every search thread has a table of its own.
+ */
+class CorrectionHistory {
+
+    private val entries = ShortArray(2 * SIZE)
+
+    /** What to add to the evaluation of a position with these pawns and [color] to move, in centipawns. */
+    fun correction(color: Color, pawnKey: Long): Int = entries[indexOf(color, pawnKey)] / GRAIN
+
+    /**
+     * Takes note that a search to [depth] found a position with these pawns and [color] to move to be worth
+     * [difference] centipawns more than it had been taken for.
+     */
+    fun update(color: Color, pawnKey: Long, depth: Int, difference: Int) {
+        val index = indexOf(color, pawnKey)
+        val weight = weightOf(depth)
+        val target = difference.coerceIn(-MAX_DIFFERENCE, MAX_DIFFERENCE) * GRAIN
+        val average = (entries[index] * (WEIGHT_SCALE - weight) + target * weight) / WEIGHT_SCALE
+
+        entries[index] = average.coerceIn(-LIMIT * GRAIN, LIMIT * GRAIN).toShort()
+    }
+
+    fun clear() = entries.fill(0)
+
+    private fun indexOf(color: Color, pawnKey: Long): Int = color.index * SIZE + (pawnKey.toInt() and (SIZE - 1))
+
+    companion object {
+        /** The most the evaluation is ever moved, in centipawns either way. */
+        const val LIMIT = 64
+
+        /** Parts of a centipawn the average is kept in, so that small differences are not rounded away. */
+        const val GRAIN = 256
+
+        /** Pawn structures told apart for each side to move, a power of two. */
+        private const val SIZE = 1 shl 14
+
+        private const val WEIGHT_SCALE = 256
+
+        private const val MAX_WEIGHT = 128
+
+        /** Past this a difference says the position was tactical rather than that it was misjudged. */
+        private const val MAX_DIFFERENCE = 1024
+
+        /** How much of the average a search to [depth] replaces, out of [WEIGHT_SCALE]. */
+        fun weightOf(depth: Int): Int = ((depth + 1) * (depth + 1)).coerceAtMost(MAX_WEIGHT)
+    }
+}
