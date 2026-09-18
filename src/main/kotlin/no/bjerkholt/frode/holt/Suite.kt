@@ -548,6 +548,7 @@ class Suite(val records: List<EPD>) {
  * against, and `wide` gives every iteration the widest window there is, which is what the aspiration window is worth
  * measuring against.
  *
+ * `net=FILE` judges positions with the network in that file instead of the evaluation that was written down.
  * `syzygy=PATH` probes the Syzygy tables found in that directory, or in several, separated as the platform separates
  * paths. `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off,
  * `nolmp` turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking
@@ -581,14 +582,29 @@ fun main(args: Array<String>) {
             NO_TWOFOLD_DRAWS,
             NO_ITERATIVE_REDUCTIONS,
         )
-    val positional =
-        args.filter { it !in words && !it.startsWith(DELTA) && !it.startsWith(DEPTH) && !it.startsWith(SYZYGY) }
+    val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
     val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
     val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
-    val evaluators = if (args.contains(PESTO)) Evaluators.PESTO else Evaluators.DEFAULT
+    // A network named after the flag judges the positions in place of the evaluation that was
+    // written down.
+    val network = args.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
+
+    val evaluators =
+        when {
+            network != null -> Evaluators.of(network)
+            args.contains(PESTO) -> Evaluators.PESTO
+            else -> Evaluators.DEFAULT
+        }
+
+    val judge =
+        when {
+            network != null -> "a (768 -> ${network.hidden})x2 -> 1 network"
+            args.contains(PESTO) -> "PestoEvaluator"
+            else -> "DefaultEvaluator"
+        }
     val aspiration = !args.contains(WIDE)
     val delta =
         args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
@@ -606,7 +622,7 @@ fun main(args: Array<String>) {
 
     println(
         "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "${if (depth < Search.MAX_PLY) "depth $depth, " else ""}$threads thread(s), $hash MB of table, ${if (args.contains(PESTO)) "PestoEvaluator" else "DefaultEvaluator"}, " +
+            "${if (depth < Search.MAX_PLY) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     tablebases?.let { println("probing $it") }
@@ -690,6 +706,11 @@ private const val DELTA = "delta="
 private const val DEPTH = "depth="
 
 private const val SYZYGY = "syzygy="
+
+private const val NETWORK = "net="
+
+/** The words that carry a value after them, which are no part of the positional arguments. */
+private val PREFIXES = listOf(DELTA, DEPTH, SYZYGY, NETWORK)
 
 private const val NO_CHECK_EXTENSION = "nocheckext"
 

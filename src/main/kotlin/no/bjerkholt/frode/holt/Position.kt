@@ -207,6 +207,13 @@ open class DefaultPosition(
 
     var depth: Int = 0
 
+    /** The running sums of an evaluation network, which the board keeps where it has been given any. */
+    var accumulator: Accumulator?
+        get() = board.accumulator
+        set(value) {
+            board.accumulator = value
+        }
+
     // Held as fields rather than made where they are wanted. Side is a value class over the
     // position, so it costs nothing as itself, but handing one to something that asked for the
     // interface boxes it. Boxed once here is boxed once ever.

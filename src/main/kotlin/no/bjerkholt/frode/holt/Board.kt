@@ -143,6 +143,12 @@ open class DefaultBoard : Board {
 
     final override val pieceSquares: PieceSquares = PieceSquares()
 
+    /**
+     * The running sums of an evaluation network, for a board that has been given one to keep. They are sums over the
+     * pieces like the rest, only wider, and are told of every piece that comes and goes. See [Accumulator].
+     */
+    var accumulator: Accumulator? = null
+
     final override var pawnKey: Long = 0L
         private set
 
@@ -233,6 +239,7 @@ open class DefaultBoard : Board {
         pieces[square.index] = piece
         pieceSquares.add(piece, square)
         pawnKey = PawnKey.toggle(pawnKey, piece, square)
+        accumulator?.add(piece, square)
     }
 
     override fun removePiece(piece: Piece, square: Square) {
@@ -244,11 +251,13 @@ open class DefaultBoard : Board {
         pieces[square.index] = Piece.NONE
         pieceSquares.remove(piece, square)
         pawnKey = PawnKey.toggle(pawnKey, piece, square)
+        accumulator?.remove(piece, square)
     }
 
     override fun afterSetup() {
         // Added up from scratch here and carried along from here on. See PieceSquares.reset.
         pieceSquares.reset(this)
+        accumulator?.refresh(this)
 
         whiteKingStartingSquare = whiteKing.square
         blackKingStartingSquare = blackKing.square

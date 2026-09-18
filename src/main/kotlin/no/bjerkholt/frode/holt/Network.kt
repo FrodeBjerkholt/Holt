@@ -1,0 +1,272 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import java.io.DataOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+
+/**
+ * An evaluation that was learnt from games rather than written down: a small neural network, of the kind chess engines
+ * call NNUE.
+ *
+ * The board goes in as 768 switches, one for every piece of either colour on every square, of which the thirty or so
+ * that are on say what stands where. Each switch that is on adds its row of [hidden] numbers to a running sum, the
+ * accumulator, and that sum is all the network knows of the position. It is kept twice, once as each side sees the
+ * board, its own pieces first and its own back rank at the bottom, so that the same weights serve both colours. The
+ * two sums are squashed, the side to move's first, and weighed into one number, which is the score.
+ *
+ * What makes it quick enough to ask at every node is that a move flips two or three switches, so the sums are kept up
+ * to date by adding and taking away a row or two rather than worked out again. See [Accumulator].
+ *
+ * The numbers are whole numbers throughout. The rows and their starting sums are in [FEATURE_SCALE]ths, the weights of
+ * the last step in [OUTPUT_SCALE]ths, and the squashing is a clamp to nought and one followed by a squaring, which in
+ * whole numbers is a clamp to [FEATURE_SCALE] and a product. It is the arrangement the bullet trainer writes, in the
+ * order it writes it, so a network trained there can be read here as it is.
+ */
+class Network(
+    /** How many numbers the board is summed up in, for each of the two points of view. */
+    val hidden: Int,
+    /** A row of [hidden] for each of the 768 switches, one row after another. */
+    val featureWeights: ShortArray,
+    /** What the running sums start from. */
+    val featureBiases: ShortArray,
+    /** A weight for each of the side to move's squashed sums, then one for each of the other side's. */
+    val outputWeights: ShortArray,
+    val outputBias: Short,
+) {
+    init {
+        require(featureWeights.size == FEATURES * hidden) { "feature weights: ${featureWeights.size}" }
+        require(featureBiases.size == hidden) { "feature biases: ${featureBiases.size}" }
+        require(outputWeights.size == 2 * hidden) { "output weights: ${outputWeights.size}" }
+    }
+
+    /**
+     * The score in centipawns for the side whose sums are [own], with [other] the sums as its opponent sees the board.
+     */
+    fun evaluate(own: ShortArray, other: ShortArray): Int {
+        val sum =
+            if (narrow) narrowSum(own, 0).toLong() + narrowSum(other, hidden)
+            else wideSum(own, 0) + wideSum(other, hidden)
+
+        // The product of two clamped sums carries the feature scale twice, and the bias only once.
+        return ((sum / FEATURE_SCALE + outputBias) * SCORE_SCALE / (FEATURE_SCALE * OUTPUT_SCALE)).toInt()
+    }
+
+    /**
+     * Whether one side's squashed sums, weighed, are sure to fit thirty two bits whatever the position: a clamped sum
+     * squared is at most [FEATURE_SCALE] squared, so it is a matter of how many there are and how large the weights.
+     * The trainers keep the weights small enough for a network up to 256 wide. It is worth knowing because a loop that
+     * adds up in thirty two bits is one the virtual machine turns into vector instructions, and one that adds up in
+     * sixty four is not.
+     */
+    private val narrow: Boolean =
+        hidden.toLong() * FEATURE_SCALE * FEATURE_SCALE * (outputWeights.maxOfOrNull { abs(it.toInt()) } ?: 0) <=
+            Int.MAX_VALUE
+
+    private fun narrowSum(sums: ShortArray, offset: Int): Int {
+        var total = 0
+
+        for (i in 0 ..< hidden) {
+            val value = minOf(maxOf(sums[i].toInt(), 0), FEATURE_SCALE)
+            total += value * value * outputWeights[offset + i]
+        }
+
+        return total
+    }
+
+    private fun wideSum(sums: ShortArray, offset: Int): Long {
+        var total = 0L
+
+        for (i in 0 ..< hidden) {
+            val value = minOf(maxOf(sums[i].toInt(), 0), FEATURE_SCALE)
+            total += value * value * outputWeights[offset + i]
+        }
+
+        return total
+    }
+
+    /** Writes the network as [read] reads it. */
+    fun write(stream: OutputStream) {
+        val shorts = featureWeights.size + featureBiases.size + outputWeights.size + 1
+        val padded = (shorts * 2 + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
+        val buffer = ByteBuffer.allocate(padded).order(ByteOrder.LITTLE_ENDIAN)
+
+        featureWeights.forEach { buffer.putShort(it) }
+        featureBiases.forEach { buffer.putShort(it) }
+        outputWeights.forEach { buffer.putShort(it) }
+        buffer.putShort(outputBias)
+
+        DataOutputStream(stream).write(buffer.array())
+    }
+
+    companion object {
+        /** A piece of either colour on any square: twelve pieces by sixty four squares. */
+        const val FEATURES = 768
+
+        /** What one is written as in the rows, the running sums and the clamp. */
+        const val FEATURE_SCALE = 255
+
+        /** What one is written as in the last step's weights. */
+        const val OUTPUT_SCALE = 64
+
+        /**
+         * Centipawns to one unit of what the network was trained to say: a score of this much is three wins in four.
+         */
+        const val SCORE_SCALE = 400
+
+        /** The file is filled out to a multiple of this many bytes, as the bullet trainer leaves it. */
+        private const val ALIGNMENT = 64
+
+        /**
+         * Where the row of [piece] on [square] starts in a network's rows, as white sees the board and as black does:
+         * a side's own pieces come first, and its own back rank is the first rank.
+         */
+        private val WHITE_VIEW = IntArray(FEATURES) { offset -> feature(offset, white = true) }
+        private val BLACK_VIEW = IntArray(FEATURES) { offset -> feature(offset, white = false) }
+
+        private fun feature(offset: Int, white: Boolean): Int {
+            val piece = Piece(offset shr 6)
+            val square = offset and 63
+            val own = piece.isWhite == white
+
+            return (if (own) 0 else FEATURES / 2) + piece.type.index * 64 + (if (white) square else square xor 56)
+        }
+
+        /** The switch [piece] on [square] turns on as white sees the board, counted from nought. */
+        fun whiteFeature(piece: Piece, square: Square): Int = WHITE_VIEW[(piece.index shl 6) or square.index]
+
+        /** The switch [piece] on [square] turns on as black sees the board. */
+        fun blackFeature(piece: Piece, square: Square): Int = BLACK_VIEW[(piece.index shl 6) or square.index]
+
+        /**
+         * The switch that is [feature] to one side, as the other side sees it: the piece changes colour and the board
+         * is turned round.
+         */
+        fun mirrored(feature: Int): Int = ((feature + FEATURES / 2) % FEATURES) xor 56
+
+        /**
+         * Reads a network as the bullet trainer writes a `(768 -> hidden)x2 -> 1` one: sixteen bit numbers, low byte
+         * first, the rows, their starting sums, the last weights and their bias, filled out to a multiple of
+         * [ALIGNMENT] bytes. How wide it is follows from how long it is.
+         */
+        fun read(stream: InputStream): Network {
+            val bytes = stream.readBytes()
+            val shorts = bytes.size / 2
+            val hidden = (shorts - 1) / (FEATURES + 3)
+            val used = hidden * (FEATURES + 3) + 1
+
+            require(hidden > 0 && bytes.size % ALIGNMENT == 0 && (shorts - used) * 2 < ALIGNMENT) {
+                "not a (768 -> n)x2 -> 1 network: ${bytes.size} bytes"
+            }
+
+            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+
+            val featureWeights = ShortArray(FEATURES * hidden).also { buffer.get(it) }
+            val featureBiases = ShortArray(hidden).also { buffer.get(it) }
+            val outputWeights = ShortArray(2 * hidden).also { buffer.get(it) }
+
+            return Network(hidden, featureWeights, featureBiases, outputWeights, buffer.get())
+        }
+
+        fun read(file: File): Network = file.inputStream().use { read(it) }
+    }
+}
+
+/**
+ * The running sums of a [Network] for one board, as each side sees it, kept up to date as pieces come and go.
+ *
+ * A board that has one tells it of every piece placed and removed, which is every move made and taken back, and of
+ * every position set up. Taking a piece away is adding it exactly reversed, in whole numbers, so a move taken back
+ * leaves the sums as they were and nothing has to be remembered from before it.
+ */
+class Accumulator(val network: Network) {
+
+    val white = ShortArray(network.hidden)
+    val black = ShortArray(network.hidden)
+
+    fun add(piece: Piece, square: Square) {
+        val weights = network.featureWeights
+        val hidden = network.hidden
+        val whiteRow = Network.whiteFeature(piece, square) * hidden
+        val blackRow = Network.blackFeature(piece, square) * hidden
+
+        for (i in 0 ..< hidden) white[i] = (white[i] + weights[whiteRow + i]).toShort()
+        for (i in 0 ..< hidden) black[i] = (black[i] + weights[blackRow + i]).toShort()
+    }
+
+    fun remove(piece: Piece, square: Square) {
+        val weights = network.featureWeights
+        val hidden = network.hidden
+        val whiteRow = Network.whiteFeature(piece, square) * hidden
+        val blackRow = Network.blackFeature(piece, square) * hidden
+
+        for (i in 0 ..< hidden) white[i] = (white[i] - weights[whiteRow + i]).toShort()
+        for (i in 0 ..< hidden) black[i] = (black[i] - weights[blackRow + i]).toShort()
+    }
+
+    /** Works the sums out from nothing for what stands on [board]. */
+    fun refresh(board: Board) {
+        network.featureBiases.copyInto(white)
+        network.featureBiases.copyInto(black)
+
+        for (index in 0 ..< 64) {
+            val square = Square(index)
+            val piece = board.getPiece(square)
+
+            if (piece != Piece.NONE) add(piece, square)
+        }
+    }
+}
+
+/**
+ * Scores a position with a [Network], for the colour it was built for. See [StaticEvaluator].
+ *
+ * A network answers for the side to move, whose sums it is given first, since having the move is part of what it was
+ * taught to weigh. A search asks the evaluator of the side to move and no other, so each colour's evaluator is handed
+ * its [own] side's sums first and the [other] side's second when it is made, and never has to ask whose move it is.
+ * Asked about a position where its side is not to move, it answers as though it were.
+ */
+class NetworkEvaluator(private val network: Network, private val own: ShortArray, private val other: ShortArray) :
+    StaticEvaluator {
+
+    override fun evaluate(): Int = network.evaluate(own, other)
+}
+
+/**
+ * Evaluators that ask [network]. The two evaluators of a board share one set of running sums, which the board is given
+ * to keep up to date. See [Accumulator].
+ */
+fun Evaluators.Companion.of(network: Network): Evaluators = Evaluators { position, own, _ ->
+    val board = position as DefaultPosition
+
+    val accumulator =
+        board.accumulator?.takeIf { it.network === network }
+            ?: Accumulator(network).also {
+                it.refresh(board)
+                board.accumulator = it
+            }
+
+    if (own.color == Color.WHITE) NetworkEvaluator(network, accumulator.white, accumulator.black)
+    else NetworkEvaluator(network, accumulator.black, accumulator.white)
+}

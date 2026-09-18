@@ -1,0 +1,91 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
+import kotlin.random.Random
+
+internal class DataGenTest :
+    FunSpec({
+        // A few hundred nodes a move plays a whole game in well under a second.
+        fun games(seed: Long, count: Int = 3): List<SelfPlayGame> {
+            val generator = DataGen(nodes = 300)
+            val random = Random(seed)
+
+            return generateSequence { generator.play(random) }.take(count).toList()
+        }
+
+        test("a game comes back with positions, and every one of them as a line the trainer's tools can read") {
+            val line =
+                Regex("""^[pnbrqkPNBRQK1-8/]+ [wb] (-|[KQkq]+) (-|[a-h][36]) \d+ \d+ \| -?\d+ \| (1\.0|0\.5|0\.0)$""")
+
+            games(1).forEach { game ->
+                game.samples.size shouldBeGreaterThan 0
+                game.lines().size shouldEqual game.samples.size
+                game.lines().forEach { line.matches(it) shouldEqual true }
+            }
+        }
+
+        test("the result is written as the point white took") {
+            val sample = listOf(Sample("8/8/4k3/8/8/3K1R2/8/8 w - - 0 1", 512))
+
+            SelfPlayGame(sample, GameResult.WHITE_WON, 1).lines() shouldEqual
+                listOf("8/8/4k3/8/8/3K1R2/8/8 w - - 0 1 | 512 | 1.0")
+            SelfPlayGame(sample, GameResult.DRAW, 1).lines().single().endsWith("| 0.5") shouldEqual true
+            SelfPlayGame(sample, GameResult.BLACK_WON, 1).lines().single().endsWith("| 0.0") shouldEqual true
+        }
+
+        test("no position is kept where the side to move is in check or the score is a mate") {
+            games(2)
+                .flatMap { it.samples }
+                .forEach { sample ->
+                    val chess = DefaultChess()
+                    chess.load(FEN(sample.fen))
+
+                    chess.checkers.isEmpty() shouldEqual true
+                    Search.isDecisive(sample.score) shouldEqual false
+                }
+        }
+
+        test("the random opening is over before the first position is kept") {
+            games(3).forEach { game ->
+                val first = DefaultChess()
+                first.load(FEN(game.samples.first().fen))
+
+                // Eight plies at the least, so white has made four moves and the fifth is the
+                // earliest to be written.
+                first.fullMoveCount shouldBeGreaterThan 4
+            }
+        }
+
+        test("a game stops at the latest where it is called a draw for its length") {
+            games(4).forEach { it.plies shouldBeLessThan DataGen.MAX_PLIES + 1 }
+        }
+
+        test("the same seed plays the same games, and another seed plays others") {
+            val once = games(5).flatMap { it.lines() }
+
+            games(5).flatMap { it.lines() } shouldEqual once
+            games(6).flatMap { it.lines() } shouldNotEqual once
+        }
+    })

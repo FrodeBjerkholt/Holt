@@ -24,6 +24,7 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.string.shouldMatch
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 /** An engine fed commands one at a time, with everything it says back collected. */
@@ -546,5 +547,47 @@ internal class UciWarmUpTest :
 
         test("an engine not asked to warm up answers without searching anything") {
             TestEngine().send("isready").lines shouldEqual listOf("readyok")
+        }
+    })
+
+internal class UciNetworkTest :
+    FunSpec({
+        fun networkFile(): File {
+            val file = File.createTempFile("holt-network", ".nn").also { it.deleteOnExit() }
+            file.outputStream().use { randomNetwork().write(it) }
+
+            return file
+        }
+
+        test("the engine offers to be given a network") {
+            TestEngine().send("uci").lines shouldContain "option name EvalFile type string default <empty>"
+        }
+
+        test("a network that is named is read and played with") {
+            val file = networkFile()
+            val engine = TestEngine().send("setoption name EvalFile value ${file.path}")
+
+            engine.lines shouldContain "info string network ${file.name}, (768 -> 16)x2 -> 1"
+
+            engine.send("position startpos moves e2e4 e7e5").think("go depth 4")
+            engine.bestMove.length shouldBeGreaterThan 3
+        }
+
+        test("a network that is not there leaves the engine playing as it did") {
+            val engine = TestEngine().send("setoption name EvalFile value no-such-file.nn")
+
+            engine.lines.last().startsWith("info string no network at") shouldEqual true
+
+            engine.send("position fen $MATE_IN_ONE").think("go depth 2")
+            engine.bestMove shouldEqual "a1a8"
+        }
+
+        test("taking the network away again goes back to the evaluation that was written down") {
+            val plain = TestEngine().send("position startpos").think("go depth 5").last()
+
+            val engine = TestEngine().send("setoption name EvalFile value ${networkFile().path}")
+            engine.send("setoption name EvalFile value <empty>", "position startpos")
+
+            engine.think("go depth 5").last() shouldEqual plain
         }
     })

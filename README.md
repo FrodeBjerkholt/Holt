@@ -69,6 +69,9 @@ which is how the engine's own strength gains have been measured.
   majorities, and threats (pieces attacked by pawns or by lesser pieces, and pieces left hanging)
 - Weights fitted to game outcomes by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method)
   rather than hand-picked
+- A learnt evaluation that can be played with instead: a small `(768 -> n)x2 -> 1` neural network of the
+  [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
+  up to date as pieces come and go, read from the file the `EvalFile` option names
 
 ### Board representation
 
@@ -82,7 +85,7 @@ which is how the engine's own strength gains have been measured.
 
 ### UCI protocol and tooling
 
-- `Hash`, `Threads`, `Clear Hash`, and `SyzygyPath` UCI options
+- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath` and `EvalFile` UCI options
 - A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
   its first moves at a fraction of its speed with the clock running
 - `perft` and full-position perft for move generator verification
@@ -103,6 +106,12 @@ which is how the engine's own strength gains have been measured.
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
   one is worth
+- A self-play data generator (`RunDataGen`) that plays the engine against itself at a few thousand nodes a move from
+  random openings and writes every quiet position with the search's score and the game's result, in the text form
+  the [bullet](https://github.com/jw1912/bullet) trainer's tools read
+- A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch:
+  squared error against a blend of score and result, Adam with a cosine step, a fiftieth of the positions held back
+  to show overfitting, and the network written in bullet's format after every pass
 - [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
   embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
 
@@ -150,6 +159,12 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
   ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
   tuner can be pointed at are Stockfish 17.1's NNUE evaluation of each tuning position, passed through Stockfish's
   own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
+- **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's shape, its arithmetic in whole
+  numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
+  blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a
+  network trained with bullet can be read as it is
+  ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt),
+  [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Trainer.kt)).
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** — the legal move generator (`LegalMoves.kt`) is mostly based
   on Gigantua's approach: generating only fully legal moves directly, using pin and check masks, rather than
   generating pseudo-legal moves and filtering them.

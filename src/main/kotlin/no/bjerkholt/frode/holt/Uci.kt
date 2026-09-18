@@ -21,6 +21,7 @@
 package no.bjerkholt.frode.holt
 
 import java.io.BufferedReader
+import java.io.File
 import kotlin.concurrent.thread
 
 /** The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move. */
@@ -207,6 +208,11 @@ class Uci(
     /** The endgame tables searches probe, or null until a SyzygyPath is set. See [Tablebases]. */
     private var tablebases: Tablebases? = null
 
+    /**
+     * What judges a position: the evaluation that was written down, until `EvalFile` names a network to ask instead.
+     */
+    private var evaluators: Evaluators = Evaluators.DEFAULT
+
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -282,6 +288,7 @@ class Uci(
         output("option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}")
         output("option name Clear Hash type button")
         output("option name SyzygyPath type string default <empty>")
+        output("option name EvalFile type string default <empty>")
         output("uciok")
     }
 
@@ -327,6 +334,28 @@ class Uci(
                     output("info string found $found")
                 }
             }
+            "evalfile" -> {
+                stopSearch()
+
+                // The searches were built around the evaluators they were given, so other
+                // evaluators
+                // are other searches. A board told to keep a network's sums stops being told.
+                search = null
+                position.accumulator = null
+                evaluators = Evaluators.DEFAULT
+
+                if (value.isNotBlank() && value != "<empty>") {
+                    val file = File(value)
+
+                    if (file.isFile) {
+                        val network = Network.read(file)
+                        evaluators = Evaluators.of(network)
+                        output("info string network ${file.name}, (768 -> ${network.hidden})x2 -> 1")
+                    } else {
+                        output("info string no network at $value, playing without one")
+                    }
+                }
+            }
         }
     }
 
@@ -363,7 +392,7 @@ class Uci(
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            ParallelSearch(chess, table = scratch, threads = 1)
+            ParallelSearch(chess, evaluators, table = scratch, threads = 1)
                 .search(Search.MAX_PLY, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)
         }
     }
@@ -433,7 +462,7 @@ class Uci(
      */
     private fun group(): ParallelSearch =
         search?.also { it.follow() }
-            ?: ParallelSearch(position, table = table, threads = threads, tablebases = tablebases).also { search = it }
+            ?: ParallelSearch(position, evaluators, table, threads, tablebases).also { search = it }
 
     private fun go(arguments: List<String>) {
         // The clock the GUI is watching started when it sent the command, not when the search gets
