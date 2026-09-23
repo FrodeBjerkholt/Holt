@@ -37,16 +37,28 @@ import kotlin.random.Random
 /**
  * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.
  *
- * A position is kept as the switches it turns on, as the side to move sees the board, which is one short number a
- * piece. What the other side sees follows from each by [Network.mirrored] and is not kept. The score and the result
- * are the side to move's as well. Thirty million positions come to a little under two gigabytes this way, which is
- * what lets every pass over them run from memory.
+ * A position is kept as the switches it turns on, as the side to move sees the board, which is sixteen bits a piece.
+ * What the other side sees follows from each by [Network.mirrored] and is not kept. The score and the result are the
+ * side to move's as well. Thirty million positions come to a little under two gigabytes this way, which is what lets
+ * every pass over them run from memory.
  */
 class TrainingSet
 private constructor(
-    /** Where each position's switches begin in [features], with one more at the end for where the last one stops. */
-    val offsets: IntArray,
-    val features: ShortArray,
+    /**
+     * Where each position's switches begin in the run of them, with one more at the end for where the last one stops.
+     * Counted in switches, not in words, and held in sixty four bits because the run outgrew thirty two.
+     */
+    val offsets: LongArray,
+    /**
+     * Every position's switches, one after another, four to a word.
+     *
+     * A switch is a number under 768 and was a `Short` of its own, which is the plainest way to hold it and holds as
+     * many as an array has places: 2.15 billion. At the sixteen and a half pieces a position these games average that
+     * is about 129 million positions, and the pile passed 98 million the day this was written, so a third generation
+     * would not have fitted. Packed four to a word the same bytes hold four times as many, and reading one costs a
+     * shift and a mask over reading an array. See [featureAt].
+     */
+    private val packed: LongArray,
     /** Centipawns, for the side to move. */
     val scores: ShortArray,
     /** Twice the point the side to move took: nought, one or two. */
@@ -54,6 +66,10 @@ private constructor(
 ) {
     val size: Int
         get() = scores.size
+
+    /** The switch at [at] in the run of every position's switches, which [offsets] gives the bounds of. */
+    fun featureAt(at: Long): Int =
+        ((packed[(at ushr PACKED_SHIFT).toInt()] ushr (((at and PACKED_MASK).toInt()) shl 4)) and 0xFFFFL).toInt()
 
     companion object {
         /**
@@ -74,16 +90,16 @@ private constructor(
                 }
             }
 
-            require(pieces < Int.MAX_VALUE) { "$pieces pieces are more than one array holds" }
+            require(pieces / PACKED_PER_WORD < Int.MAX_VALUE) { "$pieces switches are more than one array holds" }
 
             val positions = counts.sum()
-            val offsets = IntArray(positions + 1)
-            val features = ShortArray(pieces.toInt())
+            val offsets = LongArray(positions + 1)
+            val packed = LongArray(words(pieces))
             val scores = ShortArray(positions)
             val results = ByteArray(positions)
 
             var position = 0
-            var next = 0
+            var next = 0L
 
             files.forEachIndexed { index, file ->
                 val last = position + counts[index]
@@ -93,7 +109,7 @@ private constructor(
                         if (position == last) return@scan
 
                         offsets[position] = next
-                        next = parse(line, features, next, scores, results, position)
+                        next = parse(line, packed, next, scores, results, position)
                         position++
                     }
                 }
@@ -101,28 +117,29 @@ private constructor(
 
             offsets[positions] = next
 
-            return TrainingSet(offsets, features, scores, results)
+            return TrainingSet(offsets, packed, scores, results)
         }
 
         fun read(file: File): TrainingSet = read(listOf(file))
 
         /** The same from lines already in memory, which is what a test has. */
         fun of(lines: List<String>): TrainingSet {
-            val offsets = IntArray(lines.size + 1)
-            val features = ShortArray(lines.sumOf { line -> line.substringBefore(' ').count { it.isLetter() } })
+            val offsets = LongArray(lines.size + 1)
+            val pieces = lines.sumOf { line -> line.substringBefore(' ').count { it.isLetter() } }.toLong()
+            val packed = LongArray(words(pieces))
             val scores = ShortArray(lines.size)
             val results = ByteArray(lines.size)
 
-            var next = 0
+            var next = 0L
 
             lines.forEachIndexed { position, line ->
                 offsets[position] = next
-                next = parse(line.toByteArray(), features, next, scores, results, position)
+                next = parse(line.toByteArray(), packed, next, scores, results, position)
             }
 
             offsets[lines.size] = next
 
-            return TrainingSet(offsets, features, scores, results)
+            return TrainingSet(offsets, packed, scores, results)
         }
 
         private fun open(file: File): InputStream {
@@ -162,18 +179,37 @@ private constructor(
             }
         }
 
+        /** How many switches go in a word, and the shift and mask that follow from it. See [TrainingSet.featureAt]. */
+        const val PACKED_PER_WORD = 4
+
+        const val PACKED_SHIFT = 2
+        const val PACKED_MASK = 3L
+
+        /** Words enough for [pieces] switches, the last one part filled where they do not divide. */
+        fun words(pieces: Long): Int = ((pieces + PACKED_PER_WORD - 1) / PACKED_PER_WORD).toInt()
+
+        /**
+         * Writes [feature] as the switch at [at]. Sequential, and the array starts at nought, so nothing is cleared.
+         */
+        private fun pack(packed: LongArray, at: Long, feature: Int) {
+            val word = (at ushr PACKED_SHIFT).toInt()
+            val shift = ((at and PACKED_MASK).toInt()) shl 4
+
+            packed[word] = packed[word] or ((feature.toLong() and 0xFFFFL) shl shift)
+        }
+
         /**
          * Reads one line, `board side castling en-passant clock move | score | result`, writing its switches into
-         * [features] from [from] on and the rest at [position]. Returns where the next position's switches go.
+         * [packed] from [from] on and the rest at [position]. Returns where the next position's switches go.
          */
         private fun parse(
             line: ByteArray,
-            features: ShortArray,
-            from: Int,
+            packed: LongArray,
+            from: Long,
             scores: ShortArray,
             results: ByteArray,
             position: Int,
-        ): Int {
+        ): Long {
             var at = 0
 
             // The side to move stands after the board, and decides how the board is to be seen.
@@ -195,7 +231,7 @@ private constructor(
                             if (white) Network.whiteFeature(piece, Square(square))
                             else Network.blackFeature(piece, Square(square))
 
-                        features[next++] = feature.toShort()
+                        pack(packed, next++, feature)
                         square++
                     }
                 }
@@ -409,7 +445,7 @@ class Trainer(
                 featureBiases.copyInto(other)
 
                 for (p in start ..< end) {
-                    val feature = set.features[p].toInt()
+                    val feature = set.featureAt(p)
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
@@ -464,7 +500,7 @@ class Trainer(
                 for (i in 0 ..< hidden) biasSlopes[i] += ownSlope[i] + otherSlope[i]
 
                 for (p in start ..< end) {
-                    val feature = set.features[p].toInt()
+                    val feature = set.featureAt(p)
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
@@ -514,7 +550,7 @@ class Trainer(
                 network.featureBiases.copyInto(other)
 
                 for (p in set.offsets[position] ..< set.offsets[position + 1]) {
-                    val feature = set.features[p].toInt()
+                    val feature = set.featureAt(p)
                     val ownRow = feature * network.hidden
                     val otherRow = Network.mirrored(feature) * network.hidden
 

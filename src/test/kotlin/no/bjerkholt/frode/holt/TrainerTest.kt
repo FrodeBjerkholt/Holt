@@ -69,12 +69,19 @@ internal class TrainingSetTest :
     FunSpec({
         val rookUp = "8/8/4k3/8/8/3K1R2/8/8"
 
+        /** The switches of one position, which are packed four to a word and read out one at a time. */
+        fun switchesOf(set: TrainingSet, position: Int): List<Int> =
+            (set.offsets[position] ..< set.offsets[position + 1]).map { set.featureAt(it) }
+
+        /** Every switch of a set, in the order they are kept, for comparing one reading of a file with another. */
+        fun switchesOf(set: TrainingSet): List<Int> = (0 ..< set.offsets.last()).map { set.featureAt(it) }
+
         test("a position is kept as the side to move sees it: its switches, its score and its point") {
             val set = TrainingSet.of(listOf("$rookUp w - - 0 1 | 512 | 1.0", "$rookUp b - - 0 1 | 512 | 1.0"))
 
             set.size shouldEqual 2
 
-            set.features.slice(set.offsets[0] ..< set.offsets[1]).map { it.toInt() }.toSet() shouldEqual
+            switchesOf(set, 0).toSet() shouldEqual
                 setOf(
                     Network.whiteFeature(Piece.BLACK_KING, Square.e6),
                     Network.whiteFeature(Piece.WHITE_KING, Square.d3),
@@ -83,7 +90,7 @@ internal class TrainingSetTest :
             set.scores[0] shouldEqual 512.toShort()
             set.results[0] shouldEqual 2.toByte()
 
-            set.features.slice(set.offsets[1] ..< set.offsets[2]).map { it.toInt() }.toSet() shouldEqual
+            switchesOf(set, 1).toSet() shouldEqual
                 setOf(
                     Network.blackFeature(Piece.BLACK_KING, Square.e6),
                     Network.blackFeature(Piece.WHITE_KING, Square.d3),
@@ -91,6 +98,40 @@ internal class TrainingSetTest :
                 )
             set.scores[1] shouldEqual (-512).toShort()
             set.results[1] shouldEqual 0.toByte()
+        }
+
+        test("switches survive being packed four to a word, across the words and at their edges") {
+            // Thirty two pieces to a position and several positions, so that positions begin and
+            // end at every one
+            // of the four places in a word and no switch is read out of a neighbour's bits. A
+            // switch was a short of
+            // its own until the pile of positions outgrew what one array holds; the packing is the
+            // only thing
+            // between the file and what the teaching sees, so it is worth saying plainly what it
+            // must do.
+            val full = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+            val lines = (0 ..< 9).map { "$full ${if (it % 2 == 0) "w" else "b"} - - 0 1 | ${it * 10} | 0.5" }
+            val set = TrainingSet.of(lines)
+
+            set.offsets.last() shouldEqual 9L * 32
+
+            lines.indices.forEach { position ->
+                val white = position % 2 == 0
+                val switches = switchesOf(set, position)
+
+                switches.size shouldEqual 32
+                switches.toSet() shouldEqual
+                    (0 ..< 64)
+                        .mapNotNull { index ->
+                            val square = Square(index)
+                            val piece = DefaultChess().apply { load(FEN("$full w - - 0 1")) }.getPiece(square)
+
+                            if (piece == Piece.NONE) null
+                            else if (white) Network.whiteFeature(piece, square)
+                            else Network.blackFeature(piece, square)
+                        }
+                        .toSet()
+            }
         }
 
         test("a drawn game is a draw to both sides") {
@@ -123,7 +164,7 @@ internal class TrainingSetTest :
                 val read = TrainingSet.read(file)
 
                 read.offsets.toList() shouldEqual expected.offsets.toList()
-                read.features.toList() shouldEqual expected.features.toList()
+                switchesOf(read) shouldEqual switchesOf(expected)
                 read.scores.toList() shouldEqual expected.scores.toList()
                 read.results.toList() shouldEqual expected.results.toList()
             }
