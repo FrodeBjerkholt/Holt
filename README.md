@@ -90,8 +90,14 @@ which is how the engine's own strength gains have been measured.
 
 ### UCI protocol and tooling
 
-- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath` and `EvalFile` UCI options, the last naming a network to play with
-  in place of the one carried in the jar
+- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook` and `BookFile` UCI options; `EvalFile` names
+  a network to play with in place of the one carried in the jar
+- An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
+  `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
+  engine's book quiet. The records for a position are found by halving the file's list of keys, and where it knows
+  several moves one is drawn among them by their weights, for either colour. Without a book the search is settled
+  and Holt plays the same game every time against the same opponent; with one it varies, and the move costs nothing
+  of the clock because nobody had to search for it
 - A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
   its first moves at a fraction of its speed with the clock running
 - `perft` and full-position perft for move generator verification
@@ -190,8 +196,11 @@ itself under the GPL-3.0 or later, which each of them allows:
   technique, in the form modern engines use it
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
 - **[Fabien Letouzey](http://hgm.nubati.net/book_format.html) and the Polyglot project** — Zobrist hashing follows
-  the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible
-  ([`Zobrist.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Zobrist.kt)).
+  the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible, and the book reader reads
+  Polyglot's own record layout, which is how a book published for any other engine can be played here. The random
+  numbers the keys are built from are the ones Polyglot publishes; no Polyglot code is used
+  ([`Zobrist.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Zobrist.kt),
+  [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Book.kt)).
 - **[Dan Eigenmann](https://www.sp-cc.de/eret.htm)** — the Eigenmann Rapid Engine Test (`eret.epd`) is bundled and
   used as the default test suite for benchmarking search changes.
 - **Dann Corbit and Swaminathan Natarajan** — the [Strategic Test Suite](https://github.com/fsmosca/STS-Rating)

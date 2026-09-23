@@ -211,6 +211,15 @@ class Uci(
     /** What judges a position: the network carried in the jar, until `EvalFile` names another one to ask instead. */
     private var evaluators: Evaluators = Evaluators.DEFAULT
 
+    /**
+     * The opening book, when `BookFile` names one that could be read, and whether `OwnBook` lets it be asked.
+     *
+     * Both are needed: a GUI that runs its own openings, and every match and rating list, wants the engine's book off,
+     * so it stays off until it is asked for. See [Book].
+     */
+    private var book: Book? = null
+    private var ownBook = false
+
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -287,6 +296,8 @@ class Uci(
         output("option name Clear Hash type button")
         output("option name SyzygyPath type string default <empty>")
         output("option name EvalFile type string default <empty>")
+        output("option name OwnBook type check default false")
+        output("option name BookFile type string default <empty>")
         output("uciok")
     }
 
@@ -352,6 +363,15 @@ class Uci(
                     } else {
                         output("info string no network at $value, playing with the one in the jar")
                     }
+                }
+            }
+            "ownbook" -> ownBook = value.equals("true", ignoreCase = true)
+            "bookfile" -> {
+                book = null
+
+                if (value.isNotBlank() && value != "<empty>") {
+                    book = Book.read(File(value)) { output("info string $it") }
+                    book?.let { output("info string book ${File(value).name}, ${it.size} moves") }
                 }
             }
         }
@@ -468,6 +488,20 @@ class Uci(
         val started = System.nanoTime()
 
         stopSearch()
+
+        // A move the book knows is played as it stands. Nothing is searched, so nothing of the
+        // clock is spent, and
+        // because the book draws among its moves by weight the game takes a different turn each
+        // time. See [Book].
+        if (ownBook) {
+            val fromBook = book?.moveFor(position) ?: Move.NONE
+
+            if (fromBook != Move.NONE) {
+                output("info string book move $fromBook")
+                output("bestmove $fromBook")
+                return
+            }
+        }
 
         val limits = Limits.parse(arguments)
         val millis = limits.millisFor(position.isWhiteToMove())
