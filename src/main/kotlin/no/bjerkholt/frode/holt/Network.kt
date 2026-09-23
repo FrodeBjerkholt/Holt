@@ -194,7 +194,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen1-64.nn"
+        const val EMBEDDED_NAME = "gen2-64.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -222,9 +222,15 @@ class Network(
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
          * for and kept: it is a hundred kilobytes of whole numbers and every board wants the same one.
          *
-         * It is 64 wide and was trained on 37.9 million positions of Holt's own play. A wider one fits the same
-         * positions barely better and costs more to ask at every node, which the games showed plainly: 128 wide lost
-         * to this one by 40 Elo over 663 games.
+         * It is 64 wide and was trained on 97.9 million positions of Holt's own play, 60 million of them played by the
+         * network before it rather than by the evaluation that was written down. Both halves of that are worth having:
+         * at the same number of positions, games the network played make a network 32 Elo stronger than games the
+         * written evaluation played, and keeping the older, weaker positions as well rather than starting afresh is
+         * worth another 45. Together it plays 136 Elo above the network trained on the first 37.9 million.
+         *
+         * Wider is not better, whatever a held back error suggests. 128 wide fits the same positions by a fraction
+         * more and costs more to ask at every node, and it lost by 40 Elo over 663 games; even once the Vector API had
+         * paid most of that cost back it was still 16 Elo behind over 800.
          */
         val EMBEDDED: Network by lazy {
             val stream =

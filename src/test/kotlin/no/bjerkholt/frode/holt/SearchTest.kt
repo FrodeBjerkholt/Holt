@@ -455,8 +455,15 @@ internal class SearchAspirationTest :
             // What is left is the thing a window really must not do, which is return the edge of
             // itself as though it were a score. That lands hundreds out, so the bound is loose
             // enough for the drift and nowhere near loose enough for the fault.
+            //
+            // The bound was a hundred while the evaluation that was written down judged these
+            // positions. The
+            // network that took its place disagrees with it most in endgames, and the drift here
+            // went to 120, so
+            // the bound is two hundred: still far under what the fault costs and still nowhere near
+            // it.
             windowed.depth shouldEqual wide.depth
-            abs(windowed.score - wide.score) shouldBeLessThan 100
+            abs(windowed.score - wide.score) shouldBeLessThan 200
         }
 
         test("a window round the last score does not cost much more than no window") {
@@ -505,8 +512,10 @@ internal class SearchAspirationTest :
             // window dependence the score has always had, and it was only ever luck that it had
             // not reached the move. What a window must not do is return the edge of itself as
             // though it were a score, and a score this close to the full window's is the evidence
-            // that it did not.
-            abs(windowed.score - wide.score) shouldBeLessThan 100
+            // that it did not. Two hundred rather than the hundred that stood while the written
+            // evaluation judged
+            // this position: the network disagrees with it more, and the drift here went to 120.
+            abs(windowed.score - wide.score) shouldBeLessThan 200
         }
 
         test("a mate is found through the window rather than around it") {
@@ -925,7 +934,14 @@ internal class TwofoldDrawTest :
         }
 
         test("calling the first repetition a draw changes the search") {
-            fun nodes(twofoldDraws: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, twofoldDraws) }
+            // Asked over the four positions the other shortcut tests use, this came to the very
+            // same count either
+            // way once the network took over the evaluation, 618,398 nodes, because none of those
+            // four has a
+            // repetition worth the name at these depths and the rule then has nothing to bite on.
+            // The perpetual
+            // does, which is what the rule is about, so it is the position asked here.
+            fun nodes(twofoldDraws: Boolean) = (2..6).sumOf { depth -> search(perpetual, depth, twofoldDraws).nodes }
 
             nodes(twofoldDraws = true) shouldNotEqual nodes(twofoldDraws = false)
         }

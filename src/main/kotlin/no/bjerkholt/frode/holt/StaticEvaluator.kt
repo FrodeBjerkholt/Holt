@@ -51,7 +51,9 @@ fun interface Evaluators {
         /**
          * The evaluation the engine plays with: the network carried in the jar, [Network.EMBEDDED].
          *
-         * It took this place from [WRITTEN] on 2026-09-18, having beaten it by 121 Elo over 221 games at 8+0.08.
+         * It took this place from [WRITTEN] on 2026-09-18, having beaten it by 121 Elo over 221 games at 8+0.08, and
+         * the network carried in the jar has been trained again since on a second generation of games it played
+         * itself, which is worth another 136 Elo over 174 games.
          */
         val DEFAULT = Evaluators { position, own, enemy -> of(Network.EMBEDDED).of(position, own, enemy) }
 
