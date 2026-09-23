@@ -20,6 +20,8 @@
 
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.piece.*
+
 interface Board {
 
     val whiteKingStartingSquare: Square
@@ -91,6 +93,8 @@ interface Board {
     fun placePiece(piece: Piece, square: Square)
 
     fun removePiece(piece: Piece, square: Square)
+
+    fun attackersTo(square: Square, occupied: Bitboard): Bitboard
 
     fun afterSetup()
 
@@ -253,6 +257,20 @@ open class DefaultBoard : Board {
         pawnKey = PawnKey.toggle(pawnKey, piece, square)
         accumulator?.remove(piece, square)
     }
+
+    /**
+     * Every piece of either colour that attacks [square], as seen through [occupied].
+     *
+     * Taking the occupancy as a parameter is what makes this usable for static exchange evaluation: remove each attacker
+     * from [occupied] as the exchange is played out and call again, and any slider lined up behind it is revealed.
+     */
+    override fun attackersTo(square: Square, occupied: Bitboard): Bitboard =
+        ((square.whitePawnAttacks() and blackPawns) or
+                (square.blackPawnAttacks() and whitePawns) or
+                (square.knightMoves() and knights) or
+                (square.bishopAttacks(occupied) and bishopsAndQueens) or
+                (square.rookAttacks(occupied) and rooksAndQueens) or
+                (square.kingMoves() and king)) and occupied
 
     override fun afterSetup() {
         // Added up from scratch here and carried along from here on. See PieceSquares.reset.

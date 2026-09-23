@@ -84,7 +84,6 @@ interface Chess : Position {
 open class DefaultChess : DefaultPosition(), Chess {
 
     private var _gameState: GameState? = null
-    val attackDefendMaps: AttackDefendMaps = DefaultAttackDefendMaps(this)
 
     var polyglot = Polyglot()
 
@@ -112,7 +111,7 @@ open class DefaultChess : DefaultPosition(), Chess {
         }
 
         return knights.isEmpty() &&
-            ((bishops and Bitboard.lightSquares).isEmpty() || (bishops and Bitboard.darkSquares).isEmpty())
+                ((bishops and Bitboard.lightSquares).isEmpty() || (bishops and Bitboard.darkSquares).isEmpty())
     }
 
     /**
@@ -276,7 +275,7 @@ fun DefaultChess.replica(): DefaultChess = DefaultChess().also { it.follow(this)
  * board while this runs.
  */
 fun DefaultChess.follow(other: DefaultChess) {
-    val played = (0 ..< other.depth).map { other.history[it].move }
+    val played = (0..<other.depth).map { other.history[it].move }
 
     repeat(played.size) { other.unmake() }
     val opening = other.toFEN()
