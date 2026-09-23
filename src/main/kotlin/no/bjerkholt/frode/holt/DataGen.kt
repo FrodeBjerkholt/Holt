@@ -176,6 +176,8 @@ class DataGen(
  * takes the clock's, so that two runs never play the same games.
  */
 fun main(arguments: Array<String>) {
+    Network.requireVectorApi()
+
     val network =
         arguments.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT

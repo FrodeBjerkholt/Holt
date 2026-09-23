@@ -24,6 +24,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import jdk.incubator.vector.ShortVector
+import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
 
 /**
@@ -195,6 +197,28 @@ class Network(
         const val EMBEDDED_NAME = "gen1-64.nn"
 
         /**
+         * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
+         *
+         * [Accumulator] adds up the rows with it, and it is an incubator module, which a virtual machine leaves alone
+         * unless `--add-modules jdk.incubator.vector` asks for it. Without that the engine answers `uci` and sets up a
+         * position quite happily, since nothing has needed the module yet, and then falls over with a stack trace on
+         * the first `go` — which in a game is a loss rather than a refusal to start. Every entry point asks this first
+         * so that the answer comes before anything depends on it. The class is looked up by name on purpose: naming it
+         * in code would load it here and defeat the point.
+         */
+        fun requireVectorApi() {
+            try {
+                Class.forName("jdk.incubator.vector.ShortVector")
+            } catch (_: ClassNotFoundException) {
+                System.err.println(
+                    "Holt adds up its network with the Vector API, which a virtual machine only resolves when it " +
+                        "is asked to.\nRun it with: java --add-modules jdk.incubator.vector -jar holt.jar"
+                )
+                kotlin.system.exitProcess(1)
+            }
+        }
+
+        /**
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
          * for and kept: it is a hundred kilobytes of whole numbers and every board wants the same one.
          *
@@ -227,21 +251,68 @@ class Accumulator(val network: Network) {
     fun add(piece: Piece, square: Square) {
         val weights = network.featureWeights
         val hidden = network.hidden
-        val whiteRow = Network.whiteFeature(piece, square) * hidden
-        val blackRow = Network.blackFeature(piece, square) * hidden
 
-        for (i in 0 ..< hidden) white[i] = (white[i] + weights[whiteRow + i]).toShort()
-        for (i in 0 ..< hidden) black[i] = (black[i] + weights[blackRow + i]).toShort()
+        addRow(white, weights, Network.whiteFeature(piece, square) * hidden, hidden)
+        addRow(black, weights, Network.blackFeature(piece, square) * hidden, hidden)
     }
 
     fun remove(piece: Piece, square: Square) {
         val weights = network.featureWeights
         val hidden = network.hidden
-        val whiteRow = Network.whiteFeature(piece, square) * hidden
-        val blackRow = Network.blackFeature(piece, square) * hidden
 
-        for (i in 0 ..< hidden) white[i] = (white[i] - weights[whiteRow + i]).toShort()
-        for (i in 0 ..< hidden) black[i] = (black[i] - weights[blackRow + i]).toShort()
+        subtractRow(white, weights, Network.whiteFeature(piece, square) * hidden, hidden)
+        subtractRow(black, weights, Network.blackFeature(piece, square) * hidden, hidden)
+    }
+
+    private companion object {
+        /**
+         * How many of the rows' numbers one vector instruction handles, which is as many as the processor this is
+         * running on will take: sixteen where vectors are 256 bits wide, so a 64-wide row is four instructions rather
+         * than sixty four turns of a loop.
+         */
+        val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
+
+        /**
+         * Adds the row beginning at [row] of [weights] into [sums], a vector at a time.
+         *
+         * A width that is not a whole number of vectors leaves a few at the end for the loop below, which is the same
+         * arithmetic one at a time. Both wrap at sixteen bits the same way, so this answers exactly what the plain
+         * loop answered and the search it feeds does not change.
+         */
+        fun addRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                ShortVector.fromArray(LANES, sums, i)
+                    .add(ShortVector.fromArray(LANES, weights, row + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] = (sums[i] + weights[row + i]).toShort()
+                i++
+            }
+        }
+
+        /** Takes the row beginning at [row] of [weights] back out of [sums]. See [addRow]. */
+        fun subtractRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                ShortVector.fromArray(LANES, sums, i)
+                    .sub(ShortVector.fromArray(LANES, weights, row + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] = (sums[i] - weights[row + i]).toShort()
+                i++
+            }
+        }
     }
 
     /** Works the sums out from nothing for what stands on [board]. */

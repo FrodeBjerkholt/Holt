@@ -565,6 +565,8 @@ class Suite(val records: List<EPD>) {
  * reproducible.
  */
 fun main(args: Array<String>) {
+    Network.requireVectorApi()
+
     val words =
         setOf(
             PESTO,

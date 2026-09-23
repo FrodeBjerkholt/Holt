@@ -545,6 +545,8 @@ class Trainer(
  * after every pass, so a run can be stopped once the held back error has stopped falling.
  */
 fun main(args: Array<String>) {
+    Network.requireVectorApi()
+
     if (args.size < 2) {
         println("usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share]")
         return

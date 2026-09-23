@@ -129,12 +129,18 @@ Holt is built with Maven and requires JDK 25.
 mvn package
 ```
 
-This produces a shaded jar under `target/` containing the engine and its Kotlin runtime, which any UCI GUI can run
-directly, or which can be driven by hand over stdin/stdout:
+This produces a shaded jar under `target/` containing the engine, its Kotlin runtime and the network it plays
+with, which any UCI GUI can run directly, or which can be driven by hand over stdin/stdout:
 
 ```bash
-java -jar target/holt-DEV-SNAPSHOT.jar
+java --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
 ```
+
+**The `--add-modules jdk.incubator.vector` is required, not optional.** The network adds its rows up with the
+[Vector API](https://openjdk.org/jeps/508), which is still an incubator module, and a virtual machine leaves such a
+module alone unless it is asked for it. A jar cannot ask on its own behalf, so the flag belongs on every command
+that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and `RunTrainer`
+tools. Started without it, Holt says so and stops rather than failing later with the clock running.
 
 ## License
 

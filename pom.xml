@@ -106,6 +106,11 @@
                 <plugin>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.6.0</version>
+                    <configuration>
+                        <!-- The network's arithmetic is written with the Vector API, which is an incubator
+                             module and is not resolved unless it is asked for. -->
+                        <argLine>--add-modules jdk.incubator.vector</argLine>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <artifactId>maven-failsafe-plugin</artifactId>
@@ -156,6 +161,12 @@
                 </executions>
                 <configuration>
                     <jvmTarget>${jdk.version}</jvmTarget>
+                    <args>
+                        <!-- The network adds up its rows with the Vector API. It is an incubator module, so
+                             both this compiler and every virtual machine that runs the result have to be told
+                             to resolve it; see the note on running in README.md. -->
+                        <arg>-Xadd-modules=jdk.incubator.vector</arg>
+                    </args>
                 </configuration>
             </plugin>
 

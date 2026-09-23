@@ -608,6 +608,8 @@ class Uci(
 }
 
 fun main() {
+    Network.requireVectorApi()
+
     val out = System.out
 
     Uci(
