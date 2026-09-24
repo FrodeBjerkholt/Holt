@@ -194,7 +194,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen4-64.nn"
+        const val EMBEDDED_NAME = "gen4-128.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -220,20 +220,22 @@ class Network(
 
         /**
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
-         * for and kept: it is a hundred kilobytes of whole numbers and every board wants the same one.
+         * for and kept: it is a couple of hundred kilobytes of whole numbers and every board wants the same one.
          *
-         * It is 64 wide and was trained on 230.4 million positions of Holt's own play in four generations: the first
+         * It is 128 wide and was trained on 230.4 million positions of Holt's own play in four generations: the first
          * played by the evaluation that was written down, each later one by the network taught from everything before
          * it. Both halves of that are worth having: at the same number of positions, games the network played make a
          * network 32 Elo stronger than games the written evaluation played, and keeping the older, weaker positions as
-         * well rather than starting afresh is worth another 45. The generations add up, and each one buys less: this
-         * network plays 41 Elo above the one taught from the first 110.4 million positions, which played 24 above the
-         * one taught from 97.9 million, which played 136 above the one taught from the first 37.9 million. Doubling
-         * the pile is worth about what a tenth of it was worth two generations ago.
+         * well rather than starting afresh is worth another 45. The generations add up: 64 wide on this pile played 41
+         * Elo above the same shape on the first 110.4 million positions, which played 24 above 97.9 million, which
+         * played 136 above the first 37.9 million.
          *
-         * Wider is not better, whatever a held back error suggests. On the first generation's 37.9 million positions
-         * 128 wide fit them by a fraction more, cost more to ask at every node, and lost by 40 Elo over 663 games;
-         * even once the Vector API had paid most of that cost back it was still 16 Elo behind over 800.
+         * How wide to make it is a question about the data, not about the shape, and the answer changed when the pile
+         * grew. On the first generation's 37.9 million positions 128 wide fit them by a fraction more, cost more to
+         * ask at every node, and lost by 40 Elo over 663 games; even once the Vector API had paid most of that cost
+         * back it was still 16 Elo behind over 800. On all 230.4 million it wins by 66 Elo over 334 games. So 64 wide
+         * had stopped being able to use what it was given, and a held back error still does not tell which way it will
+         * go: it favoured 128 wide on both piles, including the one where 128 wide lost twice. Ask the games.
          */
         val EMBEDDED: Network by lazy {
             val stream =
