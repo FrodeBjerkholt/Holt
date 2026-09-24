@@ -65,14 +65,17 @@ which is how the engine's own strength gains have been measured.
 - **A learnt evaluation, which is what the engine plays with**: a `(768 -> 64)x2 -> 1` neural network of the
   [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
   up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
-  one to play with instead. It was trained on 97.9 million positions of Holt's own play, 60 million of them played
-  by the network before it rather than by the written evaluation, and it plays 136 Elo above that earlier network,
-  which in turn beat the written evaluation below by 121 Elo. Both halves of the data matter: at the same number of
-  positions, games the network played teach a network 32 Elo more than games the written evaluation played, and
-  keeping the older and weaker positions rather than starting afresh is worth another 45
-- Wider is not better at this size. A 128-wide network of the same positions fits them by a fraction more and costs
-  more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had paid
-  most of that cost back
+  one to play with instead. It was trained on 230.4 million positions of Holt's own play in four generations, the
+  first played by the written evaluation and each later one by the network taught from everything before it. Every
+  generation has added strength and each has added less: this network plays 41 Elo above the one taught from the
+  first 110.4 million positions, which played 24 above the one taught from 97.9 million, which played 136 above the
+  one taught from the first 37.9 million, which in turn beat the written evaluation below by 121 Elo. Both halves of
+  the data matter: at the same number of positions, games the network played teach a network 32 Elo more than games
+  the written evaluation played, and keeping the older and weaker positions rather than starting afresh is worth
+  another 45
+- Wider is not better at this size. On the first generation's 37.9 million positions a 128-wide network fit them by
+  a fraction more and cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800
+  once the Vector API had paid most of that cost back
 - A tapered, material-and-piece-square evaluation built on
   [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
 - A fuller evaluation written by hand, adding mobility, king safety, king activity, pawn structure (passed,
