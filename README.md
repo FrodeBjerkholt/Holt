@@ -109,6 +109,14 @@ which is how the engine's own strength gains have been measured.
   it is not, so that a position reads back as itself. Castling is read by either of its names, the king's two
   squares or the king onto its own rook, and written as the latter when `UCI_Chess960` is on, which is the one name
   that is never also a plain step of the king
+- [Chess324](https://www.chessprogramming.org/Chess324), Larry Kaufman's variant, in which the kings, rooks and
+  pawns stand where chess puts them and each side's queen, bishops and knights are shuffled on the five squares
+  between, the bishops on different colours and the two sides shuffled without regard to each other: eighteen back
+  ranks a side, 324 positions, chess in every rule. `position chess324 N` sets number N up, and `position chess960
+  N` its Chess960 counterpart, both Holt's own words beside the protocol's; Chess960 is numbered as Reinhard
+  Scharnagl numbered it, 518 being the ordinary game, and Chess324, which has no published numbering, as
+  [`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/FEN.kt) says, white's back rank times eighteen plus black's,
+  247 being the ordinary game
 - An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
   `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
   engine's book quiet. The records for a position are found by halving the file's list of keys, and where it knows
@@ -136,8 +144,9 @@ which is how the engine's own strength gains have been measured.
   to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
   one is worth
 - A self-play data generator (`RunDataGen`) that plays the engine against itself at a few thousand nodes a move from
-  random openings and writes every quiet position with the search's score and the game's result, in the text form
-  the [bullet](https://github.com/jw1912/bullet) trainer's tools read
+  random openings, out of the ordinary starting position or, with `start=chess324` or `start=chess960`, out of a
+  starting position of the variant drawn for each game, and writes every quiet position with the search's score and
+  the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
 - A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch:
   squared error against a blend of score and result, Adam with a cosine step, a fiftieth of the positions held back
   to show overfitting, and the network written in bullet's format after every pass
@@ -207,6 +216,12 @@ itself under the GPL-3.0 or later, which each of them allows:
   eight moves at random from every starting position, as the
   [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them, with their counts
   ([`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/Chess960Test.kt)).
+- **[Reinhard Scharnagl](https://www.chessprogramming.org/Reinhard_Scharnagl)** — the numbering of the Chess960
+  starting positions, unpacked bishop by bishop, queen, knights and then rooks and king, is his
+  ([`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/FEN.kt)).
+- **[Larry Kaufman](https://www.chessprogramming.org/Larry_Kaufman)** — Chess324 is his variant, followed as the
+  [Chess Programming Wiki](https://www.chessprogramming.org/Chess324) describes it; the numbering of its positions
+  is Holt's own, since none is published.
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence is stated) — the legal move generator
   (`LegalMoves.kt`) is mostly based on Gigantua's approach: generating only fully legal moves directly, using pin and
   check masks, rather than generating pseudo-legal moves and filtering them; no code was taken.

@@ -96,6 +96,22 @@ internal class UciCommandTest :
             }
         }
 
+        test("a numbered Chess960 or Chess324 starting position can be set up by its number") {
+            fun unknown(engine: TestEngine): Boolean = engine.lines.any { it.startsWith("info string unknown move") }
+
+            // A knight from d1 and a knight from f1: moves the variants' first positions have and
+            // the ordinary game does not.
+            unknown(TestEngine().send("position chess960 0 moves d1c3")) shouldEqual false
+            unknown(TestEngine().send("position startpos moves d1c3")) shouldEqual true
+            unknown(TestEngine().send("position chess324 0 moves f1e3")) shouldEqual false
+            unknown(TestEngine().send("position startpos moves f1e3")) shouldEqual true
+
+            // Without a number, or with one out of range, the ordinary game.
+            unknown(TestEngine().send("position chess960 moves e2e4")) shouldEqual false
+            unknown(TestEngine().send("position chess960 moves d1c3")) shouldEqual true
+            unknown(TestEngine().send("position chess324 999 moves d1c3")) shouldEqual true
+        }
+
         test("a search on several threads still answers with one move") {
             val engine = TestEngine().send("setoption name Threads value 4", "position fen $MATE_IN_ONE")
 

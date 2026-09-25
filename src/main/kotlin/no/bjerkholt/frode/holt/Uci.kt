@@ -457,7 +457,27 @@ class Uci(
         val placement = if (movesAt < 0) arguments else arguments.subList(0, movesAt)
 
         setUp(
-            if (placement.firstOrNull() == "fen") FEN(placement.drop(1).joinToString(" ")) else FEN.STARTING_POSITION
+            when (placement.firstOrNull()) {
+                "fen" -> FEN(placement.drop(1).joinToString(" "))
+                // Holt's own words, beside the protocol's: a Chess960 or Chess324 starting position
+                // by its number, so that one can be set up without writing its FEN out. A number
+                // out of range is brought into it.
+                "chess960" ->
+                    FEN.chess960(
+                        (placement.getOrNull(1)?.toIntOrNull() ?: CHESS960_STANDARD).coerceIn(
+                            0,
+                            FEN.CHESS960_POSITIONS - 1,
+                        )
+                    )
+                "chess324" ->
+                    FEN.chess324(
+                        (placement.getOrNull(1)?.toIntOrNull() ?: FEN.CHESS324_STANDARD).coerceIn(
+                            0,
+                            FEN.CHESS324_POSITIONS - 1,
+                        )
+                    )
+                else -> FEN.STARTING_POSITION
+            }
         )
 
         if (movesAt < 0) return
@@ -657,6 +677,9 @@ class Uci(
 
         const val MIN_HASH_MEGABYTES = 1
         const val MAX_HASH_MEGABYTES = 1024
+
+        /** The Chess960 number of the ordinary starting position, which `position chess960` without one sets up. */
+        const val CHESS960_STANDARD = 518
 
         /** What the protocol asks for when there is no move to make, because the game is already over. */
         const val NO_MOVE = "(none)"

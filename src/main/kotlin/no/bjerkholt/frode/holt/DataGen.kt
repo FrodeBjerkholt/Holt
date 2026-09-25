@@ -69,6 +69,10 @@ class SelfPlayGame(val samples: List<Sample>, val result: GameResult, val plies:
  * more for the same side for [WIN_PLIES] plies, drawn once it has stood within [DRAW_SCORE] for [DRAW_PLIES] plies
  * from move [DRAW_FROM_MOVE] on, and drawn at [MAX_PLIES] plies whatever the score.
  *
+ * The games begin from the ordinary starting position unless [start] names a variant, when each game begins from one
+ * of its starting positions drawn at random: Chess324 for openings that are chess in every rule but asymmetric from
+ * the first move, Chess960 for the whole range of where the pieces can stand. See [FEN.chess324].
+ *
  * One of these belongs to one thread: it has a transposition table of its own, emptied before every game so that no
  * game is played with what another found out.
  */
@@ -77,13 +81,27 @@ class DataGen(
     private val randomPlies: Int = RANDOM_PLIES,
     private val evaluators: Evaluators = Evaluators.DEFAULT,
     megabytes: Int = TABLE_MEGABYTES,
+    private val start: Start = Start.CHESS,
 ) {
+    /** Where the games begin. */
+    enum class Start {
+        CHESS,
+        CHESS324,
+        CHESS960,
+    }
+
     private val table = TranspositionTable(megabytes)
 
     /** Plays one game, or returns null where the opening drawn by [random] was over or lost before it began. */
     fun play(random: Random): SelfPlayGame? {
         val chess = DefaultChess()
-        chess.load(FEN.STARTING_POSITION)
+        chess.load(
+            when (start) {
+                Start.CHESS -> FEN.STARTING_POSITION
+                Start.CHESS324 -> FEN.chess324(random.nextInt(FEN.CHESS324_POSITIONS))
+                Start.CHESS960 -> FEN.chess960(random.nextInt(FEN.CHESS960_POSITIONS))
+            }
+        )
 
         repeat(randomPlies + random.nextInt(2)) {
             if (chess.gameState.finished) return null
@@ -165,10 +183,11 @@ class DataGen(
 }
 
 /**
- * Generates training positions: `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE]`.
+ * Generates training positions: `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [start=WHERE]`.
  *
  * With `net=FILE` the games are played with the network in that file for an evaluation, which is how a second
- * generation of positions comes to be better than the first.
+ * generation of positions comes to be better than the first. With `start=chess324` or `start=chess960` each game
+ * begins from a starting position of that variant drawn at random, and without it from the ordinary one.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, so a run
@@ -181,10 +200,21 @@ fun main(arguments: Array<String>) {
     val network =
         arguments.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
-    val args = arguments.filterNot { it.startsWith(NETWORK) }
+    val start =
+        when (arguments.firstOrNull { it.startsWith(START) }?.removePrefix(START)) {
+            null,
+            "chess" -> DataGen.Start.CHESS
+            "chess324" -> DataGen.Start.CHESS324
+            "chess960" -> DataGen.Start.CHESS960
+            else -> {
+                println("start= is chess, chess324 or chess960")
+                return
+            }
+        }
+    val args = arguments.filterNot { it.startsWith(NETWORK) || it.startsWith(START) }
 
     if (args.size < 2) {
-        println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE]")
+        println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [start=WHERE]")
         return
     }
 
@@ -196,7 +226,8 @@ fun main(arguments: Array<String>) {
 
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
-            (network?.let { ", judged by a (768 -> ${it.hidden})x2 -> 1 network" } ?: "")
+            (network?.let { ", judged by a (768 -> ${it.hidden})x2 -> 1 network" } ?: "") +
+            (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
     )
 
     val stream = FileOutputStream(output, true)
@@ -210,7 +241,7 @@ fun main(arguments: Array<String>) {
     val workers =
         List(threads) { index ->
             Thread {
-                val generator = DataGen(nodes, evaluators = evaluators)
+                val generator = DataGen(nodes, evaluators = evaluators, start = start)
                 val random = Random(seed + index)
 
                 while (written.get() < wanted) {
@@ -258,6 +289,8 @@ fun main(arguments: Array<String>) {
 }
 
 private const val NETWORK = "net="
+
+private const val START = "start="
 
 private const val REPORT_MILLIS = 60_000L
 

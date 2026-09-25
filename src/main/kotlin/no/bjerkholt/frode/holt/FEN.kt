@@ -57,6 +57,115 @@ value class FEN(val string: String) : Comparable<FEN> {
         /** The position every game starts from. */
         val STARTING_POSITION = FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
 
+        /** How many starting positions Chess960 has, and how many Chess324 has. */
+        const val CHESS960_POSITIONS = 960
+        const val CHESS324_POSITIONS = 324
+
+        /** The Chess324 number of the ordinary starting position: the thirteenth back rank for both sides. */
+        const val CHESS324_STANDARD = 13 * 18 + 13
+
+        /**
+         * The Chess960 starting position numbered [number], nought to 959, in Reinhard Scharnagl's numbering, which is
+         * the one in general use: the number is unpacked, least significant part first, into the light bishop's file,
+         * the dark bishop's, the queen's place among the squares still free, and one of the ten ways of putting two
+         * knights on the five free after that, and the king goes between its rooks on the three that remain. Number
+         * 518 is the ordinary starting position. Black's rank mirrors white's, as the variant has it.
+         */
+        fun chess960(number: Int): FEN {
+            require(number in 0 ..< CHESS960_POSITIONS) { "no Chess960 position is numbered $number" }
+
+            val rank = CharArray(8) { ' ' }
+            var n = number
+
+            rank[1 + 2 * (n % 4)] = 'B'
+            n /= 4
+            rank[2 * (n % 4)] = 'B'
+            n /= 4
+            placeOnFree(rank, n % 6, 'Q')
+            n /= 6
+
+            val knights = KNIGHTS[n]
+            placeOnFree(rank, knights.first, 'N')
+            placeOnFree(rank, knights.second - 1, 'N')
+
+            for (piece in "RKR") placeOnFree(rank, 0, piece)
+
+            return fromBackRanks(String(rank), String(rank))
+        }
+
+        /**
+         * The Chess324 starting position numbered [number], nought to 323.
+         *
+         * Chess324 is Larry Kaufman's variant: the kings, rooks and pawns stand where chess puts them, and each side's
+         * queen, bishops and knights are shuffled on the five squares between, the bishops on squares of different
+         * colours, without either side's arrangement depending on the other's. That is eighteen back ranks a side and
+         * 324 positions, all of which are chess as far as castling goes. No numbering is published, so this is Holt's
+         * own: [number] is white's back rank, nought to seventeen, times eighteen, plus black's, and a back rank is
+         * counted with the light bishop on b, d or f, the dark on c or g, and the queen on the first, second or third
+         * of the three squares left, the knights taking the other two. [CHESS324_STANDARD] is the ordinary game.
+         */
+        fun chess324(number: Int): FEN {
+            require(number in 0 ..< CHESS324_POSITIONS) { "no Chess324 position is numbered $number" }
+
+            return fromBackRanks(kaufmanRank(number / 18), kaufmanRank(number % 18))
+        }
+
+        /** One of the eighteen back ranks of Chess324, numbered [index] as [chess324] counts them. */
+        private fun kaufmanRank(index: Int): String {
+            val rank = "R   K  R".toCharArray()
+
+            rank[intArrayOf(1, 3, 5)[index / 6]] = 'B'
+            rank[intArrayOf(2, 6)[index / 3 % 2]] = 'B'
+            placeOnFree(rank, index % 3, 'Q')
+            placeOnFree(rank, 0, 'N')
+            placeOnFree(rank, 0, 'N')
+
+            return String(rank)
+        }
+
+        /** Puts [piece] on the [at]th empty square of [rank], counting from nought. */
+        private fun placeOnFree(rank: CharArray, at: Int, piece: Char) {
+            var free = 0
+
+            for (i in rank.indices) {
+                if (rank[i] != ' ') continue
+                if (free == at) {
+                    rank[i] = piece
+                    return
+                }
+                free++
+            }
+
+            throw IllegalArgumentException("no ${at}th free square in ${String(rank)}")
+        }
+
+        /**
+         * The ten ways of putting two knights on five squares, as pairs of the squares' places, in the order
+         * Scharnagl's numbering counts them: NNRKR first and RKRNN last.
+         */
+        private val KNIGHTS = listOf(0 to 1, 0 to 2, 0 to 3, 0 to 4, 1 to 2, 1 to 3, 1 to 4, 2 to 3, 2 to 4, 3 to 4)
+
+        /**
+         * A starting position with [white]'s pieces on the first rank and [black]'s on the eighth, both given in
+         * white's letters, every castling right there is, and the castling field written as [FEN] writes it back: set
+         * up on a board and read off again, so that what this returns is what a board of it would say.
+         */
+        private fun fromBackRanks(white: String, black: String): FEN {
+            val rights = "${rightsOf(white, upper = true)}${rightsOf(black, upper = false)}".ifEmpty { "-" }
+            val placement = "${black.lowercase()}/pppppppp/8/8/8/8/PPPPPPPP/$white w $rights - 0 1"
+
+            return DefaultChess().also { it.load(FEN(placement)) }.toFEN()
+        }
+
+        /** The castling letters of a back rank, the king's side's rook first, as Shredder-FEN writes them. */
+        private fun rightsOf(rank: String, upper: Boolean): String {
+            val king = rank.indexOf('K')
+            val rooks = rank.indices.filter { rank[it] == 'R' }
+            val letters = listOfNotNull(rooks.lastOrNull { it > king }, rooks.firstOrNull { it < king })
+
+            return letters.joinToString("") { ('a' + it).let { c -> if (upper) c.uppercaseChar() else c }.toString() }
+        }
+
         /**
          * The castling field: `KQkq` where the rook is in its corner and the king on the e file, as chess writes it,
          * and the rook's file as a letter otherwise, as Shredder-FEN writes Chess960, so that a position reads back
