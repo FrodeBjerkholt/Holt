@@ -20,9 +20,13 @@
 
 package no.bjerkholt.frode.holt
 
-/** Whether [move] changes the material on the board, which is what a quiescence search follows. */
+/**
+ * Whether [move] changes the material on the board, which is what a quiescence search follows. Castling is held as the
+ * king onto its own rook, which is no capture.
+ */
 fun Position.isTactical(move: Move): Boolean =
-    getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION
+    move.type != MoveType.CASTLING &&
+        (getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION)
 
 /**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,

@@ -72,6 +72,28 @@ internal class UciCommandTest :
             engine.lines.any { it.startsWith("option name Hash type spin") } shouldEqual true
             engine.lines shouldContain
                 "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
+            engine.lines shouldContain "option name UCI_Chess960 type check default false"
+        }
+
+        test("castling is written as the king onto its rook when the GUI plays Chess960, and read either way") {
+            // The only mate in one is to castle: the rook lands on f1 and the king, on g1 already,
+            // stands in the way of the rook getting there any other way.
+            val mate = "4rkr1/4p1p1/8/8/8/8/8/6KR w K - 0 1"
+
+            val plain = TestEngine().send("position fen $mate")
+            plain.think("go depth 3")
+            plain.bestMove shouldEqual "g1g1"
+
+            val chess960 = TestEngine().send("setoption name UCI_Chess960 value true", "position fen $mate")
+            val said = chess960.think("go depth 3")
+            chess960.bestMove shouldEqual "g1h1"
+            said.last { it.contains(" pv ") }.substringAfter(" pv ").startsWith("g1h1") shouldEqual true
+
+            // The move is read by either name, whatever the option says.
+            for (name in listOf("g1h1", "g1g1")) {
+                val engine = TestEngine().send("position fen $mate moves $name")
+                engine.lines.none { it.startsWith("info string unknown move") } shouldEqual true
+            }
         }
 
         test("a search on several threads still answers with one move") {
@@ -360,11 +382,13 @@ internal class UciMoveTest :
             move.type shouldEqual MoveType.NORMAL
         }
 
-        test("castling is named by the two squares the king uses") {
+        test("castling is named by the two squares the king uses, and held as the king and its rook") {
             val move = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq -").moveFor("e1c1")
 
             move.type shouldEqual MoveType.CASTLING
-            move.to shouldEqual Square.c1
+            move.to shouldEqual Square.a1
+            move.castlingKingDestination shouldEqual Square.c1
+            move.toString() shouldEqual "e1c1"
         }
 
         test("an en passant capture is named like any other") {

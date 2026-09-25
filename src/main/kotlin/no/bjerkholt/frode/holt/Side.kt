@@ -215,31 +215,34 @@ value class WhiteSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = 9
 
+    // Both pieces are lifted before either is set down: in Chess960 the king may be going where the
+    // rook stands, or the rook where the king stood, and a piece set down on an occupied square
+    // would be lost.
     override fun castleKingSide() {
         position.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        position.placePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
         position.removePiece(Piece.WHITE_ROOK, kingSideRookSquare)
+        position.placePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
         position.placePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
         position.removePiece(Piece.WHITE_KING, kingStartingSquare)
-        position.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
         position.removePiece(Piece.WHITE_ROOK, queenSideRookSquare)
+        position.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
         position.placePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
         position.removePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
-        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
         position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
+        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
         position.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
         position.removePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
-        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
         position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
+        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
         position.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
@@ -393,31 +396,32 @@ value class BlackSide(val position: Position) : Side {
     override inline val pawnCapturesRightDelta: Int
         inline get() = -7
 
+    // Lifted before set down, as for white: see there.
     override fun castleKingSide() {
         position.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        position.placePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
         position.removePiece(Piece.BLACK_ROOK, kingSideRookSquare)
+        position.placePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
         position.placePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
     }
 
     override fun castleQueenSide() {
         position.removePiece(Piece.BLACK_KING, kingStartingSquare)
-        position.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
         position.removePiece(Piece.BLACK_ROOK, queenSideRookSquare)
+        position.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
         position.placePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
     }
 
     override fun reverseCastleKingSide() {
         position.removePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
-        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
         position.removePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
+        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
         position.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
     }
 
     override fun reverseCastleQueenSide() {
         position.removePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
-        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
         position.removePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
+        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
         position.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
     }
 

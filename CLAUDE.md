@@ -57,7 +57,9 @@ necessary big step; hand-written evaluation terms are interim.
 
 ## Tools in the repository
 
-- `Holt` (the UCI engine; options `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`).
+- `Holt` (the UCI engine; options `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`,
+  `UCI_Chess960`). Chess960 is played: castling is held as the king's square and its rook's, and FENs carry the
+  castling rooks as X-FEN or Shredder-FEN letters.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the
   switch words.
 - `RunTuner`: the Texel-style tuner for the written evaluation's weights.

@@ -87,6 +87,29 @@ value class Move(val data: UShort) : Comparable<Move> {
     inline val type: MoveType
         inline get() = MoveType[data.toInt()]
 
+    /**
+     * Whether a castling move goes to the king's side. A castling move is held as the king's square and the square of
+     * the rook it castles with, so the rook standing to the right of the king, as white sees the board, is what tells
+     * the two apart: in Chess960 the king and either rook may start anywhere on the back rank, and nothing else does.
+     */
+    inline val castlesKingSide: Boolean
+        inline get() = to.index > from.index
+
+    /**
+     * Where the king lands when this castling move is made: g on its own rank to the king's side, c to the queen's.
+     */
+    inline val castlingKingDestination: Square
+        inline get() = Square((from.index and 56) or (if (castlesKingSide) 6 else 2))
+
+    /**
+     * The square the piece that moves ends up on: [to], except for a castling move, whose king ends up on
+     * [castlingKingDestination] and not on its rook. It is what the history tables and the check test want of a move,
+     * and it keeps them keyed as they were before castling was held by its rook, so that nothing in the search changed
+     * with it.
+     */
+    inline val landing: Square
+        inline get() = if (type == MoveType.CASTLING) castlingKingDestination else to
+
     inline fun isOk(): Boolean = this != NULL && this != NONE
 
     inline fun withTo(to: Int): Move = Move((data.toInt() + to).toUShort())
@@ -103,12 +126,14 @@ value class Move(val data: UShort) : Comparable<Move> {
      * The move in the long algebraic notation the UCI protocol speaks: the square moved from, the square moved to, and
      * for a promotion the piece promoted to, in lower case.
      *
-     * Castling is written as the two squares the king uses, `e1g1` rather than `0-0`, since that is what the protocol
-     * expects of a move that is not playing Chess960.
+     * Castling is held as the king's square and its rook's, which is what Chess960 needs, and written as the two
+     * squares the king uses, `e1g1` rather than `0-0`, since that is what the protocol expects of a move that is not
+     * playing Chess960. When it is, [Uci] writes the rook's square instead, and [moveFor] reads either.
      */
     override fun toString(): String {
         return when (type) {
             MoveType.PROMOTION -> "${from}${to}${promoteTo.toString().lowercase()}"
+            MoveType.CASTLING -> "${from}${castlingKingDestination}"
             else -> "${from}${to}"
         }
     }

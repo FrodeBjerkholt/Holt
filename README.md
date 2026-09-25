@@ -99,8 +99,16 @@ which is how the engine's own strength gains have been measured.
 
 ### UCI protocol and tooling
 
-- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook` and `BookFile` UCI options; `EvalFile` names
-  a network to play with in place of the one carried in the jar
+- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile` and `UCI_Chess960` UCI options;
+  `EvalFile` names a network to play with in place of the one carried in the jar
+- [Chess960](https://en.wikipedia.org/wiki/Chess960): the king and the rooks may start anywhere on the back rank, and
+  castling still puts the king on g or c with the rook beside it, wherever the two of them came from, a king that is
+  already on its square staying put while the rook goes round it. The castling field of a FEN is read as chess
+  writes it, as X-FEN, where `K` means the outermost rook on that side of the king, and as Shredder-FEN, where a
+  file letter names the rook, and written back as `KQkq` where the rook is in its corner and as file letters where
+  it is not, so that a position reads back as itself. Castling is read by either of its names, the king's two
+  squares or the king onto its own rook, and written as the latter when `UCI_Chess960` is on, which is the one name
+  that is never also a plain step of the king
 - An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
   `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
   engine's book quiet. The records for a position are found by halving the file's list of keys, and where it knows
@@ -109,7 +117,7 @@ which is how the engine's own strength gains have been measured.
   of the clock because nobody had to search for it
 - A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
   its first moves at a fraction of its speed with the clock running
-- `perft` and full-position perft for move generator verification
+- `perft` and full-position perft for move generator verification, in Chess960 too
 - FEN and [EPD](https://www.chessprogramming.org/Extended_Position_Description) reading and writing, and a SAN
   parser for interpreting EPD best/avoid-move fields
 
@@ -194,6 +202,11 @@ itself under the GPL-3.0 or later, which each of them allows:
   network trained with bullet can be read as it is
   ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt),
   [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Trainer.kt)).
+- **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence is stated for the list) — the Chess960 perft
+  positions the move generator is checked against are the first eight of the set he made for Ethereal by playing
+  eight moves at random from every starting position, as the
+  [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them, with their counts
+  ([`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/Chess960Test.kt)).
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence is stated) — the legal move generator
   (`LegalMoves.kt`) is mostly based on Gigantua's approach: generating only fully legal moves directly, using pin and
   check masks, rather than generating pseudo-legal moves and filtering them; no code was taken.

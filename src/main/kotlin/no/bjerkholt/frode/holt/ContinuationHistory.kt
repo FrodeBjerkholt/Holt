@@ -62,7 +62,8 @@ class ContinuationHistory {
         entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
     }
 
-    private fun indexOf(previous: Int, piece: Piece, move: Move): Int = previous * CONTEXTS + contextOf(piece, move.to)
+    private fun indexOf(previous: Int, piece: Piece, move: Move): Int =
+        previous * CONTEXTS + contextOf(piece, move.landing)
 
     companion object {
         /** A move as this table knows it: the piece that made it and the square it went to. */

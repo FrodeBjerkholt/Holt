@@ -85,7 +85,7 @@ value class SAN(val move: String) : Comparable<SAN> {
 
 fun Move.toSAN(board: Board): SAN {
     if (type == MoveType.CASTLING) {
-        return if (to.file == File.C) SAN("0-0-0") else SAN("0-0")
+        return if (castlesKingSide) SAN("0-0") else SAN("0-0-0")
     }
 
     with(StringBuilder()) {
@@ -102,11 +102,11 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
     // and so did any move landing on the file, which made 0-0 in a position with both rights a
     // coin toss. The king lands on g and on c, never on f.
     if (info.castleQueenSide) {
-        return type == MoveType.CASTLING && to.file == File.C
+        return type == MoveType.CASTLING && !castlesKingSide
     }
 
     if (info.castleKingSide) {
-        return type == MoveType.CASTLING && to.file == File.G
+        return type == MoveType.CASTLING && castlesKingSide
     }
 
     if (this == Move.NULL) {

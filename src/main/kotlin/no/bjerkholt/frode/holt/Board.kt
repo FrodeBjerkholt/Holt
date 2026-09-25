@@ -31,6 +31,13 @@ interface Board {
     val whiteQueenSideRookSquare: Square
     val blackQueenSideRookSquare: Square
 
+    /**
+     * Tells the board which rooks castle, before [afterSetup] works out what castling needs. They are read from the
+     * FEN with the castling rights, since in Chess960 the king and either rook may start anywhere on the back rank;
+     * [Square.NONE] for a right the position does not have. See [FEN.fill].
+     */
+    fun setCastlingRooks(whiteKingSide: Square, whiteQueenSide: Square, blackKingSide: Square, blackQueenSide: Square)
+
     val whiteCastleQueenSideOccupied: Bitboard
     val blackCastleQueenSideOccupied: Bitboard
     val whiteCastleQueenSideAttacked: Bitboard
@@ -140,6 +147,18 @@ open class DefaultBoard : Board {
     override var blackCastleKingSideOccupied: Bitboard = Bitboard()
     override var whiteCastleKingSideAttacked: Bitboard = Bitboard()
     override var blackCastleKingSideAttacked: Bitboard = Bitboard()
+
+    override fun setCastlingRooks(
+        whiteKingSide: Square,
+        whiteQueenSide: Square,
+        blackKingSide: Square,
+        blackQueenSide: Square,
+    ) {
+        whiteKingSideRookSquare = whiteKingSide
+        whiteQueenSideRookSquare = whiteQueenSide
+        blackKingSideRookSquare = blackKingSide
+        blackQueenSideRookSquare = blackQueenSide
+    }
 
     val colors: BitboardArray = BitboardArray(2)
     val pieceBoards: BitboardArray = BitboardArray(12)
@@ -280,37 +299,96 @@ open class DefaultBoard : Board {
 
         whiteKingStartingSquare = whiteKing.square
         blackKingStartingSquare = blackKing.square
-        // The corners, not wherever the rooks happen to be. These were read off the board whenever
-        // a side had two rooks, taking the lowest square for the queen side and the highest for
-        // the king side, which only holds while both are still at home. A side with one rook out
-        // and one in the corner had its castling worked out against the wrong square: at best the
-        // move went missing, at worst castling would have lifted the rook from the middle of the
-        // board and set it down beside the king.
-        whiteKingSideRookSquare = Square.h1
-        blackKingSideRookSquare = Square.h8
-        whiteQueenSideRookSquare = Square.a1
-        blackQueenSideRookSquare = Square.a8
 
-        whiteCastleQueenSideOccupied =
-            whiteQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, whiteKingStartingSquare.toBitboard())
-        blackCastleQueenSideOccupied =
-            blackQueenSideRookSquare.traceUntilBlockerExclusive(Square::right, blackKingStartingSquare.toBitboard())
-        whiteCastleQueenSideAttacked =
-            whiteQueenSideRookSquare
-                .right()
-                .traceUntilBlockerInclusive(Square::right, whiteKingStartingSquare.toBitboard())
-        blackCastleQueenSideAttacked =
-            blackQueenSideRookSquare
-                .right()
-                .traceUntilBlockerInclusive(Square::right, blackKingStartingSquare.toBitboard())
+        // The rooks that castle were named with the castling rights, by setCastlingRooks, rather
+        // than read off the board: a side with one rook out and one at home once had its castling
+        // worked out against the wrong rook. In chess they are the corners; in Chess960 they and
+        // the king may stand anywhere on the back rank, and the king still lands on g or c with
+        // the rook beside it on f or d, so what has to be empty and what has to be safe follow
+        // from the four squares rather than being the same squares every time.
         whiteCastleKingSideOccupied =
-            whiteKingStartingSquare.traceUntilBlockerExclusive(Square::right, whiteKingSideRookSquare.toBitboard())
-        blackCastleKingSideOccupied =
-            blackKingStartingSquare.traceUntilBlockerExclusive(Square::right, blackKingSideRookSquare.toBitboard())
+            castlingOccupied(
+                whiteKingStartingSquare,
+                whiteKingSideRookSquare,
+                Board.whiteCastleKingSideKingDestination,
+                Board.whiteCastleKingSideRookDestination,
+            )
         whiteCastleKingSideAttacked =
-            whiteKingSideRookSquare.traceUntilBlockerInclusive(Square::left, whiteKingStartingSquare.toBitboard())
+            castlingAttacked(
+                whiteKingStartingSquare,
+                whiteKingSideRookSquare,
+                Board.whiteCastleKingSideKingDestination,
+            )
+        whiteCastleQueenSideOccupied =
+            castlingOccupied(
+                whiteKingStartingSquare,
+                whiteQueenSideRookSquare,
+                Board.whiteCastleQueenSideKingDestination,
+                Board.whiteCastleQueenSideRookDestination,
+            )
+        whiteCastleQueenSideAttacked =
+            castlingAttacked(
+                whiteKingStartingSquare,
+                whiteQueenSideRookSquare,
+                Board.whiteCastleQueenSideKingDestination,
+            )
+        blackCastleKingSideOccupied =
+            castlingOccupied(
+                blackKingStartingSquare,
+                blackKingSideRookSquare,
+                Board.blackCastleKingSideKingDestination,
+                Board.blackCastleKingSideRookDestination,
+            )
         blackCastleKingSideAttacked =
-            blackKingSideRookSquare.traceUntilBlockerInclusive(Square::left, blackKingStartingSquare.toBitboard())
+            castlingAttacked(
+                blackKingStartingSquare,
+                blackKingSideRookSquare,
+                Board.blackCastleKingSideKingDestination,
+            )
+        blackCastleQueenSideOccupied =
+            castlingOccupied(
+                blackKingStartingSquare,
+                blackQueenSideRookSquare,
+                Board.blackCastleQueenSideKingDestination,
+                Board.blackCastleQueenSideRookDestination,
+            )
+        blackCastleQueenSideAttacked =
+            castlingAttacked(
+                blackKingStartingSquare,
+                blackQueenSideRookSquare,
+                Board.blackCastleQueenSideKingDestination,
+            )
+    }
+
+    private companion object {
+        /**
+         * The squares that must be empty for a king on [king] to castle with a rook on [rook], the king landing on
+         * [kingTo] and the rook on [rookTo]: every square either of them passes over or lands on, the two of them
+         * themselves excepted, since in Chess960 the king may be going where the rook stands. Nothing where there is
+         * no such rook, or no king.
+         */
+        fun castlingOccupied(king: Square, rook: Square, kingTo: Square, rookTo: Square): Bitboard {
+            if (king == Square.NONE || rook == Square.NONE) return Bitboard()
+
+            return (span(king, kingTo) or span(rook, rookTo)) and (king.toBitboard() or rook.toBitboard()).inv()
+        }
+
+        /**
+         * The squares that must not be attacked for the king on [king] to castle to [kingTo]: where it stands, what it
+         * passes over and where it lands. The rook's path may be attacked. Nothing where there is no rook to castle
+         * with.
+         */
+        fun castlingAttacked(king: Square, rook: Square, kingTo: Square): Bitboard =
+            if (king == Square.NONE || rook == Square.NONE) Bitboard() else span(king, kingTo)
+
+        /** Every square from [a] to [b] along their rank, both included. */
+        fun span(a: Square, b: Square): Bitboard {
+            var mask = Bitboard()
+
+            for (index in minOf(a.index, b.index)..maxOf(a.index, b.index)) mask = mask or Square(index).toBitboard()
+
+            return mask
+        }
     }
 
     override fun calculate() {

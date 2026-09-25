@@ -47,14 +47,14 @@ internal class SANCastlingTest :
             val move = position.legalMoves.get(SAN(san), position)
 
             move.type shouldEqual MoveType.CASTLING
-            move.to shouldEqual destination
+            move.landing shouldEqual destination
         }
 
         test("black castles to its own back rank") {
             val position = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq -")
 
-            position.legalMoves.get(SAN("O-O"), position).to shouldEqual Square.g8
-            position.legalMoves.get(SAN("O-O-O"), position).to shouldEqual Square.c8
+            position.legalMoves.get(SAN("O-O"), position).landing shouldEqual Square.g8
+            position.legalMoves.get(SAN("O-O-O"), position).landing shouldEqual Square.c8
         }
 
         test("a rook out on the board does not stop the one at home from castling") {
@@ -65,7 +65,7 @@ internal class SANCastlingTest :
             val position = position("r4rk1/pp2qpp1/2pRb2p/4P3/2p5/2Q1PN2/PP3PPP/4K2R w K -")
 
             position.legalMoves.map { it.toString() } shouldContain "e1g1"
-            position.legalMoves.get(SAN("O-O"), position).to shouldEqual Square.g1
+            position.legalMoves.get(SAN("O-O"), position).landing shouldEqual Square.g1
         }
 
         test("the rook a castle moves is the one in the corner") {

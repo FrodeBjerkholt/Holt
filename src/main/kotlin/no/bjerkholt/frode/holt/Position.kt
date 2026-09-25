@@ -409,7 +409,9 @@ open class DefaultPosition(
      */
     private fun givesCheckInFull(move: Move): Boolean {
         val from = move.from
-        val to = move.to
+        // Where the piece that moves ends up, which for castling is where the king lands rather
+        // than the rook it is named by.
+        val to = move.landing
         val fromBit = from.toBitboard()
         val toBit = to.toBitboard()
         val moveType = move.type
@@ -447,12 +449,14 @@ open class DefaultPosition(
         if (moveType == MoveType.EN_PASSANT) {
             occupiedAfter = occupiedAfter xor ownSide.enPassantTarget.toBitboard()
         } else if (moveType == MoveType.CASTLING) {
-            val kingSide = to.file == File.G
+            val kingSide = move.castlesKingSide
             val rookFrom = if (kingSide) ownSide.kingSideRookSquare else ownSide.queenSideRookSquare
             val rookTo =
                 if (kingSide) ownSide.castleKingSideRookDestination else ownSide.castleQueenSideRookDestination
 
-            occupiedAfter = (occupiedAfter xor rookFrom.toBitboard()) or rookTo.toBitboard()
+            // Both squares left are cleared before both arrived at are filled, since in Chess960
+            // the king may land where the rook stood or the rook where the king did.
+            occupiedAfter = (occupied and (fromBit or rookFrom.toBitboard()).inv()) or toBit or rookTo.toBitboard()
             rooksAndQueens = (rooksAndQueens xor rookFrom.toBitboard()) or rookTo.toBitboard()
         }
 
@@ -692,11 +696,7 @@ open class DefaultPosition(
     }
 
     private fun makeCastling(move: Move): HistoryElement {
-        when (move.to.file) {
-            File.G -> ownSide.castleKingSide()
-            File.C -> ownSide.castleQueenSide()
-            else -> throw IllegalArgumentException("Illegal castling square!")
-        }
+        if (move.castlesKingSide) ownSide.castleKingSide() else ownSide.castleQueenSide()
 
         val historyElement = createHistoryElement(move, Piece.NONE)
         enPassantSquare = Square.NONE
@@ -706,11 +706,7 @@ open class DefaultPosition(
     }
 
     private fun unmakeCastling(move: Move) {
-        when (move.to.file) {
-            File.G -> ownSide.reverseCastleKingSide()
-            File.C -> ownSide.reverseCastleQueenSide()
-            else -> throw IllegalArgumentException("Illegal castling square!")
-        }
+        if (move.castlesKingSide) ownSide.reverseCastleKingSide() else ownSide.reverseCastleQueenSide()
     }
 
     private fun removeCastlingAbilityIfRookIsAffected(side: Side, square: Square) {

@@ -53,7 +53,7 @@ class HistoryHeuristic {
     }
 
     private fun indexOf(color: Color, move: Move): Int =
-        (color.index shl 12) or (move.from.index shl 6) or move.to.index
+        (color.index shl 12) or (move.from.index shl 6) or move.landing.index
 
     companion object {
         /** Chosen so that scores stay well inside the band the move picker reserves for quiet moves. */

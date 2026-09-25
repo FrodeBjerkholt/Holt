@@ -161,7 +161,7 @@ internal class SilentButDeadlySuiteTest :
                 val move = position.legalMoves.get(SAN(san), position)
 
                 move.type shouldEqual MoveType.CASTLING
-                move.to.file shouldEqual if (san == "O-O-O") File.C else File.G
+                move.landing.file shouldEqual if (san == "O-O-O") File.C else File.G
             }
         }
     })

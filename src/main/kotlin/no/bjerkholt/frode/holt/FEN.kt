@@ -24,14 +24,14 @@ value class FEN(val string: String) : Comparable<FEN> {
     constructor(
         position: Position
     ) : this(
-        "${piecePlacement(position)} ${position.colorToMove.fen} ${castlingAbility(position.castlingAbilities)} ${position.enPassantSquare} ${position.halfMoveClock} ${position.fullMoveCount}"
+        "${piecePlacement(position)} ${position.colorToMove.fen} ${castlingAbility(position)} ${position.enPassantSquare} ${position.halfMoveClock} ${position.fullMoveCount}"
     )
 
     fun fill(position: Position) {
         val scanner = Scanner(string)
         piecePlacement(scanner.next(), position)
         position.colorToMove = Color.fromFen(scanner.next().lowercase())
-        position.castlingAbilities = toCastlingAbilities(scanner.next())
+        castling(scanner.next(), position)
         position.enPassantSquare = toEnPassantSquare(scanner.next())
         position.halfMoveClock = 0
         position.fullMoveCount = 1
@@ -57,20 +57,50 @@ value class FEN(val string: String) : Comparable<FEN> {
         /** The position every game starts from. */
         val STARTING_POSITION = FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
 
-        private fun castlingAbility(castlingAbilities: CastlingAbilities): String {
+        /**
+         * The castling field: `KQkq` where the rook is in its corner and the king on the e file, as chess writes it,
+         * and the rook's file as a letter otherwise, as Shredder-FEN writes Chess960, so that a position reads back
+         * with the same rooks castling.
+         */
+        private fun castlingAbility(position: Position): String {
             val sb = StringBuilder()
-            if (castlingAbilities.contains(CastlingAbility.WHITE_KING_SIDE)) {
-                sb.append(Piece.WHITE_KING)
+
+            fun right(ability: CastlingAbility, king: Square, rook: Square, corner: Square, plain: Char) {
+                if (!position.castlingAbilities.contains(ability)) return
+
+                val letter = if (rook == corner && king.file == File.E) plain else rook.file.toString()[0]
+
+                sb.append(if (plain.isUpperCase()) letter.uppercaseChar() else letter.lowercaseChar())
             }
-            if (castlingAbilities.contains(CastlingAbility.WHITE_QUEEN_SIDE)) {
-                sb.append(Piece.WHITE_QUEEN)
-            }
-            if (castlingAbilities.contains(CastlingAbility.BLACK_KING_SIDE)) {
-                sb.append(Piece.BLACK_KING)
-            }
-            if (castlingAbilities.contains(CastlingAbility.BLACK_QUEEN_SIDE)) {
-                sb.append(Piece.BLACK_QUEEN)
-            }
+
+            right(
+                CastlingAbility.WHITE_KING_SIDE,
+                position.whiteKingStartingSquare,
+                position.whiteKingSideRookSquare,
+                Square.h1,
+                'K',
+            )
+            right(
+                CastlingAbility.WHITE_QUEEN_SIDE,
+                position.whiteKingStartingSquare,
+                position.whiteQueenSideRookSquare,
+                Square.a1,
+                'Q',
+            )
+            right(
+                CastlingAbility.BLACK_KING_SIDE,
+                position.blackKingStartingSquare,
+                position.blackKingSideRookSquare,
+                Square.h8,
+                'k',
+            )
+            right(
+                CastlingAbility.BLACK_QUEEN_SIDE,
+                position.blackKingStartingSquare,
+                position.blackQueenSideRookSquare,
+                Square.a8,
+                'q',
+            )
 
             if (sb.isEmpty()) {
                 sb.append('-')
@@ -120,22 +150,83 @@ value class FEN(val string: String) : Comparable<FEN> {
             } else Square.NONE
         }
 
-        private fun toCastlingAbilities(castlingAbility: String): CastlingAbilities {
+        /**
+         * Reads the castling field and hands [position] both the rights it names and the rooks it means.
+         *
+         * `K`, `Q`, `k` and `q` name a side of the king. The rook meant is the one in that corner where a rook of the
+         * colour stands there, as in chess, and otherwise the outermost rook of the colour on that side of the king
+         * along its rank, which is how X-FEN names a Chess960 rook. A file letter, `A` to `H` or `a` to `h`, names the
+         * rook's file outright, as Shredder-FEN does. A right whose rook is not there is dropped rather than kept for
+         * a rook that cannot castle, and so is one for a side with no king.
+         */
+        private fun castling(field: String, position: Position) {
             var abilities = CastlingAbilities.NONE
+            var whiteKingSide = Square.NONE
+            var whiteQueenSide = Square.NONE
+            var blackKingSide = Square.NONE
+            var blackQueenSide = Square.NONE
 
-            if (castlingAbility.indexOf("K") != -1) {
-                abilities = abilities plus CastlingAbility.WHITE_KING_SIDE
+            for (letter in field) {
+                val white = letter.isUpperCase()
+                val king = if (white) position.whiteKing.square else position.blackKing.square
+                if (king == Square.NONE) continue
+
+                val rook =
+                    when (val lower = letter.lowercaseChar()) {
+                        'k' -> rookFor(position, white, king, kingSide = true)
+                        'q' -> rookFor(position, white, king, kingSide = false)
+                        in 'a'..'h' -> rookOn(position, white, Square((king.index and 56) + (lower - 'a')))
+                        else -> Square.NONE
+                    }
+                if (rook == Square.NONE) continue
+
+                val kingSide = rook.index > king.index
+
+                when {
+                    white && kingSide -> {
+                        whiteKingSide = rook
+                        abilities = abilities plus CastlingAbility.WHITE_KING_SIDE
+                    }
+                    white -> {
+                        whiteQueenSide = rook
+                        abilities = abilities plus CastlingAbility.WHITE_QUEEN_SIDE
+                    }
+                    kingSide -> {
+                        blackKingSide = rook
+                        abilities = abilities plus CastlingAbility.BLACK_KING_SIDE
+                    }
+                    else -> {
+                        blackQueenSide = rook
+                        abilities = abilities plus CastlingAbility.BLACK_QUEEN_SIDE
+                    }
+                }
             }
-            if (castlingAbility.indexOf("Q") != -1) {
-                abilities = abilities plus CastlingAbility.WHITE_QUEEN_SIDE
+
+            position.setCastlingRooks(whiteKingSide, whiteQueenSide, blackKingSide, blackQueenSide)
+            position.castlingAbilities = abilities
+        }
+
+        /** [square] if a rook of the side stands on it, else [Square.NONE]. */
+        private fun rookOn(position: Position, white: Boolean, square: Square): Square =
+            if (position.getPiece(square) == (if (white) Piece.WHITE_ROOK else Piece.BLACK_ROOK)) square
+            else Square.NONE
+
+        /**
+         * The rook a side castles with on one side of its king on [king]: the one in that corner if a rook of the
+         * side's stands there, else the outermost rook of the side's between the corner and the king.
+         */
+        private fun rookFor(position: Position, white: Boolean, king: Square, kingSide: Boolean): Square {
+            val corner = (king.index and 56) + (if (kingSide) 7 else 0)
+            val step = if (kingSide) -1 else 1
+            var index = corner
+
+            while (index != king.index) {
+                val found = rookOn(position, white, Square(index))
+                if (found != Square.NONE) return found
+                index += step
             }
-            if (castlingAbility.indexOf("k") != -1) {
-                abilities = abilities plus CastlingAbility.BLACK_KING_SIDE
-            }
-            if (castlingAbility.indexOf("q") != -1) {
-                abilities = abilities plus CastlingAbility.BLACK_QUEEN_SIDE
-            }
-            return abilities
+
+            return Square.NONE
         }
 
         private fun piecePlacement(squares: String, board: Board) {

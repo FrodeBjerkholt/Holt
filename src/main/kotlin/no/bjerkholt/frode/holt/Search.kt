@@ -1361,7 +1361,7 @@ class Search(
     }
 
     /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
-    private fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.to)
+    private fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.landing)
 
     /**
      * The move played [back] plies above the node at [ply], or [ContinuationHistory.NONE] where there is none, or

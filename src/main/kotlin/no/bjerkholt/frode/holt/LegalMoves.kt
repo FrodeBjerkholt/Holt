@@ -66,14 +66,22 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         val enemyKingMoves = enemySide.kingSquare.kingMoves()
         val ownKingMoves = ownSide.kingSquare.kingMoves() and targetSquares and enemyKingMoves.inv()
 
-        if (ownKingMoves.isNotEmpty()) {
-            val ownKingBanned = kingBanned()
-            normalMoves(ownSide.kingSquare, ownKingMoves and ownKingBanned.inv())
+        // In Chess960 a king may have castling and nothing else, standing between its rook and its
+        // pawns and changing places with the rook, so castling is not left to the king having
+        // somewhere to step. Whether it is open at all is settled first, since what the king is
+        // banned from costs something to work out.
+        val castlingOpen =
+            position.checkers.isEmpty() &&
+                ((ownSide.canCastleKingSide() && (position.occupied and ownSide.castleKingSideOccupied).isEmpty()) ||
+                    (ownSide.canCastleQueenSide() &&
+                        (position.occupied and ownSide.castleQueenSideOccupied).isEmpty()))
 
-            if (position.checkers.isEmpty()) {
-                castling(ownKingBanned)
-            }
-        }
+        if (ownKingMoves.isEmpty() && !castlingOpen) return
+
+        val ownKingBanned = kingBanned()
+
+        if (ownKingMoves.isNotEmpty()) normalMoves(ownSide.kingSquare, ownKingMoves and ownKingBanned.inv())
+        if (castlingOpen) castling(ownKingBanned)
     }
 
     /** Squares the king may not move to. Only computed when the king actually has somewhere to go. */
@@ -269,10 +277,10 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
     }
 
     private inline fun castleKingSide() {
-        moveList.add(Move.castling(ownSide.kingStartingSquare, ownSide.castleKingSideDestination))
+        moveList.add(Move.castling(ownSide.kingStartingSquare, ownSide.kingSideRookSquare))
     }
 
     private inline fun castleQueenSide() {
-        moveList.add(Move.castling(ownSide.kingStartingSquare, ownSide.castleQueenSideDestination))
+        moveList.add(Move.castling(ownSide.kingStartingSquare, ownSide.queenSideRookSquare))
     }
 }

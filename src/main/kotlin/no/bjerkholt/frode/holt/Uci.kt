@@ -24,7 +24,14 @@ import java.io.BufferedReader
 import java.io.File
 import kotlin.concurrent.thread
 
-/** The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move. */
+/**
+ * The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move.
+ *
+ * Castling answers to both of its names, the king's two squares as in `e1g1` and the king onto its own rook as in
+ * `e1h1`, which is how Chess960 writes it. A plain move of the king is taken before either: in Chess960 a king may
+ * have both a step to a square and a castling that lands there, which is the reason the rook's square is the name used
+ * when Chess960 is being played.
+ */
 fun Position.moveFor(uci: String): Move {
     if (uci.length < 4) return Move.NONE
 
@@ -32,8 +39,17 @@ fun Position.moveFor(uci: String): Move {
     val to = Square[uci.substring(2, 4)]
     val promoteTo = if (uci.length > 4) PieceType.fromLetter(uci[4]) else PieceType.NONE
 
+    var castling = Move.NONE
+
     for (move in legalMoves) {
-        if (move.from != from || move.to != to) continue
+        if (move.from != from) continue
+
+        if (move.type == MoveType.CASTLING) {
+            if (move.to == to || move.castlingKingDestination == to) castling = move
+            continue
+        }
+
+        if (move.to != to) continue
 
         // Only a promotion is asked what it promotes to: every other move type leaves those bits
         // unset and would answer with a knight.
@@ -42,7 +58,7 @@ fun Position.moveFor(uci: String): Move {
         return move
     }
 
-    return Move.NONE
+    return castling
 }
 
 /**
@@ -220,6 +236,13 @@ class Uci(
     private var book: Book? = null
     private var ownBook = false
 
+    /**
+     * Whether the GUI is playing Chess960, which changes one thing on the wire: castling is written as the king onto
+     * its own rook, `e1h1`, since with the king and rooks anywhere on the back rank the king's two squares can name a
+     * plain step as well. Moves are read either way whatever this says; see [moveFor].
+     */
+    private var chess960 = false
+
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -298,6 +321,7 @@ class Uci(
         output("option name EvalFile type string default <empty>")
         output("option name OwnBook type check default false")
         output("option name BookFile type string default <empty>")
+        output("option name UCI_Chess960 type check default false")
         output("uciok")
     }
 
@@ -366,6 +390,7 @@ class Uci(
                 }
             }
             "ownbook" -> ownBook = value.equals("true", ignoreCase = true)
+            "uci_chess960" -> chess960 = value.equals("true", ignoreCase = true)
             "bookfile" -> {
                 book = null
 
@@ -497,8 +522,8 @@ class Uci(
             val fromBook = book?.moveFor(position) ?: Move.NONE
 
             if (fromBook != Move.NONE) {
-                output("info string book move $fromBook")
-                output("bestmove $fromBook")
+                output("info string book move ${uci(fromBook)}")
+                output("bestmove ${uci(fromBook)}")
                 return
             }
         }
@@ -534,9 +559,13 @@ class Uci(
                 // not worth stopping for.
                 searching.failure?.let { output("info string search thread failed: ${it.message}") }
 
-                output("bestmove ${if (best == Move.NONE) NO_MOVE else best}")
+                output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best)}")
             }
     }
+
+    /** [move] as the GUI wants it written: castling as the king onto its rook when it is playing Chess960. */
+    private fun uci(move: Move): String =
+        if (chess960 && move.type == MoveType.CASTLING) "${move.from}${move.to}" else move.toString()
 
     /** Asks a running search to stop, and waits for it, since the GUI is owed a move before anything else happens. */
     private fun stopSearch() {
@@ -591,7 +620,7 @@ class Uci(
 
         while (move != Move.NONE && played < longest && position.legalMoves.contains(move)) {
             if (played > 0) moves.append(' ')
-            moves.append(move)
+            moves.append(uci(move))
 
             position.make(move)
             played++

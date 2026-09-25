@@ -41,8 +41,13 @@ internal class MovePickerTest :
 
         fun DefaultPosition.moveFor(uci: String): Move = legalMoves.first { it.toString() == uci }
 
+        // The engine's own definition, kept here so that the ordering is checked against what the
+        // test says a capture is: castling, held as the king onto its own rook, is not one.
         fun DefaultPosition.isTactical(move: Move): Boolean =
-            getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION
+            move.type != MoveType.CASTLING &&
+                (getPiece(move.to) != Piece.NONE ||
+                    move.type == MoveType.EN_PASSANT ||
+                    move.type == MoveType.PROMOTION)
 
         // Winning captures first, then quiet moves, then captures that lose material.
         fun DefaultPosition.rank(move: Move): Int =

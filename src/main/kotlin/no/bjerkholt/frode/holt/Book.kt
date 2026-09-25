@@ -107,8 +107,8 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
      * The move of record [index] as a move legal in [chess], or [Move.NONE] where it is not one.
      *
      * The record holds the squares in three bits each and what a pawn promotes to in three more. Castling is written
-     * as the king moving to its own rook's square, which is not how the engine names it, so a king moving from its
-     * starting square onto a rook of its own is read as castling that way.
+     * as the king moving to its own rook's square, which is one of the two names [moveFor] knows castling by, so it is
+     * passed on as it stands.
      */
     private fun moveAt(chess: Chess, index: Int): Move {
         val bits = entries.getShort(index * ENTRY_BYTES + 8).toInt() and 0xFFFF
@@ -117,16 +117,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
         val from = Square(((bits shr 9) and 7) * 8 + ((bits shr 6) and 7))
         val promotion = PROMOTIONS[(bits shr 12) and 7]
 
-        val named =
-            if (chess.getPiece(from).type == PieceType.KING && chess.getPiece(to).type == PieceType.ROOK) {
-                // The rook's square says which way, and the king's own square says which rank.
-                val file = if (to.file.index > from.file.index) "g" else "c"
-                "${from}$file${to.rank}"
-            } else {
-                "$from$to${if (promotion == PieceType.NONE) "" else promotion.toString().lowercase()}"
-            }
-
-        return chess.moveFor(named)
+        return chess.moveFor("$from$to${if (promotion == PieceType.NONE) "" else promotion.toString().lowercase()}")
     }
 
     companion object {
