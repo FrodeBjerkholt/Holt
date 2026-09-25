@@ -138,7 +138,7 @@ which is how the engine's own strength gains have been measured.
 
 ## Building and running
 
-Holt is built with Maven and requires JDK 25.
+Holt is built with Maven and requires JDK 26.
 
 ```bash
 mvn package
