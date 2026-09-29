@@ -12,6 +12,13 @@ terminal and talk UCI to it by hand.
 ### Search
 
 - Iterative deepening with [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows)
+- A choice among the moves nearly as good as the best, so that Holt does not play the same game twice: every root
+  move after the first is scouted a tenth of a pawn below the best so far, so that one within that of it is scored
+  exactly rather than merely dismissed, and `RandomizeRootMoves` then plays one of them drawn at random, for the
+  first eight moves of a game and no further. The score and the line reported are the best move's, and a move the
+  search could not vouch for is never chosen. Drawn through the whole game it lost 32.5 Elo, give or take 22, over
+  493 games, one move in eight being a second choice; it is the opening that has to differ for the game to, and
+  drawn for the first eight moves only it played level with the search's own choice, 245-216-539 over 1,000 games
 - Negamax alpha-beta search with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search)
 - [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) at the leaves, which reads and writes the
   transposition table as the main search does: what a run of captures came to is kept for the next visit, and the
@@ -101,8 +108,11 @@ which is how the engine's own strength gains have been measured.
 
 ### UCI protocol and tooling
 
-- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile` and `UCI_Chess960` UCI options;
-  `EvalFile` names a network to play with in place of the one carried in the jar
+- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`, `UCI_Chess960`,
+  `RandomizeRootMoves`, `RootMoveDelta` and `RandomizeUntilMove` UCI options; `EvalFile` names a network to play
+  with in place of the one carried in the jar, and `RandomizeRootMoves`, on by default, plays a move within
+  `RootMoveDelta` centipawns of the best rather than always the best until the game has passed move
+  `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns off
 - [Chess960](https://en.wikipedia.org/wiki/Chess960): the king and the rooks may start anywhere on the back rank, and
   castling still puts the king on g or c with the rook beside it, wherever the two of them came from, a king that is
   already on its square staying put while the rook goes round it. The castling field of a FEN is read as chess
@@ -122,9 +132,10 @@ which is how the engine's own strength gains have been measured.
 - An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
   `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
   engine's book quiet. The records for a position are found by halving the file's list of keys, and where it knows
-  several moves one is drawn among them by their weights, for either colour. Without a book the search is settled
-  and Holt plays the same game every time against the same opponent; with one it varies, and the move costs nothing
-  of the clock because nobody had to search for it
+  several moves one is drawn among them by their weights, for either colour. Without a book, and with
+  `RandomizeRootMoves` off, the search is settled and Holt plays the same game every time against the same opponent;
+  with a book it varies from the first move, and the move costs nothing of the clock because nobody had to search
+  for it
 - A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
   its first moves at a fraction of its speed with the clock running
 - `perft` and full-position perft for move generator verification, in Chess960 too
@@ -139,7 +150,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `written`, `wide`, and more),
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `written`, `wide`, `nearbest`, and
+  more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -147,8 +159,9 @@ which is how the engine's own strength gains have been measured.
   one is worth
 - A self-play data generator (`RunDataGen`) that plays the engine against itself at a few thousand nodes a move from
   random openings, out of the ordinary starting position or, with `start=chess324` or `start=chess960`, out of a
-  starting position of the variant drawn for each game, and writes every quiet position with the search's score and
-  the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
+  starting position of the variant drawn for each game, drawing among the moves the search found nearly as good as
+  the best so that games from like openings part company, and writes every quiet position with the search's score
+  and the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
 - A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch:
   squared error against a blend of score and result, Adam with a cosine step, a fiftieth of the positions held back
   to show overfitting, and the network written in bullet's format after every pass

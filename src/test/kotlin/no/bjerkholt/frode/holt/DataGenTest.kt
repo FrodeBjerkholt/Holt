@@ -82,6 +82,20 @@ internal class DataGenTest :
             games(4).forEach { it.plies shouldBeLessThan DataGen.MAX_PLIES + 1 }
         }
 
+        test("a game drawn among the moves nearly as good is still the seed's game, and settled it is the best's") {
+            fun game(vary: Int, seed: Long): List<String> =
+                generateSequence { DataGen(nodes = 300, vary = vary).play(Random(seed)) }.first()!!.lines()
+
+            // Reproducible either way: the draw comes from the same random as the opening, so a
+            // seed names a game whether the moves are drawn or not.
+            game(vary = 30, seed = 11) shouldEqual game(vary = 30, seed = 11)
+            game(vary = 0, seed = 11) shouldEqual game(vary = 0, seed = 11)
+
+            // And drawing changes what is played: over a few seeds, at least one game parts from
+            // the settled one, since a move is drawn in place of the best about one time in six.
+            (1L..6L).any { seed -> game(vary = 30, seed = seed) != game(vary = 0, seed = seed) } shouldEqual true
+        }
+
         test("the same seed plays the same games, and another seed plays others") {
             val once = games(5).flatMap { it.lines() }
 

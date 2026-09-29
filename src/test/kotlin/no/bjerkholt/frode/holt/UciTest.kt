@@ -23,16 +23,18 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.string.shouldMatch
 import java.io.File
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 /** An engine fed commands one at a time, with everything it says back collected. */
-private class TestEngine(input: String = "", warmUpMillis: Long = 0) {
+private class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {
 
     val lines = mutableListOf<String>()
 
-    val uci = Uci(input.reader().buffered(), { line -> synchronized(lines) { lines.add(line) } }, warmUpMillis)
+    val uci = Uci(input.reader().buffered(), { line -> synchronized(lines) { lines.add(line) } }, warmUpMillis, random)
 
     fun send(vararg commands: String): TestEngine {
         commands.forEach { uci.handle(it) }
@@ -73,6 +75,11 @@ internal class UciCommandTest :
             engine.lines shouldContain
                 "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
             engine.lines shouldContain "option name UCI_Chess960 type check default false"
+            engine.lines shouldContain "option name RandomizeRootMoves type check default true"
+            engine.lines shouldContain
+                "option name RandomizeUntilMove type spin default ${Uci.RANDOMIZE_UNTIL_MOVE} min 0 max ${Uci.MAX_RANDOMIZE_UNTIL_MOVE}"
+            engine.lines shouldContain
+                "option name RootMoveDelta type spin default ${Search.NEAR_BEST_DELTA} min 0 max ${Uci.MAX_ROOT_MOVE_DELTA}"
         }
 
         test("castling is written as the king onto its rook when the GUI plays Chess960, and read either way") {
@@ -110,6 +117,72 @@ internal class UciCommandTest :
             unknown(TestEngine().send("position chess960 moves e2e4")) shouldEqual false
             unknown(TestEngine().send("position chess960 moves d1c3")) shouldEqual true
             unknown(TestEngine().send("position chess324 999 moves d1c3")) shouldEqual true
+        }
+
+        test("with the choice among moves turned off, a position is answered the same every time") {
+            // A new game before each, which empties the table: what one search leaves in it is
+            // enough for the next to settle on another move, with nothing drawn at all. The
+            // network taught from five generations plays d4 on an empty table and e4 after it.
+            val engine = TestEngine(random = Random(1)).send("setoption name RandomizeRootMoves value false")
+            val moves =
+                (1..5).map {
+                    engine.send("ucinewgame", "position startpos").think("go depth 4")
+                    engine.bestMove
+                }
+
+            moves.toSet().size shouldEqual 1
+            engine.lines.none { it.startsWith("info string playing") } shouldEqual true
+        }
+
+        test("turned on, the opening is not always answered with the same move, and the line shown stays the best's") {
+            // Twelve tries at a delta of thirty, which at this depth names several first moves
+            // every time where the engine's ten often names the best alone: with two or more to
+            // draw from, all twelve coming out alike is a chance of one in a couple of thousand at
+            // the very worst.
+            val engine = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 30")
+            val moves = mutableSetOf<String>()
+
+            repeat(12) {
+                val said = engine.send("position startpos").think("go depth 4")
+                val played = engine.bestMove
+                moves.add(played)
+
+                // A move drawn in place of the best is said so, and the line reported begins with
+                // the best rather than with it.
+                val drawn = said.firstOrNull { it.startsWith("info string playing") }
+                if (drawn != null) {
+                    drawn.startsWith("info string playing $played,") shouldEqual true
+                    val line = said.last { it.startsWith("info depth") && " pv " in it }
+                    line.substringAfter(" pv ").substringBefore(" ") shouldNotEqual played
+                }
+            }
+
+            moves.size shouldBeGreaterThan 1
+        }
+
+        test("past the move a game is varied until, the search's own move is played") {
+            // The opening position at move nine, where eight is the last move varied: no move is
+            // drawn however wide the delta. Told to vary until nine, one is.
+            val late = "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 9"
+
+            val settled = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 30")
+            val drawn = (1..12).flatMap { settled.send(late).think("go depth 4") }
+            drawn.none { it.startsWith("info string playing") } shouldEqual true
+
+            val varied =
+                TestEngine(random = Random(1))
+                    .send("setoption name RootMoveDelta value 30", "setoption name RandomizeUntilMove value 9")
+            (1..12)
+                .flatMap { varied.send(late).think("go depth 4") }
+                .any { it.startsWith("info string playing") } shouldEqual true
+        }
+
+        test("the delta is a setting, and a mate is played whatever it is") {
+            val engine = TestEngine(random = Random(3)).send("setoption name RootMoveDelta value 500")
+
+            engine.send("position fen $MATE_IN_ONE").think("go depth 3")
+
+            engine.bestMove shouldEqual "a1a8"
         }
 
         test("a search on several threads still answers with one move") {
@@ -224,7 +297,9 @@ internal class UciSearchTest :
         }
 
         test("the line the engine expects begins with the move it is making") {
-            val engine = TestEngine().send("position startpos")
+            // With the draw among nearly-as-good moves off: on, the line begins with the best move
+            // and the move made may be another, which is tested with the option.
+            val engine = TestEngine().send("setoption name RandomizeRootMoves value false", "position startpos")
 
             val output = engine.think("go depth 5")
             val principalVariation = output.last { it.contains(" pv ") }.substringAfter(" pv ").split(" ")
@@ -623,9 +698,11 @@ internal class UciNetworkTest :
         }
 
         test("taking the network away again goes back to the evaluation that was written down") {
-            val plain = TestEngine().send("position startpos").think("go depth 5").last()
+            // Both engines settled on the search's own move, so that the moves can be compared.
+            val settled = "setoption name RandomizeRootMoves value false"
+            val plain = TestEngine().send(settled, "position startpos").think("go depth 5").last()
 
-            val engine = TestEngine().send("setoption name EvalFile value ${networkFile().path}")
+            val engine = TestEngine().send(settled, "setoption name EvalFile value ${networkFile().path}")
             engine.send("setoption name EvalFile value <empty>", "position startpos")
 
             engine.think("go depth 5").last() shouldEqual plain

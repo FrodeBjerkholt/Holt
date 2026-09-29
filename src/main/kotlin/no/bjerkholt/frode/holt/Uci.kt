@@ -23,6 +23,7 @@ package no.bjerkholt.frode.holt
 import java.io.BufferedReader
 import java.io.File
 import kotlin.concurrent.thread
+import kotlin.random.Random
 
 /**
  * The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move.
@@ -200,6 +201,8 @@ class Uci(
     private val send: (String) -> Unit,
     /** How long the first `isready` spends searching before it is answered, or nought not to. See [warmUp]. */
     private val warmUpMillis: Long = 0,
+    /** What draws a book move and a move among those nearly as good as the best; a test hands one it can predict. */
+    private val random: Random = Random.Default,
 ) {
 
     private val table = TranspositionTable()
@@ -242,6 +245,27 @@ class Uci(
      * plain step as well. Moves are read either way whatever this says; see [moveFor].
      */
     private var chess960 = false
+
+    /**
+     * Whether to play one of the moves the search found nearly as good as the best, drawn at random, and how far below
+     * the best such a move may score. On by default, so that Holt does not play the same game twice against the same
+     * opponent; a match or a suite wanting the search's own answer every time turns it off. See [Search.nearBest] and
+     * [chosen].
+     */
+    private var randomizeRootMoves = true
+    private var rootMoveDelta = Search.NEAR_BEST_DELTA
+
+    /**
+     * The last move of the game, by the position's own count, on which a move may be drawn: after it the search's best
+     * is played and the search is not asked for anything else.
+     *
+     * Drawing through the whole game was measured and lost 32.5 Elo, give or take 22, over 493 games: on the openings
+     * of those games a move other than the best was played one time in eight, and seven or eight second choices a game
+     * is what that is made of. Not playing the same game twice needs only the opening to differ, so the draw stops
+     * where the opening does: drawn until move eight it played level with the search's own choice, 245-216-539 over
+     * 1,000 games, ten Elo up, give or take 15.
+     */
+    private var randomizeUntilMove = RANDOMIZE_UNTIL_MOVE
 
     private var worker: Thread? = null
 
@@ -322,6 +346,11 @@ class Uci(
         output("option name OwnBook type check default false")
         output("option name BookFile type string default <empty>")
         output("option name UCI_Chess960 type check default false")
+        output("option name RandomizeRootMoves type check default true")
+        output("option name RootMoveDelta type spin default ${Search.NEAR_BEST_DELTA} min 0 max $MAX_ROOT_MOVE_DELTA")
+        output(
+            "option name RandomizeUntilMove type spin default $RANDOMIZE_UNTIL_MOVE min 0 max $MAX_RANDOMIZE_UNTIL_MOVE"
+        )
         output("uciok")
     }
 
@@ -391,6 +420,26 @@ class Uci(
             }
             "ownbook" -> ownBook = value.equals("true", ignoreCase = true)
             "uci_chess960" -> chess960 = value.equals("true", ignoreCase = true)
+            "randomizerootmoves" -> {
+                stopSearch()
+                randomizeRootMoves = value.equals("true", ignoreCase = true)
+
+                // A search is built to look for the nearly-as-good moves or not, so the group is
+                // built again.
+                search = null
+            }
+            "rootmovedelta" -> {
+                val delta = value.toIntOrNull() ?: return
+
+                stopSearch()
+                rootMoveDelta = delta.coerceIn(0, MAX_ROOT_MOVE_DELTA)
+                search = null
+            }
+            "randomizeuntilmove" -> {
+                val move = value.toIntOrNull() ?: return
+
+                randomizeUntilMove = move.coerceIn(0, MAX_RANDOMIZE_UNTIL_MOVE)
+            }
             "bookfile" -> {
                 book = null
 
@@ -525,7 +574,19 @@ class Uci(
      */
     private fun group(): ParallelSearch =
         search?.also { it.follow() }
-            ?: ParallelSearch(position, evaluators, table, threads, tablebases).also { search = it }
+            ?: ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
+                    Search(
+                        board,
+                        evaluators,
+                        table,
+                        thread = index,
+                        threads = threads,
+                        tablebases = tablebases,
+                        nearBest = randomizeRootMoves,
+                        nearBestDelta = rootMoveDelta,
+                    )
+                }
+                .also { search = it }
 
     private fun go(arguments: List<String>) {
         // The clock the GUI is watching started when it sent the command, not when the search gets
@@ -539,7 +600,7 @@ class Uci(
         // because the book draws among its moves by weight the game takes a different turn each
         // time. See [Book].
         if (ownBook) {
-            val fromBook = book?.moveFor(position) ?: Move.NONE
+            val fromBook = book?.moveFor(position, random) ?: Move.NONE
 
             if (fromBook != Move.NONE) {
                 output("info string book move ${uci(fromBook)}")
@@ -553,6 +614,9 @@ class Uci(
         val softMillis = limits.softMillisFor(position.isWhiteToMove())
         val searching = group()
 
+        // Asked for the moves nearly as good as the best only while one of them may be played.
+        searching.findNearBest(varying())
+
         // Cleared here rather than on the search's own thread, so that a stop arriving straight
         // after cannot be cleared by the very search it was meant to stop.
         searching.clearStop()
@@ -565,11 +629,11 @@ class Uci(
                     try {
                         val late = (System.nanoTime() - started) / 1_000_000
 
-                        searching
-                            .search(limits.depth, limits.nodes, less(millis, late), less(softMillis, late)) {
+                        chosen(
+                            searching.search(limits.depth, limits.nodes, less(millis, late), less(softMillis, late)) {
                                 report(it, started)
                             }
-                            .bestMove
+                        )
                     } catch (e: Exception) {
                         output("info string search failed: ${e.message}")
                         Move.NONE
@@ -586,6 +650,31 @@ class Uci(
     /** [move] as the GUI wants it written: castling as the king onto its rook when it is playing Chess960. */
     private fun uci(move: Move): String =
         if (chess960 && move.type == MoveType.CASTLING) "${move.from}${move.to}" else move.toString()
+
+    /** Whether a move may be drawn in the position as it stands: the option on, and the game not yet past the move. */
+    private fun varying(): Boolean = randomizeRootMoves && position.fullMoveCount <= randomizeUntilMove
+
+    /**
+     * The move to play: the best, or with `RandomizeRootMoves` on, one drawn among the moves the search found nearly
+     * as good as it, the best included. Nothing the search reported is touched: the score and the line shown are the
+     * best move's, and only the move sent is drawn. A list the search could not vouch for is empty, and the best move
+     * is then played as it always was.
+     */
+    private fun chosen(result: SearchResult): Move {
+        val near = result.nearBest
+
+        if (!varying() || near.size < 2) return result.bestMove
+
+        val move = near[random.nextInt(near.size)]
+
+        if (move != result.bestMove) {
+            output(
+                "info string playing ${uci(move)}, one of ${near.size} moves within $rootMoveDelta of ${uci(result.bestMove)}"
+            )
+        }
+
+        return move
+    }
 
     /** Asks a running search to stop, and waits for it, since the GUI is owed a move before anything else happens. */
     private fun stopSearch() {
@@ -680,6 +769,13 @@ class Uci(
 
         /** The Chess960 number of the ordinary starting position, which `position chess960` without one sets up. */
         const val CHESS960_STANDARD = 518
+        /** The most `RootMoveDelta` may be set to: ten pawns, which is any move at all in most positions. */
+        const val MAX_ROOT_MOVE_DELTA = 1000
+
+        /** The move a game is varied until, unless `RandomizeUntilMove` says another. */
+        const val RANDOMIZE_UNTIL_MOVE = 8
+
+        const val MAX_RANDOMIZE_UNTIL_MOVE = 1000
 
         /** What the protocol asks for when there is no move to make, because the game is already over. */
         const val NO_MOVE = "(none)"

@@ -58,15 +58,17 @@ necessary big step; hand-written evaluation terms are interim.
 ## Tools in the repository
 
 - `Holt` (the UCI engine; options `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`,
-  `UCI_Chess960`). Chess960 is played: castling is held as the king's square and its rook's, and FENs carry the
-  castling rooks as X-FEN or Shredder-FEN letters. `position chess960 N` and `position chess324 N` set numbered
-  starting positions up (`FEN.chess960`, `FEN.chess324`), Holt's own words beside the protocol's.
+  `UCI_Chess960`, `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`). Chess960 is played: castling is
+  held as the king's square and its rook's, and FENs carry the castling rooks as X-FEN or Shredder-FEN letters.
+  `position chess960 N` and `position chess324 N` set numbered starting positions up (`FEN.chess960`,
+  `FEN.chess324`), Holt's own words beside the protocol's.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the
   switch words.
 - `RunTuner`: the Texel-style tuner for the written evaluation's weights.
-- `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [start=chess324|chess960]`: self-play
-  training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read; `start=`
-  begins each game from a starting position of the variant drawn at random.
+- `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`:
+  self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
+  each move is drawn among those within `vary` centipawns of the best, 30 unless given, and `vary=0` plays the best
+  every time; `start=` begins each game from a starting position of the variant drawn at random.
 - `RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share]`: trains a
   `(768 -> n)x2 -> 1` network on the processor and writes it in bullet's `quantised.bin` layout, which
   `Network.read` and the `EvalFile` option load.

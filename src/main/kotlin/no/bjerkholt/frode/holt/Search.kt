@@ -33,6 +33,12 @@ data class SearchResult(
     val nodes: Long,
     /** Positions looked up in the tablebases along the way. */
     val tablebaseHits: Long = 0,
+    /**
+     * The root moves found to be within [Search.nearBestDelta] of the best, the best among them, for an engine that
+     * would rather not play the same game twice. Empty unless the search was asked to find them, and empty too where
+     * it could not say for certain, which is what keeps a worse move from ever being chosen. See [Search.searchRoot].
+     */
+    val nearBest: List<Move> = emptyList(),
 )
 
 /**
@@ -108,6 +114,15 @@ class Search(
     private val aspiration: Boolean = true,
     /** How far either side of the last iteration's score the window opens. See [ASPIRATION_DELTA]. */
     private val aspirationDelta: Int = ASPIRATION_DELTA,
+    /**
+     * Whether to find out which root moves are nearly as good as the best one, so that whoever asked can play one of
+     * them instead. It may be turned on and off between searches, for an engine that varies its opening and then
+     * settles, since the finding costs a twentieth more nodes and is not worth paying for where no move will be drawn.
+     * See [SearchResult.nearBest] and [searchRoot].
+     */
+    var nearBest: Boolean = false,
+    /** How far below the best a root move may score and still be nearly as good. See [NEAR_BEST_DELTA]. */
+    private val nearBestDelta: Int = NEAR_BEST_DELTA,
     /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
     private val checkExtension: Boolean = true,
     /** Turning this off stops a node being given up on from its evaluation alone. See [reverseFutilityCut]. */
@@ -260,6 +275,11 @@ class Search(
 
     /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
     private var rootTablebaseScore = NO_TABLEBASE_SCORE
+
+    /** The root moves the iteration under way has scored exactly, with their scores. See [searchRoot]. */
+    private val exactMoves = MoveList(MoveList.MAX_MOVES)
+    private val exactScores = IntArray(MoveList.MAX_MOVES)
+    private var exactCount = 0
 
     private var nodes = 0L
     private var nodeLimit = Long.MAX_VALUE
@@ -536,6 +556,17 @@ class Search(
         }
     }
 
+    /**
+     * Searches every root move inside the window it is given, the first with the whole of it and the rest with a null
+     * window at the best so far, as [searchChild] does everywhere.
+     *
+     * Asked for the moves nearly as good as the best, it scouts every move after the first [nearBestDelta] below the
+     * best so far instead of at it. A move within that of the best then fails high on the scout and is searched again
+     * to an exact score, where it would otherwise have been dismissed with nothing but a bound, and a bound says
+     * nothing about how far below the best a move really is. A move further below fails low on the cheap scout as it
+     * always did. The best move, its score and the line are what they would have been either way: a move scoring under
+     * the best does not raise the window, whatever its exact score is known to be.
+     */
     private fun searchRoot(depth: Int, previousBest: Move, originalAlpha: Int, beta: Int): SearchResult {
         val state = position.gameState
         if (state.finished) return SearchResult(Move.NONE, terminalScore(state, 0), depth, nodes)
@@ -553,6 +584,7 @@ class Search(
         var bestMove = Move.NONE
         var bestScore = -INFINITE
         var searched = 0
+        exactCount = 0
 
         while (true) {
             val move = picker.next()
@@ -565,14 +597,25 @@ class Search(
             // iteration cut short before the first one came back.
             if (bestMove == Move.NONE) bestMove = move
 
+            // Where a move is scouted from: at the best so far, or just under it when the moves
+            // nearly as good are wanted. Not asked, this is the search it always was.
+            val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
+
             played[0] = contextOf(move)
             position.make(move)
-            val score = searchChild(depth - 1, 1, alpha, beta, searched == 0, reduction = 0)
+            val score = searchChild(depth - 1, 1, floor, beta, searched == 0, reduction = 0)
             position.unmake()
 
             if (stopped) break
 
             searched++
+
+            // A score from inside the window is the move's own; one from outside only bounds it.
+            if (nearBest && score > floor && score < beta) {
+                exactMoves[exactCount] = move
+                exactScores[exactCount] = score
+                exactCount++
+            }
 
             if (score > bestScore) {
                 bestScore = score
@@ -586,7 +629,29 @@ class Search(
             if (bestScore >= beta) break
         }
 
-        return SearchResult(bestMove, bestScore, depth, nodes)
+        return SearchResult(bestMove, bestScore, depth, nodes, nearBest = nearlyAsGood(bestMove, bestScore))
+    }
+
+    /**
+     * The root moves scored exactly and within [nearBestDelta] of [bestScore], [bestMove] among them, or none: none
+     * where they were not asked for, where the iteration was cut short, where the best is a mate or a tablebase result
+     * rather than a score to be within a few centipawns of, and where the best move's own score is only a bound, since
+     * a list the best move is missing from would be a list of worse moves.
+     */
+    private fun nearlyAsGood(bestMove: Move, bestScore: Int): List<Move> {
+        if (!nearBest || stopped || isDecisive(bestScore)) return emptyList()
+
+        val near = ArrayList<Move>(exactCount)
+        var bestIncluded = false
+
+        for (i in 0 ..< exactCount) {
+            if (exactScores[i] < bestScore - nearBestDelta) continue
+
+            near.add(exactMoves[i])
+            if (exactMoves[i] == bestMove) bestIncluded = true
+        }
+
+        return if (bestIncluded) near else emptyList()
     }
 
     /**
@@ -1546,6 +1611,12 @@ class Search(
          * to measure.
          */
         const val ASPIRATION_DELTA = 25
+
+        /**
+         * How far below the best a root move may score and still be played in its place, when the engine is asked to
+         * vary its play: a tenth of a pawn, which is less than a search's own score moves from one depth to the next.
+         */
+        const val NEAR_BEST_DELTA = 10
 
         /** Wider than this and the guess has plainly failed, so the window is opened all the way instead. */
         const val ASPIRATION_MAX_DELTA = 1000

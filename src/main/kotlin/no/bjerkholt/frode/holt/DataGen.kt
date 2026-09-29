@@ -73,6 +73,12 @@ class SelfPlayGame(val samples: List<Sample>, val result: GameResult, val plies:
  * of its starting positions drawn at random: Chess324 for openings that are chess in every rule but asymmetric from
  * the first move, Chess960 for the whole range of where the pieces can stand. See [FEN.chess324].
  *
+ * The random opening is not the only thing that keeps the games apart. A game plays one of the moves the search found
+ * within [vary] of the best, drawn at random, wherever there are several: two games from like openings then part
+ * company at the first such move rather than running down the same line to the same end, which is more of the board
+ * seen for the same games played. What is written is still what the search made of the position, its best move's
+ * score, so the label is not the drawn move's. See [Search.nearBest] and [VARY_DELTA].
+ *
  * One of these belongs to one thread: it has a transposition table of its own, emptied before every game so that no
  * game is played with what another found out.
  */
@@ -82,6 +88,11 @@ class DataGen(
     private val evaluators: Evaluators = Evaluators.DEFAULT,
     megabytes: Int = TABLE_MEGABYTES,
     private val start: Start = Start.CHESS,
+    /**
+     * How far below the best a move may score and still be drawn in its place, or nought to play the best every time.
+     * See [VARY_DELTA].
+     */
+    private val vary: Int = VARY_DELTA,
 ) {
     /** Where the games begin. */
     enum class Start {
@@ -114,7 +125,7 @@ class DataGen(
 
         // A search for the whole game, so that what one move learns about ordering the next can
         // use.
-        val search = Search(chess, evaluators, table)
+        val search = Search(chess, evaluators, table, nearBest = vary > 0, nearBestDelta = vary)
         val samples = ArrayList<Sample>()
 
         var opening = true
@@ -128,7 +139,7 @@ class DataGen(
             if (chess.depth >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.depth)
 
             val found = search.search(Search.MAX_PLY, maxNodes = nodes)
-            val move = found.bestMove
+            val move = chosen(found, random)
             val score = if (chess.isWhiteToMove()) found.score else -found.score
 
             if (opening && abs(score) > OPENING_LIMIT) return null
@@ -147,10 +158,19 @@ class DataGen(
 
             if (level >= DRAW_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.depth)
 
-            if (worthKeeping(chess, move, found.score)) samples.add(Sample(FEN(chess).string, score))
+            // Judged by the move the search wanted, whatever is played: it is that move's score
+            // that is written.
+            if (worthKeeping(chess, found.bestMove, found.score)) samples.add(Sample(FEN(chess).string, score))
 
             chess.make(move)
         }
+    }
+
+    /** The best move, or one drawn by [random] among those the search found nearly as good, where there are any. */
+    private fun chosen(found: SearchResult, random: Random): Move {
+        val near = found.nearBest
+
+        return if (near.size < 2) found.bestMove else near[random.nextInt(near.size)]
     }
 
     private fun worthKeeping(chess: DefaultChess, move: Move, score: Int): Boolean =
@@ -177,17 +197,28 @@ class DataGen(
 
         const val MAX_PLIES = 400
 
+        /**
+         * How far below the best a move may score and still be drawn: thirty, three times what the engine plays with,
+         * because at a few thousand nodes the search's own view of its second move stands further under its first than
+         * a search of that move alone would put it. Measured at 300 and at 2,000 nodes over forty five searches of
+         * three positions: at ten, no move but the best was ever drawn; at thirty, one in six was.
+         */
+        const val VARY_DELTA = 30
+
         /** Plenty for a search of a few thousand nodes, and small enough to empty before every game. */
         const val TABLE_MEGABYTES = 4
     }
 }
 
 /**
- * Generates training positions: `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [start=WHERE]`.
+ * Generates training positions: `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N]
+ * [start=WHERE]`.
  *
  * With `net=FILE` the games are played with the network in that file for an evaluation, which is how a second
- * generation of positions comes to be better than the first. With `start=chess324` or `start=chess960` each game
- * begins from a starting position of that variant drawn at random, and without it from the ordinary one.
+ * generation of positions comes to be better than the first. `vary=N` draws each move among those within N of the
+ * best, [DataGen.VARY_DELTA] unless given, and `vary=0` plays the search's best move every time, which is how the
+ * generator played before it could draw. With `start=chess324` or `start=chess960` each game begins from a starting
+ * position of that variant drawn at random, and without it from the ordinary one.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, so a run
@@ -211,10 +242,11 @@ fun main(arguments: Array<String>) {
                 return
             }
         }
-    val args = arguments.filterNot { it.startsWith(NETWORK) || it.startsWith(START) }
+    val vary = arguments.firstOrNull { it.startsWith(VARY) }?.removePrefix(VARY)?.toIntOrNull() ?: DataGen.VARY_DELTA
+    val args = arguments.filterNot { it.startsWith(NETWORK) || it.startsWith(START) || it.startsWith(VARY) }
 
     if (args.size < 2) {
-        println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [start=WHERE]")
+        println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=WHERE]")
         return
     }
 
@@ -227,6 +259,7 @@ fun main(arguments: Array<String>) {
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
             (network?.let { ", judged by a (768 -> ${it.hidden})x2 -> 1 network" } ?: "") +
+            (if (vary > 0) ", moves drawn among those within $vary of the best" else ", the best move every time") +
             (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
     )
 
@@ -241,7 +274,7 @@ fun main(arguments: Array<String>) {
     val workers =
         List(threads) { index ->
             Thread {
-                val generator = DataGen(nodes, evaluators = evaluators, start = start)
+                val generator = DataGen(nodes, evaluators = evaluators, start = start, vary = vary)
                 val random = Random(seed + index)
 
                 while (written.get() < wanted) {
@@ -291,6 +324,7 @@ fun main(arguments: Array<String>) {
 private const val NETWORK = "net="
 
 private const val START = "start="
+private const val VARY = "vary="
 
 private const val REPORT_MILLIS = 60_000L
 

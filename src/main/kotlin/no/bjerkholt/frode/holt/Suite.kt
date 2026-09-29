@@ -302,6 +302,8 @@ class Suite(val records: List<EPD>) {
         probCutMargin: Int = Search.PROB_CUT_MARGIN,
         aspiration: Boolean = true,
         aspirationDelta: Int = Search.ASPIRATION_DELTA,
+        /** Whether the search is to score the root moves nearly as good as the best exactly. See [Search.nearBest]. */
+        nearBest: Boolean = false,
         threads: Int = 1,
         tablebases: Tablebases? = null,
         checkExtension: Boolean = true,
@@ -368,6 +370,7 @@ class Suite(val records: List<EPD>) {
                             probCutMargin = probCutMargin,
                             aspiration = aspiration,
                             aspirationDelta = aspirationDelta,
+                            nearBest = nearBest,
                             thread = index,
                             threads = threads,
                             tablebases = tablebases,
@@ -547,7 +550,9 @@ class Suite(val records: List<EPD>) {
  * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
  * against, `written` judges positions with the evaluation that was written down by hand rather than with the network
  * in the jar, and `wide` gives every iteration the widest window there is, which is what the aspiration window is
- * worth measuring against.
+ * worth measuring against. `nearbest` scouts every root move after the first a tenth of a pawn below the best, so that
+ * the moves nearly as good as it are scored exactly, as the engine does when it is asked to vary its play; the suite
+ * still answers with the best move, so the word measures only what the finding costs.
  *
  * `net=FILE` judges positions with the network in that file instead of the one carried in the jar. `syzygy=PATH`
  * probes the Syzygy tables found in that directory, or in several, separated as the platform separates paths.
@@ -572,6 +577,7 @@ fun main(args: Array<String>) {
             PESTO,
             WRITTEN,
             WIDE,
+            NEAR_BEST,
             NO_CHECK_EXTENSION,
             NO_REVERSE_FUTILITY,
             NO_LATE_MOVE_PRUNING,
@@ -612,6 +618,7 @@ fun main(args: Array<String>) {
             else -> "the (768 -> ${Network.EMBEDDED.hidden})x2 -> 1 network in the jar"
         }
     val aspiration = !args.contains(WIDE)
+    val nearBest = args.contains(NEAR_BEST)
     val delta =
         args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
 
@@ -632,6 +639,7 @@ fun main(args: Array<String>) {
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     tablebases?.let { println("probing $it") }
+    if (args.contains(NEAR_BEST)) println("root moves nearly as good as the best scored exactly")
     if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
     if (args.contains(NO_REVERSE_FUTILITY)) println("no reverse futility pruning")
     if (args.contains(NO_LATE_MOVE_PRUNING)) println("no late move pruning")
@@ -657,6 +665,7 @@ fun main(args: Array<String>) {
             evaluators = evaluators,
             aspiration = aspiration,
             aspirationDelta = delta,
+            nearBest = nearBest,
             threads = threads,
             tablebases = tablebases,
             checkExtension = !args.contains(NO_CHECK_EXTENSION),
@@ -708,6 +717,8 @@ private const val PESTO = "pesto"
 private const val WRITTEN = "written"
 
 private const val WIDE = "wide"
+
+private const val NEAR_BEST = "nearbest"
 
 private const val DELTA = "delta="
 

@@ -90,6 +90,14 @@ class ParallelSearch(
         for (index in 1 ..< boards.size) boards[index].follow(boards[0])
     }
 
+    /**
+     * Tells every thread's search whether to find the root moves nearly as good as the best, between one search and
+     * the next. See [Search.nearBest].
+     */
+    fun findNearBest(on: Boolean) {
+        searches.forEach { it.nearBest = on }
+    }
+
     /** How many threads a search will actually run on, the asked for count having been brought into range. */
     val threads: Int
         get() = searches.size
