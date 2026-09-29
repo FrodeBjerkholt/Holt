@@ -71,7 +71,8 @@ necessary big step; hand-written evaluation terms are interim.
   every time; `start=` begins each game from a starting position of the variant drawn at random.
 - `RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share]`: trains a
   `(768 -> n)x2 -> 1` network on the processor and writes it in bullet's `quantised.bin` layout, which
-  `Network.read` and the `EvalFile` option load.
+  `Network.read` and the `EvalFile` option load. Each file of positions gets a file of records beside it,
+  `<name>.records`, which is what is mapped into memory and taught from; it is brought up to date by itself.
 - `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records.
 
 Training data is kept outside the repository. Measure every network by match against the evaluation it would

@@ -23,6 +23,14 @@ package no.bjerkholt.frode.holt
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.lang.foreign.Arena
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.ValueLayout
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -37,186 +45,362 @@ import kotlin.random.Random
 /**
  * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.
  *
- * A position is kept as the switches it turns on, as the side to move sees the board, which is sixteen bits a piece.
- * What the other side sees follows from each by [Network.mirrored] and is not kept. The score and the result are the
- * side to move's as well. Thirty million positions come to a little under two gigabytes this way, which is what lets
- * every pass over them run from memory.
+ * A position is a record of [RECORD] bytes: the squares that are stood on, a bit each; what stands on each of them,
+ * four bits each; the score, the point and whose move it is. All of it is as the side to move sees the board, and what
+ * the other side sees follows from each switch by [Network.mirrored] and is not kept.
+ *
+ * The records are not read into memory but mapped into it. A file of positions has a file of its records beside it,
+ * under its name with [SUFFIX] after, written the first time the positions are read and added to when they have grown;
+ * see [recordsOf]. Mapped, the records are the system's to keep in memory or leave on the disk as it has room, so the
+ * pile is bounded by neither the heap nor what one array holds, which was 8.6 billion switches, about half a billion
+ * positions, and which a sixth generation came within a twentieth of. It is also read once rather than every time: 355
+ * million positions took twelve minutes to read from their text, and are there at once from their records.
+ *
+ * The switches had been sixteen bits each with a place kept for where each position's began, forty five bytes a
+ * position at the seventeen pieces these games average. A record is twenty eight whatever is on the board.
  */
 class TrainingSet
 private constructor(
-    /**
-     * Where each position's switches begin in the run of them, with one more at the end for where the last one stops.
-     * Counted in switches, not in words, and held in sixty four bits because the run outgrew thirty two.
-     */
-    val offsets: LongArray,
-    /**
-     * Every position's switches, one after another, four to a word.
-     *
-     * A switch is a number under 768 and was a `Short` of its own, which is the plainest way to hold it and holds as
-     * many as an array has places: 2.15 billion. At the sixteen and a half pieces a position these games average that
-     * is about 129 million positions, and the pile passed 98 million the day this was written, so a third generation
-     * would not have fitted. Packed four to a word the same bytes hold four times as many, and reading one costs a
-     * shift and a mask over reading an array. See [featureAt].
-     */
-    private val packed: LongArray,
-    /** Centipawns, for the side to move. */
-    val scores: ShortArray,
-    /** Twice the point the side to move took: nought, one or two. */
-    val results: ByteArray,
-) {
+    /** The records of each file, one run of them after another. */
+    private val parts: Array<MemorySegment>,
+    /** The number of the first position of each part, with the number of positions in all at the end. */
+    private val starts: IntArray,
+    /** What the mapped files are held by, or null where the records are in the heap. */
+    private val arena: Arena?,
+) : AutoCloseable {
     val size: Int
-        get() = scores.size
+        get() = starts[parts.size]
 
-    /** The switch at [at] in the run of every position's switches, which [offsets] gives the bounds of. */
-    fun featureAt(at: Long): Int =
-        ((packed[(at ushr PACKED_SHIFT).toInt()] ushr (((at and PACKED_MASK).toInt()) shl 4)) and 0xFFFFL).toInt()
+    /** One position read out of a set, and the room to read the next into: one to a thread. */
+    class Position {
+        /** The switches the position turns on, as the side to move sees the board, the first [count] of these. */
+        val switches = IntArray(MAX_PIECES)
+        var count = 0
+
+        /** Centipawns, for the side to move. */
+        var score = 0
+
+        /** Twice the point the side to move took: nought, one or two. */
+        var result = 0
+    }
+
+    /**
+     * Reads position number [position] into [into].
+     *
+     * The switches come out in the order the pieces stand in a FEN, the eighth rank first, which is the order they
+     * were kept in when they were kept one by one. It matters: the sums of a position are added up in floating point,
+     * where another order gives another last bit, and the same positions are to give the same network as they did. The
+     * squares are therefore kept with the ranks turned round, so that the lowest bit is a8, and turned back here for
+     * the side that sees the board that way.
+     */
+    fun read(position: Int, into: Position) {
+        var part = 0
+        while (starts[part + 1] <= position) part++
+
+        val records = parts[part]
+        val at = (position - starts[part]).toLong() * RECORD
+
+        var squares = records.get(LONG, at + SQUARES)
+        val low = records.get(LONG, at + PIECES)
+        val high = records.get(LONG, at + PIECES + 8)
+        val turn = if (records.get(BYTE, at + SIDE).toInt() != 0) 56 else 0
+        val switches = into.switches
+        var count = 0
+
+        while (squares != 0L) {
+            val square = squares.countTrailingZeroBits() xor turn
+            val kinds = if (count < 16) low else high
+            val kind = ((kinds ushr ((count and 15) shl 2)) and 15L).toInt()
+
+            switches[count++] = (kind shl 6) or square
+            squares = squares and (squares - 1)
+        }
+
+        into.count = count
+        into.score = records.get(SHORT, at + SCORE).toInt()
+        into.result = records.get(BYTE, at + RESULT).toInt()
+    }
+
+    /** The switches of [position] in the order they are kept, for looking at one position rather than teaching. */
+    fun switches(position: Int): List<Int> =
+        Position().let {
+            read(position, it)
+            it.switches.take(it.count)
+        }
+
+    fun score(position: Int): Int =
+        Position().let {
+            read(position, it)
+            it.score
+        }
+
+    fun result(position: Int): Int =
+        Position().let {
+            read(position, it)
+            it.result
+        }
+
+    /** Lets go of the files. The set is not to be read after. */
+    override fun close() {
+        arena?.close()
+    }
 
     companion object {
+        /** The bytes of a record, and where in it each thing is. */
+        const val RECORD = 28L
+
+        private const val SQUARES = 0L
+        private const val PIECES = 8L
+        private const val SCORE = 24L
+        private const val RESULT = 26L
+        private const val SIDE = 27L
+
+        /** The most pieces a record has room for, which is as many as a game has. */
+        const val MAX_PIECES = 32
+
+        /** What the file of a file's records is called after it. */
+        const val SUFFIX = ".records"
+
         /**
-         * Reads [files], any of which may be compressed, one after another. The lines are read twice, once to count
-         * and once to keep, and a file that is still being written to, as the generator's is, is read only as far as
-         * the count reached.
+         * What a file of records begins with: [MAGIC], the bytes of a record, how many records there are, and how many
+         * bytes of the positions they were made from, which is where to go on from when there are more.
          */
-        fun read(files: List<File>): TrainingSet {
-            val counts = IntArray(files.size)
-            var pieces = 0L
+        const val HEADER = 32L
 
-            files.forEachIndexed { index, file ->
-                open(file).use { stream ->
-                    scan(stream) { _, count ->
-                        counts[index]++
-                        pieces += count
-                    }
+        private const val MAGIC = 0x31534F50544C4F48L
+
+        /** The file [file]'s records are kept in. */
+        fun recordsOf(file: File): File = File(file.path + SUFFIX)
+
+        /**
+         * Maps [files], any of which may be compressed, one after another, first bringing the records of each up to
+         * date with its positions: written where there are none or they are of another file, added to where the
+         * positions have grown, as a generation still being played does, and left alone otherwise. [said] is told what
+         * was done to each that needed anything.
+         */
+        fun read(files: List<File>, said: (String) -> Unit = {}): TrainingSet {
+            val arena = Arena.ofShared()
+            val starts = IntArray(files.size + 1)
+
+            val parts =
+                Array(files.size) { index ->
+                    val positions = upToDate(files[index], said)
+
+                    require(starts[index] + positions <= Int.MAX_VALUE) { "more positions than can be numbered" }
+                    starts[index + 1] = (starts[index] + positions).toInt()
+
+                    if (positions == 0L) MemorySegment.ofArray(ByteArray(0))
+                    else
+                        FileChannel.open(recordsOf(files[index]).toPath(), StandardOpenOption.READ).use { channel ->
+                            channel.map(FileChannel.MapMode.READ_ONLY, HEADER, positions * RECORD, arena)
+                        }
                 }
-            }
 
-            require(pieces / PACKED_PER_WORD < Int.MAX_VALUE) { "$pieces switches are more than one array holds" }
-
-            val positions = counts.sum()
-            val offsets = LongArray(positions + 1)
-            val packed = LongArray(words(pieces))
-            val scores = ShortArray(positions)
-            val results = ByteArray(positions)
-
-            var position = 0
-            var next = 0L
-
-            files.forEachIndexed { index, file ->
-                val last = position + counts[index]
-
-                open(file).use { stream ->
-                    scan(stream) { line, _ ->
-                        if (position == last) return@scan
-
-                        offsets[position] = next
-                        next = parse(line, packed, next, scores, results, position)
-                        position++
-                    }
-                }
-            }
-
-            offsets[positions] = next
-
-            return TrainingSet(offsets, packed, scores, results)
+            return TrainingSet(parts, starts, arena)
         }
 
         fun read(file: File): TrainingSet = read(listOf(file))
 
         /** The same from lines already in memory, which is what a test has. */
         fun of(lines: List<String>): TrainingSet {
-            val offsets = LongArray(lines.size + 1)
-            val pieces = lines.sumOf { line -> line.substringBefore(' ').count { it.isLetter() } }.toLong()
-            val packed = LongArray(words(pieces))
-            val scores = ShortArray(lines.size)
-            val results = ByteArray(lines.size)
+            val records = buffer(lines.size * RECORD.toInt())
 
-            var next = 0L
+            lines.forEach { parse((it + "\u0000").toByteArray(), records) }
 
-            lines.forEachIndexed { position, line ->
-                offsets[position] = next
-                next = parse(line.toByteArray(), packed, next, scores, results, position)
+            return TrainingSet(arrayOf(MemorySegment.ofArray(records.array())), intArrayOf(0, lines.size), null)
+        }
+
+        private fun buffer(bytes: Int): ByteBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+        /**
+         * Brings the records of [file] up to date and returns how many there are.
+         *
+         * Only whole lines are turned into records, and the header says how far into the positions the last of them
+         * reached, so that a file caught while it is being written to is gone on with from there the next time. The
+         * header is written last: records a run was stopped in the middle of are past what it counts, and are written
+         * over. Compressed positions cannot be gone on with, and are read again from the start when they have changed.
+         */
+        private fun upToDate(file: File, said: (String) -> Unit): Long {
+            val records = recordsOf(file)
+            val length = file.length()
+            val compressed = file.name.endsWith(".gz")
+
+            var positions = 0L
+            var through = 0L
+
+            if (records.length() >= HEADER) {
+                val header = buffer(HEADER.toInt())
+
+                FileChannel.open(records.toPath(), StandardOpenOption.READ).use { channel ->
+                    while (header.hasRemaining() && channel.read(header) >= 0) Unit
+                }
+
+                header.flip()
+
+                val known =
+                    header.remaining() == HEADER.toInt() && header.getLong() == MAGIC && header.getLong() == RECORD
+
+                if (known) {
+                    positions = header.getLong()
+                    through = header.getLong()
+                }
+
+                val usable =
+                    known &&
+                        records.length() >= HEADER + positions * RECORD &&
+                        (through == length || (!compressed && through < length))
+
+                if (!usable) {
+                    positions = 0
+                    through = 0
+                }
             }
 
-            offsets[lines.size] = next
+            if (through == length && records.length() >= HEADER) return positions
 
-            return TrainingSet(offsets, packed, scores, results)
+            val before = positions
+
+            RandomAccessFile(records, "rw").use { output ->
+                val channel = output.channel
+                val out = buffer(RECORD.toInt() * 32_768)
+
+                output.setLength(HEADER + positions * RECORD)
+                channel.position(HEADER + positions * RECORD)
+
+                val input = file.inputStream()
+                input.channel.position(if (compressed) 0 else through)
+
+                // No further than the file reached when it was looked at, so that what is written
+                // to it meanwhile is left for the next time whole.
+                val bounded = Bounded(input, length - (if (compressed) 0 else through))
+                val stream =
+                    if (compressed) BufferedInputStream(GZIPInputStream(bounded, 1 shl 16), 1 shl 20)
+                    else BufferedInputStream(bounded, 1 shl 20)
+
+                val read =
+                    stream.use {
+                        scan(it) { line, length, ended ->
+                            val kept = ended || whole(line, length)
+
+                            if (kept) {
+                                if (!out.hasRemaining()) {
+                                    out.flip()
+                                    while (out.hasRemaining()) channel.write(out)
+                                    out.clear()
+                                }
+
+                                parse(line, out)
+                                positions++
+                            }
+
+                            kept
+                        }
+                    }
+
+                out.flip()
+                while (out.hasRemaining()) channel.write(out)
+
+                through = if (compressed) length else through + read
+
+                val header = buffer(HEADER.toInt())
+                header.putLong(MAGIC).putLong(RECORD).putLong(positions).putLong(through).flip()
+
+                channel.position(0)
+                while (header.hasRemaining()) channel.write(header)
+                channel.force(true)
+            }
+
+            said(
+                "%s: %,d positions, %,d of them new to %s"
+                    .format(Locale.ROOT, file.name, positions, positions - before, records.name)
+            )
+
+            return positions
         }
 
-        private fun open(file: File): InputStream {
-            val stream = BufferedInputStream(file.inputStream(), 1 shl 20)
+        /** A stream that ends after [left] bytes of [stream], whatever more there is. */
+        private class Bounded(private val stream: InputStream, private var left: Long) : InputStream() {
+            override fun read(): Int {
+                if (left <= 0) return -1
 
-            return if (file.name.endsWith(".gz")) BufferedInputStream(GZIPInputStream(stream, 1 shl 16), 1 shl 20)
-            else stream
+                return stream.read().also { if (it >= 0) left-- }
+            }
+
+            override fun read(bytes: ByteArray, from: Int, count: Int): Int {
+                if (left <= 0) return -1
+
+                return stream.read(bytes, from, minOf(count.toLong(), left).toInt()).also { if (it > 0) left -= it }
+            }
+
+            override fun close() = stream.close()
         }
 
-        /** Hands [each] every line of [stream] with the number of pieces on its board. The array is reused. */
-        private inline fun scan(stream: InputStream, each: (ByteArray, Int) -> Unit) {
+        /**
+         * Hands [each] every line of [stream] that has anything on it, with its length and whether it ended in a new
+         * line, which the last may not, and returns how many bytes of the stream the lines it kept came to: everything
+         * up to the last new line, and the rest as well where [each] kept a last line that had none. The array is
+         * reused, and the line in it ends in a nought.
+         */
+        private inline fun scan(stream: InputStream, each: (ByteArray, Int, Boolean) -> Boolean): Long {
             val line = ByteArray(MAX_LINE)
             var length = 0
-            var pieces = 0
-            var board = true
+            var read = 0L
+            var through = 0L
 
             while (true) {
                 val byte = stream.read()
 
-                if (byte == '\n'.code || byte < 0) {
-                    if (length > 0) {
-                        line[length] = 0
-                        each(line, pieces)
-                    }
+                if (byte < 0) {
+                    line[length] = 0
+                    if (length > 0 && each(line, length, false)) through = read
 
-                    if (byte < 0) return
+                    return through
+                }
 
+                read++
+
+                if (byte == '\n'.code) {
+                    line[length] = 0
+                    if (length > 0) each(line, length, true)
+
+                    through = read
                     length = 0
-                    pieces = 0
-                    board = true
                 } else if (byte != '\r'.code && length < MAX_LINE - 1) {
-                    if (byte == ' '.code) board = false
-                    if (board && byte >= 'A'.code) pieces++
-
                     line[length++] = byte.toByte()
                 }
             }
         }
 
-        /** How many switches go in a word, and the shift and mask that follow from it. See [TrainingSet.featureAt]. */
-        const val PACKED_PER_WORD = 4
-
-        const val PACKED_SHIFT = 2
-        const val PACKED_MASK = 3L
-
-        /** Words enough for [pieces] switches, the last one part filled where they do not divide. */
-        fun words(pieces: Long): Int = ((pieces + PACKED_PER_WORD - 1) / PACKED_PER_WORD).toInt()
-
         /**
-         * Writes [feature] as the switch at [at]. Sequential, and the array starts at nought, so nothing is cleared.
+         * Whether a line that did not end in a new line is all there: both bars, and the three characters of the
+         * result after the second. One that is not is a line caught half written.
          */
-        private fun pack(packed: LongArray, at: Long, feature: Int) {
-            val word = (at ushr PACKED_SHIFT).toInt()
-            val shift = ((at and PACKED_MASK).toInt()) shl 4
+        private fun whole(line: ByteArray, length: Int): Boolean {
+            var bars = 0
+            var second = 0
 
-            packed[word] = packed[word] or ((feature.toLong() and 0xFFFFL) shl shift)
+            for (i in 0 ..< length) {
+                if (line[i] == '|'.code.toByte() && ++bars == 2) second = i
+            }
+
+            return bars == 2 && length >= second + 5
         }
 
         /**
-         * Reads one line, `board side castling en-passant clock move | score | result`, writing its switches into
-         * [packed] from [from] on and the rest at [position]. Returns where the next position's switches go.
+         * Reads one line, `board side castling en-passant clock move | score | result`, and writes its record at
+         * [into]'s place.
          */
-        private fun parse(
-            line: ByteArray,
-            packed: LongArray,
-            from: Long,
-            scores: ShortArray,
-            results: ByteArray,
-            position: Int,
-        ): Long {
+        private fun parse(line: ByteArray, into: ByteBuffer) {
             var at = 0
 
             // The side to move stands after the board, and decides how the board is to be seen.
             while (line[at] != ' '.code.toByte()) at++
             val white = line[at + 1] == 'w'.code.toByte()
 
-            var next = from
+            var squares = 0L
+            var low = 0L
+            var high = 0L
+            var count = 0
             var square = 56
 
             for (i in 0 ..< at) {
@@ -231,7 +415,16 @@ private constructor(
                             if (white) Network.whiteFeature(piece, Square(square))
                             else Network.blackFeature(piece, Square(square))
 
-                        pack(packed, next++, feature)
+                        require(count < MAX_PIECES) { "more than $MAX_PIECES pieces on a board" }
+
+                        // What stands there is the switch without its square, which the bit says.
+                        val kind = (feature ushr 6).toLong()
+
+                        if (count < 16) low = low or (kind shl (count shl 2))
+                        else high = high or (kind shl ((count - 16) shl 2))
+
+                        squares = squares or (1L shl (square xor 56))
+                        count++
                         square++
                     }
                 }
@@ -255,10 +448,12 @@ private constructor(
             // "1.0", "0.5" or "0.0", as white sees it.
             val point = if (line[at] == '1'.code.toByte()) 2 else if (line[at + 2] == '5'.code.toByte()) 1 else 0
 
-            scores[position] = (if (white) score else -score).coerceIn(-MAX_SCORE, MAX_SCORE).toShort()
-            results[position] = (if (white) point else 2 - point).toByte()
-
-            return next
+            into.putLong(squares)
+            into.putLong(low)
+            into.putLong(high)
+            into.putShort((if (white) score else -score).coerceIn(-MAX_SCORE, MAX_SCORE).toShort())
+            into.put((if (white) point else 2 - point).toByte())
+            into.put((if (white) 1 else 0).toByte())
         }
 
         private const val MAX_LINE = 256
@@ -266,6 +461,13 @@ private constructor(
         private const val MAX_SCORE = 32_000
     }
 }
+
+/** How a record's numbers lie in it: low byte first, and wherever the record happens to begin. */
+private val LONG = ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN)
+
+private val SHORT = ValueLayout.JAVA_SHORT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN)
+
+private val BYTE = ValueLayout.JAVA_BYTE
 
 /**
  * Teaches a [Network] from a [TrainingSet].
@@ -427,6 +629,7 @@ class Trainer(
         private val other = FloatArray(hidden)
         private val ownSlope = FloatArray(hidden)
         private val otherSlope = FloatArray(hidden)
+        private val read = TrainingSet.Position()
 
         fun accumulate(set: TrainingSet, order: IntArray, from: Int, to: Int, learn: Boolean): Double {
             val featureSlopes = slopes[0]
@@ -436,16 +639,18 @@ class Trainer(
 
             var error = 0.0
 
+            val switches = read.switches
+
             for (k in from ..< to) {
-                val position = order[k]
-                val start = set.offsets[position]
-                val end = set.offsets[position + 1]
+                set.read(order[k], read)
+
+                val count = read.count
 
                 featureBiases.copyInto(own)
                 featureBiases.copyInto(other)
 
-                for (p in start ..< end) {
-                    val feature = set.featureAt(p)
+                for (p in 0 ..< count) {
+                    val feature = switches[p]
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
@@ -466,8 +671,8 @@ class Trainer(
                 }
 
                 val said = sigmoid(output)
-                val searched = sigmoid(set.scores[position] / Network.SCORE_SCALE.toFloat())
-                val wanted = resultShare * (set.results[position] / 2f) + (1 - resultShare) * searched
+                val searched = sigmoid(read.score / Network.SCORE_SCALE.toFloat())
+                val wanted = resultShare * (read.result / 2f) + (1 - resultShare) * searched
                 val difference = said - wanted
 
                 error += difference * difference
@@ -499,8 +704,8 @@ class Trainer(
 
                 for (i in 0 ..< hidden) biasSlopes[i] += ownSlope[i] + otherSlope[i]
 
-                for (p in start ..< end) {
-                    val feature = set.featureAt(p)
+                for (p in 0 ..< count) {
+                    val feature = switches[p]
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
@@ -543,14 +748,17 @@ class Trainer(
         fun error(network: Network, set: TrainingSet, from: Int, to: Int, resultShare: Float = RESULT_SHARE): Double {
             val own = ShortArray(network.hidden)
             val other = ShortArray(network.hidden)
+            val read = TrainingSet.Position()
             var error = 0.0
 
             for (position in from ..< to) {
+                set.read(position, read)
+
                 network.featureBiases.copyInto(own)
                 network.featureBiases.copyInto(other)
 
-                for (p in set.offsets[position] ..< set.offsets[position + 1]) {
-                    val feature = set.featureAt(p)
+                for (p in 0 ..< read.count) {
+                    val feature = read.switches[p]
                     val ownRow = feature * network.hidden
                     val otherRow = Network.mirrored(feature) * network.hidden
 
@@ -561,8 +769,8 @@ class Trainer(
                 }
 
                 val said = sigmoid(network.evaluate(own, other) / Network.SCORE_SCALE.toFloat())
-                val searched = sigmoid(set.scores[position] / Network.SCORE_SCALE.toFloat())
-                val wanted = resultShare * (set.results[position] / 2f) + (1 - resultShare) * searched
+                val searched = sigmoid(read.score / Network.SCORE_SCALE.toFloat())
+                val wanted = resultShare * (read.result / 2f) + (1 - resultShare) * searched
 
                 error += (said - wanted) * (said - wanted)
             }
@@ -595,7 +803,7 @@ fun main(args: Array<String>) {
     val resultShare = args.getOrNull(5)?.toFloatOrNull() ?: Trainer.RESULT_SHARE
 
     val started = System.nanoTime()
-    val set = TrainingSet.read(args[0].split(',').map { File(it) })
+    val set = TrainingSet.read(args[0].split(',').map { File(it) }) { println(it) }
     val train = set.size - set.size / HELD_BACK
 
     println(
@@ -623,6 +831,7 @@ fun main(args: Array<String>) {
     }
 
     trainer.close()
+    set.close()
 }
 
 private fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0

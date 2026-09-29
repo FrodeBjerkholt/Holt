@@ -22,6 +22,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.util.zip.GZIPOutputStream
 import kotlin.random.Random
@@ -69,12 +70,32 @@ internal class TrainingSetTest :
     FunSpec({
         val rookUp = "8/8/4k3/8/8/3K1R2/8/8"
 
-        /** The switches of one position, which are packed four to a word and read out one at a time. */
-        fun switchesOf(set: TrainingSet, position: Int): List<Int> =
-            (set.offsets[position] ..< set.offsets[position + 1]).map { set.featureAt(it) }
+        fun switchesOf(set: TrainingSet, position: Int): List<Int> = set.switches(position)
 
         /** Every switch of a set, in the order they are kept, for comparing one reading of a file with another. */
-        fun switchesOf(set: TrainingSet): List<Int> = (0 ..< set.offsets.last()).map { set.featureAt(it) }
+        fun switchesOf(set: TrainingSet): List<Int> = (0 ..< set.size).flatMap { set.switches(it) }
+
+        fun scoresOf(set: TrainingSet): List<Int> = (0 ..< set.size).map { set.score(it) }
+
+        fun resultsOf(set: TrainingSet): List<Int> = (0 ..< set.size).map { set.result(it) }
+
+        /** A file of positions that is cleared away with its records when the tests are over. */
+        fun positionsFile(suffix: String = ".txt"): File =
+            File.createTempFile("holt-positions", suffix).also {
+                it.deleteOnExit()
+                TrainingSet.recordsOf(it).deleteOnExit()
+            }
+
+        /** What reading [file] gives, and what was said of its records while it was read. */
+        fun reading(file: File): Pair<List<Any>, List<String>> {
+            val said = mutableListOf<String>()
+
+            return TrainingSet.read(listOf(file)) { said.add(it) }
+                .use { set -> listOf(switchesOf(set), scoresOf(set), resultsOf(set)) } to said
+        }
+
+        fun kept(lines: List<String>): List<Any> =
+            TrainingSet.of(lines).let { set -> listOf(switchesOf(set), scoresOf(set), resultsOf(set)) }
 
         test("a position is kept as the side to move sees it: its switches, its score and its point") {
             val set = TrainingSet.of(listOf("$rookUp w - - 0 1 | 512 | 1.0", "$rookUp b - - 0 1 | 512 | 1.0"))
@@ -87,8 +108,8 @@ internal class TrainingSetTest :
                     Network.whiteFeature(Piece.WHITE_KING, Square.d3),
                     Network.whiteFeature(Piece.WHITE_ROOK, Square.f3),
                 )
-            set.scores[0] shouldEqual 512.toShort()
-            set.results[0] shouldEqual 2.toByte()
+            set.score(0) shouldEqual 512
+            set.result(0) shouldEqual 2
 
             switchesOf(set, 1).toSet() shouldEqual
                 setOf(
@@ -96,24 +117,46 @@ internal class TrainingSetTest :
                     Network.blackFeature(Piece.WHITE_KING, Square.d3),
                     Network.blackFeature(Piece.WHITE_ROOK, Square.f3),
                 )
-            set.scores[1] shouldEqual (-512).toShort()
-            set.results[1] shouldEqual 0.toByte()
+            set.score(1) shouldEqual -512
+            set.result(1) shouldEqual 0
         }
 
-        test("switches survive being packed four to a word, across the words and at their edges") {
-            // Thirty two pieces to a position and several positions, so that positions begin and
-            // end at every one
-            // of the four places in a word and no switch is read out of a neighbour's bits. A
-            // switch was a short of
-            // its own until the pile of positions outgrew what one array holds; the packing is the
-            // only thing
-            // between the file and what the teaching sees, so it is worth saying plainly what it
-            // must do.
+        test("the switches of a position come out in the order its pieces stand in the FEN, for either side") {
+            // The order is part of what is kept: the sums of a position are added up in floating
+            // point, and the same positions are to give the same network as when every switch was
+            // kept by itself in the order it was read.
+            val board = "r3k2r/1p4p1/8/2Pp4/8/8/P6P/R3K2R"
+            val standing =
+                listOf(
+                    Piece.BLACK_ROOK to Square.a8,
+                    Piece.BLACK_KING to Square.e8,
+                    Piece.BLACK_ROOK to Square.h8,
+                    Piece.BLACK_PAWN to Square.b7,
+                    Piece.BLACK_PAWN to Square.g7,
+                    Piece.WHITE_PAWN to Square.c5,
+                    Piece.BLACK_PAWN to Square.d5,
+                    Piece.WHITE_PAWN to Square.a2,
+                    Piece.WHITE_PAWN to Square.h2,
+                    Piece.WHITE_ROOK to Square.a1,
+                    Piece.WHITE_KING to Square.e1,
+                    Piece.WHITE_ROOK to Square.h1,
+                )
+            val set = TrainingSet.of(listOf("$board w KQkq - 0 1 | 0 | 0.5", "$board b KQkq - 0 1 | 0 | 0.5"))
+
+            set.switches(0) shouldEqual standing.map { (piece, square) -> Network.whiteFeature(piece, square) }
+            set.switches(1) shouldEqual standing.map { (piece, square) -> Network.blackFeature(piece, square) }
+        }
+
+        test("a full board survives being kept as a record, every piece of it, one record after another") {
+            // Thirty two pieces to a position, which is all a record has room for, and several
+            // positions, so that no piece is read out of a neighbour's record. The record is the
+            // only thing between the file and what the teaching sees, so it is worth saying plainly
+            // what it must do.
             val full = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
             val lines = (0 ..< 9).map { "$full ${if (it % 2 == 0) "w" else "b"} - - 0 1 | ${it * 10} | 0.5" }
             val set = TrainingSet.of(lines)
 
-            set.offsets.last() shouldEqual 9L * 32
+            scoresOf(set) shouldEqual (0 ..< 9).map { if (it % 2 == 0) it * 10 else -it * 10 }
 
             lines.indices.forEach { position ->
                 val white = position % 2 == 0
@@ -137,36 +180,132 @@ internal class TrainingSetTest :
         test("a drawn game is a draw to both sides") {
             val set = TrainingSet.of(listOf("$rookUp w - - 0 1 | -7 | 0.5", "$rookUp b - - 0 1 | -7 | 0.5"))
 
-            set.results.toList() shouldEqual listOf<Byte>(1, 1)
-            set.scores.toList() shouldEqual listOf<Short>(-7, 7)
+            resultsOf(set) shouldEqual listOf(1, 1)
+            scoresOf(set) shouldEqual listOf(-7, 7)
         }
 
         test("a file reads as its lines do, compressed or not") {
             val lines = materialLines(200, seed = 3)
             val expected = TrainingSet.of(lines)
 
-            val plain = File.createTempFile("holt-positions", ".txt").also { it.deleteOnExit() }
+            val plain = positionsFile()
             plain.writeText(lines.joinToString("\n", postfix = "\n"))
 
-            val compressed = File.createTempFile("holt-positions", ".txt.gz").also { it.deleteOnExit() }
+            val compressed = positionsFile(".txt.gz")
             GZIPOutputStream(compressed.outputStream()).bufferedWriter().use { writer ->
                 lines.forEach { writer.appendLine(it) }
             }
 
             // Two files read one after the other are their lines one after the other.
-            val both = TrainingSet.read(listOf(plain, compressed))
-
-            both.size shouldEqual 2 * expected.size
-            both.scores.toList() shouldEqual expected.scores.toList() + expected.scores.toList()
-            both.offsets.last() shouldEqual 2 * expected.offsets.last()
+            TrainingSet.read(listOf(plain, compressed)).use { both ->
+                both.size shouldEqual 2 * expected.size
+                scoresOf(both) shouldEqual scoresOf(expected) + scoresOf(expected)
+                switchesOf(both) shouldEqual switchesOf(expected) + switchesOf(expected)
+            }
 
             for (file in listOf(plain, compressed)) {
-                val read = TrainingSet.read(file)
+                TrainingSet.read(file).use { read ->
+                    read.size shouldEqual expected.size
+                    switchesOf(read) shouldEqual switchesOf(expected)
+                    scoresOf(read) shouldEqual scoresOf(expected)
+                    resultsOf(read) shouldEqual resultsOf(expected)
+                }
+            }
+        }
 
-                read.offsets.toList() shouldEqual expected.offsets.toList()
-                switchesOf(read) shouldEqual switchesOf(expected)
-                read.scores.toList() shouldEqual expected.scores.toList()
-                read.results.toList() shouldEqual expected.results.toList()
+        test("the records of a file are written once, beside it, and read from there after") {
+            val lines = materialLines(300, seed = 5)
+            val file = positionsFile()
+            file.writeText(lines.joinToString("\n", postfix = "\n"))
+
+            val (first, said) = reading(file)
+            val records = TrainingSet.recordsOf(file)
+
+            first shouldEqual kept(lines)
+            said.single() shouldContain "300 positions, 300 of them new"
+            records.length() shouldEqual TrainingSet.HEADER + 300 * TrainingSet.RECORD
+
+            // Nothing is said the second time because nothing is done: the records are as they
+            // were left, to the byte.
+            val written = records.readBytes().toList()
+            val (second, saidAgain) = reading(file)
+
+            second shouldEqual first
+            saidAgain shouldEqual emptyList()
+            records.readBytes().toList() shouldEqual written
+        }
+
+        test("positions that have grown are added to the records that were there") {
+            val lines = materialLines(250, seed = 6)
+            val file = positionsFile()
+            file.writeText(lines.take(100).joinToString("\n", postfix = "\n"))
+
+            reading(file).first shouldEqual kept(lines.take(100))
+
+            file.appendText(lines.drop(100).joinToString("\n", postfix = "\n"))
+
+            val (grown, said) = reading(file)
+
+            grown shouldEqual kept(lines)
+            said.single() shouldContain "250 positions, 150 of them new"
+        }
+
+        test("a line caught half written is left until it is whole") {
+            // A generation is read while it is being played, and the file may end in the middle
+            // of a line. What is there of it is neither kept nor lost.
+            val lines = materialLines(40, seed = 7)
+            val file = positionsFile()
+            val last = lines.last()
+
+            for (cut in listOf(10, last.indexOf('|') + 3, last.length - 2)) {
+                TrainingSet.recordsOf(file).delete()
+                file.writeText(lines.dropLast(1).joinToString("\n", postfix = "\n") + last.take(cut))
+
+                reading(file).first shouldEqual kept(lines.dropLast(1))
+
+                file.appendText(last.drop(cut) + "\n")
+
+                val (whole, said) = reading(file)
+
+                whole shouldEqual kept(lines)
+                said.single() shouldContain "40 positions, 1 of them new"
+            }
+        }
+
+        test("a last line is kept without a new line after it, where it is all there") {
+            val lines = materialLines(30, seed = 8)
+            val file = positionsFile()
+            file.writeText(lines.joinToString("\n"))
+
+            reading(file).first shouldEqual kept(lines)
+            reading(file).second shouldEqual emptyList()
+        }
+
+        test("records that are not of the file beside them are written again") {
+            val lines = materialLines(120, seed = 9)
+            val others = materialLines(50, seed = 10)
+            val file = positionsFile()
+
+            file.writeText(lines.joinToString("\n", postfix = "\n"))
+            reading(file).first shouldEqual kept(lines)
+
+            // Shorter than what the records were made from: not the same file grown.
+            file.writeText(others.joinToString("\n", postfix = "\n"))
+            reading(file).first shouldEqual kept(others)
+
+            // And records that are no such thing.
+            TrainingSet.recordsOf(file).writeText("nothing of the kind, though long enough to hold a header")
+            reading(file).first shouldEqual kept(others)
+
+            // Compressed positions are read from the start when they have changed at all.
+            val compressed = positionsFile(".txt.gz")
+
+            for (written in listOf(others, lines)) {
+                GZIPOutputStream(compressed.outputStream()).bufferedWriter().use { writer ->
+                    written.forEach { writer.appendLine(it) }
+                }
+
+                reading(compressed).first shouldEqual kept(written)
             }
         }
     })
@@ -211,6 +350,29 @@ internal class TrainerTest :
             }
 
             trained().featureWeights.toList() shouldEqual trained().featureWeights.toList()
+        }
+
+        test("positions mapped from a file teach the network that the same positions in memory teach") {
+            val lines = materialLines(1500, seed = 11)
+            val file =
+                File.createTempFile("holt-positions", ".txt").also {
+                    it.deleteOnExit()
+                    TrainingSet.recordsOf(it).deleteOnExit()
+                }
+            file.writeText(lines.joinToString("\n", postfix = "\n"))
+
+            fun trained(set: TrainingSet): Network {
+                val trainer = Trainer(hidden = 8, threads = 3, batchSize = 128, seed = 5)
+                trainer.train(set, train = 1400, epochs = 3)
+
+                return trainer.network().also { trainer.close() }
+            }
+
+            val inMemory = trained(TrainingSet.of(lines))
+            val mapped = TrainingSet.read(file).use { trained(it) }
+
+            mapped.featureWeights.toList() shouldEqual inMemory.featureWeights.toList()
+            mapped.outputWeights.toList() shouldEqual inMemory.outputWeights.toList()
         }
 
         test("the error over positions that are held back moves nothing") {

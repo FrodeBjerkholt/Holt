@@ -164,7 +164,10 @@ which is how the engine's own strength gains have been measured.
   and the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
 - A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch:
   squared error against a blend of score and result, Adam with a cosine step, a fiftieth of the positions held back
-  to show overfitting, and the network written in bullet's format after every pass
+  to show overfitting, and the network written in bullet's format after every pass. The positions are not read into
+  memory but mapped into it: each file of them gets a file of 28-byte records beside it, written the first time it
+  is read and added to when it has grown, so the pile is bounded by neither the heap nor what one array holds, and
+  is read once rather than at every run
 - [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
   embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
 
