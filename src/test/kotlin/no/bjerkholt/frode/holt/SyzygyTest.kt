@@ -23,6 +23,9 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
+import io.kotest.matchers.string.shouldContain
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.random.Random
@@ -299,3 +302,156 @@ internal fun randomPosition(material: String, random: Random): DefaultChess? {
 
     return DefaultChess().apply { load(FEN("$placement $toMove - - 0 1")) }
 }
+
+/**
+ * What can be said of the tables without any: how they are found, named and keyed, and how a probe fails without them.
+ */
+internal class SyzygyFilesTest :
+    FunSpec({
+        fun emptyDirectory(): Path = Files.createTempDirectory("holt-syzygy").also { it.toFile().deleteOnExit() }
+
+        fun tableFiles(directory: Path, vararg names: String, bytes: Int = 0) =
+            names.forEach { Files.write(directory.resolve(it), ByteArray(bytes)).toFile().deleteOnExit() }
+
+        fun table(name: String): TablebaseFile = TablebaseFile(name, Path.of(name), dtz = false)
+
+        val rook = "4k3/8/8/8/8/8/8/R3K3 w - -"
+
+        test("a directory that is not there, or holds no tables, gives an empty set rather than an error") {
+            Tablebases.open("/no/such/directory/holt-syzygy").use {
+                it.count shouldEqual 0
+                it.largest shouldEqual 0
+                it.toString() shouldEqual "0 tablebases of up to 0 pieces"
+            }
+            Tablebases.open(emptyDirectory().toString()).use { it.count shouldEqual 0 }
+            Tablebases.open("").use { it.count shouldEqual 0 }
+            Tablebases.open("~/no-such-directory-holt-syzygy").use { it.count shouldEqual 0 }
+        }
+
+        test("the tables are known by their names, and a name that is not a table's is passed over") {
+            val directory = emptyDirectory()
+            tableFiles(
+                directory,
+                "KRvK.rtbw",
+                "KRvK.rtbz",
+                "KQvK.rtbw",
+                "KQRRvKQRR.rtbw",
+                "notatable.rtbw",
+                "KRvK.txt",
+            )
+
+            Tablebases.open(directory.toString()).use { tables ->
+                tables.count shouldEqual 2
+                tables.largest shouldEqual 3
+                tables.toString() shouldEqual "2 tablebases of up to 3 pieces"
+                tables.wdl(table("KRvK").key)!!.name shouldEqual "KRvK"
+                // The same material the other way round is the same file.
+                tables.wdl(table("KRvK").key2)!!.name shouldEqual "KRvK"
+                tables.dtz(table("KRvK").key)!!.dtz shouldEqual true
+                tables.wdl(table("KQvK").key)!!.name shouldEqual "KQvK"
+                tables.dtz(table("KQvK").key) shouldEqual null
+                tables.wdl(table("KBvK").key) shouldEqual null
+            }
+        }
+
+        test("several directories are searched, separated as the platform separates paths") {
+            val first = emptyDirectory()
+            val second = emptyDirectory()
+            tableFiles(first, "KRvK.rtbw")
+            tableFiles(second, "KRvK.rtbw", "KRvK.rtbz", "KNvK.rtbw")
+
+            val paths =
+                listOf(first.toString(), "/no/such/directory", second.toString()).joinToString(File.pathSeparator)
+
+            Tablebases.open(paths).use { tables ->
+                tables.count shouldEqual 2
+                tables.wdl(table("KRvK").key) shouldNotEqual null
+                tables.dtz(table("KRvK").key) shouldNotEqual null
+                tables.wdl(table("KNvK").key) shouldNotEqual null
+            }
+        }
+
+        test("a table's name says what it holds and which side leads") {
+            table("KRPvKP").let {
+                it.pieceCount shouldEqual 5
+                it.hasPawns shouldEqual true
+                it.hasUniquePieces shouldEqual true
+                it.pawnCount.toList() shouldEqual listOf(1, 1)
+                it.key shouldNotEqual it.key2
+            }
+            // The side with fewer pawns leads, whichever colour it is.
+            table("KPPvKP").pawnCount.toList() shouldEqual listOf(1, 2)
+            table("KPvKPP").pawnCount.toList() shouldEqual listOf(1, 2)
+            table("KQvK").let {
+                it.pieceCount shouldEqual 3
+                it.hasPawns shouldEqual false
+                it.key shouldNotEqual it.key2
+                it.key shouldEqual Tablebases.pack(intArrayOf(0, 0, 0, 0, 1))
+                it.key2 shouldEqual (Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)) shl 20)
+            }
+            table("KQvKQ").let { it.key shouldEqual it.key2 }
+            table("KNNvK").hasUniquePieces shouldEqual false
+            Tablebases.pack(intArrayOf(1, 2, 3, 4, 5)) shouldEqual 0x54321L
+        }
+
+        test("the material key of a board is the key of the table that holds it") {
+            val chess = DefaultChess()
+
+            chess.load(FEN(rook))
+            Tablebases.materialKey(chess) shouldEqual table("KRvK").key
+
+            chess.load(FEN("r3k3/8/8/8/8/8/8/4K3 w - -"))
+            Tablebases.materialKey(chess) shouldEqual table("KRvK").key2
+
+            chess.load(FEN.STARTING_POSITION)
+            val side = Tablebases.pack(intArrayOf(8, 2, 2, 2, 1))
+            Tablebases.materialKey(chess) shouldEqual (side or (side shl 20))
+        }
+
+        test("a probe against an empty set fails rather than answers, and ranks nothing") {
+            Tablebases.open(emptyDirectory().toString()).use { tables ->
+                val chess = DefaultChess().apply { load(FEN(rook)) }
+                val probe = SyzygyProbe(tables, chess)
+
+                probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                probe.succeeded shouldEqual false
+                probe.probeDtz() shouldEqual 0
+                probe.succeeded shouldEqual false
+
+                val ranks = IntArray(MoveList.MAX_MOVES)
+
+                probe.rankRootMoves(chess.legalMoves, chess.legalMoves.size, ranks) shouldEqual SyzygyProbe.NOT_RANKED
+                FEN(chess) shouldEqual FEN("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+            }
+        }
+
+        test("a file that is no Syzygy file is not mapped, and says why") {
+            val directory = emptyDirectory()
+            tableFiles(directory, "KRvK.rtbw", bytes = 64 + 16) // the length a file has, but not its magic
+            tableFiles(directory, "KQvK.rtbw", bytes = 100) // no Syzygy file is this long
+
+            Tablebases.open(directory.toString()).use { tables ->
+                val notMagic = tables.wdl(table("KRvK").key)!!
+                val wrongLength = tables.wdl(table("KQvK").key)!!
+
+                tables.segment(notMagic) shouldEqual null
+                notMagic.failure!! shouldContain "is not a Syzygy file"
+                tables.segment(notMagic) shouldEqual null
+                tables.segment(wrongLength) shouldEqual null
+                wrongLength.failure!! shouldContain "which no Syzygy file is"
+            }
+        }
+
+        test("a search with an empty set of tables is the search with none, node for node") {
+            val fen = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
+            val without = Search(DefaultChess().apply { load(FEN(fen)) }).search(7)
+
+            Tablebases.open(emptyDirectory().toString()).use { tables ->
+                val with = Search(DefaultChess().apply { load(FEN(fen)) }, tablebases = tables).search(7)
+
+                with.bestMove shouldEqual without.bestMove
+                with.nodes shouldEqual without.nodes
+                with.tablebaseHits shouldEqual 0L
+            }
+        }
+    })

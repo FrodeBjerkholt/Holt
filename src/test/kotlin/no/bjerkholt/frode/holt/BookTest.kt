@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -265,5 +266,94 @@ internal class UciBookTest :
 
             said.any { it == "option name OwnBook type check default false" } shouldBe true
             said.any { it == "option name BookFile type string default <empty>" } shouldBe true
+        }
+    })
+
+/** The edges of a book: records of no weight, keys above the signed range, an empty file, and a seeded draw. */
+internal class BookEdgeTest :
+    FunSpec({
+        fun board(): DefaultChess = DefaultChess().apply { load(FEN.STARTING_POSITION) }
+
+        fun bits(from: Square, to: Square): Int =
+            (from.rank.index shl 9) or (from.file.index shl 6) or (to.rank.index shl 3) or to.file.index
+
+        fun bookFile(records: List<Triple<Long, Int, Int>>): File {
+            val sorted = records.sortedWith { a, b -> java.lang.Long.compareUnsigned(a.first, b.first) }
+            val buffer = ByteBuffer.allocate(sorted.size * Book.ENTRY_BYTES).order(ByteOrder.BIG_ENDIAN)
+
+            sorted.forEach { (key, move, weight) ->
+                buffer.putLong(key)
+                buffer.putShort(move.toShort())
+                buffer.putShort(weight.toShort())
+                buffer.putInt(0)
+            }
+
+            return File.createTempFile("book", ".bin").also {
+                it.deleteOnExit()
+                it.writeBytes(buffer.array())
+            }
+        }
+
+        fun bookOf(records: List<Triple<Long, Int, Int>>): Book =
+            Book.read(bookFile(records)) { error(it) } ?: error("the book just written could not be read")
+
+        test("a record of no weight is passed over, and a book of nothing but them answers nothing") {
+            val chess = board()
+            val key = chess.zobristKey
+            val book =
+                bookOf(listOf(Triple(key, bits(Square.e2, Square.e4), 0), Triple(key, bits(Square.d2, Square.d4), 5)))
+
+            repeat(20) { book.moveFor(chess, Random(it.toLong())).toString() shouldBe "d2d4" }
+            bookOf(listOf(Triple(key, bits(Square.e2, Square.e4), 0))).moveFor(chess) shouldBe Move.NONE
+        }
+
+        test("a key above the signed range is found, since the keys are ordered unsigned") {
+            // Played on until a position's key has its top bit set, which as a signed number is
+            // below every key without it.
+            val chess = board()
+            val random = Random(5)
+
+            while (chess.zobristKey >= 0) {
+                val moves = chess.legalMoves
+                chess.make(moves[random.nextInt(moves.size)])
+            }
+
+            val move = chess.legalMoves.first { it.type == MoveType.NORMAL }
+            val filler =
+                (1..200).map { Triple(it.toLong() * 0x0123456789ABL, bits(Square.a2, Square.a3), 100) } +
+                    (1..200).map { Triple(Long.MIN_VALUE + it * 0x1234567L, bits(Square.a2, Square.a3), 100) }
+
+            bookOf(filler + Triple(chess.zobristKey, bits(move.from, move.to), 100)).moveFor(chess) shouldBe move
+        }
+
+        test("the number of records is the size of the book, and an empty file is refused with a word") {
+            val chess = board()
+            val records = (1..3).map { Triple(chess.zobristKey + it, bits(Square.e2, Square.e4), 100) }
+
+            bookOf(records).size shouldBe 3
+
+            var said = ""
+            Book.read(bookFile(listOf())) { said = it } shouldBe null
+            said shouldContain "0 bytes"
+        }
+
+        test("the same seed draws the same moves, and another seed another line") {
+            val chess = board()
+            val key = chess.zobristKey
+            val book =
+                bookOf(
+                    listOf(
+                        Triple(key, bits(Square.e2, Square.e4), 40),
+                        Triple(key, bits(Square.d2, Square.d4), 30),
+                        Triple(key, bits(Square.c2, Square.c4), 20),
+                        Triple(key, bits(Square.g1, Square.f3), 10),
+                    )
+                )
+
+            fun drawn(seed: Long): List<String> = (1..30).map { book.moveFor(chess, Random(seed + it)).toString() }
+
+            drawn(3) shouldBe drawn(3)
+            drawn(3).toSet().size shouldBe 4
+            drawn(3) shouldNotBe drawn(4)
         }
     })
