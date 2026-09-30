@@ -146,7 +146,7 @@ which is how the engine's own strength gains have been measured.
 
 - A command-line test-suite runner (`Suite`) that plays a fixed node budget per position and scores results against
   three published EPD suites bundled in `src/test/resources`: the
-  [Eigenmann Rapid Engine Test (ERET)](https://www.sp-cc.de/eret.htm), the
+  [Eigenmann Rapid Engine Test (ERET)](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test), the
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
@@ -250,21 +250,34 @@ itself under the GPL-3.0 or later, which each of them allows:
 - **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
   technique, in the form modern engines use it
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
-- **[Fabien Letouzey](http://hgm.nubati.net/book_format.html) and the Polyglot project** — Zobrist hashing follows
+- **[Fabien Letouzey](https://www.chessprogramming.org/Fabien_Letouzey) and the
+  [Polyglot](https://www.chessprogramming.org/PolyGlot) project** (Polyglot is GPL; its
+  [book format](http://hgm.nubati.net/book_format.html) is published with the word that it may be freely
+  implemented and that its table of random numbers is not covered by copyright, and only they are used) — Zobrist
+  hashing follows
   the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible, and the book reader reads
   Polyglot's own record layout, which is how a book published for any other engine can be played here. The random
   numbers the keys are built from are the ones Polyglot publishes; no Polyglot code is used
   ([`Zobrist.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Zobrist.kt),
   [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Book.kt)).
-- **[Dan Eigenmann](https://www.sp-cc.de/eret.htm)** — the Eigenmann Rapid Engine Test (`eret.epd`) is bundled and
-  used as the default test suite for benchmarking search changes.
-- **Dann Corbit and Swaminathan Natarajan** — the [Strategic Test Suite](https://github.com/fsmosca/STS-Rating)
-  (`sts.epd`) is bundled and used to measure positional understanding, and the suite runner's STS-Rating Elo
-  estimate follows the regression published alongside that suite.
-- **Dann Corbit** — the Silent But Deadly suite (`sbd.epd`) is bundled and used as a quiet-position test set.
-- **[Stefan Meyer-Kahlen](https://www.shredderchess.com/)** — Holt implements the
-  [Universal Chess Interface](https://www.chessprogramming.org/UCI) protocol he specified for Shredder; a copy of
-  that specification is kept in [`engine-interface.txt`](engine-interface.txt) for reference.
+- **[Walter Eigenmann](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test)** (no licence is stated) — the
+  Eigenmann Rapid Engine Test (`eret.epd`) is bundled and used as the default test suite for benchmarking search
+  changes, as he published it in
+  [Glarean Magazin](https://glarean-magazin.ch/2017/03/05/computerschach-testaufgaben-engines-eigenmann-rapid-engine-test-eret/).
+- **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit) and
+  [Swaminathan Natarajan](https://www.chessprogramming.org/Swaminathan_Natarajan)** (no licence is stated) — the
+  [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) (`sts.epd`) is bundled and used to
+  measure positional understanding, in the form published at its
+  [site](https://sites.google.com/site/strategictestsuite/) and in Ferdinand Mosca's
+  [STS-Rating](https://github.com/fsmosca/STS-Rating) (MIT), whose regression the suite runner's Elo estimate follows.
+- **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit)** (no licence is stated) — the
+  [Silent but Deadly](https://www.chessprogramming.org/Silent_but_Deadly) suite (`sbd.epd`) is bundled and used as a
+  quiet-position test set.
+- **[Stefan Meyer-Kahlen](https://www.shredderchess.com/) and Rudolf Huber** — Holt implements the
+  [Universal Chess Interface](https://www.chessprogramming.org/UCI) protocol they specified for Shredder; a copy of
+  that specification, as
+  [published by Shredder](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html), is kept
+  in [`engine-interface.txt`](engine-interface.txt) for reference (no licence is stated for the text).
 - The wider [Chess Programming Wiki](https://www.chessprogramming.org/) community, whose write-ups of the
   techniques linked throughout this README document decades of collected engine-building knowledge.
 
