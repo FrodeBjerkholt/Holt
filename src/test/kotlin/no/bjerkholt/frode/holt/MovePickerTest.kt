@@ -328,3 +328,117 @@ internal class MovePickerTest :
             picker.next() shouldEqual Move.NONE
         }
     })
+
+/**
+ * What the picker calls tactical, how it orders the captures among themselves, and the shorter list quiescence asks
+ * for.
+ */
+internal class MovePickerTacticalTest :
+    FunSpec({
+        fun position(fen: String): DefaultPosition {
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+
+            return position
+        }
+
+        fun DefaultPosition.moveFor(uci: String): Move = legalMoves.first { it.toString() == uci }
+
+        fun MovePicker.drain(): List<String> =
+            generateSequence { next().takeIf { it != Move.NONE } }.map { it.toString() }.toList()
+
+        fun DefaultPosition.pickAll(): List<String> = MovePicker(this).also { it.reset() }.drain()
+
+        fun DefaultPosition.pickTactical(threshold: Int = 0, transpositionMove: Move = Move.NONE): List<String> =
+            MovePicker(this).also { it.resetTactical(threshold, transpositionMove) }.drain()
+
+        // A pawn and a rook can both take the queen on d5, and the pawn can take the pawn on b5
+        // too.
+        val queenEnPrise = "4k3/8/8/1p1q4/2P5/8/8/3RK3 w - -"
+
+        test("a capture, a promotion and an en passant capture are tactical, and a castle or a quiet move is not") {
+            val position = position("r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq d6")
+
+            position.isTactical(position.moveFor("e5d6")) shouldEqual true // en passant
+            position.isTactical(position.moveFor("a1a8")) shouldEqual true // a capture
+            position.isTactical(position.moveFor("e1g1")) shouldEqual false // a castle, held as king onto rook
+            position.isTactical(position.moveFor("e5e6")) shouldEqual false
+            position.isTactical(position.moveFor("a1a4")) shouldEqual false
+
+            val promoting = position("1n2k3/2P5/8/8/8/8/8/4K3 w - -")
+
+            promoting.isTactical(promoting.moveFor("c7c8q")) shouldEqual true
+            promoting.isTactical(promoting.moveFor("c7b8n")) shouldEqual true
+        }
+
+        test("among the winning captures the biggest victim comes first, and the cheapest attacker takes it") {
+            position(queenEnPrise).pickAll().take(3) shouldEqual listOf("c4d5", "d1d5", "c4b5")
+        }
+
+        test(
+            "a promotion to a queen comes before the lesser ones, and a promotion that captures before one that does not"
+        ) {
+            position("4k3/1P6/8/8/8/8/8/4K3 w - -").pickAll().take(4) shouldEqual
+                listOf("b7b8q", "b7b8r", "b7b8b", "b7b8n")
+            position("1n2k3/2P5/8/8/8/8/8/4K3 w - -").pickAll().take(8) shouldEqual
+                listOf("c7b8q", "c7b8r", "c7b8b", "c7b8n", "c7c8q", "c7c8r", "c7c8b", "c7c8n")
+        }
+
+        test("the tactical list holds the captures that do not lose material, in the same order, and nothing else") {
+            position(queenEnPrise).pickTactical() shouldEqual listOf("c4d5", "d1d5", "c4b5")
+
+            // Rxe7 wins the queen; Rxd4 loses the rook to the pawn on c5 and is left out.
+            val position = position("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -")
+            val picker = MovePicker(position)
+
+            picker.resetTactical()
+
+            picker.remaining shouldEqual 1
+            picker.next().toString() shouldEqual "e4e7"
+            picker.remaining shouldEqual 0
+            picker.next() shouldEqual Move.NONE
+        }
+
+        test("a threshold the capture cannot reach leaves it out of the tactical list") {
+            position("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -").pickTactical(threshold = 500) shouldEqual listOf()
+            position(queenEnPrise).pickTactical(threshold = 500) shouldEqual listOf("c4d5", "d1d5")
+        }
+
+        test("the transposition move leads the tactical list, but only if it is a capture worth making") {
+            val position = position(queenEnPrise)
+
+            position.pickTactical(transpositionMove = position.moveFor("d1d5")) shouldEqual
+                listOf("d1d5", "c4d5", "c4b5")
+            // A quiet transposition move has no place in a list of captures.
+            position.pickTactical(transpositionMove = position.moveFor("e1e2")) shouldEqual
+                listOf("c4d5", "d1d5", "c4b5")
+        }
+
+        test("promotions and an en passant capture are in the tactical list, ordered by what they win") {
+            position("4k3/1P6/8/3pP3/8/8/8/4K3 w - d6").pickTactical() shouldEqual
+                listOf("e5d6", "b7b8q", "b7b8r", "b7b8b", "b7b8n")
+        }
+
+        test("the killers are the last two moves added, and a third pushes the oldest out") {
+            val position = position(queenEnPrise)
+            val picker = MovePicker(position)
+            val first = position.moveFor("e1e2")
+            val second = position.moveFor("e1f1")
+            val third = position.moveFor("d1d2")
+
+            picker.isKiller(first) shouldEqual false
+
+            picker.addKiller(first)
+            picker.addKiller(second)
+
+            picker.isKiller(first) shouldEqual true
+            picker.isKiller(second) shouldEqual true
+            picker.isKiller(third) shouldEqual false
+
+            picker.addKiller(third)
+
+            picker.isKiller(first) shouldEqual false
+            picker.isKiller(second) shouldEqual true
+            picker.isKiller(third) shouldEqual true
+        }
+    })
