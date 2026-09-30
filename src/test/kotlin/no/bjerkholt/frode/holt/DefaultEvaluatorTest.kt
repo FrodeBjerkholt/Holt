@@ -266,3 +266,150 @@ internal class KingActivityTest :
             }
         }
     })
+
+/** The switches and weights that turn the written terms off, and the blend and the caps they are added up under. */
+internal class EvaluatorSwitchTest :
+    FunSpec({
+        fun board(fen: String): DefaultPosition = DefaultPosition().apply { load(FEN(fen)) }
+
+        fun nothing(): Weights = Weights(IntArray(Weights().size))
+
+        fun pesto(board: DefaultPosition): Int = PestoEvaluator(board, board.ownSide, board.enemySide).evaluate()
+
+        test("with every term switched off and every weight at nothing, the written evaluation is the tables alone") {
+            listOf(
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq -",
+                    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -",
+                    "4k3/8/8/3q4/4B3/8/4P3/4K3 b - -",
+                )
+                .forEach { fen ->
+                    val board = board(fen)
+                    val bare =
+                        DefaultEvaluator(
+                            board,
+                            board.ownSide,
+                            board.enemySide,
+                            nothing(),
+                            mobility = false,
+                            kingSafety = false,
+                            kingActivity = false,
+                        )
+
+                    bare.evaluate() shouldEqual pesto(board)
+                }
+        }
+
+        test("a term is worth the usual count less, so a piece with its usual moves is worth nothing") {
+            // A knight on a1 has two squares, b3 and c2, whatever else is on an empty board.
+            val board = board("7k/8/8/8/8/8/8/N6K w - -")
+
+            fun mobility(usual: Int): Int {
+                val weights = nothing()
+                weights[Weights.KNIGHT_MOVES] = usual
+                weights[Weights.KNIGHT_MIDDLEGAME] = 24
+                weights[Weights.KNIGHT_ENDGAME] = 24
+
+                return DefaultEvaluator(
+                        board,
+                        board.ownSide,
+                        board.enemySide,
+                        weights,
+                        kingSafety = false,
+                        kingActivity = false,
+                    )
+                    .evaluate() - pesto(board)
+            }
+
+            mobility(usual = 2) shouldEqual 0
+            mobility(usual = 1) shouldEqual 24
+            mobility(usual = 4) shouldEqual -48
+        }
+
+        test("a middlegame weight is blended in by the phase, all of it with the pieces on and none with them gone") {
+            // A knight on d4 with eight squares, worth twenty four a square in the middlegame and
+            // nothing in the endgame: what comes through is the phase in twenty fourths.
+            fun blended(fen: String): Int {
+                val board = board(fen)
+                val weights = nothing()
+                weights[Weights.KNIGHT_MIDDLEGAME] = 24
+
+                return DefaultEvaluator(
+                        board,
+                        board.ownSide,
+                        board.enemySide,
+                        weights,
+                        kingSafety = false,
+                        kingActivity = false,
+                    )
+                    .evaluate() - pesto(board)
+            }
+
+            // A knight alone is one twenty fourth of the phase; a queen each side adds eight more.
+            blended("7k/8/8/8/3N4/8/8/7K w - -") shouldEqual 8 * 1
+            blended("q6k/8/8/8/3N4/8/8/Q6K w - -") shouldEqual 8 * 9
+            // Every piece of the opening and more: the phase is held at its full twenty four.
+            blended("rnbqkbnr/pppppppp/8/8/3N4/8/PPPPPPPP/RNBQKBNR w KQkq -").let { it % 8 shouldEqual 0 }
+        }
+
+        test("the king's danger needs the attackers the weights ask for, and is capped where they say") {
+            // The queen on d5 and the rook on g1 both reach the squares round the black king, and
+            // nothing of black's reaches the white king.
+            val board = board("6k1/8/8/3Q4/8/8/8/6RK w - -")
+
+            fun danger(needed: Int, cap: Int): Int {
+                val weights = nothing()
+                weights[Weights.QUEEN_ATTACK] = 10
+                weights[Weights.ROOK_ATTACK] = 10
+                weights[Weights.ATTACKERS_NEEDED] = needed
+                weights[Weights.DANGER_SCALE] = 1
+                weights[Weights.MAX_DANGER] = cap
+
+                return DefaultEvaluator(
+                        board,
+                        board.ownSide,
+                        board.enemySide,
+                        weights,
+                        mobility = false,
+                        kingActivity = false,
+                    )
+                    .evaluate() - pesto(board)
+            }
+
+            // The phase is a queen and a rook, six of twenty four, so a middlegame term comes
+            // through at a quarter.
+            danger(needed = 3, cap = 2400) shouldEqual 0
+            danger(needed = 2, cap = 2400) shouldEqual 2400 * 6 / 24
+            danger(needed = 2, cap = 24) shouldEqual 24 * 6 / 24
+            danger(needed = 1, cap = 24) shouldEqual 24 * 6 / 24
+        }
+
+        test("the pawns missing from beside the king are paid for whether or not anything is aimed there") {
+            fun shelter(fen: String): Int {
+                val board = board(fen)
+                val weights = nothing()
+                weights[Weights.SHELTER_PAWNS] = 3
+                weights[Weights.SHELTER_PENALTY] = 24
+                weights[Weights.ATTACKERS_NEEDED] = 9
+                weights[Weights.DANGER_SCALE] = 1
+
+                return DefaultEvaluator(
+                        board,
+                        board.ownSide,
+                        board.enemySide,
+                        weights,
+                        mobility = false,
+                        kingActivity = false,
+                    )
+                    .evaluate() - pesto(board)
+            }
+
+            // Kings and pawns only, so the whole of a middlegame term is blended away: the term is
+            // read through a pair of rooks instead, four of twenty four.
+            shelter("6k1/5ppp/8/8/8/8/5PPP/R5KR w - -") shouldEqual 0
+            // White has lost one of its three, black none: a penalty of twenty four to white.
+            shelter("6k1/5ppp/8/8/8/8/6PP/R5KR w - -") shouldEqual -24 * 4 / 24
+            // Both have lost all three: the two cancel.
+            shelter("6k1/8/8/8/8/8/8/R5KR w - -") shouldEqual 0
+        }
+    })

@@ -108,3 +108,62 @@ internal class PestoEvaluatorTest :
             castled shouldBeGreaterThan central
         }
     })
+
+/** The blend the tables are read through: by phase, clamped where promotions push the phase past the opening's. */
+internal class PestoBlendTest :
+    FunSpec({
+        fun board(fen: String): DefaultPosition = DefaultPosition().apply { load(FEN(fen)) }
+
+        fun blend(board: DefaultPosition): Int {
+            val tables = board.pieceSquares
+            val phase = minOf(tables.phase, PestoEvaluator.TOTAL_PHASE)
+
+            return (tables.middlegame * phase + tables.endgame * (PestoEvaluator.TOTAL_PHASE - phase)) /
+                PestoEvaluator.TOTAL_PHASE
+        }
+
+        withTests(
+            nameFn = { "the score of $it is the tables blended by the phase, white's way up and black's the other" },
+            listOf(
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -",
+                "7k/P7/8/8/8/8/8/7K w - -",
+                "4k3/8/8/3q4/4B3/8/4P3/4K3 b - -",
+            ),
+        ) { fen ->
+            val board = board(fen)
+
+            PestoEvaluator(board, board.whiteSide, board.blackSide).evaluate() shouldEqual blend(board)
+            PestoEvaluator(board, board.blackSide, board.whiteSide).evaluate() shouldEqual -blend(board)
+        }
+
+        test("with the pieces gone the endgame table speaks alone, and with all of them on the middlegame table") {
+            val pawns = board("7k/P7/8/8/8/8/8/7K w - -")
+            val opening = board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -")
+
+            pawns.pieceSquares.phase shouldEqual 0
+            PestoEvaluator(pawns, pawns.whiteSide, pawns.blackSide).evaluate() shouldEqual pawns.pieceSquares.endgame
+            opening.pieceSquares.phase shouldEqual PestoEvaluator.TOTAL_PHASE
+            PestoEvaluator(opening, opening.whiteSide, opening.blackSide).evaluate() shouldEqual
+                opening.pieceSquares.middlegame
+        }
+
+        test("promoted queens push the phase past the opening's, and the blend is held at the middlegame table") {
+            val queens = board("QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/K6k w - -")
+
+            (queens.pieceSquares.phase > PestoEvaluator.TOTAL_PHASE) shouldEqual true
+            PestoEvaluator(queens, queens.whiteSide, queens.blackSide).evaluate() shouldEqual
+                queens.pieceSquares.middlegame
+        }
+
+        test(
+            "the pieces are worth more the bigger they are, the king nothing, and the phase is what holds a game open"
+        ) {
+            PestoEvaluator.MIDDLEGAME_VALUES.toList() shouldEqual PestoEvaluator.MIDDLEGAME_VALUES.take(5).sorted() + 0
+            PestoEvaluator.ENDGAME_VALUES.toList() shouldEqual PestoEvaluator.ENDGAME_VALUES.take(5).sorted() + 0
+            PestoEvaluator.PHASE_BY_TYPE.toList() shouldEqual listOf(0, 1, 1, 2, 4, 0)
+            // Two knights, two bishops, two rooks and a queen a side add up to the whole phase.
+            (2 * 1 + 2 * 1 + 2 * 2 + 4) * 2 shouldEqual PestoEvaluator.TOTAL_PHASE
+        }
+    })
