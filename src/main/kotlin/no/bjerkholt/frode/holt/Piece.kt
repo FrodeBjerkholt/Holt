@@ -34,7 +34,7 @@ value class Piece(val index: Int) : Comparable<Piece> {
 
     override inline fun compareTo(other: Piece): Int = index.compareTo(other.index)
 
-    override inline fun toString(): String = if (index == -1) "-" else LETTERS[index].toString()
+    override inline fun toString(): String = if (this == NONE) "-" else LETTERS[index].toString()
 
     companion object {
 
