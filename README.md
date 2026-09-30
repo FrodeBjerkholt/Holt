@@ -69,7 +69,7 @@ which is how the engine's own strength gains have been measured.
 
 ### Evaluation
 
-- **A learnt evaluation, which is what the engine plays with**: a `(768 -> 128)x2 -> 1` neural network of the
+- **A learnt evaluation, which is what the engine plays with**: a `(768 -> 256)x2 -> 1` neural network of the
   [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
   up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
   one to play with instead. It is 256 wide and was trained on 477.5 million positions of Holt's own play in six
@@ -188,11 +188,11 @@ with, which any UCI GUI can run directly, or which can be driven by hand over st
 java --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
 ```
 
-**The `--add-modules jdk.incubator.vector` is required, not optional.** The network adds its rows up with the
-[Vector API](https://openjdk.org/jeps/508), which is still an incubator module, and a virtual machine leaves such a
-module alone unless it is asked for it. A jar cannot ask on its own behalf, so the flag belongs on every command
-that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and `RunTrainer`
-tools. Started without it, Holt says so and stops rather than failing later with the clock running.
+**The `--add-modules jdk.incubator.vector` is required, not optional.** The network adds its rows up and weighs its
+sums with the [Vector API](https://openjdk.org/jeps/508), which is still an incubator module, and a virtual machine
+leaves such a module alone unless it is asked for it. A jar cannot ask on its own behalf, so the flag belongs on
+every command that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and
+`RunTrainer` tools. Started without it, Holt says so and stops rather than failing later with the clock running.
 
 ## License
 
