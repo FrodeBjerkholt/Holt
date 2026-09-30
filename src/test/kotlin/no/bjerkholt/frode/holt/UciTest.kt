@@ -135,11 +135,12 @@ internal class UciCommandTest :
         }
 
         test("turned on, the opening is not always answered with the same move, and the line shown stays the best's") {
-            // Twelve tries at a delta of thirty, which at this depth names several first moves
-            // every time where the engine's ten often names the best alone: with two or more to
-            // draw from, all twelve coming out alike is a chance of one in a couple of thousand at
-            // the very worst.
-            val engine = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 30")
+            // Twelve tries at a delta of a whole pawn, which at this depth names a dozen first
+            // moves whatever network is in the jar, where the engine's ten often names the best
+            // alone and thirty named it alone for the 256-wide network: with two or more to draw
+            // from, all twelve coming out alike is a chance of one in a couple of thousand at the
+            // very worst.
+            val engine = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 100")
             val moves = mutableSetOf<String>()
 
             repeat(12) {
@@ -165,13 +166,13 @@ internal class UciCommandTest :
             // drawn however wide the delta. Told to vary until nine, one is.
             val late = "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 9"
 
-            val settled = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 30")
+            val settled = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 100")
             val drawn = (1..12).flatMap { settled.send(late).think("go depth 4") }
             drawn.none { it.startsWith("info string playing") } shouldEqual true
 
             val varied =
                 TestEngine(random = Random(1))
-                    .send("setoption name RootMoveDelta value 30", "setoption name RandomizeUntilMove value 9")
+                    .send("setoption name RootMoveDelta value 100", "setoption name RandomizeUntilMove value 9")
             (1..12)
                 .flatMap { varied.send(late).think("go depth 4") }
                 .any { it.startsWith("info string playing") } shouldEqual true

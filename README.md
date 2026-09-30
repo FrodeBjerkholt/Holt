@@ -72,21 +72,23 @@ which is how the engine's own strength gains have been measured.
 - **A learnt evaluation, which is what the engine plays with**: a `(768 -> 128)x2 -> 1` neural network of the
   [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
   up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
-  one to play with instead. It was trained on 354.6 million positions of Holt's own play in five generations, the
-  first played by the written evaluation and each later one by the network taught from everything before it. Every
-  generation has added strength: this network plays 35 Elo above the one taught from the first 230.4 million
-  positions, and at 64 wide that pile played 41 above the same shape taught from the first 110.4 million, which
-  played 24 above 97.9 million, which played 136 above the first 37.9 million, which in turn beat the written
-  evaluation below by 121 Elo. Both halves of the data matter: at the same number of positions, games
-  the network played teach a network 32 Elo more than games the written evaluation played, and keeping the older and
-  weaker positions rather than starting afresh is worth another 45
-- How wide to make it is a question about the data and not about the shape, and the answer changed as the pile grew.
-  On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and cost more to
-  ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had paid most of
-  that cost back. On all 230.4 million it wins by 66 Elo over 334 games: 64 wide had stopped being able to use what
-  it was given, which is also why more positions had seemed to pay less and less, when at 128 wide half as many
-  again were worth 35 Elo. The held back error favoured 128 wide on both piles, including the one where it lost, so
-  it is the games that decide this and not the fit
+  one to play with instead. It is 256 wide and was trained on 477.5 million positions of Holt's own play in six
+  generations, the first played by the written evaluation and each later one by the network taught from everything
+  before it. Generation after generation added strength until the shape was full: at 128 wide the fifth
+  generation's network played 35 Elo above the one taught from the first 230.4 million positions, and at 64 wide
+  that pile played 41 above the same shape taught from the first 110.4 million, which played 24 above 97.9 million,
+  which played 136 above the first 37.9 million, which in turn beat the written evaluation below by 121 Elo; the
+  sixth generation, a third more positions at 128 wide, was worth 4 Elo over 2,000 games, which no match can see.
+  Both halves of the data matter: at the same number of positions, games the network played teach a network 32 Elo
+  more than games the written evaluation played, and keeping the older and weaker positions rather than starting
+  afresh is worth another 45
+- How wide to make it is a question about the data and not about the shape, and the answer has changed twice as the
+  pile grew. On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and
+  cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had
+  paid most of that cost back. On 230.4 million it won by 66 Elo over 334 games, and on 477.5 million a 256-wide
+  network wins by 37 over 602 at a fifth fewer nodes a second: each width stops being able to use what it is given,
+  which is what more positions paying less and less has meant both times. The held back error favoured the wider
+  network on every pile, including the one where 128 wide lost, so it is the games that decide this and not the fit
 - A tapered, material-and-piece-square evaluation built on
   [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
 - A fuller evaluation written by hand, adding mobility, king safety, king activity, pawn structure (passed,
