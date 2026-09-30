@@ -18,11 +18,13 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.random.Random
 
 /** A network of numbers drawn at random, which knows nothing about chess and is as good as any for these tests. */
@@ -195,5 +197,130 @@ internal class NetworkTest :
             val result = Search(chess, Evaluators.of(randomNetwork())).search(4)
 
             chess.legalMoves.contains(result.bestMove) shouldEqual true
+        }
+    })
+
+/** The shape a network must have, the files it is read from, and the sums an accumulator keeps at the edges. */
+internal class NetworkShapeTest :
+    FunSpec({
+        test("a network whose arrays are not the size its width says is refused, naming the array") {
+            val hidden = 8
+            val rows = ShortArray(Network.FEATURES * hidden)
+            val biases = ShortArray(hidden)
+            val outputs = ShortArray(2 * hidden)
+
+            Network(hidden, rows, biases, outputs, 0).hidden shouldEqual hidden
+            shouldThrow<IllegalArgumentException> { Network(hidden, ShortArray(rows.size - 1), biases, outputs, 0) }
+                .message shouldEqual "feature weights: ${rows.size - 1}"
+            shouldThrow<IllegalArgumentException> { Network(hidden, rows, ShortArray(hidden + 1), outputs, 0) }
+                .message shouldEqual "feature biases: ${hidden + 1}"
+            shouldThrow<IllegalArgumentException> { Network(hidden, rows, biases, ShortArray(hidden), 0) }
+                .message shouldEqual "output weights: $hidden"
+        }
+
+        test("a file that is not a network's length is refused") {
+            val bytes = ByteArrayOutputStream().also { randomNetwork(hidden = 8).write(it) }.toByteArray()
+
+            // One byte short of the alignment, nothing at all, and a whole block of padding too
+            // many.
+            shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(bytes.copyOf(bytes.size - 1))) }
+            shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(ByteArray(64))) }
+            shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(bytes + ByteArray(64))) }
+                .message!!
+                .startsWith("not a (768 -> n)x2 -> 1 network") shouldEqual true
+        }
+
+        test("a network is read from a file as it is from a stream") {
+            val network = randomNetwork(hidden = 8, seed = 4)
+            val file = File.createTempFile("holt-network", ".nn").also { it.deleteOnExit() }
+
+            file.outputStream().use { network.write(it) }
+
+            val read = Network.read(file)
+
+            read.hidden shouldEqual 8
+            read.featureWeights.toList() shouldEqual network.featureWeights.toList()
+            read.outputBias shouldEqual network.outputBias
+        }
+
+        test("the network in the jar is as wide as its name says, and the virtual machine has what it needs") {
+            Network.EMBEDDED_NAME.contains(Network.EMBEDDED.hidden.toString()) shouldEqual true
+            Network.EMBEDDED.hidden % 16 shouldEqual 0
+            (Network.EMBEDDED === Network.EMBEDDED) shouldEqual true
+
+            // Would end the process otherwise, and the tests run with the module.
+            Network.requireVectorApi()
+        }
+
+        test("an empty board's sums are the biases, and a piece added and taken away leaves them so") {
+            val network = randomNetwork(hidden = 16)
+            val accumulator = Accumulator(network)
+
+            accumulator.refresh(DefaultBoard())
+
+            accumulator.white.toList() shouldEqual network.featureBiases.toList()
+            accumulator.black.toList() shouldEqual network.featureBiases.toList()
+
+            accumulator.add(Piece.WHITE_QUEEN, Square.d1)
+            accumulator.add(Piece.BLACK_KNIGHT, Square.g8)
+
+            accumulator.white.toList() shouldNotEqual network.featureBiases.toList()
+
+            accumulator.remove(Piece.BLACK_KNIGHT, Square.g8)
+            accumulator.remove(Piece.WHITE_QUEEN, Square.d1)
+
+            accumulator.white.toList() shouldEqual network.featureBiases.toList()
+            accumulator.black.toList() shouldEqual network.featureBiases.toList()
+        }
+
+        test("a width that is not a whole number of vectors is added up as the plain loop adds it") {
+            val hidden = 19
+            val network = randomNetwork(hidden = hidden, seed = 6)
+            val accumulator = Accumulator(network)
+            val placed =
+                listOf(Piece.WHITE_KING to Square.e1, Piece.BLACK_KING to Square.e8, Piece.WHITE_ROOK to Square.a1)
+
+            val board = DefaultBoard()
+            placed.forEach { (piece, square) -> board[square] = piece }
+            accumulator.refresh(board)
+
+            val white = IntArray(hidden) { network.featureBiases[it].toInt() }
+            val black = IntArray(hidden) { network.featureBiases[it].toInt() }
+
+            for ((piece, square) in placed) {
+                for (i in 0 ..< hidden) {
+                    white[i] += network.featureWeights[Network.whiteFeature(piece, square) * hidden + i]
+                    black[i] += network.featureWeights[Network.blackFeature(piece, square) * hidden + i]
+                }
+            }
+
+            accumulator.white.map { it.toInt() } shouldEqual white.map { it.toShort().toInt() }
+            accumulator.black.map { it.toInt() } shouldEqual black.map { it.toShort().toInt() }
+        }
+
+        test("what white sees of its own pawn on e2 is what black sees of its own pawn on e7") {
+            val network = randomNetwork(hidden = 16)
+            val forWhite = Accumulator(network).also { it.add(Piece.WHITE_PAWN, Square.e2) }
+            val forBlack = Accumulator(network).also { it.add(Piece.BLACK_PAWN, Square.e7) }
+
+            forWhite.white.toList() shouldEqual forBlack.black.toList()
+            forWhite.black.toList() shouldEqual forBlack.white.toList()
+        }
+
+        test("a board handed another network keeps sums for that one instead") {
+            val first = randomNetwork(seed = 1)
+            val second = randomNetwork(seed = 2)
+            val chess = DefaultChess()
+            chess.load(FEN.STARTING_POSITION)
+
+            Evaluators.of(first).of(chess, chess.whiteSide, chess.blackSide)
+            val kept = chess.accumulator
+
+            Evaluators.of(first).of(chess, chess.blackSide, chess.whiteSide)
+            (chess.accumulator === kept) shouldEqual true
+
+            Evaluators.of(second).of(chess, chess.whiteSide, chess.blackSide)
+            (chess.accumulator === kept) shouldEqual false
+            (chess.accumulator!!.network === second) shouldEqual true
         }
     })

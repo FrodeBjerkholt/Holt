@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
@@ -390,5 +391,124 @@ internal class TrainerTest :
             trainer.network().featureWeights.toList() shouldEqual untouched.network().featureWeights.toList()
             trainer.close()
             untouched.close()
+        }
+    })
+
+/** The edges of what a line may say, and of what a trainer does before it has taught anything. */
+internal class TrainerEdgeTest :
+    FunSpec({
+        val rookUp = "8/8/4k3/8/8/3K1R2/8/8"
+
+        test("the curve that turns a score into a result is a half at nought and adds up to one either way") {
+            Trainer.sigmoid(0f) shouldEqual 0.5f
+            (Trainer.sigmoid(1.5f) + Trainer.sigmoid(-1.5f) - 1f < 1e-6f) shouldEqual true
+            (Trainer.sigmoid(20f) > 0.999f) shouldEqual true
+            (Trainer.sigmoid(-20f) < 0.001f) shouldEqual true
+        }
+
+        test("a score is read with its sign, and one too large for the record is held at its edge") {
+            val set =
+                TrainingSet.of(
+                    listOf(
+                        "$rookUp w - - 0 1 | -37 | 0.5",
+                        "$rookUp w - - 0 1 | 100000 | 1.0",
+                        "$rookUp b - - 0 1 | 100000 | 1.0",
+                        "$rookUp w - - 0 1 | -100000 | 0.0",
+                    )
+                )
+
+            set.score(0) shouldEqual -37
+            set.result(0) shouldEqual 1
+            set.score(1) shouldEqual 32_000
+            set.score(2) shouldEqual -32_000
+            set.score(3) shouldEqual -32_000
+        }
+
+        test("the point is white's, so black takes the rest of it") {
+            val set =
+                TrainingSet.of(
+                    listOf(
+                        "$rookUp b - - 0 1 | 0 | 0.0",
+                        "$rookUp b - - 0 1 | 0 | 0.5",
+                        "$rookUp b - - 0 1 | 0 | 1.0",
+                        "$rookUp w - - 0 1 | 0 | 0.0",
+                    )
+                )
+
+            (0 ..< 4).map { set.result(it) } shouldEqual listOf(2, 1, 0, 0)
+        }
+
+        test("a board with more pieces than a game can have is refused") {
+            val crowded = "PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP/P7/8/8/8 w - - 0 1 | 0 | 0.5"
+
+            shouldThrow<IllegalArgumentException> { TrainingSet.of(listOf(crowded)) }.message shouldEqual
+                "more than ${TrainingSet.MAX_PIECES} pieces on a board"
+            TrainingSet.of(listOf("PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP/8/8/8/8 w - - 0 1 | 0 | 0.5")).size shouldEqual
+                1
+        }
+
+        test("several files read as one set, each file's positions after the last's") {
+            fun positionsFile(lines: List<String>): File =
+                File.createTempFile("holt-positions", ".txt").also {
+                    it.deleteOnExit()
+                    TrainingSet.recordsOf(it).deleteOnExit()
+                    it.writeText(lines.joinToString("\n", postfix = "\n"))
+                }
+
+            val first = materialLines(30, seed = 21)
+            val second = materialLines(20, seed = 22)
+            val together = TrainingSet.of(first + second)
+
+            TrainingSet.read(listOf(positionsFile(first), positionsFile(second))).use { set ->
+                set.size shouldEqual 50
+                (0 ..< 50).map { set.switches(it) } shouldEqual (0 ..< 50).map { together.switches(it) }
+                (0 ..< 50).map { set.score(it) } shouldEqual (0 ..< 50).map { together.score(it) }
+                (0 ..< 50).map { set.result(it) } shouldEqual (0 ..< 50).map { together.result(it) }
+            }
+        }
+
+        test("a trainer that has taught nothing starts from small weights and no biases at all") {
+            val trainer = Trainer(hidden = 4, seed = 3)
+            val network = trainer.network()
+            trainer.close()
+
+            network.hidden shouldEqual 4
+            network.featureBiases.toList() shouldEqual List(4) { 0.toShort() }
+            network.outputBias shouldEqual 0.toShort()
+            // Drawn within one over the root of the inputs, which the scale makes a few whole
+            // numbers.
+            network.featureWeights.maxOf { Math.abs(it.toInt()) } shouldBeLessThan 12
+            network.featureWeights.any { it.toInt() != 0 } shouldEqual true
+        }
+
+        test("no passes at all teach nothing, and an empty range has no error") {
+            val set = TrainingSet.of(materialLines(200, seed = 8))
+            val trainer = Trainer(hidden = 4, batchSize = 50, seed = 3)
+            val fresh = Trainer(hidden = 4, batchSize = 50, seed = 3)
+
+            trainer.train(set, epochs = 0)
+
+            trainer.network().featureWeights.toList() shouldEqual fresh.network().featureWeights.toList()
+            trainer.error(set, 10, 10) shouldEqual 0.0
+            trainer.error(set, 10, 5) shouldEqual 0.0
+            Trainer.error(trainer.network(), set, 10, 10) shouldEqual 0.0
+            trainer.close()
+            fresh.close()
+        }
+
+        test("each pass is reported in turn with an error that is a mean over what it taught from") {
+            val set = TrainingSet.of(materialLines(200, seed = 9))
+            val trainer = Trainer(hidden = 4, batchSize = 50, seed = 3)
+            val passes = mutableListOf<Int>()
+            val errors = mutableListOf<Double>()
+
+            trainer.train(set, train = 150, epochs = 3) { pass, error ->
+                passes += pass
+                errors += error
+            }
+            trainer.close()
+
+            passes shouldEqual listOf(1, 2, 3)
+            errors.all { it > 0.0 && it < 1.0 } shouldEqual true
         }
     })
