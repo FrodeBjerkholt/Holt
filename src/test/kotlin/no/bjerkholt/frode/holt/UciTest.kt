@@ -709,3 +709,69 @@ internal class UciNetworkTest :
             engine.think("go depth 5").last() shouldEqual plain
         }
     })
+
+/** The corners of what the GUI may send: a promotion with no piece named, and limits outside their range. */
+internal class UciParsingTest :
+    FunSpec({
+        fun position(fen: String): DefaultPosition {
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+
+            return position
+        }
+
+        test("a promotion named without its piece is played as a queen") {
+            val move = position("7k/4P3/8/8/8/8/7P/4K3 w - -").moveFor("e7e8")
+
+            move.type shouldEqual MoveType.PROMOTION
+            move.promoteTo shouldEqual PieceType.QUEEN
+
+            val engine = TestEngine().send("position fen 7k/4P3/8/8/8/8/7P/4K3 w - - moves e7e8")
+
+            engine.lines.any { it.startsWith("info string unknown move") } shouldEqual false
+        }
+
+        test("a promotion to a piece there is no letter for is no move") {
+            position("7k/4P3/8/8/8/8/7P/4K3 w - -").moveFor("e7e8x") shouldEqual Move.NONE
+            position("7k/4P3/8/8/8/8/7P/4K3 w - -").moveFor("e7e8k") shouldEqual Move.NONE
+        }
+
+        test("a depth or a node count outside its range is brought into it") {
+            Limits.parse("depth 0".split(" ")).depth shouldEqual 1
+            Limits.parse("depth -5".split(" ")).depth shouldEqual 1
+            Limits.parse("depth 1000".split(" ")).depth shouldEqual Search.MAX_PLY
+            Limits.parse("nodes 0".split(" ")).nodes shouldEqual 1L
+            Limits.parse("nodes -1".split(" ")).nodes shouldEqual 1L
+            Limits.parse("wtime -100 btime -100".split(" ")).let {
+                it.whiteMillis shouldEqual 1L
+                it.blackMillis shouldEqual 1L
+            }
+        }
+
+        test("a value that is not a number, or a keyword with no value after it, leaves the limit as it was") {
+            val limits = Limits.parse("depth many nodes 5000 movetime soon winc 100 movestogo".split(" "))
+
+            limits.depth shouldEqual Search.MAX_PLY
+            limits.nodes shouldEqual 5000L
+            limits.moveMillis shouldEqual 0L
+            limits.whiteIncrement shouldEqual 100L
+            limits.movesToGo shouldEqual 0
+            limits.infinite shouldEqual false
+        }
+
+        test("a position with nothing said about it is the opening") {
+            TestEngine().send("position moves e2e4").lines.any { it.startsWith("info string unknown") } shouldEqual
+                false
+            TestEngine().send("position moves e2e5").lines.any { it.startsWith("info string unknown") } shouldEqual
+                true
+            TestEngine().send("position startpos moves").lines.any { it.startsWith("info string") } shouldEqual false
+        }
+
+        test("an option with a value that is not a number is left as it was, and the engine goes on") {
+            val engine = TestEngine().send("setoption name Hash value big", "setoption name RootMoveDelta value wide")
+
+            engine.lines.any { it.contains("failed") } shouldEqual false
+            engine.send("position fen $MATE_IN_ONE").think("go depth 2")
+            engine.bestMove shouldEqual "a1a8"
+        }
+    })

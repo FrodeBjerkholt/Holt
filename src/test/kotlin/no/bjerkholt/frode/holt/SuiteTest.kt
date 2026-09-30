@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
@@ -468,5 +469,154 @@ internal class SuiteTest :
             val result = Suite.of(freeQueen).run(millisPerPosition = 200)
 
             result.entries.first().millis shouldBeLessThanOrEqualTo 5_000
+        }
+    })
+
+/** How a record's answer is read, scored records in particular, and what the entries and the result write out. */
+internal class SuiteRecordTest :
+    FunSpec({
+        val mateInOne = "6k1/5ppp/8/8/8/8/8/R6K w - -"
+        val freeQueen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
+
+        fun runOne(record: String): SuiteEntry = Suite.of(record).run(millisPerPosition = 200).entries.single()
+
+        test("a control character in a published line is dropped, but a tab is a blank and stays") {
+            val suite = Suite.of("$mateInOne bm Ra8+;\tid \"tabbed\";\u0000\n")
+
+            suite.records.size shouldEqual 1
+            suite.records.single().operand(EPD.ID) shouldEqual "tabbed"
+        }
+
+        test("a check mark left standing on its own describes the move before it, and is not one") {
+            runOne("$mateInOne bm Ra8 +; id \"spaced\";").solved shouldEqual true
+        }
+
+        test("what the record asked for is written into the entry the way the record wrote it") {
+            runOne("$mateInOne bm Ra8+; id \"asked\";").wanted shouldEqual "bm Ra8+"
+            runOne("$mateInOne am Ra7; id \"kept from\";").wanted shouldEqual "am Ra7"
+            runOne("$mateInOne bm Ra7, Ra8; id \"either\";").wanted shouldEqual "bm Ra7, Ra8"
+        }
+
+        test("a scored record pays the move played what it is worth, and the most on offer is the answer") {
+            val entry = runOne("$mateInOne c0 \"Ra8+=10, Ra7=3, Kg1=1\"; id \"scored\";")
+
+            entry.played.toString() shouldEqual "a1a8"
+            entry.points shouldEqual 10
+            entry.available shouldEqual 10
+            entry.scored shouldEqual true
+            entry.solved shouldEqual true
+        }
+
+        test("a move worth as much as any solves a scored record, whatever the best move names") {
+            // The record calls Ra7 best, but scores Ra8+ the same, so the mate answers it.
+            val entry = runOne("$mateInOne bm Ra7; c0 \"Ra7=10, Ra8+=10\"; id \"pair\";")
+
+            entry.played.toString() shouldEqual "a1a8"
+            entry.solved shouldEqual true
+        }
+
+        test("a move scored twice keeps the better of the two, and a promotion's own equals sign is read past") {
+            runOne("$mateInOne c0 \"Ra8+=4, Ra8+=10\"; id \"twice\";").let {
+                it.points shouldEqual 10
+                it.available shouldEqual 10
+            }
+            runOne("7k/4P3/8/8/8/8/7P/4K3 w - - c0 \"e8=Q=10, e8=N=2\"; id \"promotion\";").let {
+                it.played.toString() shouldEqual "e7e8q"
+                it.points shouldEqual 10
+            }
+        }
+
+        test("a scored entry without points, or with points that are not a number, is passed over") {
+            // Only Ra7 carries points, so the mate wins nothing and the record is not answered.
+            val entry = runOne("$mateInOne c0 \"Ra8+, Ra7=3, Kg1=lots\"; id \"partly\";")
+
+            entry.available shouldEqual 3
+            entry.points shouldEqual 0
+            entry.solved shouldEqual false
+        }
+
+        test("a scored move the position cannot play says which record scored it") {
+            val error =
+                shouldThrow<IllegalArgumentException> {
+                    Suite.of("$mateInOne c0 \"Qh7=10\"; id \"bad\";").run(millisPerPosition = 100)
+                }
+
+            error.message!! shouldContain "bad scores Qh7"
+        }
+
+        test("an entry writes whether it was solved, what was played, and where the answer was found") {
+            val solved = SuiteEntry("s.001", "bm e4", Move.parse("e2e4"), true, 5, 1234, 56, solvedAtNodes = 700)
+            val missed = SuiteEntry("m.001", "bm d4", Move.parse("e2e4"), false, 5, 1234, 56)
+            val scored =
+                SuiteEntry("t.001", "bm e4", Move.parse("e2e4"), true, 5, 1234, 56, points = 7, available = 10)
+
+            solved.toString().startsWith("ok  s.001") shouldEqual true
+            solved.toString() shouldContain "played e2e4"
+            solved.toString() shouldContain "found ${"700".padStart(11)}"
+            solved.toString() shouldContain "depth ${"5".padStart(3)}"
+            missed.toString().startsWith("--  m.001") shouldEqual true
+            missed.toString() shouldContain "found ${"-".padStart(11)}"
+            scored.toString() shouldContain "7/10"
+            solved.scored shouldEqual false
+        }
+
+        test("a theme is rated by points where its records score, and by answers where they only count") {
+            val byPoints = ThemeResult("Undermine", points = 30, available = 100, solved = 2, total = 10)
+            val byCount = ThemeResult("Endspiel", points = 0, available = 0, solved = 3, total = 4)
+            val empty = ThemeResult("Nothing", 0, 0, 0, 0)
+
+            byPoints.rate shouldEqual 30.0
+            byPoints.toString() shouldContain "30 of   100"
+            byPoints.toString() shouldContain "best move in    2 of   10"
+            byCount.rate shouldEqual 75.0
+            byCount.toString() shouldContain "solved    3 of    4"
+            empty.rate shouldEqual 0.0
+        }
+
+        test("the themes come worst first, and are only broken out where they group the records") {
+            fun entry(id: String, solved: Boolean) = SuiteEntry(id, "bm e4", Move.NONE, solved, 1, 1, 1)
+            val grouped =
+                SuiteResult(
+                    listOf(entry("A.001", true), entry("A.002", true), entry("B.001", false), entry("B.002", true)),
+                    0,
+                    100,
+                )
+
+            grouped.themes().map { it.theme } shouldEqual listOf("B", "A")
+            grouped.themes().map { it.rate } shouldEqual listOf(50.0, 100.0)
+            grouped.report().lines().size shouldEqual 4 + 1 + 2 + 2
+
+            // One theme to a record says nothing a rate does not, and neither does a single theme.
+            val each = SuiteResult(listOf(entry("A.001", true), entry("B.001", false)), 0, 100)
+            val one = SuiteResult(listOf(entry("A.001", true), entry("A.002", false)), 0, 100)
+
+            each.report().lines().size shouldEqual 2 + 2
+            one.report().lines().size shouldEqual 2 + 2
+        }
+
+        test("a result with nothing in it has no rate, no score, no answers found and no budget to speak of") {
+            val empty = SuiteResult(listOf(), 0, Long.MAX_VALUE)
+
+            empty.rate shouldEqual 0.0
+            empty.score shouldEqual 0.0
+            empty.solutionNodes shouldEqual 0.0
+            empty.scored shouldEqual false
+            empty.budget() shouldEqual "no limit a position"
+            empty.summary() shouldContain "solved 0 of 0 (0.0%) at no limit a position"
+        }
+
+        test("a run to a fixed depth searches every position to it, and hands the entries out in order") {
+            val handed = mutableListOf<String>()
+            val result =
+                Suite.of("$freeQueen id \"one\"; bm Bxd5;\n$freeQueen id \"two\"; bm Bxd5;").run(
+                    millisPerPosition = Long.MAX_VALUE,
+                    depth = 2,
+                ) {
+                    handed += it.id
+                }
+
+            result.entries.map { it.depth } shouldEqual listOf(2, 2)
+            handed shouldEqual listOf("one", "two")
+            result.entries.map { it.id } shouldEqual handed
         }
     })
