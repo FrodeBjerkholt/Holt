@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
@@ -88,5 +89,106 @@ internal class FENTest :
 
             chess.zobristKey shouldEqual first
             chess.legalMoves.map { it.toString() } shouldEqual moves
+        }
+    })
+
+/** The fields after the placement, and the two families of starting positions the FEN class can make up. */
+internal class FENFieldsTest :
+    FunSpec({
+        fun position(fen: String): DefaultPosition {
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+
+            return position
+        }
+
+        test("every field is read into the position") {
+            val position = position("r3k2r/8/8/8/8/8/8/R3K2R b Kq - 17 42")
+
+            position.colorToMove shouldEqual Color.BLACK
+            position.castlingAbilities shouldEqual
+                CastlingAbilities.NONE + CastlingAbility.WHITE_KING_SIDE + CastlingAbility.BLACK_QUEEN_SIDE
+            position.whiteKingSideRookSquare shouldEqual Square.h1
+            position.whiteQueenSideRookSquare shouldEqual Square.NONE
+            position.blackQueenSideRookSquare shouldEqual Square.a8
+            position.enPassantSquare shouldEqual Square.NONE
+            position.halfMoveClock shouldEqual 17
+            position.fullMoveCount shouldEqual 42
+        }
+
+        test("the clocks left out start where a game starts, and the move count alone may be left out") {
+            position("4k3/8/8/8/8/8/8/4K3 w - -").let {
+                it.halfMoveClock shouldEqual 0
+                it.fullMoveCount shouldEqual 1
+            }
+            position("4k3/8/8/8/8/8/8/4K3 w - - 7").let {
+                it.halfMoveClock shouldEqual 7
+                it.fullMoveCount shouldEqual 1
+            }
+        }
+
+        test("the side to move is read in either case") {
+            position("4k3/8/8/8/8/8/8/4K3 W - -").colorToMove shouldEqual Color.WHITE
+            position("4k3/8/8/8/8/8/8/4K3 B - -").colorToMove shouldEqual Color.BLACK
+        }
+
+        test("an en passant square no pawn can use is not written back") {
+            position("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1").toFEN() shouldEqual
+                FEN("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+        }
+
+        test("a placement with the wrong number of ranks, or a letter that is no piece, is refused") {
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/4K3 w - -") }
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/8/4K3 w - -") }
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4X3 w - -") }
+        }
+
+        test(
+            "every Chess960 position has the king between its rooks, bishops on opposite colours and both sides alike"
+        ) {
+            val fens = (0 ..< FEN.CHESS960_POSITIONS).map { FEN.chess960(it) }
+
+            fens.distinct().size shouldEqual FEN.CHESS960_POSITIONS
+
+            for (fen in fens) {
+                val ranks = fen.string.substringBefore(' ').split('/')
+                val white = ranks[7]
+                val black = ranks[0]
+
+                black shouldEqual white.lowercase()
+                white.length shouldEqual 8
+                white.toList().sorted() shouldEqual "BBKNNQRR".toList()
+                (white.indexOf('R') < white.indexOf('K') && white.indexOf('K') < white.lastIndexOf('R')) shouldEqual
+                    true
+                (white.indexOf('B') % 2 != white.lastIndexOf('B') % 2) shouldEqual true
+                fen.string.substringAfter(' ').startsWith("w ") shouldEqual true
+                fen.string.endsWith(" - 0 1") shouldEqual true
+                // The rights are written for both rooks of both sides, in the letters the rooks'
+                // files need.
+                fen.string.split(' ')[2].length shouldEqual 4
+            }
+        }
+
+        test("every Chess324 side is one of eighteen ranks with the king and the rooks where they always were") {
+            val fens = (0 ..< FEN.CHESS324_POSITIONS).map { FEN.chess324(it) }
+
+            fens.distinct().size shouldEqual FEN.CHESS324_POSITIONS
+
+            val whites = fens.map { it.string.substringBefore(' ').split('/')[7] }
+            val blacks = fens.map { it.string.substringBefore(' ').split('/')[0].uppercase() }
+
+            whites.distinct().size shouldEqual 18
+            blacks.distinct().size shouldEqual 18
+            whites.distinct().sorted() shouldEqual blacks.distinct().sorted()
+
+            for (rank in whites.distinct()) {
+                rank[0] shouldEqual 'R'
+                rank[4] shouldEqual 'K'
+                rank[7] shouldEqual 'R'
+                rank.toList().sorted() shouldEqual "BBKNNQRR".toList()
+                (rank.indexOf('B') % 2 != rank.lastIndexOf('B') % 2) shouldEqual true
+            }
+
+            fens.all { it.string.split(' ')[2] == "KQkq" } shouldEqual true
         }
     })

@@ -1,0 +1,189 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.datatest.withTests
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.equals.shouldEqual
+
+/**
+ * A game is a position that knows whether it is over and keeps a Zobrist key of itself. The key is built up move by
+ * move, so it is checked here against the key of the same position set up from scratch, and the ways a game ends are
+ * checked for what they say and for which of them is said first.
+ */
+internal class ChessTest :
+    FunSpec({
+        fun chess(fen: String): DefaultChess {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return chess
+        }
+
+        fun DefaultChess.play(vararg moves: String) {
+            for (uci in moves) {
+                make(legalMoves.firstOrNull { it.toString() == uci } ?: error("$uci is not legal in ${FEN(this)}"))
+            }
+        }
+
+        test("a game that has just begun is not over, has no result and no reason to have one") {
+            val state = chess(FEN.STARTING_POSITION.string).gameState
+
+            state.finished shouldEqual false
+            state.result shouldEqual null
+            state.endReason shouldEqual null
+            state shouldEqual DefaultGameState.ONGOING
+        }
+
+        withTests(
+            nameFn = { "${it.first} is ${it.second}" },
+            listOf(
+                // Fool's mate: white has no move and is in check.
+                Triple(
+                    "white mated",
+                    DefaultGameState.BLACK_WIN,
+                    "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq -",
+                ),
+                Triple("black mated on the back rank", DefaultGameState.WHITE_WIN, "R5k1/5ppp/8/8/8/8/8/6K1 b - -"),
+                Triple("black stalemated in the corner", DefaultGameState.STALEMATE, "7k/5Q2/6K1/8/8/8/8/8 b - -"),
+                Triple("white stalemated in the corner", DefaultGameState.STALEMATE, "8/8/8/8/8/1k6/2q5/K7 w - -"),
+            ),
+        ) { (_, expected, fen) ->
+            val state = chess(fen).gameState
+
+            state shouldEqual expected
+            state.finished shouldEqual true
+        }
+
+        test("a mate or a stalemate is the end whatever the clock or the material says") {
+            // The clock has run out too, and the material would be dead but for the mate.
+            chess("R5k1/5ppp/8/8/8/8/8/6K1 b - - 100 80").gameState shouldEqual DefaultGameState.WHITE_WIN
+            chess("7k/5Q2/6K1/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.STALEMATE
+            chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.MOVE_CLOCK_RULE
+        }
+
+        test("the state is worked out once and forgotten when the game moves on") {
+            val chess = chess(FEN.STARTING_POSITION.string)
+            val first = chess.gameState
+
+            (chess.gameState === first) shouldEqual true
+
+            chess.play("f2f3", "e7e5", "g2g4")
+
+            chess.gameState shouldEqual DefaultGameState.ONGOING
+
+            chess.play("d8h4")
+
+            chess.gameState shouldEqual DefaultGameState.BLACK_WIN
+
+            chess.unmake()
+
+            chess.gameState shouldEqual DefaultGameState.ONGOING
+            chess.gameState.finished shouldEqual false
+        }
+
+        test("the key kept move by move is the key of the same position set up from scratch") {
+            // The line the Polyglot book format's specification works its examples on.
+            val chess = chess(FEN.STARTING_POSITION.string)
+            val line =
+                listOf(
+                    "e2e4" to "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+                    "d7d5" to "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2",
+                    "e4e5" to "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2",
+                    "f7f5" to "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+                    "e1e2" to "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPPKPPP/RNBQ1BNR b kq - 1 3",
+                    "e8f7" to "rnbq1bnr/ppp1pkpp/8/3pPp2/8/8/PPPPKPPP/RNBQ1BNR w - - 2 4",
+                )
+            val keys = mutableListOf(chess.zobristKey)
+
+            for ((move, fen) in line) {
+                chess.play(move)
+                keys += chess.zobristKey
+
+                chess.zobristKey shouldEqual chess(fen).zobristKey
+            }
+
+            keys.distinct().size shouldEqual keys.size
+
+            for (index in line.indices.reversed()) {
+                chess.unmake()
+                chess.zobristKey shouldEqual keys[index]
+            }
+        }
+
+        test("a pass changes the key by the side to move and the en passant square it forfeits") {
+            val chess = chess("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3")
+            val before = chess.zobristKey
+
+            chess.makeNull()
+
+            chess.zobristKey shouldEqual
+                chess("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 1 3").zobristKey
+
+            chess.unmakeNull()
+
+            chess.zobristKey shouldEqual before
+        }
+
+        test("a capture, a promotion and a castle all keep the key in step") {
+            val chess = chess("r3k2r/6P1/8/8/8/8/8/R3K2R w KQkq - 0 1")
+            val start = chess.zobristKey
+
+            chess.play("g7h8n")
+            chess.zobristKey shouldEqual chess("r3k2N/8/8/8/8/8/8/R3K2R b KQq - 0 1").zobristKey
+
+            chess.play("e8c8")
+            chess.zobristKey shouldEqual chess("2kr3N/8/8/8/8/8/8/R3K2R w KQ - 1 2").zobristKey
+
+            chess.play("e1g1")
+            chess.zobristKey shouldEqual chess("2kr3N/8/8/8/8/8/8/R4RK1 b - - 2 2").zobristKey
+
+            repeat(3) { chess.unmake() }
+
+            chess.zobristKey shouldEqual start
+        }
+
+        test("a replica is the same game, played from the same opening, and then goes its own way") {
+            val original = chess("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+            original.play("e1g1", "e8c8", "d5e6")
+
+            val replica = original.replica()
+
+            replica.toFEN() shouldEqual original.toFEN()
+            replica.zobristKey shouldEqual original.zobristKey
+            replica.depth shouldEqual 3
+            (0 ..< 3).map { replica.history[it].move } shouldContainExactly (0 ..< 3).map { original.history[it].move }
+            // Making the replica did not disturb what the original had played.
+            original.depth shouldEqual 3
+            original.legalMoves.map { it.toString() } shouldContainExactly replica.legalMoves.map { it.toString() }
+
+            replica.play("d7e6")
+
+            replica.depth shouldEqual 4
+            original.depth shouldEqual 3
+            (replica.zobristKey == original.zobristKey) shouldEqual false
+
+            // Taken all the way back, the replica is at the original's opening, not at its own old
+            // one.
+            repeat(4) { replica.unmake() }
+
+            replica.toFEN() shouldEqual FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
+        }
+    })
