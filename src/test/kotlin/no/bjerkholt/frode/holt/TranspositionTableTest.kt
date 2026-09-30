@@ -372,3 +372,118 @@ internal class TranspositionTableThreadTest :
             entry.depth shouldEqual 7
         }
     })
+
+/** The bounds' order, the generation counter going round, the sizes a table comes in, and the key nought. */
+internal class TranspositionTableEdgeTest :
+    FunSpec({
+        val move = Move(Square.g1, Square.f3)
+
+        fun TranspositionTable.sharingACluster(key: Long, count: Int): List<Long> =
+            (0 ..< count).map { key + it.toLong() * clusters }
+
+        test("an exact bound holds either of the others, and neither of them holds the other") {
+            (Bound.EXACT holds Bound.LOWER) shouldEqual true
+            (Bound.EXACT holds Bound.UPPER) shouldEqual true
+            (Bound.EXACT holds Bound.EXACT) shouldEqual true
+            (Bound.LOWER holds Bound.LOWER) shouldEqual true
+            (Bound.LOWER holds Bound.UPPER) shouldEqual false
+            (Bound.LOWER holds Bound.EXACT) shouldEqual false
+            (Bound.UPPER holds Bound.LOWER) shouldEqual false
+            (Bound.NONE holds Bound.LOWER) shouldEqual false
+            listOf(Bound.NONE, Bound.UPPER, Bound.LOWER, Bound.EXACT).all { it holds Bound.NONE } shouldEqual true
+        }
+
+        test("the generation counts searches and comes round again after sixty four") {
+            val table = TranspositionTable(1)
+
+            fun generationNow(): Int {
+                table.store(0x99L, move, 0, 1, Bound.EXACT)
+                return table.probe(0x99L).generation
+            }
+
+            generationNow() shouldEqual 0
+            repeat(63) { table.newSearch() }
+            generationNow() shouldEqual 63
+            table.newSearch()
+            generationNow() shouldEqual 0
+        }
+
+        test("an entry's age is counted round the wrap, so one from the search before last is not the oldest") {
+            val table = TranspositionTable(1)
+            val keys = table.sharingACluster(0x40L, TranspositionTable.CLUSTER_SIZE + 1)
+
+            repeat(62) { table.newSearch() }
+            table.store(keys[0], move, 0, 30, Bound.EXACT) // two searches ago, worth 30 - 16
+            table.newSearch()
+            table.store(keys[1], move, 0, 18, Bound.EXACT) // last search, worth 18 - 8
+            table.newSearch() // round to nought
+            table.store(keys[2], move, 0, 12, Bound.EXACT) // this search, worth 12
+
+            table.store(keys[3], move, 0, 1, Bound.EXACT)
+
+            table.probe(keys[1]).present shouldEqual false
+            table.probe(keys[0]).depth shouldEqual 30
+            table.probe(keys[2]).depth shouldEqual 12
+            table.probe(keys[3]).depth shouldEqual 1
+        }
+
+        test("a table is sized to the largest power of two clusters that fit, and to at least one megabyte") {
+            TranspositionTable(1).let {
+                it.clusters shouldEqual 16384
+                it.slots shouldEqual 16384 * TranspositionTable.CLUSTER_SIZE
+            }
+            // Three megabytes is exactly 65536 clusters of 48 bytes, so none of it goes to waste.
+            TranspositionTable(3).clusters shouldEqual 65536
+            TranspositionTable(0).clusters shouldEqual 16384
+            TranspositionTable(-5).clusters shouldEqual 16384
+        }
+
+        test("resizing throws everything away and starts the generations again") {
+            val table = TranspositionTable(1)
+            table.newSearch()
+            table.store(0x1234L, move, 50, 5, Bound.EXACT)
+
+            table.resize(2)
+
+            table.clusters shouldEqual 32768
+            table.probe(0x1234L).present shouldEqual false
+
+            table.store(0x1234L, move, 50, 5, Bound.EXACT)
+
+            table.probe(0x1234L).generation shouldEqual 0
+        }
+
+        test("an entry outlives the search that stored it until something better wants its slot") {
+            val table = TranspositionTable(1)
+            table.store(0x1234L, move, 50, 5, Bound.EXACT)
+
+            table.newSearch()
+            table.newSearch()
+
+            table.probe(0x1234L).score shouldEqual 50
+            table.probe(0x1234L).generation shouldEqual 0
+        }
+
+        test("the same position searched to the same depth again takes the newer result") {
+            val table = TranspositionTable(1)
+            table.store(0x1234L, move, 50, 5, Bound.LOWER)
+
+            table.store(0x1234L, Move(Square.e2, Square.e4), -20, 5, Bound.UPPER)
+
+            table.probe(0x1234L).score shouldEqual -20
+            table.probe(0x1234L).bound shouldEqual Bound.UPPER
+            table.probe(0x1234L).move shouldEqual Move(Square.e2, Square.e4)
+        }
+
+        test("the key nought is a position like any other, and an empty slot is not mistaken for it") {
+            val table = TranspositionTable(1)
+
+            table.probe(0L).present shouldEqual false
+
+            table.store(0L, move, 7, 3, Bound.EXACT)
+
+            table.probe(0L).present shouldEqual true
+            table.probe(0L).score shouldEqual 7
+            table.probe(table.clusters.toLong()).present shouldEqual false
+        }
+    })
