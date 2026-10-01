@@ -51,8 +51,11 @@ terminal and talk UCI to it by hand.
 - [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
 - [Time management](https://www.chessprogramming.org/Time_Management) with two limits: a soft one, past which no
-  further iteration is begun, stretched while the best move keeps changing and shortened once it has settled, and a
-  hard one several times as long that is only there to be safe
+  further iteration is begun, stretched while the best move or the score keeps changing and shortened once they have
+  settled, and again by how much of the last iteration's work went into the best move, and a hard one several times
+  as long that is only there to be safe. An iteration the clock interrupts is kept where it had scored a move above
+  the one before it, a position with one legal move is played at once, and `MoveOverhead` says what to hold back
+  for the GUI
 - [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
   and choose the best move at the root
 
@@ -118,9 +121,9 @@ which is how the engine's own strength gains have been measured.
 ### UCI protocol and tooling
 
 - `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`, `UCI_Chess960`,
-  `RandomizeRootMoves`, `RootMoveDelta` and `RandomizeUntilMove` UCI options; `EvalFile` names a network to play
-  with in place of the one carried in the jar, and `RandomizeRootMoves`, on by default, plays a move within
-  `RootMoveDelta` centipawns of the best rather than always the best until the game has passed move
+  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove` and `MoveOverhead` UCI options; `EvalFile` names a
+  network to play with in place of the one carried in the jar, and `RandomizeRootMoves`, on by default, plays a
+  move within `RootMoveDelta` centipawns of the best rather than always the best until the game has passed move
   `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns off
 - [Chess960](https://en.wikipedia.org/wiki/Chess960): the king and the rooks may start anywhere on the back rank, and
   castling still puts the king on g or c with the rook beside it, wherever the two of them came from, a king that is
@@ -160,7 +163,8 @@ which is how the engine's own strength gains have been measured.
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
-  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `pesto`, `written`, `wide`, `nearbest`, and more),
+  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `pesto`,
+  `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -240,8 +244,10 @@ itself under the GPL-3.0 or later, which each of them allows:
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
   a fixed amount for every ply of depth up to a cap rather than the square of the depth; the capture history, indexed
   by the piece capturing, the square and the kind of piece taken; reducing a late move a ply more at a node expected
-  to be cut off and a ply less on the principal variation; and reducing late captures as well as late quiet moves,
-  all follow Calvin, whose search was read for the comparison; no code was taken
+  to be cut off and a ply less on the principal variation; reducing late captures as well as late quiet moves; and
+  scaling a move's time by how steady the score has been from one iteration to the next, with his factors, and by
+  the share of the last iteration's work that went into the best move, all follow Calvin, whose search and time
+  management were read for the comparison, and Stockfish's before it for the share; no code was taken
   ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
   [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
   [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).

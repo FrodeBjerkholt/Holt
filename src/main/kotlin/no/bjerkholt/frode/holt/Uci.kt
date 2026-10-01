@@ -78,6 +78,10 @@ data class Limits(
     val blackIncrement: Long = 0,
     val movesToGo: Int = 0,
     val infinite: Boolean = false,
+    /**
+     * Held back from every move for the time it takes to notice the clock and answer the GUI. See [OVERHEAD_MILLIS].
+     */
+    val overheadMillis: Long = OVERHEAD_MILLIS,
 ) {
 
     /**
@@ -91,14 +95,14 @@ data class Limits(
      */
     fun millisFor(whiteToMove: Boolean): Long {
         if (infinite) return Long.MAX_VALUE
-        if (moveMillis > 0) return (moveMillis - OVERHEAD_MILLIS).coerceAtLeast(1)
+        if (moveMillis > 0) return (moveMillis - overheadMillis).coerceAtLeast(1)
 
         val share = shareFor(whiteToMove)
         if (share == NO_CLOCK) return Long.MAX_VALUE
 
         val remaining = if (whiteToMove) whiteMillis else blackMillis
 
-        return ((share * HARD_SHARES).coerceAtMost(remaining / 2) - OVERHEAD_MILLIS).coerceAtLeast(1)
+        return ((share * HARD_SHARES).coerceAtMost(remaining / 2) - overheadMillis).coerceAtLeast(1)
     }
 
     /**
@@ -135,7 +139,10 @@ data class Limits(
     }
 
     companion object {
-        /** Held back from every move for the time it takes to notice the clock and answer the GUI. */
+        /**
+         * Held back from every move for the time it takes to notice the clock and answer the GUI, unless the GUI has
+         * said otherwise through the `MoveOverhead` option: a slow link or a busy machine wants more.
+         */
         const val OVERHEAD_MILLIS = 30L
 
         /** Moves the game is assumed to have left when the GUI does not say. */
@@ -156,8 +163,8 @@ data class Limits(
          * Each keyword takes the token after it, so anything unrecognised, such as the moves after `searchmoves`, is
          * passed over rather than upsetting what follows.
          */
-        fun parse(arguments: List<String>): Limits {
-            var limits = Limits()
+        fun parse(arguments: List<String>, overheadMillis: Long = OVERHEAD_MILLIS): Limits {
+            var limits = Limits(overheadMillis = overheadMillis)
 
             arguments.forEachIndexed { index, token ->
                 val value = arguments.getOrNull(index + 1)
@@ -253,6 +260,9 @@ class Uci(
      * [chosen].
      */
     private var randomizeRootMoves = true
+
+    /** What the GUI asked to be held back from every move, in milliseconds. See [Limits.overheadMillis]. */
+    private var moveOverhead = Limits.OVERHEAD_MILLIS
     private var rootMoveDelta = Search.NEAR_BEST_DELTA
 
     /**
@@ -351,6 +361,7 @@ class Uci(
         output(
             "option name RandomizeUntilMove type spin default $RANDOMIZE_UNTIL_MOVE min 0 max $MAX_RANDOMIZE_UNTIL_MOVE"
         )
+        output("option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max $MAX_MOVE_OVERHEAD")
         output("uciok")
     }
 
@@ -435,6 +446,7 @@ class Uci(
                 rootMoveDelta = delta.coerceIn(0, MAX_ROOT_MOVE_DELTA)
                 search = null
             }
+            "moveoverhead" -> value.toLongOrNull()?.let { moveOverhead = it.coerceIn(0L, MAX_MOVE_OVERHEAD) }
             "randomizeuntilmove" -> {
                 val move = value.toIntOrNull() ?: return
 
@@ -609,7 +621,7 @@ class Uci(
             }
         }
 
-        val limits = Limits.parse(arguments)
+        val limits = Limits.parse(arguments, moveOverhead)
         val millis = limits.millisFor(position.isWhiteToMove())
         val softMillis = limits.softMillisFor(position.isWhiteToMove())
         val searching = group()
@@ -771,6 +783,9 @@ class Uci(
         const val CHESS960_STANDARD = 518
         /** The most `RootMoveDelta` may be set to: ten pawns, which is any move at all in most positions. */
         const val MAX_ROOT_MOVE_DELTA = 1000
+
+        /** The most a GUI may ask to be held back from every move, in milliseconds. */
+        const val MAX_MOVE_OVERHEAD = 5000L
 
         /** The move a game is varied until, unless `RandomizeUntilMove` says another. */
         const val RANDOMIZE_UNTIL_MOVE = 8

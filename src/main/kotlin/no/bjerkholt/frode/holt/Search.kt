@@ -187,6 +187,20 @@ class Search(
      * still asks. See [lateMoveReduction].
      */
     private val improvingReductions: Boolean = true,
+    /**
+     * Turning this off aims at the same time for a move whether the search put nearly all of its work into it or kept
+     * being drawn to the others. See [effortPercent].
+     */
+    private val effortTiming: Boolean = true,
+    /**
+     * Turning this off aims at the same time for a move whether its score has been holding still from one iteration to
+     * the next or swinging about. See [spent].
+     */
+    private val scoreStabilityTiming: Boolean = true,
+    /** Turning this off throws an interrupted iteration away whole, whatever it had found. See [worthKeeping]. */
+    private val partialIterations: Boolean = true,
+    /** Turning this off searches a position with one legal move for as long as any other. See [search]. */
+    private val oneMoveShortcut: Boolean = true,
     /** Turning this off leaves the transposition table to the main search alone. See [quiescence]. */
     private val quiescenceTable: Boolean = true,
     /**
@@ -325,6 +339,13 @@ class Search(
 
     private var nodes = 0L
     private var nodeLimit = Long.MAX_VALUE
+
+    // The moves searched at the root in the iteration under way, what each has taken in nodes, and
+    // where the count stood when the iteration began. See [shareOf].
+    private val rootSearched = UShortArray(MoveList.MAX_MOVES)
+    private val rootSpent = LongArray(MoveList.MAX_MOVES)
+    private var rootSearchedCount = 0
+    private var iterationNodes = 0L
     private var deadline = Long.MAX_VALUE
     private var stopped = false
 
@@ -374,7 +395,8 @@ class Search(
      * limit to be kept from rather than aimed at. [softMillis] is the one to aim at: past it, no further iteration is
      * begun. It is stretched where the best move has just changed and shortened where it has held for several
      * iterations, by [STABILITY_PERCENT], since a move that keeps changing is a position not yet understood and one
-     * that has stood for five iterations is unlikely to fall in the sixth.
+     * that has stood for five iterations is unlikely to fall in the sixth. And it is stretched or shortened again by
+     * how much of the last iteration's work went into the best move. See [effortPercent].
      */
     fun search(
         maxDepth: Int,
@@ -400,19 +422,39 @@ class Search(
 
         val last = maxDepth.coerceAtMost(MAX_PLY)
 
-        // How many iterations in a row have ended on the same best move as the one before them.
+        // How many iterations in a row have ended on the same best move as the one before them,
+        // and how many on a score within SCORE_STABILITY_MARGIN of the one before.
         var steady = 0
+        var scoreSteady = 0
+
+        // A position with one legal move, or one move the tables allow, has nothing to choose
+        // between, and a search on a clock plays it as soon as it has a score to report with it.
+        val onlyMove =
+            oneMoveShortcut &&
+                softMillis != Long.MAX_VALUE &&
+                (allowedRootMoveCount == 1 || (allowedRootMoveCount == 0 && position.legalMoves.size == 1))
 
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
         for (depth in (1 + thread % 2).coerceAtMost(last.coerceAtLeast(1))..last) {
+            rootSearchedCount = 0
+            iterationNodes = nodes
+
             val result = aspirate(depth, best.bestMove, best.score)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is
-            // the honest answer.
-            if (stopped && best.bestMove != Move.NONE) break
+            // the honest answer, unless what it did look at is better. See [worthKeeping].
+            if (stopped && best.bestMove != Move.NONE) {
+                if (partialIterations && worthKeeping(result, best)) {
+                    best = result
+                    onIteration(reported(best))
+                }
+
+                break
+            }
 
             steady = if (result.bestMove == best.bestMove) steady + 1 else 0
+            scoreSteady = if (abs(result.score - best.score) <= SCORE_STABILITY_MARGIN) scoreSteady + 1 else 0
 
             // An iteration cut short before it scored even one move knows nothing about the
             // position, and the empty window it opened with would read as a mate. It keeps the
@@ -421,8 +463,8 @@ class Search(
 
             onIteration(reported(best))
 
-            if (stopped || isMate(result.score)) break
-            if (spent(started, softMillis, steady)) break
+            if (stopped || isMate(result.score) || onlyMove) break
+            if (spent(started, softMillis, steady, scoreSteady, depth, best.bestMove)) break
         }
 
         return reported(best).copy(nodes = nodes)
@@ -430,14 +472,57 @@ class Search(
 
     /**
      * Whether a search begun at [started] has used what it was meant to, given that its best move has held for
-     * [steady] iterations. See [search].
+     * [steady] iterations and its score for [scoreSteady], and what the iteration to [depth] that has just ended spent
+     * on [bestMove]. See [search].
      */
-    private fun spent(started: Long, softMillis: Long, steady: Int): Boolean {
+    private fun spent(
+        started: Long,
+        softMillis: Long,
+        steady: Int,
+        scoreSteady: Int,
+        depth: Int,
+        bestMove: Move,
+    ): Boolean {
         if (softMillis == Long.MAX_VALUE) return false
 
-        val percent = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
+        val stability = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
+        val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(scoreSteady) else 100
+        val effort = if (effortTiming && depth >= EFFORT_MIN_DEPTH) effortPercent(shareOf(bestMove)) else 100
 
-        return (System.nanoTime() - started) / 1_000_000 >= softMillis * percent / 100
+        return (System.nanoTime() - started) / 1_000_000 >=
+            softMillis * stability / 100 * scoreStability / 100 * effort / 100
+    }
+
+    /**
+     * What [move] took of the nodes of the iteration last searched, in parts of [EFFORT_SCALE], with whatever was
+     * searched again after a window failed counted in. [UNKNOWN_SHARE] for a move that iteration never reached.
+     */
+    internal fun shareOf(move: Move): Int {
+        val total = nodes - iterationNodes
+        if (total <= 0) return UNKNOWN_SHARE
+
+        for (i in 0 ..< rootSearchedCount) {
+            if (rootSearched[i] == move.data) return (rootSpent[i] * EFFORT_SCALE / total).toInt()
+        }
+
+        return UNKNOWN_SHARE
+    }
+
+    /** Puts [spent] nodes down to [move], one of the root's. */
+    private fun credit(move: Move, spent: Long) {
+        for (i in 0 ..< rootSearchedCount) {
+            if (rootSearched[i] == move.data) {
+                rootSpent[i] += spent
+
+                return
+            }
+        }
+
+        if (rootSearchedCount == rootSearched.size) return
+
+        rootSearched[rootSearchedCount] = move.data
+        rootSpent[rootSearchedCount] = spent
+        rootSearchedCount++
     }
 
     /**
@@ -642,11 +727,14 @@ class Search(
             // Where a move is scouted from: at the best so far, or just under it when the moves
             // nearly as good are wanted. Not asked, this is the search it always was.
             val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
+            val before = nodes
 
             played[0] = contextOf(move)
             position.make(move)
             val score = searchChild(depth - 1, 1, floor, beta, searched == 0, reduction = 0, cutNode = false)
             position.unmake()
+
+            credit(move, nodes - before)
 
             if (stopped) break
 
@@ -1873,6 +1961,61 @@ class Search(
          * shape, not yet tuned here. See [search].
          */
         private val STABILITY_PERCENT = intArrayOf(250, 120, 90, 80, 75)
+
+        /**
+         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its score has held
+         * within [SCORE_STABILITY_MARGIN] of the one before: more while the score is swinging, since a position whose
+         * worth keeps changing is one not yet understood, and less once it has settled. Calvin's figures, not yet
+         * tuned here. See [search].
+         */
+        private val SCORE_STABILITY_PERCENT = intArrayOf(125, 115, 100, 94, 88)
+
+        /** How far a score may move from one iteration to the next and still count as holding. */
+        const val SCORE_STABILITY_MARGIN = 20
+
+        fun scoreStabilityPercent(scoreSteady: Int): Int =
+            SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
+
+        /**
+         * Whether what an interrupted iteration found, [result], is a better answer than the iteration before it gave,
+         * [best].
+         *
+         * It is where the iteration scored at least its first move, and the move it then holds best is either the move
+         * the search already had, now with a fresher score, or one it found scoring above what the old best was worth:
+         * a move that has beaten the old best's mark at a greater depth is the better bet even though the rest of the
+         * moves were never looked at, since each of them had its chance to beat that mark at the depth before and did
+         * not. Without this the whole of the last iteration is thrown away, which on a clock is most of the time the
+         * move was given.
+         */
+        fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
+            result.score != -INFINITE && (result.bestMove == best.bestMove || result.score > best.score)
+
+        /** What a share of an iteration's nodes is counted in parts of. */
+        const val EFFORT_SCALE = 1000
+
+        /** The share of a move the iteration has no count for. */
+        const val UNKNOWN_SHARE = -1
+
+        /** Below this the iterations are too small for the shares of their nodes to say anything. */
+        private const val EFFORT_MIN_DEPTH = 7
+
+        private const val EFFORT_BASE = 1500
+
+        private const val EFFORT_SLOPE = 115
+
+        /**
+         * How much of its soft limit a search uses, in hundredths, when [share] parts in [EFFORT_SCALE] of the last
+         * iteration's nodes went into its best move.
+         *
+         * A search that spent nearly everything on one move found nothing to set beside it, and another iteration is
+         * unlikely to: the move can be played early. One that kept spending on the others was being drawn to them,
+         * which is what a position looks like shortly before the best move changes, and is worth more time. The line
+         * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
+         * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
+         * nodes, and a quarter more for one that took two fifths. Not yet tuned.
+         */
+        fun effortPercent(share: Int): Int =
+            if (share == UNKNOWN_SHARE) 100 else (EFFORT_BASE - share) * EFFORT_SLOPE / EFFORT_SCALE
 
         fun isMate(score: Int): Boolean = abs(score) >= LONGEST_MATE
 

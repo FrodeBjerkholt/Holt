@@ -326,6 +326,10 @@ class Suite(val records: List<EPD>) {
         killerReductions: Boolean = true,
         deeperResearch: Boolean = true,
         iterativeReductions: Boolean = true,
+        effortTiming: Boolean = true,
+        scoreStabilityTiming: Boolean = true,
+        partialIterations: Boolean = true,
+        oneMoveShortcut: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
         val entries = mutableListOf<SuiteEntry>()
@@ -401,6 +405,10 @@ class Suite(val records: List<EPD>) {
                             killerReductions = killerReductions,
                             deeperResearch = deeperResearch,
                             iterativeReductions = iterativeReductions,
+                            effortTiming = effortTiming,
+                            scoreStabilityTiming = scoreStabilityTiming,
+                            partialIterations = partialIterations,
+                            oneMoveShortcut = oneMoveShortcut,
                         )
                     }
                     .search(depth, nodes, millisPerPosition) { iteration ->
@@ -453,7 +461,10 @@ class Suite(val records: List<EPD>) {
          * Twelve million, from the run that measured the king's shelter read file by file: four threads at ten million
          * took 10.4 seconds a position, which is 12.5 at twelve. Four threads each given the count take as long as the
          * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
-         * alone.
+         * alone. Four words bear on the clock alone and so change nothing in a run to a depth or a node count:
+         * `noeffort` aims at the same time whatever share of the work the best move took, `noscorestab` whatever the
+         * score has been doing, `nopartial` throws an interrupted iteration away whole, and `noonemove` searches a
+         * position with one legal move for as long as any other.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -614,6 +625,10 @@ fun main(args: Array<String>) {
             NO_KILLER_REDUCTIONS,
             NO_DEEPER_RESEARCH,
             NO_ITERATIVE_REDUCTIONS,
+            NO_EFFORT_TIMING,
+            NO_SCORE_STABILITY,
+            NO_PARTIAL_ITERATIONS,
+            NO_ONE_MOVE_SHORTCUT,
         )
     val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
 
@@ -683,6 +698,10 @@ fun main(args: Array<String>) {
     if (args.contains(NO_KILLER_REDUCTIONS)) println("killers reduced like any quiet move")
     if (args.contains(NO_DEEPER_RESEARCH)) println("no deeper re-search")
     if (args.contains(NO_ITERATIVE_REDUCTIONS)) println("no internal iterative reductions")
+    if (args.contains(NO_EFFORT_TIMING)) println("the clock blind to the best move's share of the work")
+    if (args.contains(NO_SCORE_STABILITY)) println("the clock blind to the score holding still")
+    if (args.contains(NO_PARTIAL_ITERATIONS)) println("an interrupted iteration thrown away whole")
+    if (args.contains(NO_ONE_MOVE_SHORTCUT)) println("one legal move searched like any position")
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
@@ -718,6 +737,10 @@ fun main(args: Array<String>) {
             killerReductions = !args.contains(NO_KILLER_REDUCTIONS),
             deeperResearch = !args.contains(NO_DEEPER_RESEARCH),
             iterativeReductions = !args.contains(NO_ITERATIVE_REDUCTIONS),
+            effortTiming = !args.contains(NO_EFFORT_TIMING),
+            scoreStabilityTiming = !args.contains(NO_SCORE_STABILITY),
+            partialIterations = !args.contains(NO_PARTIAL_ITERATIONS),
+            oneMoveShortcut = !args.contains(NO_ONE_MOVE_SHORTCUT),
         ) {
             println(it)
         }
@@ -807,3 +830,11 @@ private const val NO_KILLER_REDUCTIONS = "nokillred"
 private const val NO_DEEPER_RESEARCH = "nodeeper"
 
 private const val NO_ITERATIVE_REDUCTIONS = "noiir"
+
+private const val NO_EFFORT_TIMING = "noeffort"
+
+private const val NO_SCORE_STABILITY = "noscorestab"
+
+private const val NO_PARTIAL_ITERATIONS = "nopartial"
+
+private const val NO_ONE_MOVE_SHORTCUT = "noonemove"

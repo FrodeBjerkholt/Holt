@@ -24,6 +24,7 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
+import io.kotest.matchers.ints.shouldBeInRange
 import kotlin.math.abs
 
 internal class SearchScoreTest :
@@ -1206,5 +1207,111 @@ internal class DeeperResearchTest :
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class EffortTimingTest :
+    FunSpec({
+        test("a move that took nearly all of the work is given less time, and one that took little of it more") {
+            Search.effortPercent(900) shouldBeLessThan 100
+            Search.effortPercent(400) shouldBeGreaterThan 100
+            Search.effortPercent(Search.UNKNOWN_SHARE) shouldEqual 100
+
+            (0..Search.EFFORT_SCALE step 50).zipWithNext().forEach { (less, more) ->
+                Search.effortPercent(more) shouldBeLessThan Search.effortPercent(less)
+            }
+        }
+
+        test("the nodes of an iteration are all put down to one root move or another") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val search = Search(chess)
+            val result = search.search(8)
+
+            val shares = chess.legalMoves.map { search.shareOf(it) }.filter { it != Search.UNKNOWN_SHARE }
+
+            // Each share is rounded down, so the sum falls short by less than one part a move.
+            (Search.EFFORT_SCALE - shares.sum()) shouldBeInRange 0..shares.size
+            search.shareOf(result.bestMove) shouldBeInRange 1..Search.EFFORT_SCALE
+        }
+
+        test("a move the iteration never reached has no share") {
+            val chess = DefaultChess()
+            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+            val search = Search(chess)
+            search.search(4)
+
+            search.shareOf(Move(Square.a1, Square.a8)) shouldEqual Search.UNKNOWN_SHARE
+        }
+    })
+
+internal class ScoreStabilityTest :
+    FunSpec({
+        test("a search whose score keeps moving is given more time, and one whose score has settled less") {
+            Search.scoreStabilityPercent(0) shouldBeGreaterThan 100
+            Search.scoreStabilityPercent(4) shouldBeLessThan 100
+            Search.scoreStabilityPercent(100) shouldEqual Search.scoreStabilityPercent(4)
+
+            (0..4).zipWithNext().forEach { (less, more) ->
+                Search.scoreStabilityPercent(more) shouldBeLessThan Search.scoreStabilityPercent(less)
+            }
+        }
+    })
+
+internal class PartialIterationTest :
+    FunSpec({
+        val e4 = Move(Square.e2, Square.e4)
+        val d4 = Move(Square.d2, Square.d4)
+        val before = SearchResult(e4, 30, 8, 1000)
+
+        test("an iteration that scored none of its moves is thrown away") {
+            Search.worthKeeping(SearchResult(e4, -Search.INFINITE, 9, 2000), before) shouldEqual false
+        }
+
+        test("an iteration that holds the move the search already had is kept, whatever it scored it") {
+            Search.worthKeeping(SearchResult(e4, 10, 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(e4, 50, 9, 2000), before) shouldEqual true
+        }
+
+        test("an iteration that found another move is kept only where that move beat the old score") {
+            Search.worthKeeping(SearchResult(d4, 31, 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(d4, 30, 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(d4, 10, 9, 2000), before) shouldEqual false
+        }
+    })
+
+internal class OneMoveShortcutTest :
+    FunSpec({
+        // The bishop checks along the long diagonal and the rook moving in front of the king is the
+        // one answer: g7 is attacked, g8 and h7 are the king's own pieces, and nothing can take the
+        // bishop. Neither side can force a mate soon, which matters because a mate ends the
+        // iterations at any depth.
+        val oneMove = "6rk/7p/8/8/8/8/1B4K1/8 b - -"
+
+        fun search(oneMoveShortcut: Boolean, maxDepth: Int): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(oneMove))
+
+            return Search(chess, oneMoveShortcut = oneMoveShortcut).search(maxDepth, softMillis = 10_000)
+        }
+
+        test("a position with one legal move is played as soon as it has a score, on a clock") {
+            val result = search(oneMoveShortcut = true, maxDepth = 20)
+
+            result.bestMove.toString() shouldEqual "g8g7"
+            result.depth shouldEqual 1
+        }
+
+        test("without the shortcut it is searched like any other") {
+            search(oneMoveShortcut = false, maxDepth = 6).depth shouldEqual 6
+        }
+
+        test("without a clock there is nothing to save, and the depth asked for is reached") {
+            val chess = DefaultChess()
+            chess.load(FEN(oneMove))
+
+            Search(chess).search(6).depth shouldEqual 6
         }
     })

@@ -59,7 +59,9 @@ internal class SearchLimitsTest :
 
         test("a stop given during an iteration keeps the last whole one, and is cleared for the next search") {
             val chess = chess(kiwipete)
-            val search = Search(chess)
+            // Asked to throw an interrupted iteration away whole, as every search once did. The
+            // search's own rule for keeping one is the next test's.
+            val search = Search(chess, partialIterations = false)
             val reports = mutableListOf<Int>()
 
             val stopped =
@@ -81,6 +83,26 @@ internal class SearchLimitsTest :
             search.clearStop()
 
             search.search(6).depth shouldEqual 6
+        }
+
+        test("a stop given once an iteration has scored a move keeps that iteration where it is the better answer") {
+            val chess = chess(kiwipete)
+            val search = Search(chess)
+            val reports = mutableListOf<Int>()
+
+            val stopped =
+                search.search(8) {
+                    reports += it.depth
+                    if (it.depth == 5) search.stop()
+                }
+
+            // The stop lands somewhere in the sixth iteration. Where it had scored its first move
+            // by then, that move with its fresher score is the answer and the iteration is reported
+            // like any other; where it had not, the fifth is. Either way nothing deeper is reported
+            // than the answer, and the answer is a legal move. See [Search.worthKeeping].
+            (stopped.depth == 5 || stopped.depth == 6) shouldEqual true
+            reports shouldContainExactly (1..stopped.depth).toList()
+            chess.legalMoves.contains(stopped.bestMove) shouldEqual true
         }
 
         test("a mate ends the iterations as soon as it is found") {

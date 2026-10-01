@@ -80,6 +80,8 @@ internal class UciCommandTest :
                 "option name RandomizeUntilMove type spin default ${Uci.RANDOMIZE_UNTIL_MOVE} min 0 max ${Uci.MAX_RANDOMIZE_UNTIL_MOVE}"
             engine.lines shouldContain
                 "option name RootMoveDelta type spin default ${Search.NEAR_BEST_DELTA} min 0 max ${Uci.MAX_ROOT_MOVE_DELTA}"
+            engine.lines shouldContain
+                "option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max ${Uci.MAX_MOVE_OVERHEAD}"
         }
 
         test("castling is written as the king onto its rook when the GUI plays Chess960, and read either way") {
@@ -773,5 +775,15 @@ internal class UciParsingTest :
             engine.lines.any { it.contains("failed") } shouldEqual false
             engine.send("position fen $MATE_IN_ONE").think("go depth 2")
             engine.bestMove shouldEqual "a1a8"
+        }
+    })
+
+internal class MoveOverheadTest :
+    FunSpec({
+        test("what is held back from a move is what the GUI asked, or thirty milliseconds unasked") {
+            Limits.parse("movetime 1000".split(" ")).millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+            Limits.parse("movetime 1000".split(" "), overheadMillis = 100).millisFor(true) shouldEqual 900L
+            Limits.parse("wtime 60000 movestogo 20".split(" "), overheadMillis = 100).millisFor(true) shouldEqual
+                60_000 / 20 * Limits.HARD_SHARES - 100L
         }
     })
