@@ -59,10 +59,13 @@ which is how the engine's own strength gains have been measured.
 ### Move ordering
 
 - Transposition table move first
-- Winning captures ordered by victim then attacker value, gated by SEE
+- Winning captures ordered by victim then attacker value, gated by SEE, and among captures of one kind of piece by a
+  capture history: which of them have been cutting off, and which were tried and found wanting
 - Two killer moves per ply
 - [History heuristic](https://www.chessprogramming.org/History_Heuristic) and continuation ("counter-move") history
-  for ordering the remaining quiet moves
+  for ordering the remaining quiet moves; a cutoff moves a score by a fixed amount a ply, capped, so that a table
+  fills in a few dozen cutoffs, and the quiet moves tried before a capture cut off are held against as those tried
+  before a quiet move are
 - Losing captures last
 - What the search has learned is kept from one move of a game to the next, not only the transposition table but
   the history tables, the killers and the pawn hash table as well, and cleared by `ucinewgame`
@@ -153,8 +156,8 @@ which is how the engine's own strength gains have been measured.
   [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `pesto`, `written`, `wide`, `nearbest`, and
-  more),
+  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
+  `pesto`, `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -227,6 +230,10 @@ itself under the GPL-3.0 or later, which each of them allows:
   ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
   tuner can be pointed at are Stockfish 17.1's NNUE evaluation of each tuning position, passed through Stockfish's
   own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
+- **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — scaling a move's time by how steady the
+  score has been from one iteration to the next, with his factors, and by the share of the last iteration's work
+  that went into the best move, follow Calvin's time management, which was read for the comparison, and
+  Stockfish's before it; no code was taken ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
 - **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's shape, its arithmetic in whole
   numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
   blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a

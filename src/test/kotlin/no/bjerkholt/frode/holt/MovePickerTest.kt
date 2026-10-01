@@ -207,6 +207,42 @@ internal class MovePickerTest :
             picker.next().toString() shouldEqual "e4h4"
         }
 
+        test("a capture that has been cutting off elsewhere is tried before another that takes the same piece") {
+            // The rook can take either pawn for nothing, and the two captures are alike in every
+            // way the material can tell apart; so whichever has been cutting off is tried first.
+            val fen = "k7/8/8/8/3pRp2/8/8/6K1 w - -"
+
+            for (first in listOf("e4d4", "e4f4")) {
+                val position = DefaultPosition()
+                position.load(FEN(fen))
+
+                val captures = CaptureHistory()
+                captures.reward(Piece.WHITE_ROOK, position.moveFor(first).to, PieceType.PAWN, 8)
+
+                val picker = MovePicker(position, captures = captures)
+                picker.reset()
+
+                picker.next().toString() shouldEqual first
+            }
+        }
+
+        test("a capture's history never carries it past one that takes a better piece") {
+            // The rook can take a pawn or a knight; however the pawn capture has done, the knight
+            // is
+            // taken first.
+            val position = DefaultPosition()
+            position.load(FEN("k7/8/8/8/3pRn2/8/8/6K1 w - -"))
+
+            val captures = CaptureHistory()
+            repeat(200) { captures.reward(Piece.WHITE_ROOK, Square.d4, PieceType.PAWN, 64) }
+
+            val picker = MovePicker(position, captures = captures)
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4f4"
+            picker.next().toString() shouldEqual "e4d4"
+        }
+
         test("a quiet move that keeps failing sinks below the others but stays ahead of a losing capture") {
             val position = DefaultPosition()
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))

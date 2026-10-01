@@ -1015,3 +1015,80 @@ internal class QuiescenceTableTest :
             result.bestMove.toString().endsWith("d5") shouldEqual true
         }
     })
+
+internal class LinearHistoryTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, linearHistory: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, linearHistory = linearHistory).search(depth)
+        }
+
+        test("moving the history by a fixed amount a ply changes the search") {
+            fun nodes(linearHistory: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, linearHistory) }
+
+            nodes(linearHistory = true) shouldNotEqual nodes(linearHistory = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, linearHistory = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class CaptureHistorySearchTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, captureHistory: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, captureHistory = captureHistory).search(depth)
+        }
+
+        test("ordering the captures by how they have done changes the search") {
+            fun nodes(captureHistory: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, captureHistory) }
+
+            nodes(captureHistory = true) shouldNotEqual nodes(captureHistory = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureHistory = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material at the end of a line of captures is still seen") {
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, captureHistory = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })
+
+internal class CaptureCutoffMalusTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, captureCutoffMalus: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, captureCutoffMalus = captureCutoffMalus).search(depth)
+        }
+
+        test("holding the quiet moves tried before a capture cut off against them changes the search") {
+            fun nodes(captureCutoffMalus: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, captureCutoffMalus)
+            }
+
+            nodes(captureCutoffMalus = true) shouldNotEqual nodes(captureCutoffMalus = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureCutoffMalus = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })

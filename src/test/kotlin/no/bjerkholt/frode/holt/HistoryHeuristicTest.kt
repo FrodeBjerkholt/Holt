@@ -52,6 +52,23 @@ internal class HistoryHeuristicTest :
             history.score(Color.WHITE, move) shouldBeGreaterThan history.score(Color.WHITE, other)
         }
 
+        test("a cutoff moves a score by a fixed amount a ply up to a cap, or by the square of the depth as before") {
+            HistoryHeuristic.bonusFor(1) shouldEqual HistoryHeuristic.BONUS_PER_PLY
+            HistoryHeuristic.bonusFor(4) shouldEqual 4 * HistoryHeuristic.BONUS_PER_PLY
+            HistoryHeuristic.bonusFor(100) shouldEqual HistoryHeuristic.BONUS_CAP
+
+            HistoryHeuristic.bonusFor(4, linear = false) shouldEqual 16
+            HistoryHeuristic.bonusFor(1000, linear = false) shouldEqual HistoryHeuristic.MAX_SCORE
+        }
+
+        test("a table told to move its scores as before does so") {
+            val linear = HistoryHeuristic(linear = true).also { it.reward(Color.WHITE, move, 4) }
+            val squared = HistoryHeuristic(linear = false).also { it.reward(Color.WHITE, move, 4) }
+
+            linear.score(Color.WHITE, move) shouldEqual 4 * HistoryHeuristic.BONUS_PER_PLY
+            squared.score(Color.WHITE, move) shouldEqual 16
+        }
+
         test("scores stay inside their limit however often a move is rewarded") {
             val history = HistoryHeuristic()
 

@@ -30,10 +30,10 @@ import kotlin.math.abs
  * being scored. The search asks about two earlier moves: the one the other side has just played, and the side to
  * move's own move before that.
  *
- * Scores settle towards [MAX_SCORE] the way [HistoryHeuristic]'s do. The table is a little over a megabyte, and every
- * search thread has one of its own.
+ * Scores settle towards [MAX_SCORE] the way [HistoryHeuristic]'s do, and a cutoff moves them as far, by [linear]. The
+ * table is a little over a megabyte, and every search thread has one of its own.
  */
-class ContinuationHistory {
+class ContinuationHistory(private val linear: Boolean = true) {
 
     private val entries = ShortArray(CONTEXTS * CONTEXTS)
 
@@ -45,11 +45,11 @@ class ContinuationHistory {
 
     /** Records that [move] caused a cutoff at [depth] after [previous]. */
     fun reward(previous: Int, piece: Piece, move: Move, depth: Int) =
-        update(previous, piece, move, HistoryHeuristic.bonusFor(depth))
+        update(previous, piece, move, HistoryHeuristic.bonusFor(depth, linear))
 
     /** Records that [move] was searched at [depth] after [previous] without causing a cutoff. */
     fun penalize(previous: Int, piece: Piece, move: Move, depth: Int) =
-        update(previous, piece, move, -HistoryHeuristic.bonusFor(depth))
+        update(previous, piece, move, -HistoryHeuristic.bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)
 

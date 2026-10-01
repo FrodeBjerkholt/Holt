@@ -29,13 +29,21 @@ fun Position.isTactical(move: Move): Boolean =
         (getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION)
 
 /**
+ * The kind of piece [move] takes: a pawn for a capture en passant, whose victim is not on the square moved to, and
+ * [PieceType.NONE] for a promotion that takes nothing.
+ */
+fun Position.victimOf(move: Move): PieceType =
+    if (move.type == MoveType.EN_PASSANT) PieceType.PAWN else getPiece(move.to).type
+
+/**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
  * then captures that win material, then the killers of this ply, then the remaining quiet moves ordered by how well
  * they have done elsewhere in the search and after the moves that led here, and last the captures that lose material.
  *
- * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first. Whether a
- * capture counts as winning is decided by [See] against a threshold, so a queen grab that loses the queen to a
- * recapture is searched after the quiet moves rather than before them.
+ * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first, with how the
+ * capture has done in the search so far added where there is a [CaptureHistory] to ask. Whether a capture counts as
+ * winning is decided by [See] against a threshold, so a queen grab that loses the queen to a recapture is searched
+ * after the quiet moves rather than before them.
  *
  * Moves are handed out by scanning for the best remaining score on each call rather than by sorting up front. A search
  * usually stops after the first few moves, and this way the rest is never ordered. The scan works over a plain
@@ -50,6 +58,8 @@ class MovePicker(
     private val history: HistoryHeuristic = HistoryHeuristic(),
     /** Shared the same way, or none at all to order the quiet moves by [history] alone. */
     private val continuation: ContinuationHistory? = null,
+    /** Shared the same way, or none at all to order the captures by what they take alone. */
+    private val captures: CaptureHistory? = null,
 ) {
 
     private val moves = UShortArray(MoveList.MAX_MOVES)
@@ -187,7 +197,7 @@ class MovePicker(
             }
         }
 
-        val value = materialSwing(move)
+        val value = materialSwing(move) + captureScore(move)
 
         return if (see(move, threshold)) WINNING + value else LOSING + value
     }
@@ -200,14 +210,23 @@ class MovePicker(
         return table.score(previous, piece, move) + table.score(beforeThat, piece, move)
     }
 
+    /**
+     * How well a capture has done in the search so far, scaled down to sit between what it takes and what takes it:
+     * nought with no table to ask.
+     */
+    private fun captureScore(move: Move): Int {
+        val table = captures ?: return 0
+
+        return table.score(position.getPiece(move.from), move.to, position.victimOf(move)) / CAPTURE_HISTORY_DIVISOR
+    }
+
     /** Whether the exchange on this move clears [threshold], asked of whichever side is to move. */
     private fun see(move: Move, threshold: Int): Boolean =
         (if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, threshold)
 
     /** Most valuable victim first, and among equal victims the least valuable attacker. */
     private fun materialSwing(move: Move): Int {
-        val captured = position.getPiece(move.to)
-        val victim = if (move.type == MoveType.EN_PASSANT) PieceValues[PieceType.PAWN] else PieceValues[captured.type]
+        val victim = PieceValues[position.victimOf(move)]
         val attacker = PieceValues[position.getPiece(move.from).type]
 
         var value = victim * VICTIM_WEIGHT - attacker
@@ -217,8 +236,18 @@ class MovePicker(
     }
 
     private companion object {
-        /** Weighted so the victim decides the order and the attacker only breaks ties. */
+        /**
+         * Weighted so the victim decides the order and the attacker only breaks ties, the one exception being the two
+         * minor pieces, which are near enough in value for a capture's history to put a bishop before a knight.
+         */
         const val VICTIM_WEIGHT = 16
+
+        /**
+         * What a capture's history is divided by before it is added to its material: at most a thousand or so either
+         * way, which is more than the attacker's value and so decides among captures of one kind of piece, and less
+         * than the sixteen hundred that part a pawn from the next piece up.
+         */
+        const val CAPTURE_HISTORY_DIVISOR = 16
 
         // Far enough apart that neither a victim and attacker combination nor the history scores
         // added together can carry a move out of the band it belongs to.

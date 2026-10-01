@@ -27,8 +27,10 @@ import kotlin.math.abs
  * Entries are held per side and per from and to square. Scores settle towards [MAX_SCORE] rather than growing without
  * bound: each update moves an entry a fraction of the way towards the limit, so an entry that is already trusted gains
  * little from being right again, while one that has been wrong recovers quickly.
+ *
+ * [linear] says how far one cutoff moves a score. See [bonusFor].
  */
-class HistoryHeuristic {
+class HistoryHeuristic(private val linear: Boolean = true) {
 
     private val entries = IntArray(2 * 64 * 64)
 
@@ -36,14 +38,14 @@ class HistoryHeuristic {
     fun score(color: Color, move: Move): Int = entries[indexOf(color, move)]
 
     /** Records that [move] caused a cutoff at [depth]. Deeper cutoffs say more, so they count for more. */
-    fun reward(color: Color, move: Move, depth: Int) = update(color, move, bonusFor(depth))
+    fun reward(color: Color, move: Move, depth: Int) = update(color, move, bonusFor(depth, linear))
 
     /**
      * Records that [move] was searched at [depth] without causing a cutoff.
      *
      * Without this the table saturates: every quiet move drifts upwards and the ordering stops saying anything.
      */
-    fun penalize(color: Color, move: Move, depth: Int) = update(color, move, -bonusFor(depth))
+    fun penalize(color: Color, move: Move, depth: Int) = update(color, move, -bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)
 
@@ -59,7 +61,22 @@ class HistoryHeuristic {
         /** Chosen so that scores stay well inside the band the move picker reserves for quiet moves. */
         const val MAX_SCORE = 1 shl 14
 
-        /** How far a cutoff at [depth] moves a score. Deeper cutoffs say more, so they count for more. */
-        fun bonusFor(depth: Int): Int = (depth * depth).coerceIn(0, MAX_SCORE)
+        /** How far a cutoff moves a score for every ply of depth it was found at. */
+        const val BONUS_PER_PLY = 300
+
+        /** The most one cutoff moves a score, however deep. */
+        const val BONUS_CAP = 2400
+
+        /**
+         * How far a cutoff at [depth] moves a score. Deeper cutoffs say more, so they count for more.
+         *
+         * [BONUS_PER_PLY] for every ply up to [BONUS_CAP], or the square of the depth as it was before. The square
+         * hardly moved a table at all: a cutoff at depth four was worth 16 of the 16,384 a score can reach, so a move
+         * had to cut off hundreds of times before its score said anything, and the reductions, which take a ply off
+         * for a whole table's worth of history, never heard from it. Calvin and Stockfish both move a score by a fixed
+         * amount a ply, capped, and so lets a table fill in a few dozen cutoffs.
+         */
+        fun bonusFor(depth: Int, linear: Boolean = true): Int =
+            if (linear) (depth * BONUS_PER_PLY).coerceIn(0, BONUS_CAP) else (depth * depth).coerceIn(0, MAX_SCORE)
     }
 }

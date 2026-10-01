@@ -160,6 +160,21 @@ class Search(
      * what the history tables make of it. See [lateMoveReduction].
      */
     private val historyReductions: Boolean = true,
+    /**
+     * Turning this off moves a history score by the square of the depth a cutoff was found at, as it was moved before,
+     * rather than by a fixed amount a ply up to a cap. See [HistoryHeuristic.bonusFor].
+     */
+    private val linearHistory: Boolean = true,
+    /**
+     * Turning this off orders the captures by what they take alone, and not also by how they have done in the search,
+     * and forgets the captures that did not cut a node off. See [CaptureHistory].
+     */
+    private val captureHistory: Boolean = true,
+    /**
+     * Turning this off lets the quiet moves tried before a capture cut the node off go unremarked, where before a
+     * quiet move did they are held against. See [rewardCutoff].
+     */
+    private val captureCutoffMalus: Boolean = true,
     /** Turning this off searches every move however much its exchange gives away. See [givesTooMuchAway]. */
     private val seePruning: Boolean = true,
     /**
@@ -215,10 +230,15 @@ class Search(
     private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
     private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
 
-    private val history = HistoryHeuristic()
-    private val continuation = ContinuationHistory()
+    private val history = HistoryHeuristic(linearHistory)
+    private val continuation = ContinuationHistory(linearHistory)
+    private val captures = CaptureHistory(linearHistory)
     private val corrections = CorrectionHistory()
-    private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation) }
+
+    /** The pickers order the captures by their history only where the search keeps one. */
+    private val pickerCaptures = if (captureHistory) captures else null
+
+    private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
@@ -234,13 +254,16 @@ class Search(
      * Those run at the ply they are asked from rather than below it, so they would otherwise walk over the move list
      * the node asking is halfway through.
      */
-    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation) }
+    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures) }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = UShortArray(MAX_PLY + 1)
 
     private val quietsTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
     private val quietCounts = IntArray(MAX_PLY + 1)
+
+    private val capturesTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
+    private val captureCounts = IntArray(MAX_PLY + 1)
 
     /**
      * The move each ply played on the way down to the node being searched, as [ContinuationHistory] knows a move, or
@@ -819,7 +842,10 @@ class Search(
 
         val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
         picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
-        if (!verifying) quietCounts[ply] = 0
+        if (!verifying) {
+            quietCounts[ply] = 0
+            captureCounts[ply] = 0
+        }
 
         var bestScore = -INFINITE
         var bestMove = Move.NONE
@@ -870,7 +896,7 @@ class Search(
                 continue
             }
 
-            if (quiet && !verifying) rememberQuiet(ply, move)
+            if (!verifying) rememberTried(ply, move, quiet)
 
             val singularExtension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
 
@@ -907,10 +933,8 @@ class Search(
 
             // A cutoff: this move was good enough that the rest need not be looked at, so remember
             // it for its siblings.
-            if (quiet) {
-                picker.addKiller(move)
-                if (!verifying) rewardQuiet(ply, move, depth)
-            }
+            if (quiet) picker.addKiller(move)
+            if (!verifying) rewardCutoff(ply, move, quiet, depth)
 
             break
         }
@@ -1392,36 +1416,80 @@ class Search(
             continuation.score(earlier(ply, 2), piece, move)
     }
 
-    private fun rememberQuiet(ply: Int, move: Move) {
-        val count = quietCounts[ply]
+    /** Writes down that [move], [quiet] or a capture, is about to be searched at [ply], for [rewardCutoff] to find. */
+    private fun rememberTried(ply: Int, move: Move, quiet: Boolean) {
+        val counts = if (quiet) quietCounts else captureCounts
+        val tried = if (quiet) quietsTried[ply] else capturesTried[ply]
+        val count = counts[ply]
+
         if (count < MAX_QUIETS) {
-            quietsTried[ply][count] = move.data
-            quietCounts[ply] = count + 1
+            tried[count] = move.data
+            counts[ply] = count + 1
         }
     }
 
     /**
-     * Credits the move that cut the search off, and holds the quiet moves that did not against them: anywhere, and
-     * after each of the two moves before this node.
+     * Credits the move that cut the search off, and holds the moves tried before it against them.
+     *
+     * A quiet move is credited anywhere and after each of the two moves before this node, and the quiet moves that did
+     * not cut off are held against the same way. A capture is credited in [CaptureHistory] and the captures tried
+     * before it held against there; with [captureCutoffMalus], the quiet moves tried before it are held against as
+     * they would have been had a quiet move cut off, since they were searched and found wanting either way, and before
+     * this was done a quiet move only ever lost history to another quiet move.
      */
+    private fun rewardCutoff(ply: Int, move: Move, quiet: Boolean, depth: Int) {
+        if (quiet) {
+            rewardQuiet(ply, move, depth)
+            penalizeQuiets(ply, move, depth)
+        } else if (captureCutoffMalus) {
+            penalizeQuiets(ply, move, depth)
+        }
+
+        if (captureHistory) {
+            if (!quiet) captures.reward(position.getPiece(move.from), move.to, position.victimOf(move), depth)
+            penalizeCaptures(ply, move, depth)
+        }
+    }
+
+    /** Credits a quiet [move] anywhere, and after each of the two moves before this node. */
     private fun rewardQuiet(ply: Int, move: Move, depth: Int) {
+        val piece = position.getPiece(move.from)
+
+        history.reward(position.colorToMove, move, depth)
+        continuation.reward(earlier(ply, 1), piece, move, depth)
+        continuation.reward(earlier(ply, 2), piece, move, depth)
+    }
+
+    /**
+     * Holds every quiet move tried at [ply] but [move] against: anywhere, and after the two moves before this node.
+     */
+    private fun penalizeQuiets(ply: Int, move: Move, depth: Int) {
         val color = position.colorToMove
         val previous = earlier(ply, 1)
         val beforeThat = earlier(ply, 2)
-
-        history.reward(color, move, depth)
-        continuation.reward(previous, position.getPiece(move.from), move, depth)
-        continuation.reward(beforeThat, position.getPiece(move.from), move, depth)
-
         val tried = quietsTried[ply]
 
         for (i in 0 ..< quietCounts[ply]) {
             val failed = Move(tried[i])
             if (failed == move) continue
 
+            val piece = position.getPiece(failed.from)
+
             history.penalize(color, failed, depth)
-            continuation.penalize(previous, position.getPiece(failed.from), failed, depth)
-            continuation.penalize(beforeThat, position.getPiece(failed.from), failed, depth)
+            continuation.penalize(previous, piece, failed, depth)
+            continuation.penalize(beforeThat, piece, failed, depth)
+        }
+    }
+
+    /** Holds every capture tried at [ply] but [move] against. */
+    private fun penalizeCaptures(ply: Int, move: Move, depth: Int) {
+        val tried = capturesTried[ply]
+
+        for (i in 0 ..< captureCounts[ply]) {
+            val failed = Move(tried[i])
+            if (failed == move) continue
+
+            captures.penalize(position.getPiece(failed.from), failed.to, position.victimOf(failed), depth)
         }
     }
 

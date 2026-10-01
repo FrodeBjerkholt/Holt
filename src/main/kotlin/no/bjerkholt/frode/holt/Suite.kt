@@ -312,6 +312,9 @@ class Suite(val records: List<EPD>) {
         futilityPruning: Boolean = true,
         continuationHistory: Boolean = true,
         historyReductions: Boolean = true,
+        linearHistory: Boolean = true,
+        captureHistory: Boolean = true,
+        captureCutoffMalus: Boolean = true,
         seePruning: Boolean = true,
         trackImproving: Boolean = true,
         improvingReductions: Boolean = true,
@@ -380,6 +383,9 @@ class Suite(val records: List<EPD>) {
                             futilityPruning = futilityPruning,
                             continuationHistory = continuationHistory,
                             historyReductions = historyReductions,
+                            linearHistory = linearHistory,
+                            captureHistory = captureHistory,
+                            captureCutoffMalus = captureCutoffMalus,
                             seePruning = seePruning,
                             trackImproving = trackImproving,
                             improvingReductions = improvingReductions,
@@ -584,6 +590,9 @@ fun main(args: Array<String>) {
             NO_FUTILITY_PRUNING,
             NO_CONTINUATION,
             NO_HISTORY_REDUCTIONS,
+            NO_LINEAR_HISTORY,
+            NO_CAPTURE_HISTORY,
+            NO_CAPTURE_CUTOFF_MALUS,
             NO_SEE_PRUNING,
             NO_IMPROVING,
             NO_IMPROVING_REDUCTIONS,
@@ -646,6 +655,9 @@ fun main(args: Array<String>) {
     if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
     if (args.contains(NO_CONTINUATION)) println("no continuation history")
     if (args.contains(NO_HISTORY_REDUCTIONS)) println("reductions without history")
+    if (args.contains(NO_LINEAR_HISTORY)) println("history moved by the square of the depth")
+    if (args.contains(NO_CAPTURE_HISTORY)) println("captures ordered by what they take alone")
+    if (args.contains(NO_CAPTURE_CUTOFF_MALUS)) println("quiet moves not held against after a capture cuts off")
     if (args.contains(NO_SEE_PRUNING)) println("no SEE pruning")
     if (args.contains(NO_IMPROVING)) println("pruning and reductions blind to improving")
     if (args.contains(NO_IMPROVING_REDUCTIONS)) println("reductions blind to improving")
@@ -674,6 +686,9 @@ fun main(args: Array<String>) {
             futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
             continuationHistory = !args.contains(NO_CONTINUATION),
             historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
+            linearHistory = !args.contains(NO_LINEAR_HISTORY),
+            captureHistory = !args.contains(NO_CAPTURE_HISTORY),
+            captureCutoffMalus = !args.contains(NO_CAPTURE_CUTOFF_MALUS),
             seePruning = !args.contains(NO_SEE_PRUNING),
             trackImproving = !args.contains(NO_IMPROVING),
             improvingReductions = !args.contains(NO_IMPROVING_REDUCTIONS),
@@ -742,6 +757,12 @@ private const val NO_FUTILITY_PRUNING = "nofp"
 private const val NO_CONTINUATION = "nocont"
 
 private const val NO_HISTORY_REDUCTIONS = "nohistred"
+
+private const val NO_LINEAR_HISTORY = "nolinhist"
+
+private const val NO_CAPTURE_HISTORY = "nocapthist"
+
+private const val NO_CAPTURE_CUTOFF_MALUS = "nocutmalus"
 
 private const val NO_SEE_PRUNING = "nosee"
 
