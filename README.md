@@ -38,7 +38,10 @@ terminal and talk UCI to it by hand.
 - [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), stopping after half
   as many quiet moves for a side that is not improving
 - [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), worked out in fractions of a ply:
-  less for a quiet move with a good history, and a ply more for a side that is not improving
+  less for a quiet move with a good history, and a ply more for a side that is not improving; a ply more at a node
+  expected to be cut off and a ply less on the principal variation; a late capture and a killer reduced a ply less
+  than the quiet moves around them; and a reduced move that beat alpha by a clear margin searched a ply deeper than
+  asked rather than only at its full depth
 - Pruning of captures and quiet moves that lose material, judged by
   [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
   and in the quiescence search
@@ -157,7 +160,7 @@ which is how the engine's own strength gains have been measured.
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
-  `pesto`, `written`, `wide`, `nearbest`, and more),
+  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `pesto`, `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -229,11 +232,19 @@ itself under the GPL-3.0 or later, which each of them allows:
   by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
   ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
   tuner can be pointed at are Stockfish 17.1's NNUE evaluation of each tuning position, passed through Stockfish's
-  own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
-- **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — scaling a move's time by how steady the
-  score has been from one iteration to the next, with his factors, and by the share of the last iteration's work
-  that went into the best move, follow Calvin's time management, which was read for the comparison, and
-  Stockfish's before it; no code was taken ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+  own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)). The quiet moves tried
+  before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
+  practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
+  margin it has to beat alpha by, follows Stockfish's search
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+- **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
+  a fixed amount for every ply of depth up to a cap rather than the square of the depth; the capture history, indexed
+  by the piece capturing, the square and the kind of piece taken; reducing a late move a ply more at a node expected
+  to be cut off and a ply less on the principal variation; and reducing late captures as well as late quiet moves,
+  all follow Calvin, whose search was read for the comparison; no code was taken
+  ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
+  [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
+  [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
 - **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's shape, its arithmetic in whole
   numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
   blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a

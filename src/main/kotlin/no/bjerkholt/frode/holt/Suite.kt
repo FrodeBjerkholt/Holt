@@ -321,6 +321,10 @@ class Suite(val records: List<EPD>) {
         quiescenceTable: Boolean = true,
         correctionHistory: Boolean = true,
         twofoldDraws: Boolean = true,
+        nodeKindReductions: Boolean = true,
+        captureReductions: Boolean = true,
+        killerReductions: Boolean = true,
+        deeperResearch: Boolean = true,
         iterativeReductions: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
@@ -392,6 +396,10 @@ class Suite(val records: List<EPD>) {
                             quiescenceTable = quiescenceTable,
                             correctionHistory = correctionHistory,
                             twofoldDraws = twofoldDraws,
+                            nodeKindReductions = nodeKindReductions,
+                            captureReductions = captureReductions,
+                            killerReductions = killerReductions,
+                            deeperResearch = deeperResearch,
                             iterativeReductions = iterativeReductions,
                         )
                     }
@@ -569,7 +577,9 @@ class Suite(val records: List<EPD>) {
  * `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that repeats a
  * position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without what the
  * search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main search
- * alone.
+ * alone, and `nokindred` reduces a late move the same whether the node it is played from is expected to be cut off, is
+ * on the principal variation, or is neither, `nocapred` never reduces a capture, `nokillred` reduces a killer like any
+ * other quiet move, and `nodeeper` never searches a reduced move that beat alpha deeper than asked.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
@@ -599,6 +609,10 @@ fun main(args: Array<String>) {
             NO_QUIESCENCE_TABLE,
             NO_CORRECTION_HISTORY,
             NO_TWOFOLD_DRAWS,
+            NO_NODE_KIND_REDUCTIONS,
+            NO_CAPTURE_REDUCTIONS,
+            NO_KILLER_REDUCTIONS,
+            NO_DEEPER_RESEARCH,
             NO_ITERATIVE_REDUCTIONS,
         )
     val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
@@ -664,6 +678,10 @@ fun main(args: Array<String>) {
     if (args.contains(NO_QUIESCENCE_TABLE)) println("no table in the quiescence search")
     if (args.contains(NO_CORRECTION_HISTORY)) println("the evaluation taken as it comes")
     if (args.contains(NO_TWOFOLD_DRAWS)) println("a repetition is a draw only the third time")
+    if (args.contains(NO_NODE_KIND_REDUCTIONS)) println("reductions blind to the kind of node")
+    if (args.contains(NO_CAPTURE_REDUCTIONS)) println("captures never reduced")
+    if (args.contains(NO_KILLER_REDUCTIONS)) println("killers reduced like any quiet move")
+    if (args.contains(NO_DEEPER_RESEARCH)) println("no deeper re-search")
     if (args.contains(NO_ITERATIVE_REDUCTIONS)) println("no internal iterative reductions")
     println()
 
@@ -695,6 +713,10 @@ fun main(args: Array<String>) {
             quiescenceTable = !args.contains(NO_QUIESCENCE_TABLE),
             correctionHistory = !args.contains(NO_CORRECTION_HISTORY),
             twofoldDraws = !args.contains(NO_TWOFOLD_DRAWS),
+            nodeKindReductions = !args.contains(NO_NODE_KIND_REDUCTIONS),
+            captureReductions = !args.contains(NO_CAPTURE_REDUCTIONS),
+            killerReductions = !args.contains(NO_KILLER_REDUCTIONS),
+            deeperResearch = !args.contains(NO_DEEPER_RESEARCH),
             iterativeReductions = !args.contains(NO_ITERATIVE_REDUCTIONS),
         ) {
             println(it)
@@ -775,5 +797,13 @@ private const val NO_QUIESCENCE_TABLE = "noqtt"
 private const val NO_CORRECTION_HISTORY = "nocorr"
 
 private const val NO_TWOFOLD_DRAWS = "notwofold"
+
+private const val NO_NODE_KIND_REDUCTIONS = "nokindred"
+
+private const val NO_CAPTURE_REDUCTIONS = "nocapred"
+
+private const val NO_KILLER_REDUCTIONS = "nokillred"
+
+private const val NO_DEEPER_RESEARCH = "nodeeper"
 
 private const val NO_ITERATIVE_REDUCTIONS = "noiir"

@@ -199,6 +199,25 @@ class Search(
      * called a draw. See [Chess.repeats].
      */
     private val twofoldDraws: Boolean = true,
+    /**
+     * Turning this off reduces a late move by the same amount whatever kind of node it is played from. See
+     * [searchChild] and [reductionFor].
+     */
+    private val nodeKindReductions: Boolean = true,
+    /**
+     * Turning this off searches every capture to the depth its node was asked for, however late it comes, where with
+     * it a late capture is reduced as a late quiet move is, a ply less. See [reductionFor].
+     */
+    private val captureReductions: Boolean = true,
+    /**
+     * Turning this off reduces a killer like any other late quiet move, rather than a ply less. See [reductionFor].
+     */
+    private val killerReductions: Boolean = true,
+    /**
+     * Turning this off searches a reduced move that beat alpha again at its full depth and no further, where with it
+     * one that beat alpha by a clear margin is searched a ply deeper. See [searchChild].
+     */
+    private val deeperResearch: Boolean = true,
     /** Turning this off searches a node the table has no move for as deep as any other. See [alphaBeta]. */
     private val iterativeReductions: Boolean = true,
     /**
@@ -626,7 +645,7 @@ class Search(
 
             played[0] = contextOf(move)
             position.make(move)
-            val score = searchChild(depth - 1, 1, floor, beta, searched == 0, reduction = 0)
+            val score = searchChild(depth - 1, 1, floor, beta, searched == 0, reduction = 0, cutNode = false)
             position.unmake()
 
             if (stopped) break
@@ -684,20 +703,52 @@ class Search(
      * A [reduction] searches the move shallower still. It is a guess that a move this late in a well ordered list will
      * not turn out to be best, and it costs a re-search whenever the guess is wrong.
      */
-    private fun searchChild(depth: Int, ply: Int, alpha: Int, beta: Int, first: Boolean, reduction: Int): Int {
-        if (first) return -alphaBeta(depth, ply, -beta, -alpha, allowNull = true)
+    private fun searchChild(
+        depth: Int,
+        ply: Int,
+        alpha: Int,
+        beta: Int,
+        first: Boolean,
+        reduction: Int,
+        cutNode: Boolean,
+    ): Int {
+        // What kind of node the child is expected to be follows from what its parent is, which is
+        // what [cutNode] says of the parent. The first child of a node on the principal variation
+        // is on it too. Any other child is what its parent is not: where a node is expected to be
+        // cut off, the move that does it has to be answered by moves that all fail, and where all
+        // moves are expected to fail, each is refuted by a cutoff.
+        val principal = beta - alpha > 1
+
+        if (first) return -alphaBeta(depth, ply, -beta, -alpha, allowNull = true, cutNode = !principal && !cutNode)
+
+        // The depth the move is searched to once the reduced search has been beaten: one more than
+        // asked where it was beaten clearly, since a move that does that well shallower is the
+        // likeliest to turn out best and the one worth knowing most about.
+        var full = depth
 
         if (reduction > 0) {
-            val reduced = -alphaBeta(depth - reduction, ply, -alpha - 1, -alpha, allowNull = true)
+            // A reduced search is a bet that the move fails, which is a bet on a cutoff below it.
+            val reduced = -alphaBeta(depth - reduction, ply, -alpha - 1, -alpha, allowNull = true, cutNode = true)
             if (reduced <= alpha) return reduced
+
+            if (deeperResearch && reduced > alpha + DEEPER_MARGIN + DEEPER_PER_PLY * depth) full = depth + 1
         }
 
-        val score = -alphaBeta(depth, ply, -alpha - 1, -alpha, allowNull = true)
+        val score = -alphaBeta(full, ply, -alpha - 1, -alpha, allowNull = true, cutNode = !cutNode)
 
-        return if (score in (alpha + 1) ..< beta) -alphaBeta(depth, ply, -beta, -alpha, allowNull = true) else score
+        if (score !in (alpha + 1) ..< beta) return score
+
+        return -alphaBeta(full, ply, -beta, -alpha, allowNull = true, cutNode = false)
     }
 
-    private fun alphaBeta(wanted: Int, ply: Int, originalAlpha: Int, beta: Int, allowNull: Boolean): Int {
+    private fun alphaBeta(
+        wanted: Int,
+        ply: Int,
+        originalAlpha: Int,
+        beta: Int,
+        allowNull: Boolean,
+        cutNode: Boolean,
+    ): Int {
         if (checkStopped()) return DRAW
 
         val state = position.gameState
@@ -822,7 +873,8 @@ class Search(
 
             played[ply] = ContinuationHistory.NONE
             position.makeNull()
-            val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false)
+            val score =
+                -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
             position.unmakeNull()
 
             if (stopped) return DRAW
@@ -835,7 +887,7 @@ class Search(
         // Before the move list is built, since it borrows the same picker to run through the
         // captures.
         if (!verifying) {
-            val cut = probCut(depth, ply, beta, principal, inCheck, entry)
+            val cut = probCut(depth, ply, beta, principal, inCheck, entry, cutNode)
 
             if (cut != NO_CUT) return cut
         }
@@ -898,7 +950,8 @@ class Search(
 
             if (!verifying) rememberTried(ply, move, quiet)
 
-            val singularExtension = if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal)
+            val singularExtension =
+                if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal, cutNode)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
             // which of them hardly matters. Nothing is written down, since the score came from a
@@ -909,11 +962,24 @@ class Search(
             // worth one more ply of looking, not two.
             val extension = maxOf(singularExtension, checkExtensionFor(move, checking, ply))
 
-            val reduction = reductionFor(move, ply, depth, searched, quiet, inCheck, checking, improving)
+            val reduction =
+                reductionFor(
+                    move,
+                    ply,
+                    depth,
+                    searched,
+                    quiet,
+                    picker.isKiller(move),
+                    inCheck,
+                    checking,
+                    improving,
+                    principal,
+                    cutNode,
+                )
 
             played[ply] = contextOf(move)
             position.make(move)
-            val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction)
+            val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
             position.unmake()
 
             if (stopped) return DRAW
@@ -987,6 +1053,7 @@ class Search(
         ply: Int,
         beta: Int,
         principal: Boolean,
+        cutNode: Boolean,
     ): Int {
         if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return 0
         if (!entry.present || move != entry.move) return 0
@@ -999,7 +1066,15 @@ class Search(
         val target = singularTarget(entry, depth, ply)
 
         excluded[ply] = move.data
-        val best = alphaBeta((depth - 1) / singularDepthDivisor, ply, target - 1, target, allowNull = false)
+        val best =
+            alphaBeta(
+                (depth - 1) / singularDepthDivisor,
+                ply,
+                target - 1,
+                target,
+                allowNull = false,
+                cutNode = cutNode,
+            )
         excluded[ply] = Move.NONE.data
 
         // An answer from a search that gave up says nothing about anything.
@@ -1160,6 +1235,7 @@ class Search(
         principal: Boolean,
         inCheck: Boolean,
         entry: TranspositionEntry,
+        cutNode: Boolean,
     ): Int {
         if (!pruning || !probCut || principal || inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
@@ -1187,7 +1263,15 @@ class Search(
             var score = -quiescence(ply + 1, -target, -target + 1)
 
             if (score >= target) {
-                score = -alphaBeta(depth - PROB_CUT_REDUCTION, ply + 1, -target, -target + 1, allowNull = true)
+                score =
+                    -alphaBeta(
+                        depth - PROB_CUT_REDUCTION,
+                        ply + 1,
+                        -target,
+                        -target + 1,
+                        allowNull = true,
+                        cutNode = !cutNode,
+                    )
             }
 
             position.unmake()
@@ -1387,20 +1471,33 @@ class Search(
         depth: Int,
         searched: Int,
         quiet: Boolean,
+        killer: Boolean,
         inCheck: Boolean,
         checking: Boolean,
         improving: Boolean,
+        principal: Boolean,
+        cutNode: Boolean,
     ): Int {
-        if (!pruning || !quiet || inCheck || checking) return 0
+        if (!pruning || inCheck || checking) return 0
+        if (!quiet && !captureReductions) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
+
+        // A capture has paid for its place by what it takes and a killer by cutting a sibling
+        // off, and either is likelier than the quiet moves around it to turn out best, so each is
+        // reduced a ply less. A capture is reduced by its own history as a quiet move is by its.
+        val kind = if (!quiet) -1 else if (killerReductions && killer) -1 else 0
 
         return lateMoveReduction(
             depth,
             searched,
-            history = if (historyReductions) quietHistory(move, ply) else 0,
+            history = if (!historyReductions) 0 else if (quiet) quietHistory(move, ply) else captureHistoryOf(move),
             // Where the search is not to tell the two apart, every side is reduced as one that is
             // improving, which is as it was before anything asked.
             improving = improving || !trackImproving || !improvingReductions,
+            // A node expected to be cut off only needs one move to do it, and the late ones are the
+            // least likely to be that move, so they lose a ply more. On the principal variation the
+            // answer is wanted exactly and a late move is given a ply back.
+            plies = kind + (if (!nodeKindReductions) 0 else (if (cutNode) 1 else 0) - (if (principal) 1 else 0)),
         )
     }
 
@@ -1408,6 +1505,13 @@ class Search(
      * What the history tables make of a quiet [move] at [ply], added up: how it has done anywhere, and after each of
      * the two moves before it. The same sum the move picker orders the quiet moves by.
      */
+    /**
+     * What the capture history makes of a capture, which the move picker orders the captures by as well. Nought where
+     * the search keeps no such table, since nothing is ever written to it then.
+     */
+    private fun captureHistoryOf(move: Move): Int =
+        captures.score(position.getPiece(move.from), move.to, position.victimOf(move))
+
     private fun quietHistory(move: Move, ply: Int): Int {
         val piece = position.getPiece(move.from)
 
@@ -1596,6 +1700,13 @@ class Search(
         const val LATE_MOVE_MIN_DEPTH = 3
         const val LATE_MOVE_MIN_MOVES = 3
 
+        /**
+         * How far above alpha a reduced search has to land, over [DEEPER_PER_PLY] for every ply left, before the move
+         * is searched a ply deeper than asked. Stockfish's figures, not yet tuned here. See [searchChild].
+         */
+        const val DEEPER_MARGIN = 40
+        const val DEEPER_PER_PLY = 2
+
         /** Depth below which asking whether a move stands alone costs more than the answer is worth. */
         const val SINGULAR_MIN_DEPTH = 6
 
@@ -1727,15 +1838,26 @@ class Search(
          * move pruning gives it fewer moves: a position getting no better is less likely to be turned round by a quiet
          * move from late in the list. The ply goes in before the rounding, alongside the history.
          *
+         * [plies] more are taken off, or put back where it is below nought, for the kind of node the move is played
+         * from. See [reductionFor].
+         *
          * Never below nothing, and never so deep that the move lands in the quiescence search, which would skip the
          * rest of the depth rather than shorten it.
          */
-        fun lateMoveReduction(depth: Int, searched: Int, history: Int, improving: Boolean = true): Int {
+        fun lateMoveReduction(
+            depth: Int,
+            searched: Int,
+            history: Int,
+            improving: Boolean = true,
+            plies: Int = 0,
+        ): Int {
             if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
             val scaled =
                 REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)] -
-                    history * REDUCTION_SCALE / HISTORY_PER_PLY + (if (improving) 0 else REDUCTION_SCALE)
+                    history * REDUCTION_SCALE / HISTORY_PER_PLY +
+                    (if (improving) 0 else REDUCTION_SCALE) +
+                    plies * REDUCTION_SCALE
 
             return (scaled / REDUCTION_SCALE).coerceIn(0, depth - 2)
         }

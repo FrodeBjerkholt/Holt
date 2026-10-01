@@ -1092,3 +1092,119 @@ internal class CaptureCutoffMalusTest :
             result.score shouldEqual Search.MATE - 1
         }
     })
+
+internal class NodeKindReductionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, nodeKindReductions: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, nodeKindReductions = nodeKindReductions).search(depth)
+        }
+
+        test("a ply more comes off where a cutoff is expected, and a ply goes back on the principal variation") {
+            val plain = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
+
+            Search.lateMoveReduction(depth = 12, searched = 20, history = 0, plies = 1) shouldEqual plain + 1
+            Search.lateMoveReduction(depth = 12, searched = 20, history = 0, plies = -1) shouldEqual plain - 1
+        }
+
+        test("telling the kinds of node apart changes the search") {
+            fun nodes(nodeKindReductions: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, nodeKindReductions)
+            }
+
+            nodes(nodeKindReductions = true) shouldNotEqual nodes(nodeKindReductions = false)
+        }
+
+        test("a mate is still found through it, and scored from the root") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, nodeKindReductions = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material is still seen") {
+            // The bishop on d5 can be taken for nothing, by the pawn or by the knight.
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, nodeKindReductions = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })
+
+internal class CaptureReductionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, captureReductions: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, captureReductions = captureReductions).search(depth)
+        }
+
+        test("reducing the late captures changes the search") {
+            fun nodes(captureReductions: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, captureReductions)
+            }
+
+            nodes(captureReductions = true) shouldNotEqual nodes(captureReductions = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureReductions = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material at the end of a line of captures is still seen") {
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, captureReductions = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })
+
+internal class KillerReductionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, killerReductions: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, killerReductions = killerReductions).search(depth)
+        }
+
+        test("reducing a killer a ply less changes the search") {
+            fun nodes(killerReductions: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, killerReductions) }
+
+            nodes(killerReductions = true) shouldNotEqual nodes(killerReductions = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, killerReductions = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class DeeperResearchTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, deeperResearch: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, deeperResearch = deeperResearch).search(depth)
+        }
+
+        test("searching a reduced move that beat alpha clearly a ply deeper changes the search") {
+            fun nodes(deeperResearch: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, deeperResearch) }
+
+            nodes(deeperResearch = true) shouldNotEqual nodes(deeperResearch = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, deeperResearch = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })

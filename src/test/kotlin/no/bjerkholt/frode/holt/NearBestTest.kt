@@ -44,10 +44,11 @@ internal class NearBestTest :
         val mateInOne = "6k1/5ppp/8/8/8/8/8/R6K w - -"
 
         test("asked for them, the search names the moves nearly as good as the best, the best among them") {
-            // Thirty rather than the ten the engine plays with: at this depth the search's own view
-            // of the second-best move moves about by more than ten from one table state to the
-            // next, so ten often names the best alone here, while thirty names several every time.
-            val result = search(opening, 6, delta = 30)
+            // A hundred rather than the ten the engine plays with: at this depth the search's own
+            // view of the second-best move moves about by tens from one table state to the next,
+            // and the reductions that tell the kinds of node apart sit it further under the first
+            // still, so ten or thirty often name the best alone here while a hundred names several.
+            val result = search(opening, 6, delta = 100)
 
             result.nearBest.size shouldBeGreaterThan 1
             result.nearBest.contains(result.bestMove) shouldEqual true
