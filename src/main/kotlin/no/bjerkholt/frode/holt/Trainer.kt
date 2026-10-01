@@ -35,6 +35,9 @@ import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
+import jdk.incubator.vector.FloatVector
+import jdk.incubator.vector.VectorOperators
+import jdk.incubator.vector.VectorSpecies
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -654,10 +657,14 @@ class Trainer(
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
-                    for (i in 0 ..< hidden) own[i] += featureWeights[ownRow + i]
-                    for (i in 0 ..< hidden) other[i] += featureWeights[otherRow + i]
+                    addRow(own, featureWeights, ownRow)
+                    addRow(other, featureWeights, otherRow)
                 }
 
+                // The one sum that runs across the width, left one number at a time so that it
+                // adds up in the order it always did: a vector of running totals would give
+                // another last bit, and another network. It is two rows' worth of work against the
+                // seventy or so the rest comes to.
                 var output = outputBias[0]
 
                 for (i in 0 ..< hidden) {
@@ -685,40 +692,122 @@ class Trainer(
 
                 slopes[3][0] += slope
 
-                for (i in 0 ..< hidden) {
-                    val clamped = own[i].coerceIn(0f, 1f)
-                    outputSlopes[i] += slope * clamped * clamped
+                slopesOf(own, 0, slope, ownSlope, outputSlopes)
+                slopesOf(other, hidden, slope, otherSlope, outputSlopes)
 
-                    // The clamp passes nothing on outside nought and one, and the square twice the
-                    // value inside.
-                    ownSlope[i] = if (own[i] > 0f && own[i] < 1f) slope * outputWeights[i] * 2 * clamped else 0f
-                }
-
-                for (i in 0 ..< hidden) {
-                    val clamped = other[i].coerceIn(0f, 1f)
-                    outputSlopes[hidden + i] += slope * clamped * clamped
-
-                    otherSlope[i] =
-                        if (other[i] > 0f && other[i] < 1f) slope * outputWeights[hidden + i] * 2 * clamped else 0f
-                }
-
-                for (i in 0 ..< hidden) biasSlopes[i] += ownSlope[i] + otherSlope[i]
+                addRows(biasSlopes, ownSlope, otherSlope)
 
                 for (p in 0 ..< count) {
                     val feature = switches[p]
                     val ownRow = feature * hidden
                     val otherRow = Network.mirrored(feature) * hidden
 
-                    for (i in 0 ..< hidden) featureSlopes[ownRow + i] += ownSlope[i]
-                    for (i in 0 ..< hidden) featureSlopes[otherRow + i] += otherSlope[i]
+                    addInto(featureSlopes, ownRow, ownSlope)
+                    addInto(featureSlopes, otherRow, otherSlope)
                 }
             }
 
             return error
         }
+
+        /**
+         * The slopes of one side's sums from [at] in the weights: what the output's slope [slope] makes of each sum
+         * through the clamp and the square, into [into], and each clamped sum squared, weighed by the slope, added to
+         * the output weights' slopes in [outputSlopes]. The clamp passes nothing on outside nought and one, and the
+         * square twice the value inside.
+         *
+         * A vector at a time, which gives the same numbers as one at a time: each lane does one sum's arithmetic in
+         * the order it was written, and nothing is added across the lanes. So does every loop here but the output's.
+         */
+        private fun slopesOf(sums: FloatArray, at: Int, slope: Float, into: FloatArray, outputSlopes: FloatArray) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                val sum = FloatVector.fromArray(LANES, sums, i)
+                val clamped = sum.max(0f).min(1f)
+                val weights = FloatVector.fromArray(LANES, outputWeights, at + i)
+                val inside = sum.compare(VectorOperators.GT, 0f).and(sum.compare(VectorOperators.LT, 1f))
+
+                FloatVector.fromArray(LANES, outputSlopes, at + i)
+                    .add(clamped.mul(slope).mul(clamped))
+                    .intoArray(outputSlopes, at + i)
+                weights.mul(slope).mul(2f).mul(clamped).blend(0f, inside.not()).intoArray(into, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                val clamped = sums[i].coerceIn(0f, 1f)
+                outputSlopes[at + i] += slope * clamped * clamped
+                into[i] = if (sums[i] > 0f && sums[i] < 1f) slope * outputWeights[at + i] * 2 * clamped else 0f
+                i++
+            }
+        }
+
+        /** Adds the row beginning at [row] of [weights] into [sums]: `sums[i] += weights[row + i]`. */
+        private fun addRow(sums: FloatArray, weights: FloatArray, row: Int) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                FloatVector.fromArray(LANES, sums, i)
+                    .add(FloatVector.fromArray(LANES, weights, row + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] += weights[row + i]
+                i++
+            }
+        }
+
+        /** Adds [values] into the row beginning at [row] of [rows]: `rows[row + i] += values[i]`. */
+        private fun addInto(rows: FloatArray, row: Int, values: FloatArray) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                FloatVector.fromArray(LANES, rows, row + i)
+                    .add(FloatVector.fromArray(LANES, values, i))
+                    .intoArray(rows, row + i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                rows[row + i] += values[i]
+                i++
+            }
+        }
+
+        /** Adds two rows into a third: `sums[i] += first[i] + second[i]`, the two added first as they were. */
+        private fun addRows(sums: FloatArray, first: FloatArray, second: FloatArray) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                FloatVector.fromArray(LANES, sums, i)
+                    .add(FloatVector.fromArray(LANES, first, i).add(FloatVector.fromArray(LANES, second, i)))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] += first[i] + second[i]
+                i++
+            }
+        }
     }
 
     companion object {
+        /**
+         * How many of a row's numbers one vector instruction handles: eight where vectors are 256 bits wide. The
+         * teaching had been plain loops over the rows, in the belief that the virtual machine would turn them into
+         * vector instructions by itself, and a profile said it did not: the four row loops, adding the rows of the
+         * switches into the sums and the slopes back into the rows, took three quarters of the time at scalar speed.
+         */
+        private val LANES: VectorSpecies<Float> = FloatVector.SPECIES_PREFERRED
+
         /** How much of what is taught is how the game ended, the rest being what the search said. */
         const val RESULT_SHARE = 0.5f
 
