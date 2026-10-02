@@ -320,6 +320,10 @@ class Suite(val records: List<EPD>) {
         improvingReductions: Boolean = true,
         quiescenceTable: Boolean = true,
         correctionHistory: Boolean = true,
+        tableEval: Boolean = true,
+        tableScoreEval: Boolean = true,
+        nonPawnCorrection: Boolean = true,
+        continuationCorrection: Boolean = true,
         twofoldDraws: Boolean = true,
         nodeKindReductions: Boolean = true,
         captureReductions: Boolean = true,
@@ -399,6 +403,10 @@ class Suite(val records: List<EPD>) {
                             improvingReductions = improvingReductions,
                             quiescenceTable = quiescenceTable,
                             correctionHistory = correctionHistory,
+                            tableEval = tableEval,
+                            tableScoreEval = tableScoreEval,
+                            nonPawnCorrection = nonPawnCorrection,
+                            continuationCorrection = continuationCorrection,
                             twofoldDraws = twofoldDraws,
                             nodeKindReductions = nodeKindReductions,
                             captureReductions = captureReductions,
@@ -464,7 +472,10 @@ class Suite(val records: List<EPD>) {
          * alone. Four words bear on the clock alone and so change nothing in a run to a depth or a node count:
          * `noeffort` aims at the same time whatever share of the work the best move took, `noscorestab` whatever the
          * score has been doing, `nopartial` throws an interrupted iteration away whole, and `noonemove` searches a
-         * position with one legal move for as long as any other.
+         * position with one legal move for as long as any other. `notteval` works the evaluation out afresh at every
+         * node rather than reading the table's copy, `nottscore` has the pruning judge by the evaluation alone rather
+         * than the table's score, and `nonpcorr` and `nocontcorr` leave out the correction tables filed by the pieces
+         * besides the pawns and by the move just played.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -619,6 +630,10 @@ fun main(args: Array<String>) {
             NO_IMPROVING_REDUCTIONS,
             NO_QUIESCENCE_TABLE,
             NO_CORRECTION_HISTORY,
+            NO_TABLE_EVAL,
+            NO_TABLE_SCORE_EVAL,
+            NO_NON_PAWN_CORRECTION,
+            NO_CONTINUATION_CORRECTION,
             NO_TWOFOLD_DRAWS,
             NO_NODE_KIND_REDUCTIONS,
             NO_CAPTURE_REDUCTIONS,
@@ -692,6 +707,10 @@ fun main(args: Array<String>) {
     if (args.contains(NO_IMPROVING_REDUCTIONS)) println("reductions blind to improving")
     if (args.contains(NO_QUIESCENCE_TABLE)) println("no table in the quiescence search")
     if (args.contains(NO_CORRECTION_HISTORY)) println("the evaluation taken as it comes")
+    if (args.contains(NO_TABLE_EVAL)) println("the evaluation worked out afresh at every node")
+    if (args.contains(NO_TABLE_SCORE_EVAL)) println("the pruning judging by the evaluation alone")
+    if (args.contains(NO_NON_PAWN_CORRECTION)) println("no correction by the pieces besides the pawns")
+    if (args.contains(NO_CONTINUATION_CORRECTION)) println("no correction by the move just played")
     if (args.contains(NO_TWOFOLD_DRAWS)) println("a repetition is a draw only the third time")
     if (args.contains(NO_NODE_KIND_REDUCTIONS)) println("reductions blind to the kind of node")
     if (args.contains(NO_CAPTURE_REDUCTIONS)) println("captures never reduced")
@@ -731,6 +750,10 @@ fun main(args: Array<String>) {
             improvingReductions = !args.contains(NO_IMPROVING_REDUCTIONS),
             quiescenceTable = !args.contains(NO_QUIESCENCE_TABLE),
             correctionHistory = !args.contains(NO_CORRECTION_HISTORY),
+            tableEval = !args.contains(NO_TABLE_EVAL),
+            tableScoreEval = !args.contains(NO_TABLE_SCORE_EVAL),
+            nonPawnCorrection = !args.contains(NO_NON_PAWN_CORRECTION),
+            continuationCorrection = !args.contains(NO_CONTINUATION_CORRECTION),
             twofoldDraws = !args.contains(NO_TWOFOLD_DRAWS),
             nodeKindReductions = !args.contains(NO_NODE_KIND_REDUCTIONS),
             captureReductions = !args.contains(NO_CAPTURE_REDUCTIONS),
@@ -818,6 +841,14 @@ private const val NO_IMPROVING_REDUCTIONS = "noimpred"
 private const val NO_QUIESCENCE_TABLE = "noqtt"
 
 private const val NO_CORRECTION_HISTORY = "nocorr"
+
+private const val NO_TABLE_EVAL = "notteval"
+
+private const val NO_TABLE_SCORE_EVAL = "nottscore"
+
+private const val NO_NON_PAWN_CORRECTION = "nonpcorr"
+
+private const val NO_CONTINUATION_CORRECTION = "nocontcorr"
 
 private const val NO_TWOFOLD_DRAWS = "notwofold"
 

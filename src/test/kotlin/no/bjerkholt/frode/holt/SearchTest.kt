@@ -1315,3 +1315,102 @@ internal class OneMoveShortcutTest :
             Search(chess).search(6).depth shouldEqual 6
         }
     })
+
+internal class TableEvalTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, tableEval: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, tableEval = tableEval).search(depth)
+        }
+
+        test("reading the evaluation from the table is the same search as working it out afresh") {
+            // The network gives one number for a position however it is reached, so the table's
+            // copy
+            // of it changes nothing but the time: what is asserted is that nothing else changed.
+            fun nodes(tableEval: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, tableEval) }
+
+            nodes(tableEval = true) shouldEqual nodes(tableEval = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, tableEval = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class TableScoreEvalTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, tableScoreEval: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, tableScoreEval = tableScoreEval).search(depth)
+        }
+
+        test("letting the table's score stand in for the evaluation changes the search") {
+            fun nodes(tableScoreEval: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, tableScoreEval) }
+
+            nodes(tableScoreEval = true) shouldNotEqual nodes(tableScoreEval = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, tableScoreEval = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class NonPawnCorrectionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, nonPawnCorrection: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, nonPawnCorrection = nonPawnCorrection).search(depth)
+        }
+
+        test("correcting the evaluation by what each side has besides its pawns changes the search") {
+            fun nodes(nonPawnCorrection: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, nonPawnCorrection)
+            }
+
+            nodes(nonPawnCorrection = true) shouldNotEqual nodes(nonPawnCorrection = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, nonPawnCorrection = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class ContinuationCorrectionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, continuationCorrection: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, continuationCorrection = continuationCorrection).search(depth)
+        }
+
+        test("correcting the evaluation by the move just played changes the search") {
+            fun nodes(continuationCorrection: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, continuationCorrection)
+            }
+
+            nodes(continuationCorrection = true) shouldNotEqual nodes(continuationCorrection = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, continuationCorrection = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })

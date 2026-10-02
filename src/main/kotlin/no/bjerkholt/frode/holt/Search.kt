@@ -209,6 +209,27 @@ class Search(
      */
     private val correctionHistory: Boolean = true,
     /**
+     * Turning this off has every node work its evaluation out afresh, where with it a node whose position the table
+     * holds reads the evaluation written there instead. The search is the same search either way; what it saves is the
+     * asking of the network. See [rawEvaluation].
+     */
+    private val tableEval: Boolean = true,
+    /**
+     * Turning this off has the pruning judge a node by its evaluation alone, where with it the score the table holds
+     * for the position stands in for the evaluation wherever its bound says it is the better guess. See [refined].
+     */
+    private val tableScoreEval: Boolean = true,
+    /**
+     * Turning this off files what the search learns about the evaluation under the pawns alone, where with it the
+     * pieces each side has besides its pawns get a table each as well. See [CorrectionHistory].
+     */
+    private val nonPawnCorrection: Boolean = true,
+    /**
+     * Turning this off leaves out the table that files what the search learns about the evaluation under the move just
+     * played. See [CorrectionHistory].
+     */
+    private val continuationCorrection: Boolean = true,
+    /**
      * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
      * called a draw. See [Chess.repeats].
      */
@@ -267,6 +288,9 @@ class Search(
     private val continuation = ContinuationHistory(linearHistory)
     private val captures = CaptureHistory(linearHistory)
     private val corrections = CorrectionHistory()
+    private val whiteNonPawnCorrections = CorrectionHistory()
+    private val blackNonPawnCorrections = CorrectionHistory()
+    private val continuationCorrections = CorrectionHistory()
 
     /** The pickers order the captures by their history only where the search keeps one. */
     private val pickerCaptures = if (captureHistory) captures else null
@@ -535,10 +559,74 @@ class Search(
     private fun evaluate(): Int =
         if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
 
-    /** The evaluation with what the search has learnt about these pawns added. See [CorrectionHistory]. */
-    private fun correctedEvaluation(): Int =
-        if (correctionHistory) evaluate() + corrections.correction(position.colorToMove, position.pawnKey)
+    /**
+     * The evaluation of the position as the network gives it, read from [entry] where the table wrote it down on an
+     * earlier visit and worked out afresh where not. The same number either way, since the network is the same, which
+     * is what lets the table's copy stand in for the asking.
+     */
+    private fun rawEvaluation(entry: TranspositionEntry): Int =
+        if (tableEval && entry.present && entry.staticEval != TranspositionEntry.NO_EVAL) entry.staticEval
         else evaluate()
+
+    /**
+     * What the search has learnt the evaluation to be out by in positions like this one, added up over the tables it
+     * keeps: by the pawns, by what each side has besides its pawns, and by the move just played at [ply]. See
+     * [CorrectionHistory].
+     */
+    private fun correctionAt(ply: Int): Int {
+        if (!correctionHistory) return 0
+
+        val color = position.colorToMove
+        var total = corrections.correction(color, position.pawnKey)
+
+        if (nonPawnCorrection) {
+            total += whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey)
+            total += blackNonPawnCorrections.correction(color, position.blackNonPawnKey)
+        }
+
+        if (continuationCorrection) {
+            val previous = earlier(ply, 1)
+            if (previous != ContinuationHistory.NONE)
+                total += continuationCorrections.correction(color, previous.toLong())
+        }
+
+        return total
+    }
+
+    /** Teaches every correction table kept what the node at [ply] found the evaluation to be out by. */
+    private fun correct(ply: Int, depth: Int, difference: Int) {
+        val color = position.colorToMove
+        corrections.update(color, position.pawnKey, depth, difference)
+
+        if (nonPawnCorrection) {
+            whiteNonPawnCorrections.update(color, position.whiteNonPawnKey, depth, difference)
+            blackNonPawnCorrections.update(color, position.blackNonPawnKey, depth, difference)
+        }
+
+        if (continuationCorrection) {
+            val previous = earlier(ply, 1)
+            if (previous != ContinuationHistory.NONE)
+                continuationCorrections.update(color, previous.toLong(), depth, difference)
+        }
+    }
+
+    /**
+     * The evaluation the pruning is to judge a node by: the score the table holds for the position, where its bound
+     * says that is the better guess, since a score is what a search found and an evaluation only what the network
+     * guessed; else [staticEval] as it stands.
+     */
+    private fun refined(entry: TranspositionEntry, staticEval: Int): Int {
+        if (!tableScoreEval || !entry.present || isDecisive(entry.score)) return staticEval
+
+        val better =
+            when (entry.bound) {
+                Bound.EXACT -> true
+                Bound.LOWER -> entry.score > staticEval
+                else -> entry.score < staticEval
+            }
+
+        return if (better) entry.score else staticEval
+    }
 
     private fun terminalOrEvaluated(): Int {
         val state = position.gameState
@@ -947,16 +1035,21 @@ class Search(
         // asking whether a move stands alone is on the same board as the node that asks it, and
         // leaves what that node wrote down where it is.
         val evaluated = pruning && !inCheck && !verifying && (!principal || trackImproving || correctionHistory)
-        val staticEval = if (evaluated) correctedEvaluation() else 0
+        val rawEval = if (evaluated) rawEvaluation(entry) else TranspositionEntry.NO_EVAL
+        val staticEval = if (evaluated) rawEval + correctionAt(ply) else 0
+
+        // What the shortcuts below judge the node by. The improving stack and the correction keep
+        // the evaluation itself, since both measure the evaluation and not the table.
+        val eval = if (evaluated) refined(entry, staticEval) else 0
 
         if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
 
         // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
 
-        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, staticEval, improving)) return staticEval
+        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
 
-        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, staticEval)) {
+        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, eval)) {
             val reduction = NULL_MOVE_REDUCTION + depth / 6
 
             played[ply] = ContinuationHistory.NONE
@@ -995,7 +1088,7 @@ class Search(
         val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying, improving)
 
         // The most a quiet move can be hoped to bring this node. See [futilityValue].
-        val futility = futilityValue(depth, alpha, principal, inCheck, verifying, staticEval)
+        val futility = futilityValue(depth, alpha, principal, inCheck, verifying, eval)
 
         // Whether a move giving material away may be passed over here. See [givesTooMuchAway].
         val exchangesPruned = seePruningAllowed(depth, principal, inCheck, verifying)
@@ -1116,10 +1209,10 @@ class Search(
                 !(bound == Bound.LOWER && bestScore <= staticEval) &&
                 !(bound == Bound.UPPER && bestScore >= staticEval)
         ) {
-            corrections.update(position.colorToMove, position.pawnKey, depth, bestScore - staticEval)
+            correct(ply, depth, bestScore - staticEval)
         }
 
-        if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal)
+        if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal, rawEval)
 
         return bestScore
     }
@@ -1248,12 +1341,16 @@ class Search(
         val inCheck = position.checkers.isNotEmpty()
         var bestScore = -INFINITE
         var bestMove = Move.NONE
+        var rawEval = TranspositionEntry.NO_EVAL
 
         if (!inCheck) {
-            bestScore = correctedEvaluation()
+            rawEval = rawEvaluation(entry)
+            bestScore = rawEval + correctionAt(ply)
 
             if (bestScore >= beta) {
-                if (quiescenceTable) table.store(key, Move.NONE, scoreToTable(bestScore, ply), 0, Bound.LOWER)
+                if (quiescenceTable) {
+                    table.store(key, Move.NONE, scoreToTable(bestScore, ply), 0, Bound.LOWER, staticEval = rawEval)
+                }
 
                 return bestScore
             }
@@ -1295,7 +1392,7 @@ class Search(
                     else -> Bound.UPPER
                 }
 
-            table.store(key, bestMove, scoreToTable(bestScore, ply), 0, bound)
+            table.store(key, bestMove, scoreToTable(bestScore, ply), 0, bound, staticEval = rawEval)
         }
 
         return bestScore

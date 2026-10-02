@@ -72,6 +72,13 @@ value class TranspositionEntry(val data: Long) {
     inline val bound: Bound
         inline get() = Bound(((data ushr BOUND_SHIFT) and 0b11).toInt())
 
+    /** The static evaluation stored with the entry, or [NO_EVAL] where the node that wrote it had none. */
+    inline val staticEval: Int
+        inline get() {
+            val raw = ((data ushr EVAL_SHIFT) and EVAL_MASK).toInt()
+            return if (raw == 0) NO_EVAL else raw - EVAL_OFFSET
+        }
+
     inline val generation: Int
         inline get() = ((data ushr GENERATION_SHIFT) and GENERATION_MASK.toLong()).toInt()
 
@@ -98,6 +105,18 @@ value class TranspositionEntry(val data: Long) {
         const val GENERATION_MASK = 0b111111
         const val PRINCIPAL_BIT = 1L shl 48
 
+        /**
+         * The static evaluation of the position, in the fifteen bits above the principal bit, kept as a count from
+         * [EVAL_OFFSET] so that nought can mean none: an evaluation is a few pawns either way and never near the edge,
+         * so the field holds every one the network gives.
+         */
+        const val EVAL_SHIFT = 49
+        const val EVAL_OFFSET = 16384
+        const val EVAL_MASK = 0x7FFFL
+
+        /** What [staticEval] answers where none was stored. */
+        const val NO_EVAL = Int.MIN_VALUE
+
         fun of(
             move: Move,
             score: Int,
@@ -105,9 +124,14 @@ value class TranspositionEntry(val data: Long) {
             bound: Bound,
             generation: Int,
             principal: Boolean = false,
+            staticEval: Int = NO_EVAL,
         ): TranspositionEntry =
             TranspositionEntry(
                 move.data.toLong() or
+                    (if (staticEval == NO_EVAL) 0L
+                    else
+                        (staticEval.coerceIn(1 - EVAL_OFFSET, EVAL_OFFSET - 1) + EVAL_OFFSET).toLong() shl
+                            EVAL_SHIFT) or
                     ((score.toLong() and 0xFFFF) shl SCORE_SHIFT) or
                     ((depth.toLong() and 0xFF) shl DEPTH_SHIFT) or
                     (bound.id.toLong() shl BOUND_SHIFT) or
@@ -222,7 +246,15 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * slot halfway through this is told the position is not there. It is worth being exact about what that buys: not
      * that the table never loses a result to a race, but that it never hands one position another position's score.
      */
-    fun store(key: Long, move: Move, score: Int, depth: Int, bound: Bound, principal: Boolean = false) {
+    fun store(
+        key: Long,
+        move: Move,
+        score: Int,
+        depth: Int,
+        bound: Bound,
+        principal: Boolean = false,
+        staticEval: Int = TranspositionEntry.NO_EVAL,
+    ) {
         var index = slotHolding(key)
         val samePosition = index >= 0
 
@@ -240,7 +272,10 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         // down a line that is not the principal variation cannot leave it unprotected.
         val onPrincipal = principal || (samePosition && stored.principal && stored.generation == generation)
 
-        val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal).data
+        // Nor should one that had no evaluation to offer throw away the one already known.
+        val eval = if (staticEval == TranspositionEntry.NO_EVAL && samePosition) stored.staticEval else staticEval
+
+        val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal, eval).data
 
         keys[index] = key xor fresh
         entries[index] = fresh

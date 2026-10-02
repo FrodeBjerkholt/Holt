@@ -43,6 +43,18 @@ object PawnKey {
 }
 
 /**
+ * A key for the pieces of one colour that are not pawns, kept the way [PawnKey] is and from the same random numbers,
+ * so that what the search learns about an evaluation can be filed under what a side has besides its pawns. See
+ * [CorrectionHistory].
+ */
+object NonPawnKey {
+
+    private val RANDOM = LongArray(768) { index -> if (index / 64 >= 2) Polyglot.RANDOM_PIECE[index] else 0L }
+
+    fun toggle(key: Long, piece: Piece, square: Square): Long = key xor RANDOM[piece.index * 64 + square.index]
+}
+
+/**
  * What the pawns alone are worth, remembered by pawn structure so it is worked out once rather than at every leaf.
  *
  * Holds four things, and the split between them matters. The score is what the pawns come to on their own account. The

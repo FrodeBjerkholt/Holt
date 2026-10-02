@@ -125,6 +125,28 @@ internal class BoardTest :
             board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
         }
 
+        test("each side's pieces besides its pawns have a key of their own, which the pawns leave alone") {
+            val board = DefaultBoard()
+
+            board.whiteNonPawnKey shouldEqual 0L
+            board.blackNonPawnKey shouldEqual 0L
+
+            board.placePiece(Piece.WHITE_PAWN, e4)
+            board.whiteNonPawnKey shouldEqual 0L
+
+            board.placePiece(Piece.WHITE_KNIGHT, c3)
+            board.whiteNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.WHITE_KNIGHT, c3)
+            board.blackNonPawnKey shouldEqual 0L
+
+            board.placePiece(Piece.BLACK_KING, e8)
+            board.blackNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.BLACK_KING, e8)
+            board.whiteNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.WHITE_KNIGHT, c3)
+
+            board.removePiece(Piece.WHITE_KNIGHT, c3)
+            board.whiteNonPawnKey shouldEqual 0L
+            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+        }
+
         test("the sums over the boards are added up when asked, not as the pieces come and go") {
             val board = DefaultBoard()
             board[e1] = Piece.WHITE_KING

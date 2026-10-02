@@ -25,7 +25,9 @@ terminal and talk UCI to it by hand.
   capture that was best is tried first
 - A shared [transposition table](https://www.chessprogramming.org/Transposition_Table) with lockless synchronization
   for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
-  entries
+  entries. An entry carries the position's static evaluation as well, so a node the table knows is spared asking the
+  network, and where the entry's bound says its score is the better guess, the score stands in for the evaluation in
+  the pruning decisions
 - [Null-move pruning](https://www.chessprogramming.org/Null_Move_Pruning)
 - [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions): a node the
   transposition table has no move for is searched a ply shallower, and leaves one there for the next visit
@@ -34,7 +36,8 @@ terminal and talk UCI to it by hand.
 - [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
 - [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History): what the search
   has found the evaluation to be out by, in positions with the same pawns and the same side to move, is added to
-  it before anything is pruned on its word
+  it before anything is pruned on its word; three more tables file the same by what white has besides its pawns, by
+  what black has, and by the move just played
 - [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), stopping after half
   as many quiet moves for a side that is not improving
 - [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), worked out in fractions of a ply:
@@ -163,8 +166,8 @@ which is how the engine's own strength gains have been measured.
   Dann Corbit's Silent But Deadly (SBD) suite
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
-  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `pesto`,
-  `written`, `wide`, `nearbest`, and more),
+  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
+  `nottscore`, `nonpcorr`, `nocontcorr`, `pesto`, `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -239,15 +242,18 @@ itself under the GPL-3.0 or later, which each of them allows:
   own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)). The quiet moves tried
   before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
   practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
-  margin it has to beat alpha by, follows Stockfish's search
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+  margin it has to beat alpha by, follows Stockfish's search, as do keeping the static evaluation in the
+  transposition table and letting the table's score stand in for it where its bound allows
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
+  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)).
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
   a fixed amount for every ply of depth up to a cap rather than the square of the depth; the capture history, indexed
   by the piece capturing, the square and the kind of piece taken; reducing a late move a ply more at a node expected
-  to be cut off and a ply less on the principal variation; reducing late captures as well as late quiet moves; and
+  to be cut off and a ply less on the principal variation; reducing late captures as well as late quiet moves;
   scaling a move's time by how steady the score has been from one iteration to the next, with his factors, and by
-  the share of the last iteration's work that went into the best move, all follow Calvin, whose search and time
-  management were read for the comparison, and Stockfish's before it for the share; no code was taken
+  the share of the last iteration's work that went into the best move; and the correction tables filed by what each
+  side has besides its pawns and by the move just played, all follow Calvin, whose search and time management were
+  read for the comparison, and Stockfish's before it for the share; no code was taken
   ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
   [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
   [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).

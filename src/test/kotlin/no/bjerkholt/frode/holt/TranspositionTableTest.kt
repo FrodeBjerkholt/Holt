@@ -48,6 +48,33 @@ internal class TranspositionEntryTest :
             entry.present shouldEqual true
         }
 
+        test("an entry carries the static evaluation it was given, or says it has none") {
+            val move = Move(Square.e2, Square.e4)
+
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3).staticEval shouldEqual TranspositionEntry.NO_EVAL
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3, staticEval = 0).staticEval shouldEqual 0
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3, staticEval = 137).staticEval shouldEqual 137
+            TranspositionEntry.of(move, 250, 9, Bound.EXACT, 3, staticEval = -4000).staticEval shouldEqual -4000
+            TranspositionEntry.of(move, -31999, 255, Bound.LOWER, 63, principal = true, staticEval = 16383)
+                .staticEval shouldEqual 16383
+
+            // The field holds fifteen bits either way of nought; anything wilder is held at the
+            // edge.
+            TranspositionEntry.of(move, 0, 1, Bound.EXACT, 1, staticEval = 30000).staticEval shouldEqual 16383
+            TranspositionEntry.of(move, 0, 1, Bound.EXACT, 1, staticEval = -30000).staticEval shouldEqual -16383
+        }
+
+        test("a later entry for the same position with no evaluation keeps the one already known") {
+            val table = TranspositionTable(1)
+            val move = Move(Square.e2, Square.e4)
+
+            table.store(0x1234L, move, 50, 3, Bound.EXACT, staticEval = 77)
+            table.store(0x1234L, move, 60, 4, Bound.EXACT)
+
+            table.probe(0x1234L).staticEval shouldEqual 77
+            table.probe(0x1234L).score shouldEqual 60
+        }
+
         test("an empty entry is a miss") {
             TranspositionEntry.NONE.present shouldEqual false
             TranspositionEntry.NONE.bound shouldEqual Bound.NONE
