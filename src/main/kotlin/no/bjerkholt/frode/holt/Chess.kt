@@ -79,6 +79,17 @@ interface Chess : Position {
      * already, and there it still takes two. Stockfish draws the line in the same place.
      */
     fun repeats(ply: Int): Boolean
+
+    /**
+     * What the game has come to at a node [ply] below the root, for a search that wants only to know whether to go on:
+     * [ONGOING], [MATED] for the side to move, or [DRAWN] by stalemate, the fifty move rule, repetition or bare kings.
+     *
+     * [gameState] answers the same question and names the reason, which a search does not need, and it scans the key
+     * history for a threefold repetition only for the search to scan it again for a twofold one. Here the one scan
+     * does for both: with [twofold], [repeats] already calls a line that comes back to a position below the root a
+     * draw, and a threefold repetition is a twofold one seen from further on. Without it the rules' own test is made.
+     */
+    fun ending(ply: Int, twofold: Boolean): Int
 }
 
 open class DefaultChess : DefaultPosition(), Chess {
@@ -135,6 +146,15 @@ open class DefaultChess : DefaultPosition(), Chess {
         }
 
         return false
+    }
+
+    override fun ending(ply: Int, twofold: Boolean): Int {
+        if (!hasLegalMove()) return if (checkers.isEmpty()) DRAWN else MATED
+        if (halfMoveClock >= 100) return DRAWN
+        if (if (twofold) repeats(ply) else isRepetition(3)) return DRAWN
+        if (isInsufficientMaterial()) return DRAWN
+
+        return ONGOING
     }
 
     override fun repeats(ply: Int): Boolean {
@@ -254,6 +274,11 @@ open class DefaultChess : DefaultPosition(), Chess {
 
 /** The fewest plies a position can come back in: each side has to move a piece away and then back again. */
 private const val REPETITION_DISTANCE = 4
+
+/** What [Chess.ending] answers: the game goes on, the side to move is mated, or the game is drawn. */
+const val ONGOING = 0
+const val MATED = 1
+const val DRAWN = 2
 
 /**
  * Another board holding the same game, for a thread of its own to search from.

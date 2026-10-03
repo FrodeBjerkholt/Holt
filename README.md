@@ -48,7 +48,10 @@ terminal and talk UCI to it by hand.
 - Pruning of captures and quiet moves that lose material, judged by
   [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
   and in the quiescence search
-- Check extensions and singular extensions with multi-cut
+- Check extensions and singular extensions with multi-cut: a move that stands far alone is given two plies off the
+  principal variation, deep in the tree and once on a line; searching the table's move a ply shallower where it
+  turns out not to stand alone at a node expected to be cut off is implemented but off by default, like razoring: on
+  Win At Chess it adds eighteen percent to the nodes and loses three answers of three hundred
 - A line that comes back to a position it has passed through below the root is called a draw at once, without
   waiting for the third occurrence the rules ask for; a position from the game itself still has to come twice
 - [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
@@ -67,7 +70,8 @@ which is how the engine's own strength gains have been measured.
 
 ### Move ordering
 
-- Transposition table move first
+- Transposition table move first, and before the rest of the moves are so much as generated: the position vouches
+  for it from the piece and the pin and check masks alone, and the list is built only if a second move is wanted
 - Winning captures ordered by victim then attacker value, gated by SEE, and among captures of one kind of piece by a
   capture history: which of them have been cutting off, and which were tried and found wanting
 - Two killer moves per ply
@@ -167,7 +171,7 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `pesto`, `written`, `wide`, `nearbest`, and more),
+  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `pesto`, `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -243,7 +247,8 @@ itself under the GPL-3.0 or later, which each of them allows:
   before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
   practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
   margin it has to beat alpha by, follows Stockfish's search, as do keeping the static evaluation in the
-  transposition table and letting the table's score stand in for it where its bound allows
+  transposition table, letting the table's score stand in for it where its bound allows, searching the table's move
+  shallower where it turns out not to stand alone, and giving a lone move its second ply at most once along a line
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)).
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
@@ -252,8 +257,9 @@ itself under the GPL-3.0 or later, which each of them allows:
   to be cut off and a ply less on the principal variation; reducing late captures as well as late quiet moves;
   scaling a move's time by how steady the score has been from one iteration to the next, with his factors, and by
   the share of the last iteration's work that went into the best move; and the correction tables filed by what each
-  side has besides its pawns and by the move just played, all follow Calvin, whose search and time management were
-  read for the comparison, and Stockfish's before it for the share; no code was taken
+  side has besides its pawns and by the move just played; and the second ply for a move that stands far alone, all
+  follow Calvin, whose search and time management were read for the comparison, and Stockfish's before it for the
+  share; no code was taken
   ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
   [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
   [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).

@@ -50,6 +50,16 @@ fun Position.victimOf(move: Move): PieceType =
  * [IntArray] of scores: sorting [Move] through a [Comparator] would box every value class it touches, and
  * [Move.compareTo] compares the moves by their text.
  *
+ * With [staged], the transposition table's move is handed out before the list is so much as generated, where the
+ * position can vouch for it on its own (see [Position.vouchesFor]): most nodes that are cut off are cut off by that
+ * move, and generating and scoring every other move first, an exchange for every capture included, was work those
+ * nodes never used. The list is generated the moment a second move is wanted, and the table's move is then put aside
+ * in it exactly as handing it out of the list would have. The order is the one the picker always gave, with one
+ * difference of substance: the quiet moves are scored by the history tables as they stand when the list is generated,
+ * which is after the table's move has been searched, rather than as they stood before it. That is fresher news, and is
+ * how engines that generate their quiet moves late have always ordered them, but it is a different search by a few
+ * nodes in a hundred, and is measured as one.
+ *
  * A single instance is meant to be reused across the nodes of one ply, via [reset].
  */
 class MovePicker(
@@ -60,6 +70,8 @@ class MovePicker(
     private val continuation: ContinuationHistory? = null,
     /** Shared the same way, or none at all to order the captures by what they take alone. */
     private val captures: CaptureHistory? = null,
+    /** Whether the transposition table's move goes out before the list is generated. */
+    private val staged: Boolean = true,
 ) {
 
     private val moves = UShortArray(MoveList.MAX_MOVES)
@@ -84,9 +96,25 @@ class MovePicker(
     private var previous = ContinuationHistory.NONE
     private var beforeThat = ContinuationHistory.NONE
 
+    // What the list is to be generated from, when it is: the table's move and the threshold the
+    // captures are classified against, and whether only the tactical moves are wanted.
+    private var transpositionMove = Move.NONE
+    private var threshold = 0
+    private var tactical = false
+
+    // The table's move waiting to go out before the list exists, whether it has gone, and whether
+    // the list has been generated and scored yet.
+    private var pending = Move.NONE
+    private var handed = false
+    private var generated = true
+
     /** Moves still to be handed out. */
     val remaining: Int
-        get() = count - index
+        get() {
+            if (!generated) generate()
+
+            return count - index
+        }
 
     /**
      * Takes the legal moves of the current position and scores them, classifying captures against [threshold].
@@ -108,20 +136,97 @@ class MovePicker(
         previous: Int = ContinuationHistory.NONE,
         beforeThat: Int = ContinuationHistory.NONE,
     ) {
-        val legalMoves = position.legalMoves
-
-        count = legalMoves.size
-        index = 0
-
         this.previous = previous
         this.beforeThat = beforeThat
 
+        begin(threshold, transpositionMove, tactical = false)
+    }
+
+    /**
+     * Loads only the moves that change material and are not an outright loss by [threshold], which is what a
+     * quiescence search wants: it follows the exchanges to a quiet position rather than searching everything.
+     */
+    fun resetTactical(threshold: Int = 0, transpositionMove: Move = Move.NONE) =
+        begin(threshold, transpositionMove, tactical = true)
+
+    private fun begin(threshold: Int, transpositionMove: Move, tactical: Boolean) {
+        this.threshold = threshold
+        this.transpositionMove = transpositionMove
+        this.tactical = tactical
+
+        count = 0
+        index = 0
+        handed = false
+
+        // The table's move goes out on its own where the position can vouch for it, on the same
+        // terms the list would have admitted it: for the tactical list, that it changes material
+        // and clears the threshold.
+        pending =
+            if (
+                staged &&
+                    transpositionMove != Move.NONE &&
+                    (!tactical || (position.isTactical(transpositionMove) && see(transpositionMove, threshold))) &&
+                    position.vouchesFor(transpositionMove)
+            ) {
+                transpositionMove
+            } else {
+                Move.NONE
+            }
+
+        generated = false
+        if (pending == Move.NONE) generate()
+    }
+
+    /** Generates the list and scores it, as the picker always did; the table's move is in it like any other. */
+    private fun generate() {
+        val legalMoves = position.legalMoves
         val color = position.colorToMove
 
-        for (i in 0 ..< count) {
+        count = 0
+        index = 0
+
+        for (i in 0 ..< legalMoves.size) {
             val move = legalMoves[i]
-            moves[i] = move.data
-            scores[i] = score(move, threshold, transpositionMove, color)
+
+            if (tactical) {
+                if (!position.isTactical(move)) continue
+                if (!see(move, threshold)) continue
+
+                moves[count] = move.data
+                scores[count] = if (move == transpositionMove) TRANSPOSITION else materialSwing(move)
+            } else {
+                moves[count] = move.data
+                scores[count] = score(move, threshold, transpositionMove, color)
+            }
+
+            count++
+        }
+
+        generated = true
+
+        if (handed) putAsideTransposition()
+    }
+
+    /**
+     * Does to the list what handing the table's move out of it would have done: brings it to the front and steps past
+     * it. The swap is the one [next] makes, so that the moves behind it lie exactly as they would have lain.
+     */
+    private fun putAsideTransposition() {
+        for (i in 0 ..< count) {
+            if (moves[i] != transpositionMove.data) continue
+
+            if (i != 0) {
+                val move = moves[i]
+                moves[i] = moves[0]
+                moves[0] = move
+
+                val score = scores[i]
+                scores[i] = scores[0]
+                scores[0] = score
+            }
+
+            index = 1
+            return
         }
     }
 
@@ -143,6 +248,18 @@ class MovePicker(
 
     /** The next best move, or [Move.NONE] once every move has been handed out. */
     fun next(): Move {
+        if (pending != Move.NONE) {
+            val move = pending
+            pending = Move.NONE
+            handed = true
+
+            if (generated) putAsideTransposition()
+
+            return move
+        }
+
+        if (!generated) generate()
+
         if (index >= count) return Move.NONE
 
         var best = index
@@ -162,28 +279,6 @@ class MovePicker(
         }
 
         return Move(moves[index++])
-    }
-
-    /**
-     * Loads only the moves that change material and are not an outright loss by [threshold], which is what a
-     * quiescence search wants: it follows the exchanges to a quiet position rather than searching everything.
-     */
-    fun resetTactical(threshold: Int = 0, transpositionMove: Move = Move.NONE) {
-        val legalMoves = position.legalMoves
-
-        count = 0
-        index = 0
-
-        for (i in 0 ..< legalMoves.size) {
-            val move = legalMoves[i]
-
-            if (!position.isTactical(move)) continue
-            if (!see(move, threshold)) continue
-
-            moves[count] = move.data
-            scores[count] = if (move == transpositionMove) TRANSPOSITION else materialSwing(move)
-            count++
-        }
     }
 
     private fun score(move: Move, threshold: Int, transpositionMove: Move, color: Color): Int {

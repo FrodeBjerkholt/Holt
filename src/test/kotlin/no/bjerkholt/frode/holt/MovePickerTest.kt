@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
@@ -241,6 +242,35 @@ internal class MovePickerTest :
 
             picker.next().toString() shouldEqual "e4f4"
             picker.next().toString() shouldEqual "e4d4"
+        }
+
+        test("handed out before the list or out of it, the table's move and the rest come in the same order") {
+            val fens =
+                listOf(
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                    "4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -",
+                    "4k3/8/8/8/8/8/4r3/4K3 w - -",
+                )
+
+            fens.forEach { fen ->
+                val position = DefaultPosition()
+                position.load(FEN(fen))
+
+                position.legalMoves.toList().forEach { tableMove ->
+                    fun order(staged: Boolean): List<Move> {
+                        val history = HistoryHeuristic()
+                        history.reward(Color.WHITE, position.legalMoves[0], 6)
+
+                        val picker = MovePicker(position, history, staged = staged)
+                        picker.addKiller(position.legalMoves[position.legalMoves.size - 1])
+                        picker.reset(transpositionMove = tableMove)
+
+                        return generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+                    }
+
+                    withClue(" ") { order(staged = true) shouldEqual order(staged = false) }
+                }
+            }
         }
 
         test("a quiet move that keeps failing sinks below the others but stays ahead of a losing capture") {

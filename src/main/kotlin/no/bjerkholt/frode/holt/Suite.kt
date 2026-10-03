@@ -324,6 +324,10 @@ class Suite(val records: List<EPD>) {
         tableScoreEval: Boolean = true,
         nonPawnCorrection: Boolean = true,
         continuationCorrection: Boolean = true,
+        doubleExtension: Boolean = true,
+        negativeExtension: Boolean = false,
+        mergedEndings: Boolean = true,
+        stagedPicker: Boolean = true,
         twofoldDraws: Boolean = true,
         nodeKindReductions: Boolean = true,
         captureReductions: Boolean = true,
@@ -405,8 +409,12 @@ class Suite(val records: List<EPD>) {
                             correctionHistory = correctionHistory,
                             tableEval = tableEval,
                             tableScoreEval = tableScoreEval,
+                            doubleExtension = doubleExtension,
+                            negativeExtension = negativeExtension,
                             nonPawnCorrection = nonPawnCorrection,
+                            mergedEndings = mergedEndings,
                             continuationCorrection = continuationCorrection,
+                            stagedPicker = stagedPicker,
                             twofoldDraws = twofoldDraws,
                             nodeKindReductions = nodeKindReductions,
                             captureReductions = captureReductions,
@@ -475,7 +483,12 @@ class Suite(val records: List<EPD>) {
          * position with one legal move for as long as any other. `notteval` works the evaluation out afresh at every
          * node rather than reading the table's copy, `nottscore` has the pruning judge by the evaluation alone rather
          * than the table's score, and `nonpcorr` and `nocontcorr` leave out the correction tables filed by the pieces
-         * besides the pawns and by the move just played.
+         * besides the pawns and by the move just played. `nostaged` generates every move of a node before the first is
+         * tried, and so scores the quiet moves before the table's move has been searched. `nomerged` asks a node
+         * whether the game is over and whether the line repeats as two questions rather than one, which is the same
+         * search and only slower. `nodoubleext` extends a move that stands alone one ply at most, and `negext`
+         * searches the table's move a ply shallower at a node expected to be cut off where it does not stand alone,
+         * which is off by default.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
@@ -627,13 +640,17 @@ fun main(args: Array<String>) {
             NO_CAPTURE_CUTOFF_MALUS,
             NO_SEE_PRUNING,
             NO_IMPROVING,
+            NO_DOUBLE_EXTENSION,
+            NEGATIVE_EXTENSION,
             NO_IMPROVING_REDUCTIONS,
             NO_QUIESCENCE_TABLE,
             NO_CORRECTION_HISTORY,
             NO_TABLE_EVAL,
+            NO_MERGED_ENDINGS,
             NO_TABLE_SCORE_EVAL,
             NO_NON_PAWN_CORRECTION,
             NO_CONTINUATION_CORRECTION,
+            NO_STAGED_PICKER,
             NO_TWOFOLD_DRAWS,
             NO_NODE_KIND_REDUCTIONS,
             NO_CAPTURE_REDUCTIONS,
@@ -702,15 +719,19 @@ fun main(args: Array<String>) {
     if (args.contains(NO_LINEAR_HISTORY)) println("history moved by the square of the depth")
     if (args.contains(NO_CAPTURE_HISTORY)) println("captures ordered by what they take alone")
     if (args.contains(NO_CAPTURE_CUTOFF_MALUS)) println("quiet moves not held against after a capture cuts off")
+    if (args.contains(NO_DOUBLE_EXTENSION)) println("a move standing alone extended one ply at most")
+    if (args.contains(NEGATIVE_EXTENSION)) println("the table's move searched shallower where it does not stand alone")
     if (args.contains(NO_SEE_PRUNING)) println("no SEE pruning")
     if (args.contains(NO_IMPROVING)) println("pruning and reductions blind to improving")
     if (args.contains(NO_IMPROVING_REDUCTIONS)) println("reductions blind to improving")
     if (args.contains(NO_QUIESCENCE_TABLE)) println("no table in the quiescence search")
     if (args.contains(NO_CORRECTION_HISTORY)) println("the evaluation taken as it comes")
+    if (args.contains(NO_MERGED_ENDINGS)) println("the game's end and the repetition asked apart")
     if (args.contains(NO_TABLE_EVAL)) println("the evaluation worked out afresh at every node")
     if (args.contains(NO_TABLE_SCORE_EVAL)) println("the pruning judging by the evaluation alone")
     if (args.contains(NO_NON_PAWN_CORRECTION)) println("no correction by the pieces besides the pawns")
     if (args.contains(NO_CONTINUATION_CORRECTION)) println("no correction by the move just played")
+    if (args.contains(NO_STAGED_PICKER)) println("every move generated before the first is tried")
     if (args.contains(NO_TWOFOLD_DRAWS)) println("a repetition is a draw only the third time")
     if (args.contains(NO_NODE_KIND_REDUCTIONS)) println("reductions blind to the kind of node")
     if (args.contains(NO_CAPTURE_REDUCTIONS)) println("captures never reduced")
@@ -743,17 +764,21 @@ fun main(args: Array<String>) {
             continuationHistory = !args.contains(NO_CONTINUATION),
             historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
             linearHistory = !args.contains(NO_LINEAR_HISTORY),
+            doubleExtension = !args.contains(NO_DOUBLE_EXTENSION),
+            negativeExtension = args.contains(NEGATIVE_EXTENSION),
             captureHistory = !args.contains(NO_CAPTURE_HISTORY),
             captureCutoffMalus = !args.contains(NO_CAPTURE_CUTOFF_MALUS),
             seePruning = !args.contains(NO_SEE_PRUNING),
             trackImproving = !args.contains(NO_IMPROVING),
             improvingReductions = !args.contains(NO_IMPROVING_REDUCTIONS),
             quiescenceTable = !args.contains(NO_QUIESCENCE_TABLE),
+            mergedEndings = !args.contains(NO_MERGED_ENDINGS),
             correctionHistory = !args.contains(NO_CORRECTION_HISTORY),
             tableEval = !args.contains(NO_TABLE_EVAL),
             tableScoreEval = !args.contains(NO_TABLE_SCORE_EVAL),
             nonPawnCorrection = !args.contains(NO_NON_PAWN_CORRECTION),
             continuationCorrection = !args.contains(NO_CONTINUATION_CORRECTION),
+            stagedPicker = !args.contains(NO_STAGED_PICKER),
             twofoldDraws = !args.contains(NO_TWOFOLD_DRAWS),
             nodeKindReductions = !args.contains(NO_NODE_KIND_REDUCTIONS),
             captureReductions = !args.contains(NO_CAPTURE_REDUCTIONS),
@@ -849,6 +874,14 @@ private const val NO_TABLE_SCORE_EVAL = "nottscore"
 private const val NO_NON_PAWN_CORRECTION = "nonpcorr"
 
 private const val NO_CONTINUATION_CORRECTION = "nocontcorr"
+
+private const val NO_STAGED_PICKER = "nostaged"
+
+private const val NO_MERGED_ENDINGS = "nomerged"
+
+private const val NO_DOUBLE_EXTENSION = "nodoubleext"
+
+private const val NEGATIVE_EXTENSION = "negext"
 
 private const val NO_TWOFOLD_DRAWS = "notwofold"
 

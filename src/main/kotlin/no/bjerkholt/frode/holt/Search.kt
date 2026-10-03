@@ -96,6 +96,19 @@ class Search(
     /** What the asking search's depth is divided down by. See [SINGULAR_DEPTH_DIVISOR]. */
     private val singularDepthDivisor: Int = SINGULAR_DEPTH_DIVISOR,
     /**
+     * Turning this off extends a move that stands alone by one ply however far alone it stands, where with it one that
+     * the rest fall short of by [SINGULAR_DOUBLE_MARGIN] as well is given two: off the principal variation, from
+     * [DOUBLE_MIN_DEPTH], and at most [DOUBLE_LIMIT] times on any one line. See [extensionFor].
+     */
+    private val doubleExtension: Boolean = true,
+    /**
+     * Turning this on searches the table's move a ply shallower where it turns out not to stand alone at a node
+     * expected to be cut off: another move already does as well, so this one is not the only way to the cutoff. Off by
+     * default, like razoring: on Win At Chess to depth 10 it adds eighteen percent to the nodes and loses three
+     * answers of three hundred. See [extensionFor].
+     */
+    private val negativeExtension: Boolean = false,
+    /**
      * Whether to take the shallow look at the captures described on [probCut].
      *
      * Off, and not because it does not work but because it does not pay here. Tried as a replacement for [multiCut]
@@ -230,6 +243,17 @@ class Search(
      */
     private val continuationCorrection: Boolean = true,
     /**
+     * Turning this off asks a node first whether the game is over and then whether the line repeats, two scans of the
+     * key history where one does; the same search either way. See [Chess.ending].
+     */
+    private val mergedEndings: Boolean = true,
+    /**
+     * Turning this off generates and scores every move of a node before the first is tried, where with it the table's
+     * move goes out first and the list is generated only if a second move is wanted. Nearly the same search: the quiet
+     * moves are then scored by the history as it stood before the table's move was searched. See [MovePicker].
+     */
+    private val stagedPicker: Boolean = true,
+    /**
      * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
      * called a draw. See [Chess.repeats].
      */
@@ -295,7 +319,8 @@ class Search(
     /** The pickers order the captures by their history only where the search keeps one. */
     private val pickerCaptures = if (captureHistory) captures else null
 
-    private val pickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures) }
+    private val pickers =
+        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
@@ -306,12 +331,19 @@ class Search(
     private var rootDepth = 0
 
     /**
+     * How many moves on the line to the current node were given two plies for standing far alone, so that the second
+     * ply is given at most [DOUBLE_LIMIT] times on any one line. See [extensionFor].
+     */
+    private var doublesOnPath = 0
+
+    /**
      * A second set for the searches that ask whether one move stands alone.
      *
      * Those run at the ply they are asked from rather than below it, so they would otherwise walk over the move list
      * the node asking is halfway through.
      */
-    private val verifyingPickers = Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures) }
+    private val verifyingPickers =
+        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = UShortArray(MAX_PLY + 1)
@@ -789,6 +821,7 @@ class Search(
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)
         rootDepth = depth
+        doublesOnPath = 0
 
         // For the nodes two plies down to measure themselves against. See [isImproving].
         if (pruning && trackImproving) {
@@ -927,12 +960,19 @@ class Search(
     ): Int {
         if (checkStopped()) return DRAW
 
-        val state = position.gameState
-        if (state.finished) return terminalScore(state, ply)
-
-        // A line that has come back to where it has been is going nowhere, and is called a draw
-        // the first time rather than the third. See [Chess.repeats].
-        if (twofoldDraws && position.repeats(ply)) return DRAW
+        // Whether the game is over here, and whether the line has come back to where it has been,
+        // which is called a draw the first time rather than the third. See [Chess.ending] and
+        // [Chess.repeats].
+        if (mergedEndings) {
+            when (position.ending(ply, twofoldDraws)) {
+                MATED -> return -MATE + ply
+                DRAWN -> return DRAW
+            }
+        } else {
+            val state = position.gameState
+            if (state.finished) return terminalScore(state, ply)
+            if (twofoldDraws && position.repeats(ply)) return DRAW
+        }
 
         if (wanted <= 0) return quiescence(ply, originalAlpha, beta)
         if (ply >= MAX_PLY) return evaluate()
@@ -1160,7 +1200,9 @@ class Search(
 
             played[ply] = contextOf(move)
             position.make(move)
+            if (extension == DOUBLE) doublesOnPath++
             val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
+            if (extension == DOUBLE) doublesOnPath--
             position.unmake()
 
             if (stopped) return DRAW
@@ -1261,13 +1303,31 @@ class Search(
         // An answer from a search that gave up says nothing about anything.
         if (stopped) return 0
 
-        if (best < target) return SINGULAR
+        // The further short of the target the rest fall, the more alone the move stands, and off
+        // the principal variation one that stands far alone is worth two plies: deep in the tree,
+        // and once on a line. Given freely, the second ply added half as much again to a search's
+        // nodes,
+        // since each one lets the next be given too.
+        if (best < target) {
+            val far =
+                doubleExtension &&
+                    !principal &&
+                    depth >= DOUBLE_MIN_DEPTH &&
+                    doublesOnPath < DOUBLE_LIMIT &&
+                    best < target - SINGULAR_DOUBLE_MARGIN
+
+            return if (far) DOUBLE else SINGULAR
+        }
 
         // Something else reached the mark, so the move does not stand alone. If the mark is past
         // what this node was asked to beat, two separate moves beat it and the node is a cutoff
         // whichever is played. Only off the principal variation: the mark comes from a shallow
         // search of a shrunken window, and is too rough a thing to end a real line on.
         if (multiCut && !principal && target >= beta) return MULTI_CUT
+
+        // Not alone, then, and not a cutoff either. Where a cutoff is expected all the same, the
+        // table's move is not the only way to one and need not be searched in full.
+        if (negativeExtension && cutNode) return NEGATIVE_CUT
 
         return 0
     }
@@ -1308,12 +1368,18 @@ class Search(
     private fun quiescence(ply: Int, originalAlpha: Int, beta: Int): Int {
         if (checkStopped()) return DRAW
 
-        val state = position.gameState
-        if (state.finished) return terminalScore(state, ply)
-
         // Only the first node of a quiescence search, or one answering a check, can be a position
-        // seen before, since a capture cannot be taken back.
-        if (twofoldDraws && position.repeats(ply)) return DRAW
+        // seen before, since a capture cannot be taken back. See [Chess.ending].
+        if (mergedEndings) {
+            when (position.ending(ply, twofoldDraws)) {
+                MATED -> return -MATE + ply
+                DRAWN -> return DRAW
+            }
+        } else {
+            val state = position.gameState
+            if (state.finished) return terminalScore(state, ply)
+            if (twofoldDraws && position.repeats(ply)) return DRAW
+        }
 
         if (ply >= MAX_PLY) return evaluate()
 
@@ -1906,6 +1972,21 @@ class Search(
 
         /** The move stands alone and is worth a ply of its own. */
         const val SINGULAR = 1
+
+        /** The move stands far alone and is worth two plies of its own. */
+        const val DOUBLE = 2
+
+        /** How far short of the target the rest must fall for the move to be worth two plies rather than one. */
+        const val SINGULAR_DOUBLE_MARGIN = 20
+
+        /** The depth from which a move that stands far alone is worth the second ply. */
+        const val DOUBLE_MIN_DEPTH = 8
+
+        /** How many moves on one line may be given the second ply. */
+        const val DOUBLE_LIMIT = 1
+
+        /** Plies taken off the table's move where it does not stand alone at a node expected to be cut off. */
+        const val NEGATIVE_CUT = -1
 
         /** Nothing here is worth finding out: more than one move already beats what was asked for. */
         const val MULTI_CUT = -1

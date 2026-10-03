@@ -20,6 +20,7 @@
 
 package no.bjerkholt.frode.holt
 
+import kotlin.math.abs
 import no.bjerkholt.frode.holt.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.piece.*
@@ -283,4 +284,71 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
     private inline fun castleQueenSide() {
         moveList.add(Move.castling(ownSide.kingStartingSquare, ownSide.queenSideRookSquare))
     }
+}
+
+/**
+ * Whether the position can vouch for [move] from the piece on its square and the masks it keeps, without generating
+ * its moves: false where it cannot tell, which is never a claim that the move is illegal.
+ *
+ * A search tries the transposition table's move first at every node, and most nodes that are cut off are cut off by
+ * it; generating and scoring every move first, an exchange for every capture included, is work those nodes never use.
+ * The table's move came from an earlier search of the same position, so it is nearly always legal, and the question is
+ * only whether it can be trusted without the list. The rules are the generator's own, read for one move: the piece is
+ * the side to move's and reaches the square through what stands in the way, a king goes nowhere an enemy piece attacks
+ * once it has left its square, nothing but the king moves out of a double check, every other move lands in the check
+ * mask, and a pinned piece stays on its pin. Castling and a capture en passant have rules of their own, and are left
+ * to the generator.
+ */
+fun Position.vouchesFor(move: Move): Boolean {
+    val type = move.type
+    if (type == MoveType.CASTLING || type == MoveType.EN_PASSANT) return false
+
+    val from = move.from
+    val to = move.to
+    val piece = getPiece(from)
+    if (piece == Piece.NONE || piece.color != colorToMove) return false
+
+    val target = getPiece(to)
+    if (target != Piece.NONE && target.color == colorToMove) return false
+
+    if (piece.type == PieceType.KING) {
+        if (type != MoveType.NORMAL || !(from.kingMoves() contains to)) return false
+
+        return (attackersTo(to, occupied xor from.toBitboard()) and enemySide.pieces).isEmpty()
+    }
+
+    if (checkers.isMultipleOneBits() || !(checkMask contains to)) return false
+    if (straightPins contains from && !(straightPins contains to)) return false
+    if (diagonalPins contains from && !(diagonalPins contains to)) return false
+
+    if (piece.type == PieceType.PAWN) {
+        val promotes = to.rank.index == (if (isWhiteToMove()) 7 else 0)
+        if ((type == MoveType.PROMOTION) != promotes) return false
+
+        val side = ownSide
+        val delta = to.index - from.index
+
+        return when (delta) {
+            side.pawnForwardDelta -> target == Piece.NONE
+            side.pawnPushDelta ->
+                from.rank == side.pawnsFirstRank &&
+                    target == Piece.NONE &&
+                    getPiece(from + side.pawnForwardDelta) == Piece.NONE
+            side.pawnCapturesLeftDelta,
+            side.pawnCapturesRightDelta -> target != Piece.NONE && abs(to.file.index - from.file.index) == 1
+            else -> false
+        }
+    }
+
+    if (type != MoveType.NORMAL) return false
+
+    val reach =
+        when (piece.type) {
+            PieceType.KNIGHT -> from.knightMoves()
+            PieceType.BISHOP -> from.bishopAttacks(occupied)
+            PieceType.ROOK -> from.rookAttacks(occupied)
+            else -> from.queenAttacks(occupied)
+        }
+
+    return reach contains to
 }

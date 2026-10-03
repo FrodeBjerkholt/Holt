@@ -1414,3 +1414,122 @@ internal class ContinuationCorrectionTest :
             result.score shouldEqual Search.MATE - 1
         }
     })
+
+internal class StagedPickerTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, stagedPicker: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, stagedPicker = stagedPicker).search(depth)
+        }
+
+        test("handing the table's move out before the list changes the search, a little") {
+            // Not the same search: the quiet moves are scored when the list is generated, which is
+            // after the table's move has been searched and the history tables have moved on. On
+            // Win At Chess to depth 10 that is 12,900,744 nodes against 13,011,340, under one
+            // percent.
+            // The order itself is the old one, which MovePickerTest shows where nothing moves
+            // between.
+            fun nodes(stagedPicker: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, stagedPicker) }
+
+            nodes(stagedPicker = true) shouldNotEqual nodes(stagedPicker = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, stagedPicker = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class MergedEndingsTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, mergedEndings: Boolean, twofoldDraws: Boolean = true): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, mergedEndings = mergedEndings, twofoldDraws = twofoldDraws).search(depth)
+        }
+
+        test("asking whether the game is over and whether the line repeats in one scan is the same search") {
+            fun nodes(mergedEndings: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, mergedEndings) }
+
+            nodes(mergedEndings = true) shouldEqual nodes(mergedEndings = false)
+        }
+
+        test("and the same search on the perpetual check, with and without the twofold rule") {
+            val perpetual = "6k1/6p1/8/7Q/8/2q5/rr4PP/7K w - -"
+
+            listOf(true, false).forEach { twofold ->
+                (2..6).sumOf { depth ->
+                    search(perpetual, depth, mergedEndings = true, twofoldDraws = twofold).nodes
+                } shouldEqual
+                    (2..6).sumOf { depth ->
+                        search(perpetual, depth, mergedEndings = false, twofoldDraws = twofold).nodes
+                    }
+            }
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, mergedEndings = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class DoubleExtensionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, doubleExtension: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, doubleExtension = doubleExtension).search(depth)
+        }
+
+        test("giving a move that stands far alone two plies changes the search") {
+            fun nodes(doubleExtension: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, doubleExtension) }
+
+            nodes(doubleExtension = true) shouldNotEqual nodes(doubleExtension = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, doubleExtension = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+    })
+
+internal class NegativeExtensionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, negativeExtension: Boolean): SearchResult {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+
+            return Search(chess, negativeExtension = negativeExtension).search(depth)
+        }
+
+        test("searching the table's move shallower where it does not stand alone changes the search") {
+            fun nodes(negativeExtension: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, negativeExtension)
+            }
+
+            nodes(negativeExtension = true) shouldNotEqual nodes(negativeExtension = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, negativeExtension = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Search.MATE - 1
+        }
+
+        test("a win of material at the end of a line of captures is still seen") {
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, negativeExtension = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+    })
