@@ -85,6 +85,72 @@ private constructor(
 
         /** Twice the point the side to move took: nought, one or two. */
         var result = 0
+
+        /** The record's own fields, kept for [perspectives]: the squares stood on, what stands on them, whose move. */
+        var squares = 0L
+        var low = 0L
+        var high = 0L
+        var white = true
+
+        /**
+         * The switches the position turns on from each point of view in a network of [kingBuckets] king buckets: the
+         * side to move's into [own] and the other side's into [other], the first [count] of each, in the order the
+         * pieces stand in the FEN. Each point of view is worked out from its own king, as the engine works it out,
+         * through [Network.feature]; with one bucket the side to move's switches are [switches] and the other side's
+         * are [Network.mirrored] of them, so a network of the first format is taught exactly as it was.
+         */
+        fun perspectives(kingBuckets: Int, own: IntArray, other: IntArray): Int {
+            // The kings first, since each point of view hangs on where its own king stands.
+            var ownKing = 0
+            var otherKing = 0
+            var left = squares
+            var i = 0
+
+            while (left != 0L) {
+                val square = left.countTrailingZeroBits() xor 56
+                val kind = kindAt(i)
+
+                if (kind == OWN_KING) ownKing = square else if (kind == OTHER_KING) otherKing = square
+
+                left = left and (left - 1)
+                i++
+            }
+
+            val whiteKey = Network.key(true, Square(if (white) ownKing else otherKing), kingBuckets)
+            val blackKey = Network.key(false, Square(if (white) otherKing else ownKing), kingBuckets)
+
+            left = squares
+            i = 0
+
+            while (left != 0L) {
+                val square = Square(left.countTrailingZeroBits() xor 56)
+                val kind = kindAt(i)
+                val pieceIsWhite = (kind < OTHER_KING - 5) == white
+                val piece = Piece((kind % 6) * 2 + (if (pieceIsWhite) 1 else 0))
+
+                val whites = Network.feature(true, whiteKey, piece, square)
+                val blacks = Network.feature(false, blackKey, piece, square)
+
+                own[i] = if (white) whites else blacks
+                other[i] = if (white) blacks else whites
+
+                left = left and (left - 1)
+                i++
+            }
+
+            return i
+        }
+
+        /**
+         * What stands on the [i]th square stood on: the switch's piece, own or other and its type, without a square.
+         */
+        private fun kindAt(i: Int): Int = (((if (i < 16) low else high) ushr ((i and 15) shl 2)) and 15L).toInt()
+
+        private companion object {
+            /** The kinds of the two kings: the side to move's is the sixth piece type, the other side's six on. */
+            const val OWN_KING = 5
+            const val OTHER_KING = 11
+        }
     }
 
     /**
@@ -106,9 +172,15 @@ private constructor(
         var squares = records.get(LONG, at + SQUARES)
         val low = records.get(LONG, at + PIECES)
         val high = records.get(LONG, at + PIECES + 8)
-        val turn = if (records.get(BYTE, at + SIDE).toInt() != 0) 56 else 0
+        val white = records.get(BYTE, at + SIDE).toInt() != 0
+        val turn = if (white) 56 else 0
         val switches = into.switches
         var count = 0
+
+        into.squares = squares
+        into.low = low
+        into.high = high
+        into.white = white
 
         while (squares != 0L) {
             val square = squares.countTrailingZeroBits() xor turn
@@ -494,13 +566,20 @@ class Trainer(
     seed: Long = 1,
     private val stepStart: Double = STEP_START,
     private val stepEnd: Double = STEP_END,
+    /**
+     * The network's second shape, see [Network]: a set of switches for each region a point of view's king may stand
+     * in, and a set of output weights for each band of piece counts. One of each is the first shape, taught exactly as
+     * it was.
+     */
+    private val kingBuckets: Int = 1,
+    private val outputBuckets: Int = 1,
 ) {
     private val random = Random(seed)
 
-    private val featureWeights = FloatArray(Network.FEATURES * hidden) { uniform(Network.FEATURES) }
+    private val featureWeights = FloatArray(kingBuckets * Network.FEATURES * hidden) { uniform(Network.FEATURES) }
     private val featureBiases = FloatArray(hidden)
-    private val outputWeights = FloatArray(2 * hidden) { uniform(2 * hidden) }
-    private val outputBias = FloatArray(1)
+    private val outputWeights = FloatArray(outputBuckets * 2 * hidden) { uniform(2 * hidden) }
+    private val outputBias = FloatArray(outputBuckets)
 
     private val parameters = listOf(featureWeights, featureBiases, outputWeights, outputBias)
     private val means = parameters.map { FloatArray(it.size) }
@@ -614,7 +693,9 @@ class Trainer(
             ShortArray(featureWeights.size) { quantised(featureWeights[it], Network.FEATURE_SCALE) },
             ShortArray(featureBiases.size) { quantised(featureBiases[it], Network.FEATURE_SCALE) },
             ShortArray(outputWeights.size) { quantised(outputWeights[it], Network.OUTPUT_SCALE) },
-            quantised(outputBias[0], Network.FEATURE_SCALE * Network.OUTPUT_SCALE),
+            ShortArray(outputBias.size) { quantised(outputBias[it], Network.FEATURE_SCALE * Network.OUTPUT_SCALE) },
+            kingBuckets,
+            outputBuckets,
         )
 
     private fun quantised(value: Float, scale: Int): Short =
@@ -633,6 +714,8 @@ class Trainer(
         private val ownSlope = FloatArray(hidden)
         private val otherSlope = FloatArray(hidden)
         private val read = TrainingSet.Position()
+        private val ownSwitches = IntArray(TrainingSet.MAX_PIECES)
+        private val otherSwitches = IntArray(TrainingSet.MAX_PIECES)
 
         fun accumulate(set: TrainingSet, order: IntArray, from: Int, to: Int, learn: Boolean): Double {
             val featureSlopes = slopes[0]
@@ -642,39 +725,36 @@ class Trainer(
 
             var error = 0.0
 
-            val switches = read.switches
-
             for (k in from ..< to) {
                 set.read(order[k], read)
 
-                val count = read.count
+                // Each side's switches from its own king, and the output bucket from the count.
+                val count = read.perspectives(kingBuckets, ownSwitches, otherSwitches)
+                val bucket = Network.outputBucket(count, outputBuckets)
+                val offset = bucket * 2 * hidden
 
                 featureBiases.copyInto(own)
                 featureBiases.copyInto(other)
 
                 for (p in 0 ..< count) {
-                    val feature = switches[p]
-                    val ownRow = feature * hidden
-                    val otherRow = Network.mirrored(feature) * hidden
-
-                    addRow(own, featureWeights, ownRow)
-                    addRow(other, featureWeights, otherRow)
+                    addRow(own, featureWeights, ownSwitches[p] * hidden)
+                    addRow(other, featureWeights, otherSwitches[p] * hidden)
                 }
 
                 // The one sum that runs across the width, left one number at a time so that it
                 // adds up in the order it always did: a vector of running totals would give
                 // another last bit, and another network. It is two rows' worth of work against the
                 // seventy or so the rest comes to.
-                var output = outputBias[0]
+                var output = outputBias[bucket]
 
                 for (i in 0 ..< hidden) {
                     val clamped = own[i].coerceIn(0f, 1f)
-                    output += outputWeights[i] * clamped * clamped
+                    output += outputWeights[offset + i] * clamped * clamped
                 }
 
                 for (i in 0 ..< hidden) {
                     val clamped = other[i].coerceIn(0f, 1f)
-                    output += outputWeights[hidden + i] * clamped * clamped
+                    output += outputWeights[offset + hidden + i] * clamped * clamped
                 }
 
                 val said = sigmoid(output)
@@ -690,20 +770,16 @@ class Trainer(
                 // curve.
                 val slope = 2 * difference * said * (1 - said)
 
-                slopes[3][0] += slope
+                slopes[3][bucket] += slope
 
-                slopesOf(own, 0, slope, ownSlope, outputSlopes)
-                slopesOf(other, hidden, slope, otherSlope, outputSlopes)
+                slopesOf(own, offset, slope, ownSlope, outputSlopes)
+                slopesOf(other, offset + hidden, slope, otherSlope, outputSlopes)
 
                 addRows(biasSlopes, ownSlope, otherSlope)
 
                 for (p in 0 ..< count) {
-                    val feature = switches[p]
-                    val ownRow = feature * hidden
-                    val otherRow = Network.mirrored(feature) * hidden
-
-                    addInto(featureSlopes, ownRow, ownSlope)
-                    addInto(featureSlopes, otherRow, otherSlope)
+                    addInto(featureSlopes, ownSwitches[p] * hidden, ownSlope)
+                    addInto(featureSlopes, otherSwitches[p] * hidden, otherSlope)
                 }
             }
 
@@ -838,18 +914,21 @@ class Trainer(
             val own = ShortArray(network.hidden)
             val other = ShortArray(network.hidden)
             val read = TrainingSet.Position()
+            val ownSwitches = IntArray(TrainingSet.MAX_PIECES)
+            val otherSwitches = IntArray(TrainingSet.MAX_PIECES)
             var error = 0.0
 
             for (position in from ..< to) {
                 set.read(position, read)
 
+                val count = read.perspectives(network.kingBuckets, ownSwitches, otherSwitches)
+
                 network.featureBiases.copyInto(own)
                 network.featureBiases.copyInto(other)
 
-                for (p in 0 ..< read.count) {
-                    val feature = read.switches[p]
-                    val ownRow = feature * network.hidden
-                    val otherRow = Network.mirrored(feature) * network.hidden
+                for (p in 0 ..< count) {
+                    val ownRow = ownSwitches[p] * network.hidden
+                    val otherRow = otherSwitches[p] * network.hidden
 
                     for (i in 0 ..< network.hidden) {
                         own[i] = (own[i] + network.featureWeights[ownRow + i]).toShort()
@@ -857,7 +936,8 @@ class Trainer(
                     }
                 }
 
-                val said = sigmoid(network.evaluate(own, other) / Network.SCORE_SCALE.toFloat())
+                val bucket = Network.outputBucket(count, network.outputBuckets)
+                val said = sigmoid(network.evaluate(own, other, bucket) / Network.SCORE_SCALE.toFloat())
                 val searched = sigmoid(read.score / Network.SCORE_SCALE.toFloat())
                 val wanted = resultShare * (read.result / 2f) + (1 - resultShare) * searched
 
@@ -870,8 +950,10 @@ class Trainer(
 }
 
 /**
- * Trains a network: `RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share]`, where the positions
- * may be several files with commas between them.
+ * Trains a network: `RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K]
+ * [outputs=N]`, where the positions may be several files with commas between them. `kings=4 outputs=8` teaches the
+ * second shape, a set of switches for each of four regions the king may stand in and a set of output weights for each
+ * of eight bands of piece counts; without them the network is the first shape, one of each.
  *
  * The last fiftieth of the positions is held back, never taught from, and the error over it is printed after every
  * pass beside the error over the rest, so that a network learning its examples by heart shows. The network is written
@@ -880,27 +962,41 @@ class Trainer(
 fun main(args: Array<String>) {
     Network.requireVectorApi()
 
-    if (args.size < 2) {
-        println("usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share]")
+    val kingBuckets = args.firstOrNull { it.startsWith(KINGS) }?.removePrefix(KINGS)?.toIntOrNull() ?: 1
+    val outputBuckets = args.firstOrNull { it.startsWith(OUTPUTS) }?.removePrefix(OUTPUTS)?.toIntOrNull() ?: 1
+    val plain = args.filterNot { it.startsWith(KINGS) || it.startsWith(OUTPUTS) }
+
+    if (plain.size < 2) {
+        println(
+            "usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]"
+        )
         return
     }
 
-    val output = File(args[1])
-    val hidden = args.getOrNull(2)?.toIntOrNull() ?: 128
-    val epochs = args.getOrNull(3)?.toIntOrNull() ?: 30
-    val threads = args.getOrNull(4)?.toIntOrNull() ?: Runtime.getRuntime().availableProcessors() / 2
-    val resultShare = args.getOrNull(5)?.toFloatOrNull() ?: Trainer.RESULT_SHARE
+    val output = File(plain[1])
+    val hidden = plain.getOrNull(2)?.toIntOrNull() ?: 128
+    val epochs = plain.getOrNull(3)?.toIntOrNull() ?: 30
+    val threads = plain.getOrNull(4)?.toIntOrNull() ?: Runtime.getRuntime().availableProcessors() / 2
+    val resultShare = plain.getOrNull(5)?.toFloatOrNull() ?: Trainer.RESULT_SHARE
 
     val started = System.nanoTime()
-    val set = TrainingSet.read(args[0].split(',').map { File(it) }) { println(it) }
+    val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
     val train = set.size - set.size / HELD_BACK
+    val trainer = Trainer(hidden, threads, resultShare, kingBuckets = kingBuckets, outputBuckets = outputBuckets)
 
     println(
-        "%,d positions read in %.0f s, %,d of them held back; (768 -> %d)x2 -> 1, %d passes, %d threads, result share %.2f"
-            .format(Locale.ROOT, set.size, seconds(started), set.size - train, hidden, epochs, threads, resultShare)
+        "%,d positions read in %.0f s, %,d of them held back; %s, %d passes, %d threads, result share %.2f"
+            .format(
+                Locale.ROOT,
+                set.size,
+                seconds(started),
+                set.size - train,
+                trainer.network().shape,
+                epochs,
+                threads,
+                resultShare,
+            )
     )
-
-    val trainer = Trainer(hidden, threads, resultShare)
 
     trainer.train(set, train, epochs) { epoch, error ->
         val network = trainer.network()
@@ -926,3 +1022,7 @@ fun main(args: Array<String>) {
 private fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
 
 private const val HELD_BACK = 50
+
+private const val KINGS = "kings="
+
+private const val OUTPUTS = "outputs="

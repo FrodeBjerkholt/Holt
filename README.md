@@ -191,8 +191,9 @@ which is how the engine's own strength gains have been measured.
   and the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
 - A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch
   and the rows added a vector at a time: squared error against a blend of score and result, Adam with a cosine
-  step, a fiftieth of the positions held back
-  to show overfitting, and the network written in bullet's format after every pass. The positions are not read into
+  step, a fiftieth of the positions held back to show overfitting, and the network written after every pass, in
+  bullet's format for the first shape and in Holt's second format with `kings=4 outputs=8`, which teaches each point
+  of view from its own king and a set of output weights for each band of piece counts. The positions are not read into
   memory but mapped into it: each file of them gets a file of 28-byte records beside it, written the first time it
   is read and added to when it has grown, so the pile is bounded by neither the heap nor what one array holds, and
   is read once rather than at every run

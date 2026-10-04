@@ -376,6 +376,92 @@ internal class TrainerTest :
             mapped.outputWeights.toList() shouldEqual inMemory.outputWeights.toList()
         }
 
+        test("the trainer sees a position from each king as the engine does, bucket for bucket") {
+            // Positions with the kings all over the board, each side's king on either half, so that
+            // every king bucket and the mirror are used, and a few pieces so that the output
+            // buckets
+            // are too. The trainer's sums for a made-up bucketed network must be the sums the
+            // engine's accumulator keeps for the same board, and its answer the engine's answer.
+            val network = randomBucketNetwork(hidden = 16)
+            val fens =
+                listOf(
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",
+                    "8/2k5/8/8/8/8/5K2/8 w - - 0 1",
+                    "1k6/8/8/8/8/8/8/6K1 b - - 0 1",
+                    "8/8/8/3k4/8/8/8/4K3 w - - 0 1",
+                    "7k/8/8/8/8/8/8/K7 b - - 0 1",
+                    "6k1/5ppp/8/8/8/8/PPP5/2K5 w - - 0 1",
+                    "2k5/ppp5/8/8/8/8/5PPP/6K1 b - - 0 1",
+                    "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+                    "r3k2r/8/8/8/8/8/8/4K3 b kq - 0 1",
+                    "8/8/4k3/8/8/4K3/8/8 w - - 0 1",
+                    "8/1k6/8/8/8/8/6K1/8 b - - 0 1",
+                )
+            val set = TrainingSet.of(fens.map { "$it | 0 | 0.5" })
+            val read = TrainingSet.Position()
+            val own = IntArray(TrainingSet.MAX_PIECES)
+            val other = IntArray(TrainingSet.MAX_PIECES)
+
+            fens.forEachIndexed { index, fen ->
+                val chess = DefaultChess()
+                chess.load(FEN(fen))
+                val accumulator = Accumulator(network).also { it.refresh(chess) }
+                val white = chess.isWhiteToMove()
+
+                set.read(index, read)
+                val count = read.perspectives(network.kingBuckets, own, other)
+                count shouldEqual chess.occupied.countOneBits()
+
+                fun sums(switches: IntArray): List<Short> {
+                    val sums = network.featureBiases.copyOf()
+                    for (p in 0 ..< count) {
+                        val row = switches[p] * network.hidden
+                        for (i in 0 ..< network.hidden) sums[i] = (sums[i] + network.featureWeights[row + i]).toShort()
+                    }
+                    return sums.toList()
+                }
+
+                sums(own) shouldEqual (if (white) accumulator.white else accumulator.black).toList()
+                sums(other) shouldEqual (if (white) accumulator.black else accumulator.white).toList()
+
+                Network.outputBucket(count, network.outputBuckets) shouldEqual
+                    Network.outputBucket(chess.occupied.countOneBits(), network.outputBuckets)
+            }
+        }
+
+        test("a bucketed network is taught, written in the second format and read back as itself") {
+            val set = TrainingSet.of(materialLines(3000, seed = 12))
+            val trainer =
+                Trainer(
+                    hidden = 8,
+                    threads = 2,
+                    batchSize = 256,
+                    stepStart = 0.01,
+                    stepEnd = 0.001,
+                    kingBuckets = 4,
+                    outputBuckets = 8,
+                )
+
+            val before = trainer.error(set, 0, set.size)
+            trainer.train(set, epochs = 30)
+            val after = trainer.error(set, 0, set.size)
+            val network = trainer.network()
+            trainer.close()
+
+            network.shape shouldEqual "(768x4 -> 8)x2 -> 1x8"
+            after shouldBeLessThan before / 3
+            Trainer.error(network, set, 0, set.size) shouldBeLessThan before / 3
+
+            val bytes = java.io.ByteArrayOutputStream().also { network.write(it) }.toByteArray()
+            val read = Network.read(java.io.ByteArrayInputStream(bytes))
+
+            read.kingBuckets shouldEqual 4
+            read.outputBuckets shouldEqual 8
+            read.featureWeights.toList() shouldEqual network.featureWeights.toList()
+            read.outputBiases.toList() shouldEqual network.outputBiases.toList()
+        }
+
         test("the error over positions that are held back moves nothing") {
             val set = TrainingSet.of(materialLines(500, seed = 4))
             val trainer = Trainer(hidden = 4, batchSize = 100)
