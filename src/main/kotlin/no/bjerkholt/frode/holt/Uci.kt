@@ -423,7 +423,7 @@ class Uci(
                     if (file.isFile) {
                         val network = Network.read(file)
                         evaluators = Evaluators.of(network)
-                        output("info string network ${file.name}, (768 -> ${network.hidden})x2 -> 1")
+                        output("info string network ${file.name}, ${network.shape}")
                     } else {
                         output("info string no network at $value, playing with the one in the jar")
                     }

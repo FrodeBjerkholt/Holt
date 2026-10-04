@@ -1,0 +1,191 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.equals.shouldEqual
+import java.io.ByteArrayOutputStream
+import kotlin.random.Random
+
+/** A network of the second format with made-up weights: four king buckets and eight output buckets by default. */
+internal fun randomBucketNetwork(
+    hidden: Int = 16,
+    kingBuckets: Int = 4,
+    outputBuckets: Int = 8,
+    seed: Long = 3,
+): Network {
+    val random = Random(seed)
+
+    return Network(
+        hidden,
+        ShortArray(kingBuckets * Network.FEATURES * hidden) { random.nextInt(-60, 61).toShort() },
+        ShortArray(hidden) { random.nextInt(-60, 61).toShort() },
+        ShortArray(outputBuckets * 2 * hidden) { random.nextInt(-100, 101).toShort() },
+        ShortArray(outputBuckets) { random.nextInt(-2000, 2001).toShort() },
+        kingBuckets,
+        outputBuckets,
+    )
+}
+
+/** The board of [fen] with the files turned round, a to h, castling and en passant dropped. */
+internal fun mirroredFen(fen: String): String {
+    val parts = fen.split(" ")
+    val board = parts[0].split("/").joinToString("/") { rank -> rank.reversed() }
+
+    return "$board ${parts[1]} - -"
+}
+
+internal class NetworkBucketTest :
+    FunSpec({
+        val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+        fun board(fen: String, network: Network): DefaultChess {
+            val chess = DefaultChess()
+            chess.load(FEN(fen))
+            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+
+            return chess
+        }
+
+        fun score(fen: String, network: Network): Int {
+            val chess = board(fen, network)
+            val own = if (chess.isWhiteToMove()) chess.whiteSide else chess.blackSide
+            val enemy = if (chess.isWhiteToMove()) chess.blackSide else chess.whiteSide
+
+            return Evaluators.of(network).of(chess, own, enemy).evaluate()
+        }
+
+        test("a king's key names its bucket and whether its side sees the board in a mirror") {
+            // White's king: the corner files of the back ranks are the first bucket, the middle
+            // files the
+            // second, and a king on the e to h files is mirrored onto the a to d files first.
+            Network.key(true, Square.a1, 4) shouldEqual 0
+            Network.key(true, Square.g1, 4) shouldEqual 1
+            Network.key(true, Square.c1, 4) shouldEqual 2
+            Network.key(true, Square.e1, 4) shouldEqual 3
+            Network.key(true, Square.d4, 4) shouldEqual 4
+            Network.key(true, Square.e4, 4) shouldEqual 5
+            Network.key(true, Square.a8, 4) shouldEqual 6
+            // Black's king sees its own back rank at the bottom: g8 is to black what g1 is to
+            // white.
+            Network.key(false, Square.g8, 4) shouldEqual 1
+            Network.key(false, Square.e8, 4) shouldEqual 3
+            // The first format has one bucket and no mirror.
+            Network.key(true, Square.e1, 1) shouldEqual 0
+        }
+
+        test("a switch in the first bucket without a mirror is the switch the first format always had") {
+            for (piece in 0 ..< 12) {
+                for (square in 0 ..< 64) {
+                    Network.feature(true, 0, Piece(piece), Square(square)) shouldEqual
+                        Network.whiteFeature(Piece(piece), Square(square))
+                    Network.feature(false, 0, Piece(piece), Square(square)) shouldEqual
+                        Network.blackFeature(Piece(piece), Square(square))
+                }
+            }
+        }
+
+        test("a mirrored point of view sees a pawn on a2 as a pawn on h2, and a bucket is a set of 768 further on") {
+            Network.feature(true, 1, Piece.WHITE_PAWN, Square.a2) shouldEqual
+                Network.feature(true, 0, Piece.WHITE_PAWN, Square.h2)
+            Network.feature(true, 2, Piece.WHITE_PAWN, Square.a2) shouldEqual
+                Network.feature(true, 0, Piece.WHITE_PAWN, Square.a2) + Network.FEATURES
+        }
+
+        test("the output bucket goes up one for every four pieces, from five down to the first") {
+            listOf(2 to 0, 5 to 0, 6 to 1, 9 to 1, 10 to 2, 29 to 6, 30 to 7, 32 to 7).forEach { (pieces, bucket) ->
+                Network.outputBucket(pieces, 8) shouldEqual bucket
+            }
+            Network.outputBucket(32, 1) shouldEqual 0
+        }
+
+        test("a network says its shape the way the README writes it") {
+            randomNetwork(16).shape shouldEqual "(768 -> 16)x2 -> 1"
+            randomBucketNetwork(hidden = 8).shape shouldEqual "(768x4 -> 8)x2 -> 1x8"
+        }
+
+        test("a network of the second format reads back as it was written, behind its header") {
+            val network = randomBucketNetwork(hidden = 8)
+            val bytes = ByteArrayOutputStream().also { network.write(it) }.toByteArray()
+            val read = Network.read(bytes.inputStream())
+
+            bytes.size % 64 shouldEqual 0
+            read.kingBuckets shouldEqual 4
+            read.outputBuckets shouldEqual 8
+            read.hidden shouldEqual 8
+            read.featureWeights.toList() shouldEqual network.featureWeights.toList()
+            read.featureBiases.toList() shouldEqual network.featureBiases.toList()
+            read.outputWeights.toList() shouldEqual network.outputWeights.toList()
+            read.outputBiases.toList() shouldEqual network.outputBiases.toList()
+        }
+
+        test("the sums kept move by move are the sums built from nothing, through king moves and castling") {
+            val network = randomBucketNetwork()
+            val chess = board(kiwipete, network)
+            val random = Random(11)
+
+            fun check() {
+                val kept = chess.accumulator!!
+                kept.freshen(chess)
+                val fresh = Accumulator(network).also { it.refresh(chess) }
+
+                kept.white.toList() shouldEqual fresh.white.toList()
+                kept.black.toList() shouldEqual fresh.black.toList()
+            }
+
+            check()
+
+            repeat(400) {
+                if (chess.gameState.finished || (chess.depth > 0 && random.nextInt(4) == 0)) {
+                    chess.unmake()
+                } else {
+                    val moves = chess.legalMoves
+                    // Kings are moved more often than chance would, since the king is what the test
+                    // is about.
+                    val kingMoves = moves.toList().filter { chess.getPiece(it.from).type == PieceType.KING }
+                    val move =
+                        if (kingMoves.isNotEmpty() && random.nextInt(3) == 0) kingMoves[random.nextInt(kingMoves.size)]
+                        else moves[random.nextInt(moves.size)]
+                    chess.make(move)
+                }
+
+                check()
+            }
+        }
+
+        test("a position and its mirror image score the same, with the king on either half of the board") {
+            val network = randomBucketNetwork()
+
+            listOf(
+                    kiwipete,
+                    "4k3/8/8/8/8/8/4P3/4K3 w - -",
+                    "r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR b - -",
+                    "8/8/4k3/8/2K5/8/8/8 w - -",
+                )
+                .forEach { fen -> score(fen, network) shouldEqual score(mirroredFen(fen), network) }
+        }
+
+        test("a search can be given a network of the second format to judge by") {
+            val chess = DefaultChess()
+            chess.load(FEN(kiwipete))
+
+            Search(chess, Evaluators.of(randomBucketNetwork())).search(5).bestMove shouldEqual
+                Search(chess, Evaluators.of(randomBucketNetwork())).search(5).bestMove
+        }
+    })

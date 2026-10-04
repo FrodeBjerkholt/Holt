@@ -100,6 +100,12 @@ which is how the engine's own strength gains have been measured.
   Both halves of the data matter: at the same number of positions, games the network played teach a network 32 Elo
   more than games the written evaluation played, and keeping the older and weaker positions rather than starting
   afresh is worth another 45
+- The engine also reads a second shape, `(768x4 -> n)x2 -> 1x8`, waiting for a network trained to it: the 768 switches
+  come in four sets chosen by where each side's own king stands, a side whose king is on the e to h files sees the
+  board in a mirror so that both halves teach the same weights, and the last step has eight sets of weights chosen by
+  how many pieces are left. A king move into another region marks that side's sums to be built again from the board
+  before they are next read, which makes a move taken back free. A file of the first shape is read and summed exactly
+  as before, to the node; the second announces itself with an eight-short header
 - How wide to make it is a question about the data and not about the shape, and the answer has changed twice as the
   pile grew. On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and
   cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had
@@ -260,7 +266,8 @@ itself under the GPL-3.0 or later, which each of them allows:
   the share of the last iteration's work that went into the best move; and the correction tables filed by what each
   side has besides its pawns and by the move just played; and the second ply for a move that stands far alone, all
   follow Calvin, whose search and time management were read for the comparison, and Stockfish's before it for the
-  share; no code was taken
+  share; and the network's second shape, the king buckets with the mirror and the output buckets by material, is
+  Calvin's too, in the line of Stockfish's king-relative inputs; no code was taken
   ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
   [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
   [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).

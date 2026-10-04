@@ -682,10 +682,10 @@ fun main(args: Array<String>) {
 
     val judge =
         when {
-            network != null -> "a (768 -> ${network.hidden})x2 -> 1 network"
+            network != null -> "a ${network.shape} network"
             args.contains(PESTO) -> "PestoEvaluator"
             args.contains(WRITTEN) -> "DefaultEvaluator"
-            else -> "the (768 -> ${Network.EMBEDDED.hidden})x2 -> 1 network in the jar"
+            else -> "the ${Network.EMBEDDED.shape} network in the jar"
         }
     val aspiration = !args.contains(WIDE)
     val nearBest = args.contains(NEAR_BEST)

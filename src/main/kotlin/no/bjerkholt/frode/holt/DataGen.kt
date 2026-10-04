@@ -258,7 +258,7 @@ fun main(arguments: Array<String>) {
 
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
-            (network?.let { ", judged by a (768 -> ${it.hidden})x2 -> 1 network" } ?: "") +
+            (network?.let { ", judged by a ${it.shape} network" } ?: "") +
             (if (vary > 0) ", moves drawn among those within $vary of the best" else ", the best move every time") +
             (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
     )
