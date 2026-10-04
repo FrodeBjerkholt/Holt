@@ -259,7 +259,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen7-256.nn"
+        const val EMBEDDED_NAME = "gen8-256.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -287,7 +287,7 @@ class Network(
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
          * for and kept: it is a couple of hundred kilobytes of whole numbers and every board wants the same one.
          *
-         * It is 256 wide and was trained on 598.9 million positions of Holt's own play in seven generations: the first
+         * It is 256 wide and was trained on 729.7 million positions of Holt's own play in eight generations: the first
          * played by the evaluation that was written down, each later one by the network taught from everything before
          * it. Both halves of that are worth having: at the same number of positions, games the network played make a
          * network 32 Elo stronger than games the written evaluation played, and keeping the older, weaker positions as
@@ -296,8 +296,10 @@ class Network(
          * positions, and at 64 wide that pile played 41 above the same shape on the first 110.4 million, which played
          * 24 above 97.9 million, which played 136 above the first 37.9 million; the sixth generation, a third more
          * positions at 128 wide, was worth 4 Elo over 2,000 games, which is nothing a match can see, and the seventh,
-         * a quarter more at 256 wide, 8 over 1,000. The seventh is the first played with a move drawn among those
-         * within thirty centipawns of the best rather than the best every time, and it did no harm that shows.
+         * a quarter more at 256 wide, 8 over 1,000, and the eighth, a fifth more, 10 over 1,000. The seventh was the
+         * first played with a move drawn among those within thirty centipawns of the best rather than the best every
+         * time, and it did no harm that shows. Three generations at the edge of what a match can see say the width is
+         * full again; the data is there for the next one.
          *
          * How wide to make it is a question about the data, not about the shape, and the answer has changed twice as
          * the pile grew. On the first generation's 37.9 million positions 128 wide fit them by a fraction more, cost

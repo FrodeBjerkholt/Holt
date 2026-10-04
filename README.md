@@ -88,14 +88,15 @@ which is how the engine's own strength gains have been measured.
 - **A learnt evaluation, which is what the engine plays with**: a `(768 -> 256)x2 -> 1` neural network of the
   [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
   up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
-  one to play with instead. It is 256 wide and was trained on 598.9 million positions of Holt's own play in seven
+  one to play with instead. It is 256 wide and was trained on 729.7 million positions of Holt's own play in eight
   generations, the first played by the written evaluation and each later one by the network taught from everything
   before it. Generation after generation added strength until the shape was full: at 128 wide the fifth
   generation's network played 35 Elo above the one taught from the first 230.4 million positions, and at 64 wide
   that pile played 41 above the same shape taught from the first 110.4 million, which played 24 above 97.9 million,
   which played 136 above the first 37.9 million, which in turn beat the written evaluation below by 121 Elo; the
   sixth generation, a third more positions at 128 wide, was worth 4 Elo over 2,000 games, which no match can see,
-  and the seventh, a quarter more at 256 wide and the first played with drawn moves, 8 over 1,000.
+  the seventh, a quarter more at 256 wide and the first played with drawn moves, 8 over 1,000, and the eighth, a
+  fifth more, 10 over 1,000.
   Both halves of the data matter: at the same number of positions, games the network played teach a network 32 Elo
   more than games the written evaluation played, and keeping the older and weaker positions rather than starting
   afresh is worth another 45
