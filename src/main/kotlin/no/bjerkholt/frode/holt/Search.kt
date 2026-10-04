@@ -496,6 +496,15 @@ class Search(
             rootSearchedCount = 0
             iterationNodes = nodes
 
+            // A stop given between two iterations ends the search here, with the last whole one as
+            // the answer, rather than some way into the next: the clock and the flag are polled
+            // every so many nodes, and an iteration small enough slips through whole before the
+            // poll.
+            if (aborted && best.bestMove != Move.NONE) {
+                stopped = true
+                break
+            }
+
             val result = aspirate(depth, best.bestMove, best.score)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is
