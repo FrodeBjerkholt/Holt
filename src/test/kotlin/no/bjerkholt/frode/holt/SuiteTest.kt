@@ -520,7 +520,9 @@ internal class SuiteRecordTest :
                 it.points shouldEqual 10
                 it.available shouldEqual 10
             }
-            runOne("7k/4P3/8/8/8/8/7P/4K3 w - - c0 \"e8=Q=10, e8=N=2\"; id \"promotion\";").let {
+            // A position where only the queen promotion mates, so that the search cannot prefer
+            // another winning move: the record is about reading the equals sign, not about choice.
+            runOne("7k/4P3/6K1/8/8/8/8/8 w - - c0 \"e8=Q=10, e8=N=2\"; id \"promotion\";").let {
                 it.played.toString() shouldEqual "e7e8q"
                 it.points shouldEqual 10
             }
