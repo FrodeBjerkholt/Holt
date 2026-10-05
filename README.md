@@ -200,7 +200,9 @@ which is how the engine's own strength gains have been measured.
   of view from its own king and a set of output weights for each band of piece counts. The positions are not read into
   memory but mapped into it: each file of them gets a file of 28-byte records beside it, written the first time it
   is read and added to when it has grown, so the pile is bounded by neither the heap nor what one array holds, and
-  is read once rather than at every run
+  is read once rather than at every run. A pile larger than memory is gone through with `window=N`: the positions
+  are cut into blocks of a million, the blocks shuffled, and N of them at a time shuffled among themselves, so that
+  a batch still mixes positions from all over the pile while the reading stays within a couple of gigabytes
 - [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
   embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
 

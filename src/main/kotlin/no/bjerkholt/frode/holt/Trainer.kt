@@ -599,14 +599,26 @@ class Trainer(
     /**
      * Goes through the first [train] positions of [set] [epochs] times, in a new order each time, and hands [each] the
      * number of the pass and the error over the positions it taught from.
+     *
+     * With [window] nought the order is a shuffle of all the positions, which is the order the teaching has always had
+     * and the one that gives the same network as before. It also reads the pile all over at once, and a pile mapped
+     * from a file larger than memory then goes to the disk for nearly every position. A [window] above nought keeps
+     * the reading together instead: see [shuffleInWindows].
      */
-    fun train(set: TrainingSet, train: Int = set.size, epochs: Int, each: (Int, Double) -> Unit = { _, _ -> }) {
+    fun train(
+        set: TrainingSet,
+        train: Int = set.size,
+        epochs: Int,
+        window: Int = 0,
+        block: Int = BLOCK,
+        each: (Int, Double) -> Unit = { _, _ -> },
+    ) {
         val order = IntArray(train) { it }
         val batches = (train + batchSize - 1) / batchSize
         val total = epochs.toLong() * batches
 
         for (epoch in 1..epochs) {
-            order.shuffle(random)
+            if (window > 0) shuffleInWindows(order, window, block, random) else order.shuffle(random)
 
             var error = 0.0
 
@@ -884,6 +896,48 @@ class Trainer(
          */
         private val LANES: VectorSpecies<Float> = FloatVector.SPECIES_PREFERRED
 
+        /** How many positions a block of [shuffleInWindows] is: a million or so, twenty eight megabytes of records. */
+        const val BLOCK = 1 shl 20
+
+        /**
+         * Fills [order] with every number below its size, in an order that is shuffled but stays together: the
+         * positions are cut into blocks of [block] as they lie in the pile, the blocks are shuffled, and the positions
+         * of every [window] blocks in a row are shuffled among themselves.
+         *
+         * A batch then holds positions from [window] blocks drawn from all over the pile, which is nearly as mixed as
+         * a batch out of a shuffle of everything, a few hundred positions of each block against a few of every game.
+         * But the positions being read at any time lie in those few blocks, a couple of gigabytes of the file with
+         * sixty four of them, so a pile that does not fit in memory is read a window at a time rather than a page at a
+         * time from all over the disk. The blocks fall differently at every pass.
+         */
+        fun shuffleInWindows(order: IntArray, window: Int, block: Int, random: Random) {
+            val blocks = (order.size + block - 1) / block
+            val sequence = IntArray(blocks) { it }
+            sequence.shuffle(random)
+
+            var at = 0
+            var first = 0
+
+            for (b in 0 ..< blocks) {
+                val from = sequence[b] * block
+                val to = minOf(from + block, order.size)
+
+                for (position in from ..< to) order[at++] = position
+
+                if ((b + 1) % window == 0 || b == blocks - 1) {
+                    for (i in at - 1 downTo first + 1) {
+                        val j = first + random.nextInt(i - first + 1)
+                        val kept = order[i]
+
+                        order[i] = order[j]
+                        order[j] = kept
+                    }
+
+                    first = at
+                }
+            }
+        }
+
         /** How much of what is taught is how the game ended, the rest being what the search said. */
         const val RESULT_SHARE = 0.5f
 
@@ -953,7 +1007,9 @@ class Trainer(
  * Trains a network: `RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K]
  * [outputs=N]`, where the positions may be several files with commas between them. `kings=4 outputs=8` teaches the
  * second shape, a set of switches for each of four regions the king may stand in and a set of output weights for each
- * of eight bands of piece counts; without them the network is the first shape, one of each.
+ * of eight bands of piece counts; without them the network is the first shape, one of each. `window=N` goes through
+ * the positions N blocks of a million at a time rather than all over the pile at once, which is what a pile larger
+ * than memory needs; see [Trainer.shuffleInWindows].
  *
  * The last fiftieth of the positions is held back, never taught from, and the error over it is printed after every
  * pass beside the error over the rest, so that a network learning its examples by heart shows. The network is written
@@ -964,11 +1020,12 @@ fun main(args: Array<String>) {
 
     val kingBuckets = args.firstOrNull { it.startsWith(KINGS) }?.removePrefix(KINGS)?.toIntOrNull() ?: 1
     val outputBuckets = args.firstOrNull { it.startsWith(OUTPUTS) }?.removePrefix(OUTPUTS)?.toIntOrNull() ?: 1
-    val plain = args.filterNot { it.startsWith(KINGS) || it.startsWith(OUTPUTS) }
+    val window = args.firstOrNull { it.startsWith(WINDOW) }?.removePrefix(WINDOW)?.toIntOrNull() ?: 0
+    val plain = args.filterNot { it.startsWith(KINGS) || it.startsWith(OUTPUTS) || it.startsWith(WINDOW) }
 
     if (plain.size < 2) {
         println(
-            "usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]"
+            "usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N] [window=N]"
         )
         return
     }
@@ -998,7 +1055,9 @@ fun main(args: Array<String>) {
             )
     )
 
-    trainer.train(set, train, epochs) { epoch, error ->
+    if (window > 0) println("in windows of %,d positions".format(Locale.ROOT, window.toLong() * Trainer.BLOCK))
+
+    trainer.train(set, train, epochs, window) { epoch, error ->
         val network = trainer.network()
         output.outputStream().use { network.write(it) }
 
@@ -1026,3 +1085,5 @@ private const val HELD_BACK = 50
 private const val KINGS = "kings="
 
 private const val OUTPUTS = "outputs="
+
+private const val WINDOW = "window="

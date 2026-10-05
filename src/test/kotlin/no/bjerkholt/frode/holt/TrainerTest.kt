@@ -23,6 +23,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.util.zip.GZIPOutputStream
@@ -460,6 +461,58 @@ internal class TrainerTest :
             read.outputBuckets shouldEqual 8
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
             read.outputBiases.toList() shouldEqual network.outputBiases.toList()
+        }
+
+        test("an order in windows is every position once, a window's worth of blocks at a time") {
+            // 1,200 positions in blocks of 100, three blocks to a window: twelve blocks and four
+            // windows, each a stretch of 300 in the order.
+            val order = IntArray(1200)
+            val random = Random(5)
+
+            Trainer.shuffleInWindows(order, window = 3, block = 100, random = random)
+
+            order.sorted() shouldEqual (0 ..< 1200).toList()
+
+            // The blocks a stretch of the order draws on: three for each window, and never one
+            // that another window has.
+            val blocks = (0 ..< 4).map { w -> (w * 300 ..< (w + 1) * 300).map { order[it] / 100 }.toSet() }
+
+            blocks.forEach { it.size shouldEqual 3 }
+            blocks.flatten().toSet().size shouldEqual 12
+
+            // Shuffled inside a window, and not the same at the next pass.
+            order.take(300).toList() shouldNotEqual order.take(300).sorted()
+
+            val again = IntArray(1200)
+            Trainer.shuffleInWindows(again, window = 3, block = 100, random = random)
+            again.toList() shouldNotEqual order.toList()
+            again.sorted() shouldEqual (0 ..< 1200).toList()
+
+            // A last block that is short, and a last window that is, lose nothing either.
+            val ragged = IntArray(1050)
+            Trainer.shuffleInWindows(ragged, window = 4, block = 100, random = random)
+            ragged.sorted() shouldEqual (0 ..< 1050).toList()
+        }
+
+        test("teaching in windows brings the error down as teaching all over the pile does") {
+            val set = TrainingSet.of(materialLines(4000, seed = 13))
+
+            fun taught(window: Int): Double {
+                val trainer = Trainer(hidden = 8, threads = 2, batchSize = 256, stepStart = 0.01, stepEnd = 0.001)
+                trainer.train(set, epochs = 30, window = window, block = 200)
+
+                return trainer.error(set, 0, set.size).also { trainer.close() }
+            }
+
+            val untaught =
+                Trainer(hidden = 8, batchSize = 256).let { t -> t.error(set, 0, set.size).also { t.close() } }
+            val allOver = taught(window = 0)
+            val inWindows = taught(window = 4)
+
+            allOver shouldBeLessThan untaught / 3
+            inWindows shouldBeLessThan untaught / 3
+            // Not the same network, since the order is another, but as good a one.
+            inWindows shouldBeLessThan allOver * 1.5
         }
 
         test("the error over positions that are held back moves nothing") {

@@ -69,11 +69,14 @@ necessary big step; hand-written evaluation terms are interim.
   self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
   each move is drawn among those within `vary` centipawns of the best, 30 unless given, and `vary=0` plays the best
   every time; `start=` begins each game from a starting position of the variant drawn at random.
-- `RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]`: trains
+- `RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]
+  [window=N]`: trains
   a `(768 -> n)x2 -> 1` network on the processor and writes it in bullet's `quantised.bin` layout, which
   `Network.read` and the `EvalFile` option load; with `kings=4 outputs=8` it trains the second shape,
   `(768x4 -> n)x2 -> 1x8`, and writes Holt's format 2. Each file of positions gets a file of records beside it,
   `<name>.records`, which is what is mapped into memory and taught from; it is brought up to date by itself.
+  `window=64` goes through the pile sixty four million-position blocks at a time, for a pile larger than memory;
+  without it the order is a shuffle of everything, which gives the same network as always.
 - `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records.
 
 Training data is kept outside the repository. Measure every network by match against the evaluation it would
