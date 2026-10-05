@@ -37,6 +37,21 @@ other, and the word `evals` points it at the expected scores rather than the res
 java -cp target/holt-DEV-SNAPSHOT.jar no.bjerkholt.frode.holt.RunTuner quiet-nnue.epd 2 default evals
 ```
 
+### Stockfish 19
+
+Stockfish 19 retired the second network and gave the first a new architecture, SFNNv16, with threat and pawn-pair
+features beside the king-relative piece features and a new layer stack; `Nnue.java` reads the 17.1 shape and does not
+follow it. `Label19.java` labels the same way with the engine itself doing the arithmetic: it starts the Stockfish 19
+executable once, sets each position up and asks its `eval` command, reads the NNUE value in the engine's internal
+units from the answer, and turns it into `ce` and `c8` with the win rate model of the same version, so a change of
+architecture costs nothing. It is slower than reading the network, about three hundred and fifty positions a second
+and so half an hour for the tuning set rather than one minute, and right by construction. A record with the side to
+move in check gets no label, since Stockfish gives none, and is left out with a count on the standard error.
+
+```bash
+java tools/nnue/Label19.java stockfish-windows-x86-64-universal.exe quiet-labeled.epd > quiet-sf19.epd
+```
+
 ## The other commands
 
 They are what the network was probed with when its judgement was compared with Holt's evaluation term by term, and
@@ -53,5 +68,5 @@ are kept because the next term to be added will want the same questions asked of
 ## Credit
 
 The file format and every step of the arithmetic are [Stockfish](https://github.com/official-stockfish/Stockfish)'s,
-from its `src/nnue`, and the win rate model is from its `src/uci.cpp`. Stockfish is licensed under the GPL version 3,
-as Holt is.
+from its `src/nnue`, and the win rate model is from its `src/uci.cpp`, Stockfish 17.1's in `Nnue.java` and 19's in `Label19.java`.
+Stockfish is licensed under the GPL version 3, as Holt is.
