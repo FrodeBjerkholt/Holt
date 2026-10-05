@@ -85,27 +85,31 @@ which is how the engine's own strength gains have been measured.
 
 ### Evaluation
 
-- **A learnt evaluation, which is what the engine plays with**: a `(768 -> 256)x2 -> 1` neural network of the
+- **A learnt evaluation, which is what the engine plays with**: a `(768x4 -> 256)x2 -> 1x8` neural network of the
   [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
   up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
-  one to play with instead. It is 256 wide and was trained on 729.7 million positions of Holt's own play in eight
-  generations, the first played by the written evaluation and each later one by the network taught from everything
-  before it. Generation after generation added strength until the shape was full: at 128 wide the fifth
+  one to play with instead. It is 256 wide with four king buckets and eight output buckets, and was trained on 850.2
+  million positions of Holt's own play in nine generations, the first played by the written evaluation and each
+  later one by the network taught from everything before it. Generation after generation added strength until the
+  shape was full: at 128 wide the fifth
   generation's network played 35 Elo above the one taught from the first 230.4 million positions, and at 64 wide
   that pile played 41 above the same shape taught from the first 110.4 million, which played 24 above 97.9 million,
   which played 136 above the first 37.9 million, which in turn beat the written evaluation below by 121 Elo; the
   sixth generation, a third more positions at 128 wide, was worth 4 Elo over 2,000 games, which no match can see,
   the seventh, a quarter more at 256 wide and the first played with drawn moves, 8 over 1,000, and the eighth, a
-  fifth more, 10 over 1,000.
+  fifth more, 10 over 1,000. What paid next was the shape: on the nine generations' 850.2 million positions the
+  network with king buckets and output buckets beat a plain 256-wide one taught from the same positions by 31 Elo
+  over 664 games, at a seventh fewer nodes a second, and the eighth generation's plain network, which it replaced in
+  the jar, by 38 over 541.
   Both halves of the data matter: at the same number of positions, games the network played teach a network 32 Elo
   more than games the written evaluation played, and keeping the older and weaker positions rather than starting
   afresh is worth another 45
-- The engine also reads a second shape, `(768x4 -> n)x2 -> 1x8`, waiting for a network trained to it: the 768 switches
-  come in four sets chosen by where each side's own king stands, a side whose king is on the e to h files sees the
-  board in a mirror so that both halves teach the same weights, and the last step has eight sets of weights chosen by
-  how many pieces are left. A king move into another region marks that side's sums to be built again from the board
-  before they are next read, which makes a move taken back free. A file of the first shape is read and summed exactly
-  as before, to the node; the second announces itself with an eight-short header
+- That shape, `(768x4 -> n)x2 -> 1x8`, is the second of two the engine reads: the 768 switches come in four sets
+  chosen by where each side's own king stands, a side whose king is on the e to h files sees the board in a mirror
+  so that both halves teach the same weights, and the last step has eight sets of weights chosen by how many pieces
+  are left. A king move into another region marks that side's sums to be built again from the board before they are
+  next read, which makes a move taken back free. A file of the first shape, `(768 -> n)x2 -> 1`, is still read and
+  summed exactly as before, to the node; the second announces itself with an eight-short header
 - How wide to make it is a question about the data and not about the shape, and the answer has changed twice as the
   pile grew. On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and
   cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had
