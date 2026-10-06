@@ -44,14 +44,12 @@ necessary big step; hand-written evaluation terms are interim.
   played with both colours, engines run with `-Xmx512m -XX:+UseSerialGC`. Adjudication: draw movenumber=40
   movecount=8 score=10; resign movecount=4 score=600 twosided.
 - Never more games at once than the machine plays without losing games on time, and check the forfeits of each
-  side before trusting a result. On the owner's laptop that is eight games; twelve lost 4 to 6 percent on time.
+  side before trusting a result.
 - Beside a running match, every build and test goes through `nice -n 19`. Data generation never runs beside a
   match: eight idle-priority generator threads raised forfeits from 1 to 7 percent.
 - Build each candidate in its own git worktree on top of the accepted stack, snapshot it as a jar, and play the
   candidate against a snapshot of its base. An accepted change is rebuilt on `main` and gets a full test run
   before it is offered for commit. A match stopped by hand is reported as such, with its numbers.
-- One match of four games at once plays about 550 games an hour on the laptop, so only changes worth about 10 Elo
-  can be resolved in an afternoon. Bundle small refinements, or leave them for a tuner.
 - ERET is always run on 4 threads at `Suite.DEFAULT_NODES` a thread. After each step that budget is set again so
   that a position takes 10 to 15 seconds, worked out from the step's last run.
 
