@@ -55,7 +55,7 @@ internal class SyzygySearchTest :
 
                 // A budget far too small to work these out by searching, so that a move keeping the
                 // result can only have come from the tables.
-                val played = Search(chess, tablebases = tablebases).search(Search.MAX_PLY, maxNodes = 2_000).bestMove
+                val played = Search(chess, tablebases = tablebases).search(Search.MAX_DEPTH, maxNodes = 2_000).bestMove
 
                 chess.make(played)
                 val after =
@@ -76,7 +76,7 @@ internal class SyzygySearchTest :
         ) {
             val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
 
-            val result = ParallelSearch(chess, tablebases = tablebases, threads = 2).search(6)
+            val result = ParallelSearch(chess, tablebases = tablebases, threads = 2).search(Depth(6))
 
             result.bestMove.toString() shouldEqual "e1d2"
             result.tablebaseHits shouldBeGreaterThan 0L
@@ -85,7 +85,7 @@ internal class SyzygySearchTest :
         test("a search given no tables looks nothing up") {
             val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
 
-            Search(chess).search(6).tablebaseHits shouldEqual 0L
+            Search(chess).search(Depth(6)).tablebaseHits shouldEqual 0L
         }
 
         test("a win found in the tables scores below every mate and is not itself a mate") {

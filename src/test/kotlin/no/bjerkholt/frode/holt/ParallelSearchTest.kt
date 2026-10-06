@@ -146,8 +146,8 @@ internal class ParallelSearchTest :
         val middlegame = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
         test("one thread is the search it has always been, node for node") {
-            val alone = Search(board(freeQueen), table = TranspositionTable(8)).search(6)
-            val grouped = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 1).search(6)
+            val alone = Search(board(freeQueen), table = TranspositionTable(8)).search(Depth(6))
+            val grouped = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 1).search(Depth(6))
 
             grouped.bestMove shouldEqual alone.bestMove
             grouped.score shouldEqual alone.score
@@ -162,7 +162,7 @@ internal class ParallelSearchTest :
         }
 
         test("four threads answer the position") {
-            val result = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 4).search(6)
+            val result = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 4).search(Depth(6))
 
             result.bestMove.toString() shouldEqual "e4d5"
             result.score.cp shouldBeGreaterThan 300
@@ -171,7 +171,7 @@ internal class ParallelSearchTest :
         test("four threads find a mate in one") {
             val result =
                 ParallelSearch(board("6k1/5ppp/8/8/8/8/8/R6K w - -"), table = TranspositionTable(8), threads = 4)
-                    .search(4)
+                    .search(Depth(4))
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Score.MATE - 1
@@ -181,9 +181,11 @@ internal class ParallelSearchTest :
             val budget = 200_000L
 
             val alone =
-                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 1).search(64, budget)
+                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 1)
+                    .search(Depth(64), budget)
             val four =
-                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4).search(64, budget)
+                ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4)
+                    .search(Depth(64), budget)
 
             alone.nodes shouldBeLessThan budget * 2
 
@@ -198,8 +200,8 @@ internal class ParallelSearchTest :
             fun generationAfter(threads: Int): Int {
                 val table = TranspositionTable(8)
 
-                ParallelSearch(board(middlegame), table = table, threads = threads).search(6)
-                table.store(1L, Move.NONE, Score(0), 1, Bound.EXACT)
+                ParallelSearch(board(middlegame), table = table, threads = threads).search(Depth(6))
+                table.store(1L, Move.NONE, Score(0), Depth(1), Bound.EXACT)
 
                 return table.probe(1L).generation
             }
@@ -217,7 +219,7 @@ internal class ParallelSearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it.toString() }
 
-            ParallelSearch(chess, table = TranspositionTable(8), threads = 4).search(6)
+            ParallelSearch(chess, table = TranspositionTable(8), threads = 4).search(Depth(6))
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it.toString() } shouldEqual moves
@@ -228,7 +230,7 @@ internal class ParallelSearchTest :
             group.clearStop()
 
             var result: SearchResult? = null
-            val searching = thread(isDaemon = true) { result = group.search(Search.MAX_PLY) }
+            val searching = thread(isDaemon = true) { result = group.search(Search.MAX_DEPTH) }
 
             // Long enough to be well into a search that would otherwise run for the afternoon.
             Thread.sleep(300)
@@ -246,7 +248,7 @@ internal class ParallelSearchTest :
             group.clearStop()
 
             // Every thread has to have had its flag cleared, not only the one that reports.
-            val result = group.search(6)
+            val result = group.search(Depth(6))
 
             result.bestMove.toString() shouldEqual "e4d5"
             result.nodes shouldBeGreaterThan 0
@@ -256,7 +258,7 @@ internal class ParallelSearchTest :
             val reported = mutableListOf<SearchResult>()
             val group = ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4)
 
-            val result = group.search(7) { reported.add(it) }
+            val result = group.search(Depth(7)) { reported.add(it) }
 
             reported.isNotEmpty() shouldEqual true
             reported.map { it.depth } shouldEqual reported.map { it.depth }.sorted()

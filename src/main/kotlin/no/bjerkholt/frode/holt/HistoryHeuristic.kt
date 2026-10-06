@@ -38,14 +38,14 @@ class HistoryHeuristic(private val linear: Boolean = true) {
     fun score(color: Color, move: Move): Int = entries[indexOf(color, move)]
 
     /** Records that [move] caused a cutoff at [depth]. Deeper cutoffs say more, so they count for more. */
-    fun reward(color: Color, move: Move, depth: Int) = update(color, move, bonusFor(depth, linear))
+    fun reward(color: Color, move: Move, depth: Depth) = update(color, move, bonusFor(depth, linear))
 
     /**
      * Records that [move] was searched at [depth] without causing a cutoff.
      *
      * Without this the table saturates: every quiet move drifts upwards and the ordering stops saying anything.
      */
-    fun penalize(color: Color, move: Move, depth: Int) = update(color, move, -bonusFor(depth, linear))
+    fun penalize(color: Color, move: Move, depth: Depth) = update(color, move, -bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)
 
@@ -76,7 +76,8 @@ class HistoryHeuristic(private val linear: Boolean = true) {
          * for a whole table's worth of history, never heard from it. Calvin and Stockfish both move a score by a fixed
          * amount a ply, capped, and so lets a table fill in a few dozen cutoffs.
          */
-        fun bonusFor(depth: Int, linear: Boolean = true): Int =
-            if (linear) (depth * BONUS_PER_PLY).coerceIn(0, BONUS_CAP) else (depth * depth).coerceIn(0, MAX_SCORE)
+        fun bonusFor(depth: Depth, linear: Boolean = true): Int =
+            if (linear) (depth.plies * BONUS_PER_PLY).coerceIn(0, BONUS_CAP)
+            else (depth.plies * depth.plies).coerceIn(0, MAX_SCORE)
     }
 }

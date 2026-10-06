@@ -444,10 +444,10 @@ internal class SyzygyFilesTest :
 
         test("a search with an empty set of tables is the search with none, node for node") {
             val fen = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
-            val without = Search(DefaultChess().apply { load(FEN(fen)) }).search(7)
+            val without = Search(DefaultChess().apply { load(FEN(fen)) }).search(Depth(7))
 
             Tablebases.open(emptyDirectory().toString()).use { tables ->
-                val with = Search(DefaultChess().apply { load(FEN(fen)) }, tablebases = tables).search(7)
+                val with = Search(DefaultChess().apply { load(FEN(fen)) }, tablebases = tables).search(Depth(7))
 
                 with.bestMove shouldEqual without.bestMove
                 with.nodes shouldEqual without.nodes

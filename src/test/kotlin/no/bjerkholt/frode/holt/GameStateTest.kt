@@ -106,8 +106,8 @@ internal class SearchRepetitionTest :
             // The knights are out at ply 2 and out again at ply 6.
             val chess = played(out, back, out)
 
-            chess.repeats(ply = 6) shouldEqual true
-            chess.repeats(ply = 5) shouldEqual true
+            chess.repeats(ply = Ply(6)) shouldEqual true
+            chess.repeats(ply = Ply(5)) shouldEqual true
             chess.gameState.endReason shouldEqual null
         }
 
@@ -115,46 +115,46 @@ internal class SearchRepetitionTest :
             val chess = played(out, back, out)
 
             // The earlier occurrence is the root, and then the game before it.
-            chess.repeats(ply = 4) shouldEqual false
-            chess.repeats(ply = 2) shouldEqual false
+            chess.repeats(ply = Ply(4)) shouldEqual false
+            chess.repeats(ply = Ply(2)) shouldEqual false
 
             // Once more round, and the position has been there twice before whatever the root.
             back.forEach { chess.make(Move.parse(it)) }
             out.forEach { chess.make(Move.parse(it)) }
 
-            chess.repeats(ply = 2) shouldEqual true
+            chess.repeats(ply = Ply(2)) shouldEqual true
         }
 
         test("a position that has not been there before does not repeat") {
-            played(out, back).also { it.make(Move.parse("e2e4")) }.repeats(ply = 5) shouldEqual false
-            played(out).repeats(ply = 2) shouldEqual false
+            played(out, back).also { it.make(Move.parse("e2e4")) }.repeats(ply = Ply(5)) shouldEqual false
+            played(out).repeats(ply = Ply(2)) shouldEqual false
         }
 
         test("a game taken up with its clock already running is looked through no further back than it goes") {
             val chess = DefaultChess()
             chess.load(FEN("8/8/4k3/8/8/3K1R2/8/8 w - - 60 80"))
 
-            chess.repeats(ply = 0) shouldEqual false
+            chess.repeats(ply = Ply(0)) shouldEqual false
 
             listOf("f3f4", "e6e7", "f4f3", "e7e6").forEach { chess.make(Move.parse(it)) }
 
             // Back where it was taken up, which is the root, or the game before it: once is not
             // enough.
-            chess.repeats(ply = 4) shouldEqual false
-            chess.repeats(ply = 2) shouldEqual false
+            chess.repeats(ply = Ply(4)) shouldEqual false
+            chess.repeats(ply = Ply(2)) shouldEqual false
 
             listOf("f3f4", "e6e7", "f4f3", "e7e6").forEach { chess.make(Move.parse(it)) }
 
-            chess.repeats(ply = 2) shouldEqual true
+            chess.repeats(ply = Ply(2)) shouldEqual true
         }
 
         test("a move on from a repeated position does not repeat, and taking it back does again") {
             val chess = played(out, back, out)
 
             chess.make(Move.parse("e2e4"))
-            chess.repeats(ply = 7) shouldEqual false
+            chess.repeats(ply = Ply(7)) shouldEqual false
 
             chess.unmake()
-            chess.repeats(ply = 6) shouldEqual true
+            chess.repeats(ply = Ply(6)) shouldEqual true
         }
     })

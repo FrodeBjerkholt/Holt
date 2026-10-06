@@ -69,7 +69,7 @@ fun Position.moveFor(uci: String): Move {
  * runs until the GUI says `stop`.
  */
 data class Limits(
-    val depth: Int = Search.MAX_PLY,
+    val depth: Depth = Search.MAX_DEPTH,
     val nodes: Long = Long.MAX_VALUE,
     val moveMillis: Long = 0,
     val whiteMillis: Long = 0,
@@ -171,7 +171,8 @@ data class Limits(
 
                 limits =
                     when (token) {
-                        "depth" -> limits.copy(depth = value.asInt(limits.depth).coerceIn(1, Search.MAX_PLY))
+                        "depth" ->
+                            limits.copy(depth = Depth(value.asInt(limits.depth.plies).coerceIn(1, Search.MAX_PLY)))
                         "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
                         "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
                         // A clock that has run out, or run past nought as some GUIs let it, is
@@ -497,7 +498,7 @@ class Uci(
             chess.load(FEN(fen))
 
             ParallelSearch(chess, evaluators, table = scratch, threads = 1)
-                .search(Search.MAX_PLY, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)
+                .search(Search.MAX_DEPTH, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)
         }
     }
 
@@ -733,9 +734,9 @@ class Uci(
      * It runs from the searching thread between iterations, with the position back at the root, and puts every move it
      * played back before returning.
      */
-    private fun principalVariation(best: Move, depth: Int): String {
+    private fun principalVariation(best: Move, depth: Depth): String {
         val moves = StringBuilder()
-        val longest = depth.coerceAtMost(MAX_PRINCIPAL_VARIATION)
+        val longest = depth.plies.coerceAtMost(MAX_PRINCIPAL_VARIATION)
         var move = best
         var played = 0
 

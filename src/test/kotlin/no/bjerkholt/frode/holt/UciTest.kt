@@ -523,7 +523,7 @@ internal class UciLimitsTest :
         test("a go with nothing in it limits nothing") {
             val limits = Limits.parse(listOf())
 
-            limits.depth shouldEqual Search.MAX_PLY
+            limits.depth shouldEqual Search.MAX_DEPTH
             limits.nodes shouldEqual Long.MAX_VALUE
             limits.millisFor(true) shouldEqual Long.MAX_VALUE
             limits.softMillisFor(true) shouldEqual Long.MAX_VALUE
@@ -537,14 +537,14 @@ internal class UciLimitsTest :
             limits.whiteIncrement shouldEqual 2_000
             limits.blackIncrement shouldEqual 1_000
             limits.movesToGo shouldEqual 40
-            limits.depth shouldEqual 9
+            limits.depth shouldEqual Depth(9)
         }
 
         test("a word the engine does not know does not upset the one after it") {
             // The moves after searchmoves are not keywords and must not be taken for values.
             val limits = Limits.parse("searchmoves e2e4 d2d4 ponder depth 7".split(" "))
 
-            limits.depth shouldEqual 7
+            limits.depth shouldEqual Depth(7)
         }
 
         test("an infinite search has no deadline") {
@@ -739,9 +739,9 @@ internal class UciParsingTest :
         }
 
         test("a depth or a node count outside its range is brought into it") {
-            Limits.parse("depth 0".split(" ")).depth shouldEqual 1
-            Limits.parse("depth -5".split(" ")).depth shouldEqual 1
-            Limits.parse("depth 1000".split(" ")).depth shouldEqual Search.MAX_PLY
+            Limits.parse("depth 0".split(" ")).depth shouldEqual Depth(1)
+            Limits.parse("depth -5".split(" ")).depth shouldEqual Depth(1)
+            Limits.parse("depth 1000".split(" ")).depth shouldEqual Search.MAX_DEPTH
             Limits.parse("nodes 0".split(" ")).nodes shouldEqual 1L
             Limits.parse("nodes -1".split(" ")).nodes shouldEqual 1L
             Limits.parse("wtime -100 btime -100".split(" ")).let {
@@ -753,7 +753,7 @@ internal class UciParsingTest :
         test("a value that is not a number, or a keyword with no value after it, leaves the limit as it was") {
             val limits = Limits.parse("depth many nodes 5000 movetime soon winc 100 movestogo".split(" "))
 
-            limits.depth shouldEqual Search.MAX_PLY
+            limits.depth shouldEqual Search.MAX_DEPTH
             limits.nodes shouldEqual 5000L
             limits.moveMillis shouldEqual 0L
             limits.whiteIncrement shouldEqual 100L

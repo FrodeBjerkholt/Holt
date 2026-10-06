@@ -78,7 +78,7 @@ interface Chess : Position {
      * game as it was played before the root, or the root itself, is another matter: the players went on from it once
      * already, and there it still takes two. Stockfish draws the line in the same place.
      */
-    fun repeats(ply: Int): Boolean
+    fun repeats(ply: Ply): Boolean
 
     /**
      * What the game has come to at a node [ply] below the root, for a search that wants only to know whether to go on:
@@ -89,7 +89,7 @@ interface Chess : Position {
      * does for both: with [twofold], [repeats] already calls a line that comes back to a position below the root a
      * draw, and a threefold repetition is a twofold one seen from further on. Without it the rules' own test is made.
      */
-    fun ending(ply: Int, twofold: Boolean): Int
+    fun ending(ply: Ply, twofold: Boolean): Int
 }
 
 open class DefaultChess : DefaultPosition(), Chess {
@@ -148,7 +148,7 @@ open class DefaultChess : DefaultPosition(), Chess {
         return false
     }
 
-    override fun ending(ply: Int, twofold: Boolean): Int {
+    override fun ending(ply: Ply, twofold: Boolean): Int {
         if (!hasLegalMove()) return if (checkers.isEmpty()) DRAWN else MATED
         if (halfMoveClock >= 100) return DRAWN
         if (if (twofold) repeats(ply) else isRepetition(3)) return DRAWN
@@ -157,9 +157,9 @@ open class DefaultChess : DefaultPosition(), Chess {
         return ONGOING
     }
 
-    override fun repeats(ply: Int): Boolean {
+    override fun repeats(ply: Ply): Boolean {
         val key = polyglot.key
-        val root = depth - ply
+        val root = depth - ply.index
         val oldest = oldestReversible()
         var seenBefore = 0
         var at = depth - REPETITION_DISTANCE

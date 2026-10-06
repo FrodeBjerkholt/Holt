@@ -41,7 +41,7 @@ class CorrectionHistory {
      * Takes note that a search to [depth] found a position with these pawns and [color] to move to be worth
      * [difference] centipawns more than it had been taken for.
      */
-    fun update(color: Color, pawnKey: Long, depth: Int, difference: Int) {
+    fun update(color: Color, pawnKey: Long, depth: Depth, difference: Int) {
         val index = indexOf(color, pawnKey)
         val weight = weightOf(depth)
         val target = difference.coerceIn(-MAX_DIFFERENCE, MAX_DIFFERENCE) * GRAIN
@@ -72,6 +72,6 @@ class CorrectionHistory {
         private const val MAX_DIFFERENCE = 1024
 
         /** How much of the average a search to [depth] replaces, out of [WEIGHT_SCALE]. */
-        fun weightOf(depth: Int): Int = ((depth + 1) * (depth + 1)).coerceAtMost(MAX_WEIGHT)
+        fun weightOf(depth: Depth): Int = ((depth.plies + 1) * (depth.plies + 1)).coerceAtMost(MAX_WEIGHT)
     }
 }

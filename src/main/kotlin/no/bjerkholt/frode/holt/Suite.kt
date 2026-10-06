@@ -31,7 +31,7 @@ data class SuiteEntry(
     val wanted: String,
     val played: Move,
     val solved: Boolean,
-    val depth: Int,
+    val depth: Depth,
     val nodes: Long,
     val millis: Long,
     /** What the move played was worth, on a record that scores its moves rather than counting them. */
@@ -290,7 +290,7 @@ class Suite(val records: List<EPD>) {
      */
     fun run(
         millisPerPosition: Long = DEFAULT_MILLIS,
-        depth: Int = Search.MAX_PLY,
+        depth: Depth = Search.MAX_DEPTH,
         nodes: Long = Long.MAX_VALUE,
         table: TranspositionTable = TranspositionTable(),
         evaluators: Evaluators = Evaluators.DEFAULT,
@@ -695,7 +695,9 @@ fun main(args: Array<String>) {
     // A depth given instead of a node count turns the run round: every position is searched to
     // the same depth and what is measured is what that cost. It is the one way to ask what a
     // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
-    val depth = args.firstOrNull { it.startsWith(DEPTH) }?.removePrefix(DEPTH)?.toIntOrNull() ?: Search.MAX_PLY
+    val depth =
+        args.firstOrNull { it.startsWith(DEPTH) }?.removePrefix(DEPTH)?.toIntOrNull()?.let { Depth(it) }
+            ?: Search.MAX_DEPTH
 
     // Tables to probe, found in the directories named after the flag. See Tablebases.open.
     val tablebases = args.firstOrNull { it.startsWith(SYZYGY) }?.removePrefix(SYZYGY)?.let { Tablebases.open(it) }
@@ -705,7 +707,7 @@ fun main(args: Array<String>) {
 
     println(
         "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "${if (depth < Search.MAX_PLY) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
+            "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
             "${if (aspiration) "aspiration window of $delta" else "widest window"}"
     )
     tablebases?.let { println("probing $it") }

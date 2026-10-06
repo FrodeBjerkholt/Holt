@@ -44,11 +44,11 @@ class ContinuationHistory(private val linear: Boolean = true) {
         if (previous == NONE) 0 else entries[indexOf(previous, piece, move)].toInt()
 
     /** Records that [move] caused a cutoff at [depth] after [previous]. */
-    fun reward(previous: Int, piece: Piece, move: Move, depth: Int) =
+    fun reward(previous: Int, piece: Piece, move: Move, depth: Depth) =
         update(previous, piece, move, HistoryHeuristic.bonusFor(depth, linear))
 
     /** Records that [move] was searched at [depth] after [previous] without causing a cutoff. */
-    fun penalize(previous: Int, piece: Piece, move: Move, depth: Int) =
+    fun penalize(previous: Int, piece: Piece, move: Move, depth: Depth) =
         update(previous, piece, move, -HistoryHeuristic.bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)

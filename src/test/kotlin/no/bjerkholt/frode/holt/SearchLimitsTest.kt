@@ -46,12 +46,12 @@ internal class SearchLimitsTest :
             val search = Search(chess)
             val reports = mutableListOf<SearchResult>()
 
-            val result = search.search(5) { reports += it }
+            val result = search.search(Depth(5)) { reports += it }
 
-            reports.map { it.depth } shouldContainExactly listOf(1, 2, 3, 4, 5)
+            reports.map { it.depth } shouldContainExactly listOf(Depth(1), Depth(2), Depth(3), Depth(4), Depth(5))
             reports.all { chess.legalMoves.contains(it.bestMove) } shouldEqual true
             reports.forEach { it.nodes shouldBeLessThanOrEqual result.nodes }
-            result.depth shouldEqual 5
+            result.depth shouldEqual Depth(5)
             result.bestMove shouldEqual reports.last().bestMove
             result.score shouldEqual reports.last().score
             result.nodes shouldEqual search.visited
@@ -65,24 +65,24 @@ internal class SearchLimitsTest :
             val reports = mutableListOf<Int>()
 
             val stopped =
-                search.search(8) {
-                    reports += it.depth
-                    if (it.depth == 5) search.stop()
+                search.search(Depth(8)) {
+                    reports += it.depth.plies
+                    if (it.depth.plies == 5) search.stop()
                 }
 
             // The sixth iteration was cut short, so the fifth is the honest answer and the only
             // ones
             // reported are the whole ones.
-            stopped.depth shouldEqual 5
+            stopped.depth shouldEqual Depth(5)
             reports shouldContainExactly listOf(1, 2, 3, 4, 5)
             chess.legalMoves.contains(stopped.bestMove) shouldEqual true
 
             // Still stopped, the next search can only give what it has before it looks at anything.
-            search.search(6).depth shouldBeLessThan 6
+            search.search(Depth(6)).depth.plies shouldBeLessThan 6
 
             search.clearStop()
 
-            search.search(6).depth shouldEqual 6
+            search.search(Depth(6)).depth shouldEqual Depth(6)
         }
 
         test("a stop given once an iteration has scored a move keeps that iteration where it is the better answer") {
@@ -91,17 +91,17 @@ internal class SearchLimitsTest :
             val reports = mutableListOf<Int>()
 
             val stopped =
-                search.search(8) {
-                    reports += it.depth
-                    if (it.depth == 5) search.stop()
+                search.search(Depth(8)) {
+                    reports += it.depth.plies
+                    if (it.depth.plies == 5) search.stop()
                 }
 
             // The stop lands somewhere in the sixth iteration. Where it had scored its first move
             // by then, that move with its fresher score is the answer and the iteration is reported
             // like any other; where it had not, the fifth is. Either way nothing deeper is reported
             // than the answer, and the answer is a legal move. See [Search.worthKeeping].
-            (stopped.depth == 5 || stopped.depth == 6) shouldEqual true
-            reports shouldContainExactly (1..stopped.depth).toList()
+            (stopped.depth.plies == 5 || stopped.depth.plies == 6) shouldEqual true
+            reports shouldContainExactly (1..stopped.depth.plies).toList()
             chess.legalMoves.contains(stopped.bestMove) shouldEqual true
         }
 
@@ -111,9 +111,9 @@ internal class SearchLimitsTest :
             // A rook mate in one, and one that needs the king brought up first: 1. Kb6 Kb8 2. Rh8#.
             // The
             // second is three plies off, and is found at whatever depth the pruning lets it be.
-            val inOne = Search(chess("6k1/5ppp/8/8/8/8/8/R6K w - -")).search(20) { reports += it.depth }
+            val inOne = Search(chess("6k1/5ppp/8/8/8/8/8/R6K w - -")).search(Depth(20)) { reports += it.depth.plies }
 
-            inOne.depth shouldEqual 1
+            inOne.depth shouldEqual Depth(1)
             reports shouldContainExactly listOf(1)
             inOne.score.matePlies shouldEqual 1
 
@@ -121,13 +121,13 @@ internal class SearchLimitsTest :
 
             val scores = mutableListOf<Score>()
             val inTwo =
-                Search(chess("k7/8/2K5/8/8/8/8/7R w - -")).search(20) {
-                    reports += it.depth
+                Search(chess("k7/8/2K5/8/8/8/8/7R w - -")).search(Depth(20)) {
+                    reports += it.depth.plies
                     scores += it.score
                 }
 
-            inTwo.depth shouldBeLessThan 20
-            reports shouldContainExactly (1..inTwo.depth).toList()
+            inTwo.depth.plies shouldBeLessThan 20
+            reports shouldContainExactly (1..inTwo.depth.plies).toList()
             // No iteration before the last had the mate, and the last one did: that is what ended
             // it.
             scores.dropLast(1).none { it.isMate } shouldEqual true
@@ -138,8 +138,8 @@ internal class SearchLimitsTest :
         test("what was visited is the last search's count, and nothing is probed without tables") {
             val search = Search(chess(kiwipete))
 
-            search.search(3)
-            val second = search.search(4)
+            search.search(Depth(3))
+            val second = search.search(Depth(4))
 
             search.visited shouldEqual second.nodes
             search.probed shouldEqual 0L
@@ -149,9 +149,9 @@ internal class SearchLimitsTest :
         test("a depth beyond the longest line there is, and a node budget, are both kept to") {
             val chess = chess(kiwipete)
 
-            val result = Search(chess).search(10_000, maxNodes = 3_000)
+            val result = Search(chess).search(Depth(10_000), maxNodes = 3_000)
 
-            result.depth shouldBeLessThanOrEqual Search.MAX_PLY
+            result.depth.plies shouldBeLessThanOrEqual Search.MAX_PLY
             chess.legalMoves.contains(result.bestMove) shouldEqual true
             result.nodes shouldBeLessThanOrEqual 4_000L
         }
@@ -174,11 +174,11 @@ internal class SearchLimitsTest :
         }
 
         test("a tablebase win is kept as a distance in the table the way a mate is, and an ordinary score is not") {
-            Score.TABLEBASE_WIN.toTable(5) shouldEqual Score.TABLEBASE_WIN + 5
-            (-Score.TABLEBASE_WIN).toTable(5) shouldEqual -Score.TABLEBASE_WIN - 5
-            Score.TABLEBASE_WIN.toTable(5).fromTable(5) shouldEqual Score.TABLEBASE_WIN
-            (Score.LONGEST_TABLEBASE_WIN - 1).toTable(5) shouldEqual Score.LONGEST_TABLEBASE_WIN - 1
-            Score(20_000).toTable(5) shouldEqual Score(20_000)
-            Score(-20_000).fromTable(5) shouldEqual Score(-20_000)
+            Score.TABLEBASE_WIN.toTable(Ply(5)) shouldEqual Score.TABLEBASE_WIN + 5
+            (-Score.TABLEBASE_WIN).toTable(Ply(5)) shouldEqual -Score.TABLEBASE_WIN - 5
+            Score.TABLEBASE_WIN.toTable(Ply(5)).fromTable(Ply(5)) shouldEqual Score.TABLEBASE_WIN
+            (Score.LONGEST_TABLEBASE_WIN - 1).toTable(Ply(5)) shouldEqual Score.LONGEST_TABLEBASE_WIN - 1
+            Score(20_000).toTable(Ply(5)) shouldEqual Score(20_000)
+            Score(-20_000).fromTable(Ply(5)) shouldEqual Score(-20_000)
         }
     })

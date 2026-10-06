@@ -33,18 +33,18 @@ internal class CaptureHistoryTest :
         test("a cutoff raises the capture and a failure lowers it") {
             val captures = CaptureHistory()
 
-            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 6)
+            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(6))
             captures.score(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN) shouldBeGreaterThan 0
 
-            captures.penalize(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN, 6)
+            captures.penalize(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN, Depth(6))
             captures.score(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN) shouldBeLessThan 0
         }
 
         test("a deeper cutoff counts for more than a shallow one") {
             val captures = CaptureHistory()
 
-            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 8)
-            captures.reward(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN, 2)
+            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(8))
+            captures.reward(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN, Depth(2))
 
             captures.score(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN) shouldBeGreaterThan
                 captures.score(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN)
@@ -53,17 +53,17 @@ internal class CaptureHistoryTest :
         test("scores stay inside their limit however often a capture is rewarded") {
             val captures = CaptureHistory()
 
-            repeat(1000) { captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 64) }
+            repeat(1000) { captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(64)) }
             captures.score(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN) shouldBeInRange 1..CaptureHistory.MAX_SCORE
 
-            repeat(1000) { captures.penalize(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 64) }
+            repeat(1000) { captures.penalize(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(64)) }
             captures.score(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN) shouldBeInRange -CaptureHistory.MAX_SCORE..-1
         }
 
         test("the piece taking, the square and the piece taken all matter, and the two sides are kept apart") {
             val captures = CaptureHistory()
 
-            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 6)
+            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(6))
 
             captures.score(Piece.WHITE_BISHOP, Square.e5, PieceType.PAWN) shouldEqual 0
             captures.score(Piece.WHITE_KNIGHT, Square.d5, PieceType.PAWN) shouldEqual 0
@@ -74,7 +74,7 @@ internal class CaptureHistoryTest :
         test("a promotion that takes nothing has a place of its own, apart from every capture") {
             val captures = CaptureHistory()
 
-            captures.reward(Piece.WHITE_PAWN, Square.e8, PieceType.NONE, 6)
+            captures.reward(Piece.WHITE_PAWN, Square.e8, PieceType.NONE, Depth(6))
 
             captures.score(Piece.WHITE_PAWN, Square.e8, PieceType.NONE) shouldBeGreaterThan 0
             captures.score(Piece.WHITE_PAWN, Square.e8, PieceType.KING) shouldEqual 0
@@ -84,7 +84,7 @@ internal class CaptureHistoryTest :
         test("clearing forgets everything") {
             val captures = CaptureHistory()
 
-            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, 6)
+            captures.reward(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN, Depth(6))
             captures.clear()
 
             captures.score(Piece.WHITE_KNIGHT, Square.e5, PieceType.PAWN) shouldEqual 0

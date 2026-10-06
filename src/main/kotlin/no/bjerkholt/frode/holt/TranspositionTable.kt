@@ -66,8 +66,8 @@ value class TranspositionEntry(val data: Long) {
     inline val score: Score
         inline get() = Score(((data ushr SCORE_SHIFT).toInt() and 0xFFFF).toShort().toInt())
 
-    inline val depth: Int
-        inline get() = ((data ushr DEPTH_SHIFT) and 0xFF).toInt()
+    inline val depth: Depth
+        inline get() = Depth(((data ushr DEPTH_SHIFT) and 0xFF).toInt())
 
     inline val bound: Bound
         inline get() = Bound(((data ushr BOUND_SHIFT) and 0b11).toInt())
@@ -120,7 +120,7 @@ value class TranspositionEntry(val data: Long) {
         fun of(
             move: Move,
             score: Score,
-            depth: Int,
+            depth: Depth,
             bound: Bound,
             generation: Int,
             principal: Boolean = false,
@@ -133,7 +133,7 @@ value class TranspositionEntry(val data: Long) {
                         (staticEval.cp.coerceIn(1 - EVAL_OFFSET, EVAL_OFFSET - 1) + EVAL_OFFSET).toLong() shl
                             EVAL_SHIFT) or
                     ((score.cp.toLong() and 0xFFFF) shl SCORE_SHIFT) or
-                    ((depth.toLong() and 0xFF) shl DEPTH_SHIFT) or
+                    ((depth.plies.toLong() and 0xFF) shl DEPTH_SHIFT) or
                     (bound.id.toLong() shl BOUND_SHIFT) or
                     ((generation.toLong() and GENERATION_MASK.toLong()) shl GENERATION_SHIFT) or
                     (if (principal) PRINCIPAL_BIT else 0L)
@@ -250,7 +250,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         key: Long,
         move: Move,
         score: Score,
-        depth: Int,
+        depth: Depth,
         bound: Bound,
         principal: Boolean = false,
         staticEval: Score = TranspositionEntry.NO_EVAL,
@@ -315,7 +315,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
             if (!entry.present) return slot
 
-            val value = entry.depth - AGE_PENALTY * agedBy(entry.generation)
+            val value = entry.depth.plies - AGE_PENALTY * agedBy(entry.generation)
 
             if (entry.principal && entry.generation == generation) {
                 if (value < protectedWorst) {
@@ -332,7 +332,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     }
 
     /** Whether a fresh result for a position the table already holds is worth more than the one it holds. */
-    private fun replaces(stored: TranspositionEntry, depth: Int, bound: Bound): Boolean {
+    private fun replaces(stored: TranspositionEntry, depth: Depth, bound: Bound): Boolean {
         if (!stored.present) return true
         if (stored.generation != generation) return true
 

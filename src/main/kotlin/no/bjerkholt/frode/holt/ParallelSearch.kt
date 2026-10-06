@@ -146,7 +146,7 @@ class ParallelSearch(
      * say when enough time has gone, and the others stop when it does. See [Search.search].
      */
     fun search(
-        maxDepth: Int,
+        maxDepth: Depth,
         maxNodes: Long = Long.MAX_VALUE,
         maxMillis: Long = Long.MAX_VALUE,
         softMillis: Long = Long.MAX_VALUE,
@@ -210,7 +210,7 @@ class ParallelSearch(
 
     /** The best of what the threads came back with, threads that came back with nothing passed over. */
     private fun best(answers: Array<SearchResult?>): SearchResult {
-        var chosen = answers[0] ?: SearchResult(Move.NONE, Score.DRAW, 0, 0)
+        var chosen = answers[0] ?: SearchResult(Move.NONE, Score.DRAW, Depth.ZERO, 0)
 
         for (index in 1 ..< answers.size) {
             val answer = answers[index] ?: continue

@@ -44,6 +44,10 @@ value class Score(val cp: Int) : Comparable<Score> {
     /** The centipawns by which this score stands above [other], negative where it stands below. */
     inline operator fun minus(other: Score): Int = cp - other.cp
 
+    inline operator fun plus(plies: Ply): Score = Score(cp + plies.index)
+
+    inline operator fun minus(plies: Ply): Score = Score(cp - plies.index)
+
     override inline operator fun compareTo(other: Score): Int = cp.compareTo(other.cp)
 
     inline infix fun max(other: Score): Score = if (cp >= other.cp) this else other
@@ -79,18 +83,18 @@ value class Score(val cp: Int) : Comparable<Score> {
      * path that reaches that position, so it has to be stored as a distance from the position rather than from the
      * root, which is [ply] plies back.
      */
-    inline fun toTable(ply: Int): Score =
+    inline fun toTable(ply: Ply): Score =
         when {
-            cp >= LONGEST_TABLEBASE_WIN.cp -> Score(cp + ply)
-            cp <= -LONGEST_TABLEBASE_WIN.cp -> Score(cp - ply)
+            cp >= LONGEST_TABLEBASE_WIN.cp -> Score(cp + ply.index)
+            cp <= -LONGEST_TABLEBASE_WIN.cp -> Score(cp - ply.index)
             else -> this
         }
 
     /** This score, as [toTable] wrote it down, read back at [ply] plies from the root. */
-    inline fun fromTable(ply: Int): Score =
+    inline fun fromTable(ply: Ply): Score =
         when {
-            cp >= LONGEST_TABLEBASE_WIN.cp -> Score(cp - ply)
-            cp <= -LONGEST_TABLEBASE_WIN.cp -> Score(cp + ply)
+            cp >= LONGEST_TABLEBASE_WIN.cp -> Score(cp - ply.index)
+            cp <= -LONGEST_TABLEBASE_WIN.cp -> Score(cp + ply.index)
             else -> this
         }
 

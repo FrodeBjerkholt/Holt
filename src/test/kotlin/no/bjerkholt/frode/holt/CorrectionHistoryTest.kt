@@ -36,48 +36,48 @@ internal class CorrectionHistoryTest :
         test("a search that finds more than the evaluation saw raises it, and one that finds less lowers it") {
             val corrections = CorrectionHistory()
 
-            corrections.update(Color.WHITE, pawns, 8, 40)
+            corrections.update(Color.WHITE, pawns, Depth(8), 40)
             corrections.correction(Color.WHITE, pawns) shouldBeGreaterThan 0
 
-            corrections.update(Color.BLACK, others, 8, -40)
+            corrections.update(Color.BLACK, others, Depth(8), -40)
             corrections.correction(Color.BLACK, others) shouldBeLessThan 0
         }
 
         test("a correction belongs to the pawns and the side to move it was learnt for") {
             val corrections = CorrectionHistory()
-            corrections.update(Color.WHITE, pawns, 8, 40)
+            corrections.update(Color.WHITE, pawns, Depth(8), 40)
 
             corrections.correction(Color.BLACK, pawns) shouldEqual 0
             corrections.correction(Color.WHITE, others) shouldEqual 0
         }
 
         test("a deeper search counts for more") {
-            val shallow = CorrectionHistory().also { it.update(Color.WHITE, pawns, 1, 40) }
-            val deep = CorrectionHistory().also { it.update(Color.WHITE, pawns, 8, 40) }
+            val shallow = CorrectionHistory().also { it.update(Color.WHITE, pawns, Depth(1), 40) }
+            val deep = CorrectionHistory().also { it.update(Color.WHITE, pawns, Depth(8), 40) }
 
             deep.correction(Color.WHITE, pawns) shouldBeGreaterThan shallow.correction(Color.WHITE, pawns)
-            CorrectionHistory.weightOf(30) shouldEqual CorrectionHistory.weightOf(60)
+            CorrectionHistory.weightOf(Depth(30)) shouldEqual CorrectionHistory.weightOf(Depth(60))
         }
 
         test("the same difference again and again is what the correction comes to") {
             val corrections = CorrectionHistory()
-            repeat(50) { corrections.update(Color.WHITE, pawns, 6, 30) }
+            repeat(50) { corrections.update(Color.WHITE, pawns, Depth(6), 30) }
 
             corrections.correction(Color.WHITE, pawns) shouldBeInRange 28..30
         }
 
         test("no difference, however large or often, moves the evaluation past the limit") {
             val corrections = CorrectionHistory()
-            repeat(50) { corrections.update(Color.WHITE, pawns, 20, 30_000) }
+            repeat(50) { corrections.update(Color.WHITE, pawns, Depth(20), 30_000) }
             corrections.correction(Color.WHITE, pawns) shouldEqual CorrectionHistory.LIMIT
 
-            repeat(50) { corrections.update(Color.WHITE, pawns, 20, -30_000) }
+            repeat(50) { corrections.update(Color.WHITE, pawns, Depth(20), -30_000) }
             corrections.correction(Color.WHITE, pawns) shouldEqual -CorrectionHistory.LIMIT
         }
 
         test("clearing forgets") {
             val corrections = CorrectionHistory()
-            corrections.update(Color.WHITE, pawns, 8, 40)
+            corrections.update(Color.WHITE, pawns, Depth(8), 40)
             corrections.clear()
 
             corrections.correction(Color.WHITE, pawns) shouldEqual 0

@@ -40,17 +40,17 @@ internal class ContinuationHistoryTest :
         test("a cutoff raises the answer and a failure lowers it") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, 6)
+            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(6))
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldBeGreaterThan 0
 
-            continuation.penalize(knightToF5, Piece.WHITE_BISHOP, other, 6)
+            continuation.penalize(knightToF5, Piece.WHITE_BISHOP, other, Depth(6))
             continuation.score(knightToF5, Piece.WHITE_BISHOP, other) shouldBeLessThan 0
         }
 
         test("an answer is only known as the answer to the move it followed") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, 6)
+            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(6))
 
             continuation.score(queenToF5, Piece.WHITE_KNIGHT, answer) shouldEqual 0
         }
@@ -58,7 +58,7 @@ internal class ContinuationHistoryTest :
         test("the piece making the answer matters as well as where it goes") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, 6)
+            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(6))
 
             continuation.score(knightToF5, Piece.WHITE_BISHOP, answer) shouldEqual 0
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, Move(Square.g3, Square.h5)) shouldEqual 0
@@ -67,10 +67,10 @@ internal class ContinuationHistoryTest :
         test("scores stay inside their limit however often an answer is rewarded") {
             val continuation = ContinuationHistory()
 
-            repeat(1000) { continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, 64) }
+            repeat(1000) { continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(64)) }
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldBeInRange 1..ContinuationHistory.MAX_SCORE
 
-            repeat(1000) { continuation.penalize(knightToF5, Piece.WHITE_KNIGHT, answer, 64) }
+            repeat(1000) { continuation.penalize(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(64)) }
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldBeInRange
                 -ContinuationHistory.MAX_SCORE..-1
         }
@@ -78,7 +78,7 @@ internal class ContinuationHistoryTest :
         test("without a move before it there is nothing to learn or to know") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(ContinuationHistory.NONE, Piece.WHITE_KNIGHT, answer, 6)
+            continuation.reward(ContinuationHistory.NONE, Piece.WHITE_KNIGHT, answer, Depth(6))
 
             continuation.score(ContinuationHistory.NONE, Piece.WHITE_KNIGHT, answer) shouldEqual 0
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldEqual 0
@@ -87,7 +87,7 @@ internal class ContinuationHistoryTest :
         test("clearing forgets everything") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, 6)
+            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(6))
             continuation.clear()
 
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldEqual 0

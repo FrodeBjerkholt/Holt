@@ -43,11 +43,11 @@ class CaptureHistory(private val linear: Boolean = true) {
     fun score(piece: Piece, to: Square, captured: PieceType): Int = entries[indexOf(piece, to, captured)]
 
     /** Records that [piece] taking a [captured] on [to] caused a cutoff at [depth]. */
-    fun reward(piece: Piece, to: Square, captured: PieceType, depth: Int) =
+    fun reward(piece: Piece, to: Square, captured: PieceType, depth: Depth) =
         update(indexOf(piece, to, captured), HistoryHeuristic.bonusFor(depth, linear))
 
     /** Records that [piece] taking a [captured] on [to] was searched at [depth] without causing a cutoff. */
-    fun penalize(piece: Piece, to: Square, captured: PieceType, depth: Int) =
+    fun penalize(piece: Piece, to: Square, captured: PieceType, depth: Depth) =
         update(indexOf(piece, to, captured), -HistoryHeuristic.bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)

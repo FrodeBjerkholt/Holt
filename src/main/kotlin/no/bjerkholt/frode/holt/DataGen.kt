@@ -138,7 +138,7 @@ class DataGen(
             if (state.finished) return SelfPlayGame(samples, state.result!!, chess.depth)
             if (chess.depth >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.depth)
 
-            val found = search.search(Search.MAX_PLY, maxNodes = nodes)
+            val found = search.search(Search.MAX_DEPTH, maxNodes = nodes)
             val move = chosen(found, random)
             val score = if (chess.isWhiteToMove()) found.score.cp else -found.score.cp
 

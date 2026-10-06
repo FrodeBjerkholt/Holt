@@ -34,7 +34,7 @@ import no.bjerkholt.frode.holt.Search.Companion.REDUCTION_SCALE
 data class SearchResult(
     val bestMove: Move,
     val score: Score,
-    val depth: Int,
+    val depth: Depth,
     val nodes: Long,
     /** Positions looked up in the tablebases along the way. */
     val tablebaseHits: Long = 0,
@@ -333,7 +333,7 @@ class Search(
     private val blackSee = See(position, position.blackSide, position.whiteSide)
 
     /** The depth the current iteration was asked for, which is what bounds how far extensions may carry a line. */
-    private var rootDepth = 0
+    private var rootDepth = Depth.ZERO
 
     /**
      * How many moves on the line to the current node were given two plies for standing far alone, so that the second
@@ -460,7 +460,7 @@ class Search(
      * how much of the last iteration's work went into the best move. See [effortPercent].
      */
     fun search(
-        maxDepth: Int,
+        maxDepth: Depth,
         maxNodes: Long = Long.MAX_VALUE,
         maxMillis: Long = Long.MAX_VALUE,
         softMillis: Long = Long.MAX_VALUE,
@@ -479,9 +479,9 @@ class Search(
 
         rankRoot()
 
-        var best = SearchResult(Move.NONE, terminalOrEvaluated(), 0, 0)
+        var best = SearchResult(Move.NONE, terminalOrEvaluated(), Depth.ZERO, 0)
 
-        val last = maxDepth.coerceAtMost(MAX_PLY)
+        val last = maxDepth.coerceAtMost(MAX_DEPTH)
 
         // How many iterations in a row have ended on the same best move as the one before them,
         // and how many on a score within SCORE_STABILITY_MARGIN of the one before.
@@ -497,7 +497,8 @@ class Search(
 
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
-        for (depth in (1 + thread % 2).coerceAtMost(last.coerceAtLeast(1))..last) {
+        for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
+            val depth = Depth(iteration)
             rootSearchedCount = 0
             iterationNodes = nodes
 
@@ -550,7 +551,7 @@ class Search(
         softMillis: Long,
         steady: Int,
         scoreSteady: Int,
-        depth: Int,
+        depth: Depth,
         bestMove: Move,
     ): Boolean {
         if (softMillis == Long.MAX_VALUE) return false
@@ -616,10 +617,10 @@ class Search(
 
     /**
      * What the search has learnt the evaluation to be out by in positions like this one, added up over the tables it
-     * keeps: by the pawns, by what each side has besides its pawns, and by the move just played at [ply]. See
+     * keeps: by the pawns, by what each side has besides its pawns, and by the move just played at [ply.index]. See
      * [CorrectionHistory].
      */
-    private fun correctionAt(ply: Int): Int {
+    private fun correctionAt(ply: Ply): Int {
         if (!correctionHistory) return 0
 
         val color = position.colorToMove
@@ -639,8 +640,8 @@ class Search(
         return total
     }
 
-    /** Teaches every correction table kept what the node at [ply] found the evaluation to be out by. */
-    private fun correct(ply: Int, depth: Int, difference: Int) {
+    /** Teaches every correction table kept what the node at [ply.index] found the evaluation to be out by. */
+    private fun correct(ply: Ply, depth: Depth, difference: Int) {
         val color = position.colorToMove
         corrections.update(color, position.pawnKey, depth, difference)
 
@@ -676,7 +677,7 @@ class Search(
 
     private fun terminalOrEvaluated(): Score {
         val state = position.gameState
-        return if (state.finished) terminalScore(state, 0) else evaluate()
+        return if (state.finished) terminalScore(state, Ply.ROOT) else evaluate()
     }
 
     /**
@@ -775,7 +776,7 @@ class Search(
      * an optimisation but the only way to get an answer. Losing it upwards costs a re-search too, but whatever caused
      * it is real and the move that did it is already known.
      */
-    private fun aspirate(depth: Int, previousBest: Move, previousScore: Score): SearchResult {
+    private fun aspirate(depth: Depth, previousBest: Move, previousScore: Score): SearchResult {
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
         // not to search around.
         if (!aspiration || depth < ASPIRATION_MIN_DEPTH || previousScore.isDecisive) {
@@ -828,9 +829,9 @@ class Search(
      * always did. The best move, its score and the line are what they would have been either way: a move scoring under
      * the best does not raise the window, whatever its exact score is known to be.
      */
-    private fun searchRoot(depth: Int, previousBest: Move, originalAlpha: Score, beta: Score): SearchResult {
+    private fun searchRoot(depth: Depth, previousBest: Move, originalAlpha: Score, beta: Score): SearchResult {
         val state = position.gameState
-        if (state.finished) return SearchResult(Move.NONE, terminalScore(state, 0), depth, nodes)
+        if (state.finished) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
 
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)
@@ -866,7 +867,7 @@ class Search(
 
             played[0] = contextOf(move)
             position.make(move)
-            val score = searchChild(depth - 1, 1, floor, beta, searched == 0, reduction = 0, cutNode = false)
+            val score = searchChild(depth - 1, Ply(1), floor, beta, searched == 0, reduction = 0, cutNode = false)
             position.unmake()
 
             credit(move, nodes - before)
@@ -927,8 +928,8 @@ class Search(
      * not turn out to be best, and it costs a re-search whenever the guess is wrong.
      */
     private fun searchChild(
-        depth: Int,
-        ply: Int,
+        depth: Depth,
+        ply: Ply,
         alpha: Score,
         beta: Score,
         first: Boolean,
@@ -954,7 +955,7 @@ class Search(
             val reduced = -alphaBeta(depth - reduction, ply, -alpha - 1, -alpha, allowNull = true, cutNode = true)
             if (reduced <= alpha) return reduced
 
-            if (deeperResearch && reduced > alpha + DEEPER_MARGIN + DEEPER_PER_PLY * depth) full = depth + 1
+            if (deeperResearch && reduced > alpha + DEEPER_MARGIN + DEEPER_PER_PLY * depth.plies) full = depth + 1
         }
 
         val score = -alphaBeta(full, ply, -alpha - 1, -alpha, allowNull = true, cutNode = !cutNode)
@@ -965,8 +966,8 @@ class Search(
     }
 
     private fun alphaBeta(
-        wanted: Int,
-        ply: Int,
+        wanted: Depth,
+        ply: Ply,
         originalAlpha: Score,
         beta: Score,
         allowNull: Boolean,
@@ -988,8 +989,8 @@ class Search(
             if (twofoldDraws && position.repeats(ply)) return DRAW
         }
 
-        if (wanted <= 0) return quiescence(ply, originalAlpha, beta)
-        if (ply >= MAX_PLY) return evaluate()
+        if (wanted <= Depth.ZERO) return quiescence(ply, originalAlpha, beta)
+        if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
 
@@ -1000,7 +1001,7 @@ class Search(
         // A node working out whether one of its moves stands alone is asking a different question
         // of the same board, so what the table holds is neither an answer to take nor a place to
         // put one.
-        val excludedMove = Move(excluded[ply])
+        val excludedMove = Move(excluded[ply.index])
         val verifying = excludedMove != Move.NONE
 
         if (!verifying && entry.present && entry.depth >= wanted) {
@@ -1050,7 +1051,13 @@ class Search(
                         (bound == Bound.LOWER && score >= beta) ||
                         (bound == Bound.UPPER && score <= alpha)
                 ) {
-                    table.store(key, Move.NONE, score.toTable(ply), (wanted + 6).coerceAtMost(MAX_PLY - 1), bound)
+                    table.store(
+                        key,
+                        Move.NONE,
+                        score.toTable(ply),
+                        (wanted + 6).coerceAtMost(Depth(MAX_PLY - 1)),
+                        bound,
+                    )
                     return score
                 }
             }
@@ -1090,7 +1097,8 @@ class Search(
         // the evaluation itself, since both measure the evaluation and not the table.
         val eval = if (evaluated) refined(entry, staticEval) else DRAW
 
-        if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
+        if (pruning && trackImproving && !verifying)
+            staticEvals[ply.index] = if (inCheck) NO_STATIC_EVAL else staticEval
 
         // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
@@ -1098,9 +1106,9 @@ class Search(
         if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
 
         if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, eval)) {
-            val reduction = NULL_MOVE_REDUCTION + depth / 6
+            val reduction = NULL_MOVE_REDUCTION + depth.plies / 6
 
-            played[ply] = ContinuationHistory.NONE
+            played[ply.index] = ContinuationHistory.NONE
             position.makeNull()
             val score =
                 -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
@@ -1121,11 +1129,11 @@ class Search(
             if (cut != NO_CUT) return cut
         }
 
-        val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
+        val picker = if (verifying) verifyingPickers[ply.index] else pickers[ply.index]
         picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
         if (!verifying) {
-            quietCounts[ply] = 0
-            captureCounts[ply] = 0
+            quietCounts[ply.index] = 0
+            captureCounts[ply.index] = 0
         }
 
         var bestScore = -INFINITE
@@ -1206,7 +1214,7 @@ class Search(
                     cutNode,
                 )
 
-            played[ply] = contextOf(move)
+            played[ply.index] = contextOf(move)
             position.make(move)
             if (extension == DOUBLE) doublesOnPath++
             val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
@@ -1280,8 +1288,8 @@ class Search(
     private fun extensionFor(
         move: Move,
         entry: TranspositionEntry,
-        depth: Int,
-        ply: Int,
+        depth: Depth,
+        ply: Ply,
         beta: Score,
         principal: Boolean,
         cutNode: Boolean,
@@ -1296,17 +1304,17 @@ class Search(
 
         val target = singularTarget(entry, depth, ply)
 
-        excluded[ply] = move.data
+        excluded[ply.index] = move.data
         val best =
             alphaBeta(
-                (depth - 1) / singularDepthDivisor,
+                Depth((depth.plies - 1) / singularDepthDivisor),
                 ply,
                 target - 1,
                 target,
                 allowNull = false,
                 cutNode = cutNode,
             )
-        excluded[ply] = Move.NONE.data
+        excluded[ply.index] = Move.NONE.data
 
         // An answer from a search that gave up says nothing about anything.
         if (stopped) return 0
@@ -1352,8 +1360,8 @@ class Search(
      * piece away for nothing, and never past twice the depth of the iteration, so that a line of checks going round in
      * circles still ends.
      */
-    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Int): Int {
-        if (!checkExtension || !checking || ply >= 2 * rootDepth) return 0
+    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Ply): Int {
+        if (!checkExtension || !checking || ply.index >= 2 * rootDepth.plies) return 0
 
         return if ((if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, 0)) 1 else 0
     }
@@ -1364,8 +1372,8 @@ class Search(
      * Short of what the table believes by a little more for every ply of depth, since a deeper entry is a firmer claim
      * and the shallow search asking the question is a rougher instrument the further it has to reach.
      */
-    private fun singularTarget(entry: TranspositionEntry, depth: Int, ply: Int): Score =
-        entry.score.fromTable(ply) - singularMargin * depth
+    private fun singularTarget(entry: TranspositionEntry, depth: Depth, ply: Ply): Score =
+        entry.score.fromTable(ply) - singularMargin * depth.plies
 
     /**
      * Plays out the captures until the position is quiet enough to judge.
@@ -1373,7 +1381,7 @@ class Search(
      * Standing pat covers the case where doing nothing is already good enough, which is most of the time; it is not
      * allowed while in check, where the check has to be answered first and every move is searched.
      */
-    private fun quiescence(ply: Int, originalAlpha: Score, beta: Score): Score {
+    private fun quiescence(ply: Ply, originalAlpha: Score, beta: Score): Score {
         if (checkStopped()) return DRAW
 
         // Only the first node of a quiescence search, or one answering a check, can be a position
@@ -1389,7 +1397,7 @@ class Search(
             if (twofoldDraws && position.repeats(ply)) return DRAW
         }
 
-        if (ply >= MAX_PLY) return evaluate()
+        if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
 
@@ -1423,7 +1431,7 @@ class Search(
 
             if (bestScore >= beta) {
                 if (quiescenceTable) {
-                    table.store(key, Move.NONE, bestScore.toTable(ply), 0, Bound.LOWER, staticEval = rawEval)
+                    table.store(key, Move.NONE, bestScore.toTable(ply), Depth.ZERO, Bound.LOWER, staticEval = rawEval)
                 }
 
                 return bestScore
@@ -1432,7 +1440,7 @@ class Search(
             if (bestScore > alpha) alpha = bestScore
         }
 
-        val picker = pickers[ply]
+        val picker = pickers[ply.index]
         if (inCheck) picker.reset(transpositionMove = entry.move)
         else picker.resetTactical(transpositionMove = entry.move)
 
@@ -1466,7 +1474,7 @@ class Search(
                     else -> Bound.UPPER
                 }
 
-            table.store(key, bestMove, bestScore.toTable(ply), 0, bound, staticEval = rawEval)
+            table.store(key, bestMove, bestScore.toTable(ply), Depth.ZERO, bound, staticEval = rawEval)
         }
 
         return bestScore
@@ -1488,8 +1496,8 @@ class Search(
      * Answers [NO_CUT] where it has nothing to say, which is the usual case.
      */
     private fun probCut(
-        depth: Int,
-        ply: Int,
+        depth: Depth,
+        ply: Ply,
         beta: Score,
         principal: Boolean,
         inCheck: Boolean,
@@ -1509,14 +1517,14 @@ class Search(
             return NO_CUT
         }
 
-        val picker = pickers[ply]
+        val picker = pickers[ply.index]
         picker.resetTactical(target - evaluate())
 
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
 
-            played[ply] = contextOf(move)
+            played[ply.index] = contextOf(move)
             position.make(move)
 
             var score = -quiescence(ply + 1, -target, -target + 1)
@@ -1551,7 +1559,13 @@ class Search(
      * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
      * variation is the line the result actually rests on.
      */
-    private fun nullMoveAllowed(depth: Int, alpha: Score, beta: Score, inCheck: Boolean, staticEval: Score): Boolean {
+    private fun nullMoveAllowed(
+        depth: Depth,
+        alpha: Score,
+        beta: Score,
+        inCheck: Boolean,
+        staticEval: Score,
+    ): Boolean {
         if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
         if (beta - alpha > 1) return false
         if (!sideHasPieces()) return false
@@ -1571,8 +1585,8 @@ class Search(
     }
 
     /**
-     * Whether the side to move at [ply] is improving: whether its static evaluation stands higher than it did at its
-     * previous move, two plies up.
+     * Whether the side to move at [ply.index] is improving: whether its static evaluation stands higher than it did at
+     * its previous move, two plies up.
      *
      * An evaluation on its way up is likelier to stay up, and a position that is getting no better is less likely to
      * be turned round by a quiet move from late in the list. So an improving side is trusted with a lead on a smaller
@@ -1582,13 +1596,13 @@ class Search(
      *
      * Never improving in check, where the evaluation says little, and never where the search is not keeping track.
      */
-    private fun isImproving(ply: Int, inCheck: Boolean): Boolean {
+    private fun isImproving(ply: Ply, inCheck: Boolean): Boolean {
         if (!pruning || !trackImproving || inCheck) return false
 
-        val before = if (ply >= 2) staticEvals[ply - 2] else NO_STATIC_EVAL
-        val longBefore = if (ply >= 4) staticEvals[ply - 4] else NO_STATIC_EVAL
+        val before = if (ply.index >= 2) staticEvals[ply.index - 2] else NO_STATIC_EVAL
+        val longBefore = if (ply.index >= 4) staticEvals[ply.index - 4] else NO_STATIC_EVAL
 
-        return hasImproved(staticEvals[ply], before, longBefore)
+        return hasImproved(staticEvals[ply.index], before, longBefore)
     }
 
     /**
@@ -1607,7 +1621,7 @@ class Search(
      * of centipawns reaches.
      */
     private fun reverseFutilityCut(
-        depth: Int,
+        depth: Depth,
         beta: Score,
         principal: Boolean,
         inCheck: Boolean,
@@ -1618,7 +1632,7 @@ class Search(
         if (!pruning || !reverseFutility || principal || inCheck || verifying) return false
         if (depth > REVERSE_FUTILITY_MAX_DEPTH || beta.isDecisive) return false
 
-        val plies = if (trackImproving && improving) depth - 1 else depth
+        val plies = (if (trackImproving && improving) depth - 1 else depth).plies
 
         return staticEval - REVERSE_FUTILITY_MARGIN * plies >= beta
     }
@@ -1641,7 +1655,7 @@ class Search(
      * whole game. Anywhere it does not apply, the answer is a count no node reaches.
      */
     private fun lateMoveLimit(
-        depth: Int,
+        depth: Depth,
         principal: Boolean,
         inCheck: Boolean,
         verifying: Boolean,
@@ -1650,7 +1664,7 @@ class Search(
         if (!pruning || !lateMovePruning || principal || inCheck || verifying) return NO_LATE_MOVE_LIMIT
         if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !sideHasPieces()) return NO_LATE_MOVE_LIMIT
 
-        val limit = LATE_MOVE_PRUNING_BASE + depth * depth
+        val limit = LATE_MOVE_PRUNING_BASE + depth.plies * depth.plies
 
         return if (trackImproving && !improving) limit / 2 else limit
     }
@@ -1671,7 +1685,7 @@ class Search(
      * value no alpha reaches.
      */
     private fun futilityValue(
-        depth: Int,
+        depth: Depth,
         alpha: Score,
         principal: Boolean,
         inCheck: Boolean,
@@ -1681,7 +1695,7 @@ class Search(
         if (!pruning || !futilityPruning || principal || inCheck || verifying) return NO_FUTILITY_VALUE
         if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
-        return staticEval + FUTILITY_MARGINS[depth]
+        return staticEval + FUTILITY_MARGINS[depth.plies]
     }
 
     /**
@@ -1693,7 +1707,7 @@ class Search(
      * [SEE_PRUNING_MAX_DEPTH] plies of the horizon, where there is too little search left for a sacrifice to be shown
      * to pay.
      */
-    private fun seePruningAllowed(depth: Int, principal: Boolean, inCheck: Boolean, verifying: Boolean): Boolean =
+    private fun seePruningAllowed(depth: Depth, principal: Boolean, inCheck: Boolean, verifying: Boolean): Boolean =
         pruning &&
             seePruning &&
             !principal &&
@@ -1712,8 +1726,8 @@ class Search(
      * captures are given more room close to the horizon and quiet moves more further from it. Castling, en passant and
      * promotions count as an even trade to the exchange evaluation, and so are never left out here.
      */
-    private fun givesTooMuchAway(move: Move, quiet: Boolean, depth: Int): Boolean {
-        val margin = if (quiet) SEE_QUIET_MARGIN * depth * depth else SEE_CAPTURE_MARGIN * depth
+    private fun givesTooMuchAway(move: Move, quiet: Boolean, depth: Depth): Boolean {
+        val margin = if (quiet) SEE_QUIET_MARGIN * depth.plies * depth.plies else SEE_CAPTURE_MARGIN * depth.plies
 
         return !(if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, -margin)
     }
@@ -1726,8 +1740,8 @@ class Search(
      */
     private fun reductionFor(
         move: Move,
-        ply: Int,
-        depth: Int,
+        ply: Ply,
+        depth: Depth,
         searched: Int,
         quiet: Boolean,
         killer: Boolean,
@@ -1761,8 +1775,8 @@ class Search(
     }
 
     /**
-     * What the history tables make of a quiet [move] at [ply], added up: how it has done anywhere, and after each of
-     * the two moves before it. The same sum the move picker orders the quiet moves by.
+     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, and after
+     * each of the two moves before it. The same sum the move picker orders the quiet moves by.
      */
     /**
      * What the capture history makes of a capture, which the move picker orders the captures by as well. Nought where
@@ -1771,7 +1785,7 @@ class Search(
     private fun captureHistoryOf(move: Move): Int =
         captures.score(position.getPiece(move.from), move.to, position.victimOf(move))
 
-    private fun quietHistory(move: Move, ply: Int): Int {
+    private fun quietHistory(move: Move, ply: Ply): Int {
         val piece = position.getPiece(move.from)
 
         return history.score(position.colorToMove, move) +
@@ -1779,15 +1793,18 @@ class Search(
             continuation.score(earlier(ply, 2), piece, move)
     }
 
-    /** Writes down that [move], [quiet] or a capture, is about to be searched at [ply], for [rewardCutoff] to find. */
-    private fun rememberTried(ply: Int, move: Move, quiet: Boolean) {
+    /**
+     * Writes down that [move], [quiet] or a capture, is about to be searched at [ply.index], for [rewardCutoff] to
+     * find.
+     */
+    private fun rememberTried(ply: Ply, move: Move, quiet: Boolean) {
         val counts = if (quiet) quietCounts else captureCounts
-        val tried = if (quiet) quietsTried[ply] else capturesTried[ply]
-        val count = counts[ply]
+        val tried = if (quiet) quietsTried[ply.index] else capturesTried[ply.index]
+        val count = counts[ply.index]
 
         if (count < MAX_QUIETS) {
             tried[count] = move.data
-            counts[ply] = count + 1
+            counts[ply.index] = count + 1
         }
     }
 
@@ -1800,7 +1817,7 @@ class Search(
      * they would have been had a quiet move cut off, since they were searched and found wanting either way, and before
      * this was done a quiet move only ever lost history to another quiet move.
      */
-    private fun rewardCutoff(ply: Int, move: Move, quiet: Boolean, depth: Int) {
+    private fun rewardCutoff(ply: Ply, move: Move, quiet: Boolean, depth: Depth) {
         if (quiet) {
             rewardQuiet(ply, move, depth)
             penalizeQuiets(ply, move, depth)
@@ -1815,7 +1832,7 @@ class Search(
     }
 
     /** Credits a quiet [move] anywhere, and after each of the two moves before this node. */
-    private fun rewardQuiet(ply: Int, move: Move, depth: Int) {
+    private fun rewardQuiet(ply: Ply, move: Move, depth: Depth) {
         val piece = position.getPiece(move.from)
 
         history.reward(position.colorToMove, move, depth)
@@ -1824,15 +1841,16 @@ class Search(
     }
 
     /**
-     * Holds every quiet move tried at [ply] but [move] against: anywhere, and after the two moves before this node.
+     * Holds every quiet move tried at [ply.index] but [move] against: anywhere, and after the two moves before this
+     * node.
      */
-    private fun penalizeQuiets(ply: Int, move: Move, depth: Int) {
+    private fun penalizeQuiets(ply: Ply, move: Move, depth: Depth) {
         val color = position.colorToMove
         val previous = earlier(ply, 1)
         val beforeThat = earlier(ply, 2)
-        val tried = quietsTried[ply]
+        val tried = quietsTried[ply.index]
 
-        for (i in 0 ..< quietCounts[ply]) {
+        for (i in 0 ..< quietCounts[ply.index]) {
             val failed = Move(tried[i])
             if (failed == move) continue
 
@@ -1844,11 +1862,11 @@ class Search(
         }
     }
 
-    /** Holds every capture tried at [ply] but [move] against. */
-    private fun penalizeCaptures(ply: Int, move: Move, depth: Int) {
-        val tried = capturesTried[ply]
+    /** Holds every capture tried at [ply.index] but [move] against. */
+    private fun penalizeCaptures(ply: Ply, move: Move, depth: Depth) {
+        val tried = capturesTried[ply.index]
 
-        for (i in 0 ..< captureCounts[ply]) {
+        for (i in 0 ..< captureCounts[ply.index]) {
             val failed = Move(tried[i])
             if (failed == move) continue
 
@@ -1860,11 +1878,11 @@ class Search(
     private fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.landing)
 
     /**
-     * The move played [back] plies above the node at [ply], or [ContinuationHistory.NONE] where there is none, or
-     * where the moves before a node are not to be taken into account at all.
+     * The move played [back] plies above the node at [ply.index], or [ContinuationHistory.NONE] where there is none,
+     * or where the moves before a node are not to be taken into account at all.
      */
-    private fun earlier(ply: Int, back: Int): Int =
-        if (!continuationHistory || ply < back) ContinuationHistory.NONE else played[ply - back]
+    private fun earlier(ply: Ply, back: Int): Int =
+        if (!continuationHistory || ply.index < back) ContinuationHistory.NONE else played[ply.index - back]
 
     private fun checkStopped(): Boolean {
         if (stopped) return true
@@ -1880,29 +1898,30 @@ class Search(
         return stopped
     }
 
-    private fun terminalScore(state: GameState, ply: Int): Score =
+    private fun terminalScore(state: GameState, ply: Ply): Score =
         if (state.endReason == GameEndReason.CHECKMATE) -MATE + ply else DRAW
 
     companion object {
         const val MAX_PLY = 128
+        val MAX_DEPTH = Depth(MAX_PLY)
         const val MAX_QUIETS = 64
 
         /** The fewest plies a node must have left to be searched a ply shallower for want of a table move. */
-        const val ITERATIVE_REDUCTION_MIN_DEPTH = 4
+        val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(4)
 
-        const val NULL_MOVE_MIN_DEPTH = 3
+        val NULL_MOVE_MIN_DEPTH = Depth(3)
         const val NULL_MOVE_REDUCTION = 2
 
         /**
          * The most plies a node may have left and still be given up on from its evaluation. See [reverseFutilityCut].
          */
-        const val REVERSE_FUTILITY_MAX_DEPTH = 7
+        val REVERSE_FUTILITY_MAX_DEPTH = Depth(7)
 
         /** Centipawns above beta the evaluation must stand for every ply left. See [reverseFutilityCut]. */
         const val REVERSE_FUTILITY_MARGIN = 100
 
         /** The most plies a node may have left and still stop searching its late quiet moves. See [lateMoveLimit]. */
-        const val LATE_MOVE_PRUNING_MAX_DEPTH = 5
+        val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(5)
 
         /**
          * A node searches this many moves, and as many again as the square of the plies it has left, before it stops
@@ -1932,7 +1951,7 @@ class Search(
             }
 
         /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
-        const val FUTILITY_MAX_DEPTH = 3
+        val FUTILITY_MAX_DEPTH = Depth(3)
 
         /**
          * Centipawns allowed for what a quiet move might gain, by plies left. The usual values to begin from, not yet
@@ -1944,7 +1963,7 @@ class Search(
         private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
 
         /** The most plies a node may have left and still pass over moves that give material away. */
-        const val SEE_PRUNING_MAX_DEPTH = 6
+        val SEE_PRUNING_MAX_DEPTH = Depth(6)
 
         /** Centipawns a capture may lose on its exchange for every ply left and still be searched. */
         const val SEE_CAPTURE_MARGIN = 100
@@ -1952,7 +1971,7 @@ class Search(
         /** Centipawns a quiet move may lose on its exchange for the square of the plies left and still be searched. */
         const val SEE_QUIET_MARGIN = 20
 
-        const val LATE_MOVE_MIN_DEPTH = 3
+        val LATE_MOVE_MIN_DEPTH = Depth(3)
         const val LATE_MOVE_MIN_MOVES = 3
 
         /**
@@ -1963,7 +1982,7 @@ class Search(
         const val DEEPER_PER_PLY = 2
 
         /** Depth below which asking whether a move stands alone costs more than the answer is worth. */
-        const val SINGULAR_MIN_DEPTH = 6
+        val SINGULAR_MIN_DEPTH = Depth(6)
 
         /** How much shallower than this node the table entry may have been searched and still be worth doubting. */
         const val SINGULAR_TABLE_MARGIN = 3
@@ -1984,7 +2003,7 @@ class Search(
         const val SINGULAR_DOUBLE_MARGIN = 20
 
         /** The depth from which a move that stands far alone is worth the second ply. */
-        const val DOUBLE_MIN_DEPTH = 8
+        val DOUBLE_MIN_DEPTH = Depth(8)
 
         /** How many moves on one line may be given the second ply. */
         const val DOUBLE_LIMIT = 1
@@ -1996,7 +2015,7 @@ class Search(
         const val MULTI_CUT = -1
 
         /** Depth below which a shallow look at the captures is not shallow enough to be worth taking. */
-        const val PROB_CUT_MIN_DEPTH = 5
+        val PROB_CUT_MIN_DEPTH = Depth(5)
 
         /** How far above beta the shallow look has to land before its word is taken for the whole node. */
         const val PROB_CUT_MARGIN = 200
@@ -2013,7 +2032,7 @@ class Search(
          * The first iterations are so cheap that a window saves nothing measurable on them, and so unsteady that a
          * window drawn round them would be wrong often enough to cost more in re-searches than it saved.
          */
-        const val ASPIRATION_MIN_DEPTH = 4
+        val ASPIRATION_MIN_DEPTH = Depth(4)
 
         /**
          * How far either side of the last iteration's score the window opens.
@@ -2089,7 +2108,7 @@ class Search(
         private val REDUCTIONS =
             Array(MAX_REDUCTION_INDEX + 1) { depth ->
                 IntArray(MAX_REDUCTION_INDEX + 1) { searched ->
-                    if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) 0
+                    if (depth < LATE_MOVE_MIN_DEPTH.plies || searched < LATE_MOVE_MIN_MOVES) 0
                     else ((0.75 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.25) * REDUCTION_SCALE).toInt()
                 }
             }
@@ -2115,7 +2134,7 @@ class Search(
          * rest of the depth rather than shorten it.
          */
         fun lateMoveReduction(
-            depth: Int,
+            depth: Depth,
             searched: Int,
             history: Int,
             improving: Boolean = true,
@@ -2124,12 +2143,12 @@ class Search(
             if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
             val scaled =
-                REDUCTIONS[depth.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)] -
+                REDUCTIONS[depth.plies.coerceAtMost(MAX_REDUCTION_INDEX)][searched.coerceAtMost(MAX_REDUCTION_INDEX)] -
                     history * REDUCTION_SCALE / HISTORY_PER_PLY +
                     (if (improving) 0 else REDUCTION_SCALE) +
                     plies * REDUCTION_SCALE
 
-            return (scaled / REDUCTION_SCALE).coerceIn(0, depth - 2)
+            return (scaled / REDUCTION_SCALE).coerceIn(0, depth.plies - 2)
         }
 
         private const val TIME_CHECK_INTERVAL = 2047L
@@ -2176,7 +2195,7 @@ class Search(
         const val UNKNOWN_SHARE = -1
 
         /** Below this the iterations are too small for the shares of their nodes to say anything. */
-        private const val EFFORT_MIN_DEPTH = 7
+        private val EFFORT_MIN_DEPTH = Depth(7)
 
         private const val EFFORT_BASE = 1500
 

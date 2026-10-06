@@ -262,7 +262,7 @@ internal class StrategicSuiteTest :
             // engine quietly reporting itself three hundred points stronger than it is.
             fun scored(points: Int) =
                 SuiteResult(
-                    listOf(SuiteEntry("x.001", "", Move.NONE, false, 1, 1, 1, points = points, available = 10)),
+                    listOf(SuiteEntry("x.001", "", Move.NONE, false, Depth(1), 1, 1, points = points, available = 10)),
                     0,
                     Long.MAX_VALUE,
                 )
@@ -395,7 +395,7 @@ internal class SuiteTest :
 
         test("ERET names its theme after a dash, and a full stop inside the theme does not cut it short") {
             fun entry(id: String) =
-                SuiteEntry(id, "bm e4", Move.NONE, solved = false, depth = 0, nodes = 0, millis = 0)
+                SuiteEntry(id, "bm e4", Move.NONE, solved = false, depth = Depth.ZERO, nodes = 0, millis = 0)
 
             entry("ERET 004 - Endspiel").theme shouldEqual "Endspiel"
             entry("ERET 069 - Pos. Opfer").theme shouldEqual "Pos. Opfer"
@@ -547,10 +547,11 @@ internal class SuiteRecordTest :
         }
 
         test("an entry writes whether it was solved, what was played, and where the answer was found") {
-            val solved = SuiteEntry("s.001", "bm e4", Move.parse("e2e4"), true, 5, 1234, 56, solvedAtNodes = 700)
-            val missed = SuiteEntry("m.001", "bm d4", Move.parse("e2e4"), false, 5, 1234, 56)
+            val solved =
+                SuiteEntry("s.001", "bm e4", Move.parse("e2e4"), true, Depth(5), 1234, 56, solvedAtNodes = 700)
+            val missed = SuiteEntry("m.001", "bm d4", Move.parse("e2e4"), false, Depth(5), 1234, 56)
             val scored =
-                SuiteEntry("t.001", "bm e4", Move.parse("e2e4"), true, 5, 1234, 56, points = 7, available = 10)
+                SuiteEntry("t.001", "bm e4", Move.parse("e2e4"), true, Depth(5), 1234, 56, points = 7, available = 10)
 
             solved.toString().startsWith("ok  s.001") shouldEqual true
             solved.toString() shouldContain "played e2e4"
@@ -576,7 +577,7 @@ internal class SuiteRecordTest :
         }
 
         test("the themes come worst first, and are only broken out where they group the records") {
-            fun entry(id: String, solved: Boolean) = SuiteEntry(id, "bm e4", Move.NONE, solved, 1, 1, 1)
+            fun entry(id: String, solved: Boolean) = SuiteEntry(id, "bm e4", Move.NONE, solved, Depth(1), 1, 1)
             val grouped =
                 SuiteResult(
                     listOf(entry("A.001", true), entry("A.002", true), entry("B.001", false), entry("B.002", true)),
@@ -612,12 +613,12 @@ internal class SuiteRecordTest :
             val result =
                 Suite.of("$freeQueen id \"one\"; bm Bxd5;\n$freeQueen id \"two\"; bm Bxd5;").run(
                     millisPerPosition = Long.MAX_VALUE,
-                    depth = 2,
+                    depth = Depth(2),
                 ) {
                     handed += it.id
                 }
 
-            result.entries.map { it.depth } shouldEqual listOf(2, 2)
+            result.entries.map { it.depth } shouldEqual listOf(Depth(2), Depth(2))
             handed shouldEqual listOf("one", "two")
             result.entries.map { it.id } shouldEqual handed
         }

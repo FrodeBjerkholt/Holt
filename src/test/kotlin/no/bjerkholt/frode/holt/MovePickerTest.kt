@@ -199,7 +199,7 @@ internal class MovePickerTest :
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
 
             val history = HistoryHeuristic()
-            history.reward(Color.WHITE, position.moveFor("e4h4"), 8)
+            history.reward(Color.WHITE, position.moveFor("e4h4"), Depth(8))
 
             val picker = MovePicker(position, history)
             picker.reset()
@@ -218,7 +218,7 @@ internal class MovePickerTest :
                 position.load(FEN(fen))
 
                 val captures = CaptureHistory()
-                captures.reward(Piece.WHITE_ROOK, position.moveFor(first).to, PieceType.PAWN, 8)
+                captures.reward(Piece.WHITE_ROOK, position.moveFor(first).to, PieceType.PAWN, Depth(8))
 
                 val picker = MovePicker(position, captures = captures)
                 picker.reset()
@@ -235,7 +235,7 @@ internal class MovePickerTest :
             position.load(FEN("k7/8/8/8/3pRn2/8/8/6K1 w - -"))
 
             val captures = CaptureHistory()
-            repeat(200) { captures.reward(Piece.WHITE_ROOK, Square.d4, PieceType.PAWN, 64) }
+            repeat(200) { captures.reward(Piece.WHITE_ROOK, Square.d4, PieceType.PAWN, Depth(64)) }
 
             val picker = MovePicker(position, captures = captures)
             picker.reset()
@@ -259,7 +259,7 @@ internal class MovePickerTest :
                 position.legalMoves.toList().forEach { tableMove ->
                     fun order(staged: Boolean): List<Move> {
                         val history = HistoryHeuristic()
-                        history.reward(Color.WHITE, position.legalMoves[0], 6)
+                        history.reward(Color.WHITE, position.legalMoves[0], Depth(6))
 
                         val picker = MovePicker(position, history, staged = staged)
                         picker.addKiller(position.legalMoves[position.legalMoves.size - 1])
@@ -278,7 +278,7 @@ internal class MovePickerTest :
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
 
             val history = HistoryHeuristic()
-            history.penalize(Color.WHITE, position.moveFor("e4h4"), 8)
+            history.penalize(Color.WHITE, position.moveFor("e4h4"), Depth(8))
 
             val picker = MovePicker(position, history)
             picker.reset()
@@ -294,7 +294,7 @@ internal class MovePickerTest :
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
 
             val history = HistoryHeuristic()
-            repeat(200) { history.reward(Color.WHITE, position.moveFor("e4h4"), 64) }
+            repeat(200) { history.reward(Color.WHITE, position.moveFor("e4h4"), Depth(64)) }
 
             val picker = MovePicker(position, history)
             picker.addKiller(position.moveFor("e4g4"))
@@ -311,7 +311,7 @@ internal class MovePickerTest :
 
             val queenToE7 = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.e7)
             val continuation = ContinuationHistory()
-            continuation.reward(queenToE7, Piece.WHITE_ROOK, position.moveFor("e4h4"), 8)
+            continuation.reward(queenToE7, Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
 
             val picker = MovePicker(position, HistoryHeuristic(), continuation)
             picker.reset(previous = queenToE7)
@@ -326,7 +326,7 @@ internal class MovePickerTest :
 
             val rookToE4 = ContinuationHistory.contextOf(Piece.WHITE_ROOK, Square.e4)
             val continuation = ContinuationHistory()
-            continuation.reward(rookToE4, Piece.WHITE_ROOK, position.moveFor("e4h4"), 8)
+            continuation.reward(rookToE4, Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
 
             val picker = MovePicker(position, HistoryHeuristic(), continuation)
             picker.reset(beforeThat = rookToE4)
@@ -346,7 +346,7 @@ internal class MovePickerTest :
                 ContinuationHistory.contextOf(Piece.BLACK_KING, Square.d8),
                 Piece.WHITE_ROOK,
                 position.moveFor("e4h4"),
-                8,
+                Depth(8),
             )
 
             val picker = MovePicker(position, HistoryHeuristic(), continuation)
@@ -366,7 +366,7 @@ internal class MovePickerTest :
             // The same from and to squares, but credited to black, must leave white's order
             // untouched.
             val history = HistoryHeuristic()
-            history.reward(Color.BLACK, position.moveFor("e4h4"), 8)
+            history.reward(Color.BLACK, position.moveFor("e4h4"), Depth(8))
 
             val picker = MovePicker(position, history)
             picker.reset()

@@ -194,7 +194,7 @@ internal class NetworkTest :
             val chess = DefaultChess()
             chess.load(FEN(kiwipete))
 
-            val result = Search(chess, Evaluators.of(randomNetwork())).search(4)
+            val result = Search(chess, Evaluators.of(randomNetwork())).search(Depth(4))
 
             chess.legalMoves.contains(result.bestMove) shouldEqual true
         }

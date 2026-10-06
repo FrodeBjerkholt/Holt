@@ -31,15 +31,15 @@ internal class SearchScoreTest :
     FunSpec({
         test("an ordinary score passes through the table untouched") {
             listOf(0, 1, -1, 250, -4000).forEach { score ->
-                Score(score).toTable(7) shouldEqual Score(score)
-                Score(score).fromTable(7) shouldEqual Score(score)
+                Score(score).toTable(Ply(7)) shouldEqual Score(score)
+                Score(score).fromTable(Ply(7)) shouldEqual Score(score)
             }
         }
 
         test("a mate score is stored as a distance from the position and read back as one from the root") {
             listOf(Score.MATE - 1, Score.MATE - 30, -Score.MATE + 1, -Score.MATE + 30).forEach { score ->
                 score.isMate shouldEqual true
-                score.toTable(9).fromTable(9) shouldEqual score
+                score.toTable(Ply(9)).fromTable(Ply(9)) shouldEqual score
             }
         }
 
@@ -55,7 +55,7 @@ internal class SearchTest :
         fun search(fen: String, depth: Int, nodes: Long = Long.MAX_VALUE): SearchResult {
             val chess = DefaultChess()
             chess.load(FEN(fen))
-            return Search(chess).search(depth, nodes)
+            return Search(chess).search(Depth(depth), nodes)
         }
 
         // The rook is far enough away that the mating move cannot simply be taken.
@@ -139,7 +139,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess).search(4)
+            Search(chess).search(Depth(4))
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -197,7 +197,7 @@ internal class SearchTest :
             fun run(pruning: Boolean): SearchResult {
                 val chess = DefaultChess()
                 chess.load(FEN(fen))
-                return Search(chess, pruning = pruning).search(5)
+                return Search(chess, pruning = pruning).search(Depth(5))
             }
 
             val full = run(false)
@@ -239,7 +239,7 @@ internal class SearchTest :
             val search = Search(chess)
             search.stop()
 
-            val result = search.search(6)
+            val result = search.search(Depth(6))
 
             result.score.isMate shouldEqual false
             chess.legalMoves.contains(result.bestMove) shouldEqual true
@@ -255,7 +255,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess).search(8)
+            Search(chess).search(Depth(8))
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -269,8 +269,8 @@ internal class SearchTest :
             chess.load(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
 
             val search = Search(chess)
-            val first = search.search(8)
-            val second = search.search(8)
+            val first = search.search(Depth(8))
+            val second = search.search(Depth(8))
 
             second.bestMove shouldEqual first.bestMove
             second.score shouldEqual first.score
@@ -295,7 +295,7 @@ internal class SearchTest :
                 val chess = DefaultChess()
                 chess.load(FEN(fen))
 
-                return Search(chess, singular = singular).search(8).bestMove
+                return Search(chess, singular = singular).search(Depth(8)).bestMove
             }
 
             best(singular = true).toString() shouldEqual "e4d5"
@@ -312,7 +312,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess).search(Search.MAX_PLY, maxNodes = 2_000_000)
+            Search(chess).search(Search.MAX_DEPTH, maxNodes = 2_000_000)
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -325,7 +325,7 @@ internal class SearchTest :
                 val chess = DefaultChess()
                 chess.load(FEN(fen))
 
-                return Search(chess, multiCut = multiCut).search(8).bestMove
+                return Search(chess, multiCut = multiCut).search(Depth(8)).bestMove
             }
 
             best(multiCut = true).toString() shouldEqual "e4d5"
@@ -340,7 +340,7 @@ internal class SearchTest :
                 val chess = DefaultChess()
                 chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
-                return Search(chess).search(Search.MAX_PLY, maxNodes = 1_000_000)
+                return Search(chess).search(Search.MAX_DEPTH, maxNodes = 1_000_000)
             }
 
             val first = run()
@@ -361,7 +361,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess, probCut = true).search(Search.MAX_PLY, maxNodes = 2_000_000)
+            Search(chess, probCut = true).search(Search.MAX_DEPTH, maxNodes = 2_000_000)
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -374,7 +374,7 @@ internal class SearchTest :
                 val chess = DefaultChess()
                 chess.load(FEN(fen))
 
-                return Search(chess, probCut = probCut).search(8).bestMove
+                return Search(chess, probCut = probCut).search(Depth(8)).bestMove
             }
 
             best(probCut = true).toString() shouldEqual "e4d5"
@@ -390,7 +390,7 @@ internal class SearchTest :
                 chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
                 return Search(chess, probCut = probCut, probCutMargin = 30_000)
-                    .search(Search.MAX_PLY, maxNodes = 1_000_000)
+                    .search(Search.MAX_DEPTH, maxNodes = 1_000_000)
             }
 
             run(probCut = true).nodes shouldEqual run(probCut = false).nodes
@@ -423,7 +423,7 @@ internal class SearchAspirationTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, aspiration = aspiration, aspirationDelta = delta).search(depth)
+            return Search(chess, aspiration = aspiration, aspirationDelta = delta).search(Depth(depth))
         }
 
         // One quiet, one with a queen hanging and one where the score moves about as the search
@@ -562,7 +562,7 @@ internal class CheckExtensionTest :
             val chess = DefaultChess()
             chess.load(FEN(ladder))
 
-            return Search(chess, checkExtension = checkExtension).search(depth)
+            return Search(chess, checkExtension = checkExtension).search(Depth(depth))
         }
 
         test("a mate by checks is seen a ply sooner when the checks are searched deeper") {
@@ -621,7 +621,7 @@ internal class ReverseFutilityTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, reverseFutility = reverseFutility).search(depth)
+            return Search(chess, reverseFutility = reverseFutility).search(Depth(depth))
         }
 
         test("nodes far above beta are given up on rather than searched") {
@@ -644,7 +644,7 @@ internal class LateMovePruningTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, lateMovePruning = lateMovePruning).search(depth)
+            return Search(chess, lateMovePruning = lateMovePruning).search(Depth(depth))
         }
 
         test("the late quiet moves near the horizon are left out rather than searched") {
@@ -675,7 +675,7 @@ internal class FutilityPruningTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, futilityPruning = futilityPruning).search(depth)
+            return Search(chess, futilityPruning = futilityPruning).search(Depth(depth))
         }
 
         test("leaving out the quiet moves that cannot reach alpha changes the search") {
@@ -707,19 +707,21 @@ internal class FutilityPruningTest :
 internal class LateMoveReductionTest :
     FunSpec({
         test("the first moves of a node, and the nodes near the horizon, are not reduced whatever their history") {
-            Search.lateMoveReduction(depth = 2, searched = 30, history = -40000) shouldEqual 0
-            Search.lateMoveReduction(depth = 12, searched = 2, history = -40000) shouldEqual 0
+            Search.lateMoveReduction(depth = Depth(2), searched = 30, history = -40000) shouldEqual 0
+            Search.lateMoveReduction(depth = Depth(12), searched = 2, history = -40000) shouldEqual 0
         }
 
         test("with nothing known of a move it is reduced more the deeper the node and the later it comes") {
-            Search.lateMoveReduction(depth = 12, searched = 20, history = 0) shouldBeGreaterThan
-                Search.lateMoveReduction(depth = 4, searched = 4, history = 0)
+            Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0) shouldBeGreaterThan
+                Search.lateMoveReduction(depth = Depth(4), searched = 4, history = 0)
         }
 
         test("a move the history likes is reduced less, and one it has seen fail is reduced more") {
-            val likes = Search.lateMoveReduction(depth = 12, searched = 20, history = 2 * Search.HISTORY_PER_PLY)
-            val unknown = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
-            val dislikes = Search.lateMoveReduction(depth = 12, searched = 20, history = -2 * Search.HISTORY_PER_PLY)
+            val likes =
+                Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 2 * Search.HISTORY_PER_PLY)
+            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0)
+            val dislikes =
+                Search.lateMoveReduction(depth = Depth(12), searched = 20, history = -2 * Search.HISTORY_PER_PLY)
 
             likes shouldEqual unknown - 2
             dislikes shouldEqual unknown + 2
@@ -728,25 +730,33 @@ internal class LateMoveReductionTest :
         test("history too slight for a ply of its own still counts") {
             // The table puts this move only just past four plies, so a quarter of a ply of history
             // is enough to take one off.
-            val unknown = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
+            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0)
 
-            Search.lateMoveReduction(depth = 12, searched = 20, history = Search.HISTORY_PER_PLY / 4) shouldEqual
-                unknown - 1
+            Search.lateMoveReduction(
+                depth = Depth(12),
+                searched = 20,
+                history = Search.HISTORY_PER_PLY / 4,
+            ) shouldEqual unknown - 1
         }
 
         test("a side that is not improving has a ply more taken off, as far as the depth allows") {
-            val improving = Search.lateMoveReduction(depth = 12, searched = 20, history = 0, improving = true)
+            val improving = Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0, improving = true)
 
-            Search.lateMoveReduction(depth = 12, searched = 20, history = 0, improving = false) shouldEqual
+            Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0, improving = false) shouldEqual
                 improving + 1
 
             // Three plies left leave room for one ply of reduction, which the table already takes.
-            Search.lateMoveReduction(depth = 3, searched = 30, history = 0, improving = false) shouldEqual 1
+            Search.lateMoveReduction(depth = Depth(3), searched = 30, history = 0, improving = false) shouldEqual 1
         }
 
         test("never below nothing, and never into the quiescence search") {
-            Search.lateMoveReduction(depth = 4, searched = 60, history = 3 * Search.HISTORY_PER_PLY) shouldEqual 0
-            Search.lateMoveReduction(depth = 4, searched = 60, history = -3 * Search.HISTORY_PER_PLY) shouldEqual 2
+            Search.lateMoveReduction(depth = Depth(4), searched = 60, history = 3 * Search.HISTORY_PER_PLY) shouldEqual
+                0
+            Search.lateMoveReduction(
+                depth = Depth(4),
+                searched = 60,
+                history = -3 * Search.HISTORY_PER_PLY,
+            ) shouldEqual 2
         }
     })
 
@@ -756,7 +766,7 @@ internal class SeePruningTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, seePruning = seePruning).search(depth)
+            return Search(chess, seePruning = seePruning).search(Depth(depth))
         }
 
         test("leaving out the moves that give material away near the horizon changes the search") {
@@ -790,7 +800,7 @@ internal class ImprovingTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, trackImproving = trackImproving).search(depth)
+            return Search(chess, trackImproving = trackImproving).search(Depth(depth))
         }
 
         test("a side is improving when its evaluation has risen since its previous move, and not otherwise") {
@@ -834,7 +844,7 @@ internal class ImprovingReductionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, improvingReductions = improvingReductions).search(depth)
+            return Search(chess, improvingReductions = improvingReductions).search(Depth(depth))
         }
 
         test("reducing the quiet moves of a side that is not improving further changes the search") {
@@ -864,20 +874,20 @@ internal class SoftLimitTest :
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val started = System.nanoTime()
-            val result = Search(chess).search(Search.MAX_PLY, maxMillis = 60_000, softMillis = 100)
+            val result = Search(chess).search(Search.MAX_DEPTH, maxMillis = 60_000, softMillis = 100)
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             // Left to its hard limit it would run the whole minute. A tenth of a second stretched
             // as far as it stretches, and the iteration that crossed it, come to far less.
             elapsed shouldBeLessThan 20_000L
-            result.depth shouldBeGreaterThan 0
+            result.depth.plies shouldBeGreaterThan 0
         }
 
         test("without one a search runs to the depth it was given") {
             val chess = DefaultChess()
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
-            Search(chess).search(6).depth shouldEqual 6
+            Search(chess).search(Depth(6)).depth shouldEqual Depth(6)
         }
     })
 
@@ -887,7 +897,7 @@ internal class IterativeReductionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, iterativeReductions = iterativeReductions).search(depth)
+            return Search(chess, iterativeReductions = iterativeReductions).search(Depth(depth))
         }
 
         test("searching a node the table has no move for a ply shallower changes the search") {
@@ -922,7 +932,7 @@ internal class TwofoldDrawTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, twofoldDraws = twofoldDraws).search(depth)
+            return Search(chess, twofoldDraws = twofoldDraws).search(Depth(depth))
         }
 
         test("a perpetual check is a draw as soon as the line comes back to where it has been") {
@@ -963,7 +973,7 @@ internal class CorrectionHistorySearchTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, correctionHistory = correctionHistory).search(depth)
+            return Search(chess, correctionHistory = correctionHistory).search(Depth(depth))
         }
 
         test("an evaluation put right by what the search has found changes the search") {
@@ -995,7 +1005,7 @@ internal class QuiescenceTableTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, quiescenceTable = quiescenceTable).search(depth)
+            return Search(chess, quiescenceTable = quiescenceTable).search(Depth(depth))
         }
 
         test("remembering what the captures came to changes the search") {
@@ -1025,7 +1035,7 @@ internal class LinearHistoryTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, linearHistory = linearHistory).search(depth)
+            return Search(chess, linearHistory = linearHistory).search(Depth(depth))
         }
 
         test("moving the history by a fixed amount a ply changes the search") {
@@ -1048,7 +1058,7 @@ internal class CaptureHistorySearchTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, captureHistory = captureHistory).search(depth)
+            return Search(chess, captureHistory = captureHistory).search(Depth(depth))
         }
 
         test("ordering the captures by how they have done changes the search") {
@@ -1077,7 +1087,7 @@ internal class CaptureCutoffMalusTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, captureCutoffMalus = captureCutoffMalus).search(depth)
+            return Search(chess, captureCutoffMalus = captureCutoffMalus).search(Depth(depth))
         }
 
         test("holding the quiet moves tried before a capture cut off against them changes the search") {
@@ -1102,14 +1112,14 @@ internal class NodeKindReductionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, nodeKindReductions = nodeKindReductions).search(depth)
+            return Search(chess, nodeKindReductions = nodeKindReductions).search(Depth(depth))
         }
 
         test("a ply more comes off where a cutoff is expected, and a ply goes back on the principal variation") {
-            val plain = Search.lateMoveReduction(depth = 12, searched = 20, history = 0)
+            val plain = Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0)
 
-            Search.lateMoveReduction(depth = 12, searched = 20, history = 0, plies = 1) shouldEqual plain + 1
-            Search.lateMoveReduction(depth = 12, searched = 20, history = 0, plies = -1) shouldEqual plain - 1
+            Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0, plies = 1) shouldEqual plain + 1
+            Search.lateMoveReduction(depth = Depth(12), searched = 20, history = 0, plies = -1) shouldEqual plain - 1
         }
 
         test("telling the kinds of node apart changes the search") {
@@ -1141,7 +1151,7 @@ internal class CaptureReductionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, captureReductions = captureReductions).search(depth)
+            return Search(chess, captureReductions = captureReductions).search(Depth(depth))
         }
 
         test("reducing the late captures changes the search") {
@@ -1172,7 +1182,7 @@ internal class KillerReductionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, killerReductions = killerReductions).search(depth)
+            return Search(chess, killerReductions = killerReductions).search(Depth(depth))
         }
 
         test("reducing a killer a ply less changes the search") {
@@ -1195,7 +1205,7 @@ internal class DeeperResearchTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, deeperResearch = deeperResearch).search(depth)
+            return Search(chess, deeperResearch = deeperResearch).search(Depth(depth))
         }
 
         test("searching a reduced move that beat alpha clearly a ply deeper changes the search") {
@@ -1229,7 +1239,7 @@ internal class EffortTimingTest :
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val search = Search(chess)
-            val result = search.search(8)
+            val result = search.search(Depth(8))
 
             val shares = chess.legalMoves.map { search.shareOf(it) }.filter { it != Search.UNKNOWN_SHARE }
 
@@ -1243,7 +1253,7 @@ internal class EffortTimingTest :
             chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val search = Search(chess)
-            search.search(4)
+            search.search(Depth(4))
 
             search.shareOf(Move(Square.a1, Square.a8)) shouldEqual Search.UNKNOWN_SHARE
         }
@@ -1266,21 +1276,21 @@ internal class PartialIterationTest :
     FunSpec({
         val e4 = Move(Square.e2, Square.e4)
         val d4 = Move(Square.d2, Square.d4)
-        val before = SearchResult(e4, Score(30), 8, 1000)
+        val before = SearchResult(e4, Score(30), Depth(8), 1000)
 
         test("an iteration that scored none of its moves is thrown away") {
-            Search.worthKeeping(SearchResult(e4, -Score.INFINITE, 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(e4, -Score.INFINITE, Depth(9), 2000), before) shouldEqual false
         }
 
         test("an iteration that holds the move the search already had is kept, whatever it scored it") {
-            Search.worthKeeping(SearchResult(e4, Score(10), 9, 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(e4, Score(50), 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(e4, Score(10), Depth(9), 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(e4, Score(50), Depth(9), 2000), before) shouldEqual true
         }
 
         test("an iteration that found another move is kept only where that move beat the old score") {
-            Search.worthKeeping(SearchResult(d4, Score(31), 9, 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(d4, Score(30), 9, 2000), before) shouldEqual false
-            Search.worthKeeping(SearchResult(d4, Score(10), 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(d4, Score(30), Depth(9), 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual false
         }
     })
 
@@ -1296,25 +1306,25 @@ internal class OneMoveShortcutTest :
             val chess = DefaultChess()
             chess.load(FEN(oneMove))
 
-            return Search(chess, oneMoveShortcut = oneMoveShortcut).search(maxDepth, softMillis = 10_000)
+            return Search(chess, oneMoveShortcut = oneMoveShortcut).search(Depth(maxDepth), softMillis = 10_000)
         }
 
         test("a position with one legal move is played as soon as it has a score, on a clock") {
             val result = search(oneMoveShortcut = true, maxDepth = 20)
 
             result.bestMove.toString() shouldEqual "g8g7"
-            result.depth shouldEqual 1
+            result.depth shouldEqual Depth(1)
         }
 
         test("without the shortcut it is searched like any other") {
-            search(oneMoveShortcut = false, maxDepth = 6).depth shouldEqual 6
+            search(oneMoveShortcut = false, maxDepth = 6).depth shouldEqual Depth(6)
         }
 
         test("without a clock there is nothing to save, and the depth asked for is reached") {
             val chess = DefaultChess()
             chess.load(FEN(oneMove))
 
-            Search(chess).search(6).depth shouldEqual 6
+            Search(chess).search(Depth(6)).depth shouldEqual Depth(6)
         }
     })
 
@@ -1324,7 +1334,7 @@ internal class TableEvalTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, tableEval = tableEval).search(depth)
+            return Search(chess, tableEval = tableEval).search(Depth(depth))
         }
 
         test("reading the evaluation from the table is the same search as working it out afresh") {
@@ -1350,7 +1360,7 @@ internal class TableScoreEvalTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, tableScoreEval = tableScoreEval).search(depth)
+            return Search(chess, tableScoreEval = tableScoreEval).search(Depth(depth))
         }
 
         test("letting the table's score stand in for the evaluation changes the search") {
@@ -1373,7 +1383,7 @@ internal class NonPawnCorrectionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, nonPawnCorrection = nonPawnCorrection).search(depth)
+            return Search(chess, nonPawnCorrection = nonPawnCorrection).search(Depth(depth))
         }
 
         test("correcting the evaluation by what each side has besides its pawns changes the search") {
@@ -1398,7 +1408,7 @@ internal class ContinuationCorrectionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, continuationCorrection = continuationCorrection).search(depth)
+            return Search(chess, continuationCorrection = continuationCorrection).search(Depth(depth))
         }
 
         test("correcting the evaluation by the move just played changes the search") {
@@ -1423,7 +1433,7 @@ internal class StagedPickerTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, stagedPicker = stagedPicker).search(depth)
+            return Search(chess, stagedPicker = stagedPicker).search(Depth(depth))
         }
 
         test("handing the table's move out before the list changes the search, a little") {
@@ -1452,7 +1462,7 @@ internal class MergedEndingsTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, mergedEndings = mergedEndings, twofoldDraws = twofoldDraws).search(depth)
+            return Search(chess, mergedEndings = mergedEndings, twofoldDraws = twofoldDraws).search(Depth(depth))
         }
 
         test("asking whether the game is over and whether the line repeats in one scan is the same search") {
@@ -1488,7 +1498,7 @@ internal class DoubleExtensionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, doubleExtension = doubleExtension).search(depth)
+            return Search(chess, doubleExtension = doubleExtension).search(Depth(depth))
         }
 
         test("giving a move that stands far alone two plies changes the search") {
@@ -1511,7 +1521,7 @@ internal class NegativeExtensionTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, negativeExtension = negativeExtension).search(depth)
+            return Search(chess, negativeExtension = negativeExtension).search(Depth(depth))
         }
 
         test("searching the table's move shallower where it does not stand alone changes the search") {

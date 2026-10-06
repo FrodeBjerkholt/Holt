@@ -1,0 +1,55 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.equals.shouldEqual
+
+/**
+ * The search makes a score, a ply or a depth a few times a node, and each of them is an object the moment it is passed
+ * through a signature that is not its own. A value class in the signature of a method shows in the compiled method as
+ * the number it is, so a method that kept to the types has only numbers in its signature, and one that boxed would
+ * have the class itself there.
+ */
+internal class ValueClassSignatureTest :
+    FunSpec({
+        val boxed = setOf(Score::class.java, Ply::class.java, Depth::class.java, ScoreArray::class.java)
+
+        fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
+            (method.parameterTypes.toList() + method.returnType).filter { it in boxed }
+
+        test("the search methods that pass scores, plies and depths take and give them as numbers") {
+            listOf("alphaBeta", "quiescence", "searchChild", "probCut", "futilityValue", "reverseFutilityCut")
+                .forEach { name ->
+                    val methods = Search::class.java.declaredMethods.filter { it.name.startsWith(name) }
+
+                    methods.shouldNotBeEmpty()
+                    methods.forEach { boxedIn(it) shouldEqual emptyList() }
+                }
+        }
+
+        test("the table and the history tables take depths and scores as numbers too") {
+            listOf(TranspositionTable::class.java, HistoryHeuristic::class.java, CorrectionHistory::class.java)
+                .flatMap { it.declaredMethods.toList() }
+                .filter { it.name.startsWith("store") || it.name.startsWith("update") || it.name.startsWith("reward") }
+                .also { it.shouldNotBeEmpty() }
+                .forEach { boxedIn(it) shouldEqual emptyList() }
+        }
+    })

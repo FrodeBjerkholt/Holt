@@ -185,7 +185,7 @@ internal class NetworkBucketTest :
             val chess = DefaultChess()
             chess.load(FEN(kiwipete))
 
-            Search(chess, Evaluators.of(randomBucketNetwork())).search(5).bestMove shouldEqual
-                Search(chess, Evaluators.of(randomBucketNetwork())).search(5).bestMove
+            Search(chess, Evaluators.of(randomBucketNetwork())).search(Depth(5)).bestMove shouldEqual
+                Search(chess, Evaluators.of(randomBucketNetwork())).search(Depth(5)).bestMove
         }
     })

@@ -35,7 +35,7 @@ internal class NearBestTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Search(chess, nearBest = nearBest, nearBestDelta = delta).search(depth)
+            return Search(chess, nearBest = nearBest, nearBestDelta = delta).search(Depth(depth))
         }
 
         val opening = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
@@ -59,7 +59,7 @@ internal class NearBestTest :
             // A delta no score can fall outside, at a depth too shallow for a window, so that every
             // root move is searched again to an exact score and none is left out.
             val chess = DefaultChess().also { it.load(FEN(opening)) }
-            val result = Search(chess, nearBest = true, nearBestDelta = 10_000).search(3)
+            val result = Search(chess, nearBest = true, nearBestDelta = 10_000).search(Depth(3))
 
             result.nearBest.toSet() shouldEqual chess.legalMoves.toList().toSet()
         }
@@ -77,7 +77,7 @@ internal class NearBestTest :
             result.nearBest shouldEqual emptyList()
 
             val chess = DefaultChess().also { it.load(FEN(kiwipete)) }
-            Search(chess).search(6).nodes shouldEqual result.nodes
+            Search(chess).search(Depth(6)).nodes shouldEqual result.nodes
         }
 
         test("a mate is played as found, whatever else might be nearly as good") {

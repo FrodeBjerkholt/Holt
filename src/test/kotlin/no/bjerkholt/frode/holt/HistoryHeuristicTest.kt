@@ -36,34 +36,34 @@ internal class HistoryHeuristicTest :
         test("a cutoff raises the move and a failure lowers it") {
             val history = HistoryHeuristic()
 
-            history.reward(Color.WHITE, move, 6)
+            history.reward(Color.WHITE, move, Depth(6))
             history.score(Color.WHITE, move) shouldBeGreaterThan 0
 
-            history.penalize(Color.WHITE, other, 6)
+            history.penalize(Color.WHITE, other, Depth(6))
             history.score(Color.WHITE, other) shouldBeLessThan 0
         }
 
         test("a deeper cutoff counts for more than a shallow one") {
             val history = HistoryHeuristic()
 
-            history.reward(Color.WHITE, move, 8)
-            history.reward(Color.WHITE, other, 2)
+            history.reward(Color.WHITE, move, Depth(8))
+            history.reward(Color.WHITE, other, Depth(2))
 
             history.score(Color.WHITE, move) shouldBeGreaterThan history.score(Color.WHITE, other)
         }
 
         test("a cutoff moves a score by a fixed amount a ply up to a cap, or by the square of the depth as before") {
-            HistoryHeuristic.bonusFor(1) shouldEqual HistoryHeuristic.BONUS_PER_PLY
-            HistoryHeuristic.bonusFor(4) shouldEqual 4 * HistoryHeuristic.BONUS_PER_PLY
-            HistoryHeuristic.bonusFor(100) shouldEqual HistoryHeuristic.BONUS_CAP
+            HistoryHeuristic.bonusFor(Depth(1)) shouldEqual HistoryHeuristic.BONUS_PER_PLY
+            HistoryHeuristic.bonusFor(Depth(4)) shouldEqual 4 * HistoryHeuristic.BONUS_PER_PLY
+            HistoryHeuristic.bonusFor(Depth(100)) shouldEqual HistoryHeuristic.BONUS_CAP
 
-            HistoryHeuristic.bonusFor(4, linear = false) shouldEqual 16
-            HistoryHeuristic.bonusFor(1000, linear = false) shouldEqual HistoryHeuristic.MAX_SCORE
+            HistoryHeuristic.bonusFor(Depth(4), linear = false) shouldEqual 16
+            HistoryHeuristic.bonusFor(Depth(1000), linear = false) shouldEqual HistoryHeuristic.MAX_SCORE
         }
 
         test("a table told to move its scores as before does so") {
-            val linear = HistoryHeuristic(linear = true).also { it.reward(Color.WHITE, move, 4) }
-            val squared = HistoryHeuristic(linear = false).also { it.reward(Color.WHITE, move, 4) }
+            val linear = HistoryHeuristic(linear = true).also { it.reward(Color.WHITE, move, Depth(4)) }
+            val squared = HistoryHeuristic(linear = false).also { it.reward(Color.WHITE, move, Depth(4)) }
 
             linear.score(Color.WHITE, move) shouldEqual 4 * HistoryHeuristic.BONUS_PER_PLY
             squared.score(Color.WHITE, move) shouldEqual 16
@@ -72,17 +72,17 @@ internal class HistoryHeuristicTest :
         test("scores stay inside their limit however often a move is rewarded") {
             val history = HistoryHeuristic()
 
-            repeat(1000) { history.reward(Color.WHITE, move, 64) }
+            repeat(1000) { history.reward(Color.WHITE, move, Depth(64)) }
             history.score(Color.WHITE, move) shouldBeInRange 1..HistoryHeuristic.MAX_SCORE
 
-            repeat(1000) { history.penalize(Color.WHITE, move, 64) }
+            repeat(1000) { history.penalize(Color.WHITE, move, Depth(64)) }
             history.score(Color.WHITE, move) shouldBeInRange -HistoryHeuristic.MAX_SCORE..-1
         }
 
         test("the two sides are kept apart") {
             val history = HistoryHeuristic()
 
-            history.reward(Color.WHITE, move, 6)
+            history.reward(Color.WHITE, move, Depth(6))
 
             history.score(Color.BLACK, move) shouldEqual 0
         }
@@ -90,7 +90,7 @@ internal class HistoryHeuristicTest :
         test("from and to squares both matter") {
             val history = HistoryHeuristic()
 
-            history.reward(Color.WHITE, Move(Square.g1, Square.f3), 6)
+            history.reward(Color.WHITE, Move(Square.g1, Square.f3), Depth(6))
 
             history.score(Color.WHITE, Move(Square.g1, Square.h3)) shouldEqual 0
             history.score(Color.WHITE, Move(Square.b1, Square.f3)) shouldEqual 0
@@ -99,7 +99,7 @@ internal class HistoryHeuristicTest :
         test("clearing forgets everything") {
             val history = HistoryHeuristic()
 
-            history.reward(Color.WHITE, move, 6)
+            history.reward(Color.WHITE, move, Depth(6))
             history.clear()
 
             history.score(Color.WHITE, move) shouldEqual 0
