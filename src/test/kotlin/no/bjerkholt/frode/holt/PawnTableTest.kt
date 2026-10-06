@@ -34,25 +34,25 @@ import no.bjerkholt.frode.holt.Square.Companion.h7
 internal class PawnTableTest :
     FunSpec({
         test("the pawn key moves with a pawn and moves back when it is taken off again") {
-            val key = PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            val key = PawnKey().toggle(Piece.WHITE_PAWN, e4)
 
-            (key == 0L) shouldEqual false
-            PawnKey.toggle(key, Piece.WHITE_PAWN, e4) shouldEqual 0L
+            (key == PawnKey()) shouldEqual false
+            key.toggle(Piece.WHITE_PAWN, e4) shouldEqual PawnKey()
             // The order the pawns go on in does not matter, as the key is an exclusive or.
-            PawnKey.toggle(PawnKey.toggle(0L, Piece.BLACK_PAWN, e5), Piece.WHITE_PAWN, e4) shouldEqual
-                PawnKey.toggle(key, Piece.BLACK_PAWN, e5)
+            PawnKey().toggle(Piece.BLACK_PAWN, e5).toggle(Piece.WHITE_PAWN, e4) shouldEqual
+                key.toggle(Piece.BLACK_PAWN, e5)
         }
 
         test("a black pawn and a white pawn on the same square are different keys") {
-            PawnKey.toggle(0L, Piece.WHITE_PAWN, e4) shouldEqual Polyglot().togglePiece(e4, Piece.WHITE_PAWN).key
-            (PawnKey.toggle(0L, Piece.WHITE_PAWN, e4) == PawnKey.toggle(0L, Piece.BLACK_PAWN, e4)) shouldEqual false
+            PawnKey().toggle(Piece.WHITE_PAWN, e4).key shouldEqual Polyglot().togglePiece(e4, Piece.WHITE_PAWN).key
+            (PawnKey().toggle(Piece.WHITE_PAWN, e4) == PawnKey().toggle(Piece.BLACK_PAWN, e4)) shouldEqual false
         }
 
         test("a piece that is not a pawn leaves the key alone") {
-            val key = PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            val key = PawnKey().toggle(Piece.WHITE_PAWN, e4)
 
             listOf(Piece.WHITE_KNIGHT, Piece.BLACK_QUEEN, Piece.WHITE_KING, Piece.BLACK_ROOK).forEach {
-                PawnKey.toggle(key, it, d4) shouldEqual key
+                key.toggle(it, d4) shouldEqual key
             }
         }
 
@@ -68,16 +68,16 @@ internal class PawnTableTest :
         test("a slot is the low bits of the key, so every key has a slot in the table") {
             val table = PawnTable()
 
-            table.slotFor(0L) shouldEqual 0
-            table.slotFor(PawnTable.MASK) shouldEqual PawnTable.SIZE - 1
-            table.slotFor(-1L) shouldEqual PawnTable.SIZE - 1
-            table.slotFor(PawnTable.SIZE.toLong()) shouldEqual 0
-            table.slotFor(PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)) shouldBeLessThan PawnTable.SIZE
+            table.slotFor(PawnKey(0L)) shouldEqual 0
+            table.slotFor(PawnKey(PawnTable.MASK)) shouldEqual PawnTable.SIZE - 1
+            table.slotFor(PawnKey(-1L)) shouldEqual PawnTable.SIZE - 1
+            table.slotFor(PawnKey(PawnTable.SIZE.toLong())) shouldEqual 0
+            table.slotFor(PawnKey().toggle(Piece.WHITE_PAWN, e4)) shouldBeLessThan PawnTable.SIZE
         }
 
         test("what is stored under a key is what comes back, and another key does not hold it") {
             val table = PawnTable()
-            val key = PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            val key = PawnKey().toggle(Piece.WHITE_PAWN, e4)
             val slot = table.slotFor(key)
 
             table.holds(slot, key) shouldEqual false
@@ -95,7 +95,7 @@ internal class PawnTableTest :
             )
 
             table.holds(slot, key) shouldEqual true
-            table.holds(slot, key + 1) shouldEqual false
+            table.holds(slot, PawnKey(key.key + 1)) shouldEqual false
             table.middlegameAt(slot) shouldEqual 17
             table.endgameAt(slot) shouldEqual -23
             table.whitePassedAt(slot) shouldEqual e4.toBitboard()
@@ -107,8 +107,8 @@ internal class PawnTableTest :
 
         test("a newer entry in the same slot replaces the older one") {
             val table = PawnTable()
-            val first = PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
-            val second = first xor (1L shl 40) // the same slot, another key
+            val first = PawnKey().toggle(Piece.WHITE_PAWN, e4)
+            val second = PawnKey(first.key xor (1L shl 40)) // the same slot, another key
             val slot = table.slotFor(first)
 
             table.slotFor(second) shouldEqual slot

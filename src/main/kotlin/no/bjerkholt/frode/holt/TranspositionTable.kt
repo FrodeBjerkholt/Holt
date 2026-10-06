@@ -215,7 +215,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     }
 
     /** What is known about [key], or [TranspositionEntry.NONE] if the table holds nothing for it. */
-    fun probe(key: Long): TranspositionEntry {
+    fun probe(key: Polyglot): TranspositionEntry {
         val start = clusterFor(key)
 
         for (slot in start ..< start + CLUSTER_SIZE) {
@@ -224,7 +224,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
             val stamp = keys[slot]
             val data = entries[slot]
 
-            if ((stamp xor data) == key) {
+            if ((stamp xor data) == key.key) {
                 val entry = TranspositionEntry(data)
 
                 if (entry.present) return entry
@@ -247,7 +247,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * that the table never loses a result to a race, but that it never hands one position another position's score.
      */
     fun store(
-        key: Long,
+        key: Polyglot,
         move: Move,
         score: Score,
         depth: Depth,
@@ -277,18 +277,18 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal, eval).data
 
-        keys[index] = key xor fresh
+        keys[index] = key.key xor fresh
         entries[index] = fresh
     }
 
     /** The slot in [key]'s cluster already holding it, or -1 if none does. */
-    private fun slotHolding(key: Long): Int {
+    private fun slotHolding(key: Polyglot): Int {
         val start = clusterFor(key)
 
         for (slot in start ..< start + CLUSTER_SIZE) {
             val data = entries[slot]
 
-            if ((keys[slot] xor data) == key && TranspositionEntry(data).present) return slot
+            if ((keys[slot] xor data) == key.key && TranspositionEntry(data).present) return slot
         }
 
         return -1
@@ -343,7 +343,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     private inline fun agedBy(entryGeneration: Int): Int =
         (generation - entryGeneration) and TranspositionEntry.GENERATION_MASK
 
-    private inline fun clusterFor(key: Long): Int = (key and clusterMask.toLong()).toInt() * CLUSTER_SIZE
+    private inline fun clusterFor(key: Polyglot): Int = (key.key and clusterMask.toLong()).toInt() * CLUSTER_SIZE
 
     companion object {
         const val DEFAULT_MEGABYTES = 16

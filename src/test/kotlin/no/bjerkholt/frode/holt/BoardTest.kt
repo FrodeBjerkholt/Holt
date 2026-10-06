@@ -88,7 +88,7 @@ internal class BoardTest :
             board.black shouldEqual Bitboard.empty
             board.queens shouldEqual Bitboard.empty
             board.pawns shouldEqual Bitboard.empty
-            board.pawnKey shouldEqual 0L
+            board.pawnKey shouldEqual PawnKey()
         }
 
         test("the pawn key follows the pawns and nothing else") {
@@ -96,20 +96,20 @@ internal class BoardTest :
 
             board.placePiece(Piece.WHITE_PAWN, e4)
 
-            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.WHITE_PAWN, e4)
 
             board.placePiece(Piece.BLACK_KNIGHT, g8)
             board.placePiece(Piece.WHITE_KING, e1)
 
-            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.WHITE_PAWN, e4)
 
             board.placePiece(Piece.BLACK_PAWN, d5)
 
-            board.pawnKey shouldEqual PawnKey.toggle(PawnKey.toggle(0L, Piece.WHITE_PAWN, e4), Piece.BLACK_PAWN, d5)
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.WHITE_PAWN, e4).toggle(Piece.BLACK_PAWN, d5)
 
             board.removePiece(Piece.WHITE_PAWN, e4)
 
-            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.BLACK_PAWN, d5)
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.BLACK_PAWN, d5)
         }
 
         test("a piece moved is gone from where it was and is what it was where it went") {
@@ -122,29 +122,29 @@ internal class BoardTest :
             board[e4] shouldEqual Piece.WHITE_PAWN
             board.whitePawns shouldEqual bits(listOf(e4))
             board.white shouldEqual bits(listOf(e4))
-            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.WHITE_PAWN, e4)
         }
 
         test("each side's pieces besides its pawns have a key of their own, which the pawns leave alone") {
             val board = DefaultBoard()
 
-            board.whiteNonPawnKey shouldEqual 0L
-            board.blackNonPawnKey shouldEqual 0L
+            board.whiteNonPawnKey shouldEqual NonPawnKey()
+            board.blackNonPawnKey shouldEqual NonPawnKey()
 
             board.placePiece(Piece.WHITE_PAWN, e4)
-            board.whiteNonPawnKey shouldEqual 0L
+            board.whiteNonPawnKey shouldEqual NonPawnKey()
 
             board.placePiece(Piece.WHITE_KNIGHT, c3)
-            board.whiteNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.WHITE_KNIGHT, c3)
-            board.blackNonPawnKey shouldEqual 0L
+            board.whiteNonPawnKey shouldEqual NonPawnKey().toggle(Piece.WHITE_KNIGHT, c3)
+            board.blackNonPawnKey shouldEqual NonPawnKey()
 
             board.placePiece(Piece.BLACK_KING, e8)
-            board.blackNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.BLACK_KING, e8)
-            board.whiteNonPawnKey shouldEqual NonPawnKey.toggle(0L, Piece.WHITE_KNIGHT, c3)
+            board.blackNonPawnKey shouldEqual NonPawnKey().toggle(Piece.BLACK_KING, e8)
+            board.whiteNonPawnKey shouldEqual NonPawnKey().toggle(Piece.WHITE_KNIGHT, c3)
 
             board.removePiece(Piece.WHITE_KNIGHT, c3)
-            board.whiteNonPawnKey shouldEqual 0L
-            board.pawnKey shouldEqual PawnKey.toggle(0L, Piece.WHITE_PAWN, e4)
+            board.whiteNonPawnKey shouldEqual NonPawnKey()
+            board.pawnKey shouldEqual PawnKey().toggle(Piece.WHITE_PAWN, e4)
         }
 
         test("the sums over the boards are added up when asked, not as the pieces come and go") {

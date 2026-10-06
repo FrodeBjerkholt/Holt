@@ -624,11 +624,11 @@ class Search(
         if (!correctionHistory) return 0
 
         val color = position.colorToMove
-        var total = corrections.correction(color, position.pawnKey)
+        var total = corrections.correction(color, position.pawnKey.key)
 
         if (nonPawnCorrection) {
-            total += whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey)
-            total += blackNonPawnCorrections.correction(color, position.blackNonPawnKey)
+            total += whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey.key)
+            total += blackNonPawnCorrections.correction(color, position.blackNonPawnKey.key)
         }
 
         if (continuationCorrection) {
@@ -643,11 +643,11 @@ class Search(
     /** Teaches every correction table kept what the node at [ply.index] found the evaluation to be out by. */
     private fun correct(ply: Ply, depth: Depth, difference: Int) {
         val color = position.colorToMove
-        corrections.update(color, position.pawnKey, depth, difference)
+        corrections.update(color, position.pawnKey.key, depth, difference)
 
         if (nonPawnCorrection) {
-            whiteNonPawnCorrections.update(color, position.whiteNonPawnKey, depth, difference)
-            blackNonPawnCorrections.update(color, position.blackNonPawnKey, depth, difference)
+            whiteNonPawnCorrections.update(color, position.whiteNonPawnKey.key, depth, difference)
+            blackNonPawnCorrections.update(color, position.blackNonPawnKey.key, depth, difference)
         }
 
         if (continuationCorrection) {

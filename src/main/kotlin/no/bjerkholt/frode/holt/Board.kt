@@ -93,13 +93,13 @@ interface Board {
     val pieceSquares: PieceSquares
 
     /** A key for the pawns alone, kept up to date the same way and for the same kind of reason. See [PawnKey]. */
-    val pawnKey: Long
+    val pawnKey: PawnKey
 
     /** A key for white's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
-    val whiteNonPawnKey: Long
+    val whiteNonPawnKey: NonPawnKey
 
     /** A key for black's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
-    val blackNonPawnKey: Long
+    val blackNonPawnKey: NonPawnKey
 
     fun getPiece(square: Square): Piece
 
@@ -178,13 +178,13 @@ open class DefaultBoard : Board {
      */
     var accumulator: Accumulator? = null
 
-    final override var pawnKey: Long = 0L
+    final override var pawnKey = PawnKey()
         private set
 
-    final override var whiteNonPawnKey: Long = 0L
+    final override var whiteNonPawnKey = NonPawnKey()
         private set
 
-    final override var blackNonPawnKey: Long = 0L
+    final override var blackNonPawnKey = NonPawnKey()
         private set
 
     final override val white: Bitboard
@@ -273,7 +273,7 @@ open class DefaultBoard : Board {
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
         pieces[square.index] = piece
         pieceSquares.add(piece, square)
-        pawnKey = PawnKey.toggle(pawnKey, piece, square)
+        pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
         accumulator?.add(piece, square)
     }
@@ -286,15 +286,15 @@ open class DefaultBoard : Board {
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
         pieces[square.index] = Piece.NONE
         pieceSquares.remove(piece, square)
-        pawnKey = PawnKey.toggle(pawnKey, piece, square)
+        pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
         accumulator?.remove(piece, square)
     }
 
     /** A piece that is not a pawn comes in or goes out of its colour's key; a pawn leaves both alone. */
     private fun toggleNonPawnKey(piece: Piece, square: Square) {
-        if (piece.color == Color.WHITE) whiteNonPawnKey = NonPawnKey.toggle(whiteNonPawnKey, piece, square)
-        else blackNonPawnKey = NonPawnKey.toggle(blackNonPawnKey, piece, square)
+        if (piece.color == Color.WHITE) whiteNonPawnKey = whiteNonPawnKey.toggle(piece, square)
+        else blackNonPawnKey = blackNonPawnKey.toggle(piece, square)
     }
 
     /**

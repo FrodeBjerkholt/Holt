@@ -70,7 +70,7 @@ internal class BookTest :
 
         test("a move the book holds for the position is the move it answers with") {
             val chess = board()
-            val book = bookOf(Triple(chess.zobristKey, bits("e2", "e4"), 100))
+            val book = bookOf(Triple(chess.zobristKey.key, bits("e2", "e4"), 100))
 
             book.moveFor(chess).toString() shouldBe "e2e4"
         }
@@ -78,12 +78,12 @@ internal class BookTest :
         test("the opening position hashes to what Polyglot says, which is why a published book fits") {
             // The same constant PolyglotTest asserts. Without it a book would simply never be
             // found.
-            board().zobristKey shouldBe 0x463b96181691fc9c
+            board().zobristKey.key shouldBe 0x463b96181691fc9c
         }
 
         test("a position the book does not hold leaves the engine to search") {
             val chess = board()
-            val book = bookOf(Triple(chess.zobristKey + 1, bits("e2", "e4"), 100))
+            val book = bookOf(Triple(chess.zobristKey.key + 1, bits("e2", "e4"), 100))
 
             book.moveFor(chess) shouldBe Move.NONE
         }
@@ -93,7 +93,7 @@ internal class BookTest :
             // A rook from a1 to a5 through its own pawn: a record like this can only be a book
             // written for another
             // position that happens to share the key.
-            val book = bookOf(Triple(chess.zobristKey, bits("a1", "a5"), 100))
+            val book = bookOf(Triple(chess.zobristKey.key, bits("a1", "a5"), 100))
 
             book.moveFor(chess) shouldBe Move.NONE
         }
@@ -102,9 +102,9 @@ internal class BookTest :
             val chess = board()
             val book =
                 bookOf(
-                    Triple(chess.zobristKey, bits("e2", "e4"), 100),
-                    Triple(chess.zobristKey, bits("d2", "d4"), 100),
-                    Triple(chess.zobristKey, bits("g1", "f3"), 100),
+                    Triple(chess.zobristKey.key, bits("e2", "e4"), 100),
+                    Triple(chess.zobristKey.key, bits("d2", "d4"), 100),
+                    Triple(chess.zobristKey.key, bits("g1", "f3"), 100),
                 )
 
             val random = Random(1)
@@ -117,8 +117,8 @@ internal class BookTest :
             val chess = board()
             val book =
                 bookOf(
-                    Triple(chess.zobristKey, bits("e2", "e4"), 1000),
-                    Triple(chess.zobristKey, bits("h2", "h3"), 10),
+                    Triple(chess.zobristKey.key, bits("e2", "e4"), 1000),
+                    Triple(chess.zobristKey.key, bits("h2", "h3"), 10),
                 )
 
             val random = Random(7)
@@ -131,22 +131,22 @@ internal class BookTest :
 
         test("castling is read although the format writes it as the king taking its own rook") {
             val chess = board("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1")
-            val book = bookOf(Triple(chess.zobristKey, bits("e1", "h1"), 100))
+            val book = bookOf(Triple(chess.zobristKey.key, bits("e1", "h1"), 100))
 
             book.moveFor(chess).toString() shouldBe "e1g1"
         }
 
         test("castling the other way, and for the other colour") {
             val white = board("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1")
-            bookOf(Triple(white.zobristKey, bits("e1", "a1"), 100)).moveFor(white).toString() shouldBe "e1c1"
+            bookOf(Triple(white.zobristKey.key, bits("e1", "a1"), 100)).moveFor(white).toString() shouldBe "e1c1"
 
             val black = board("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq - 0 1")
-            bookOf(Triple(black.zobristKey, bits("e8", "h8"), 100)).moveFor(black).toString() shouldBe "e8g8"
+            bookOf(Triple(black.zobristKey.key, bits("e8", "h8"), 100)).moveFor(black).toString() shouldBe "e8g8"
         }
 
         test("a promotion is read with the piece it promotes to") {
             val chess = board("8/4P3/8/8/8/8/k7/K7 w - - 0 1")
-            val book = bookOf(Triple(chess.zobristKey, bits("e7", "e8", promotion = 4), 100))
+            val book = bookOf(Triple(chess.zobristKey.key, bits("e7", "e8", promotion = 4), 100))
 
             book.moveFor(chess).toString() shouldBe "e7e8q"
         }
@@ -169,15 +169,15 @@ internal class BookTest :
         test("the records are found by halving, so a book of many keys still answers") {
             val chess = board()
             val records =
-                (1..5000).map { Triple(chess.zobristKey + it, bits("a2", "a3"), 100) } +
-                    Triple(chess.zobristKey, bits("e2", "e4"), 100)
+                (1..5000).map { Triple(chess.zobristKey.key + it, bits("a2", "a3"), 100) } +
+                    Triple(chess.zobristKey.key, bits("e2", "e4"), 100)
 
             bookOf(*records.toTypedArray()).moveFor(chess).toString() shouldBe "e2e4"
         }
 
         test("a book is asked for either colour, since it knows nothing of whose turn it is") {
             val black = board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
-            val book = bookOf(Triple(black.zobristKey, bits("c7", "c5"), 100))
+            val book = bookOf(Triple(black.zobristKey.key, bits("c7", "c5"), 100))
 
             book.moveFor(black).toString() shouldBe "c7c5"
         }
@@ -299,7 +299,7 @@ internal class BookEdgeTest :
 
         test("a record of no weight is passed over, and a book of nothing but them answers nothing") {
             val chess = board()
-            val key = chess.zobristKey
+            val key = chess.zobristKey.key
             val book =
                 bookOf(listOf(Triple(key, bits(Square.e2, Square.e4), 0), Triple(key, bits(Square.d2, Square.d4), 5)))
 
@@ -313,7 +313,7 @@ internal class BookEdgeTest :
             val chess = board()
             val random = Random(5)
 
-            while (chess.zobristKey >= 0) {
+            while (chess.zobristKey.key >= 0) {
                 val moves = chess.legalMoves
                 chess.make(moves[random.nextInt(moves.size)])
             }
@@ -323,12 +323,12 @@ internal class BookEdgeTest :
                 (1..200).map { Triple(it.toLong() * 0x0123456789ABL, bits(Square.a2, Square.a3), 100) } +
                     (1..200).map { Triple(Long.MIN_VALUE + it * 0x1234567L, bits(Square.a2, Square.a3), 100) }
 
-            bookOf(filler + Triple(chess.zobristKey, bits(move.from, move.to), 100)).moveFor(chess) shouldBe move
+            bookOf(filler + Triple(chess.zobristKey.key, bits(move.from, move.to), 100)).moveFor(chess) shouldBe move
         }
 
         test("the number of records is the size of the book, and an empty file is refused with a word") {
             val chess = board()
-            val records = (1..3).map { Triple(chess.zobristKey + it, bits(Square.e2, Square.e4), 100) }
+            val records = (1..3).map { Triple(chess.zobristKey.key + it, bits(Square.e2, Square.e4), 100) }
 
             bookOf(records).size shouldBe 3
 
@@ -339,7 +339,7 @@ internal class BookEdgeTest :
 
         test("the same seed draws the same moves, and another seed another line") {
             val chess = board()
-            val key = chess.zobristKey
+            val key = chess.zobristKey.key
             val book =
                 bookOf(
                     listOf(

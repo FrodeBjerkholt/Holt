@@ -38,6 +38,6 @@ class PolyglotTest :
         ) { (fen, key) ->
             val game = DefaultChess()
             game.load(fen)
-            game.zobristKey shouldEqual key
+            game.zobristKey.key shouldEqual key
         }
     })

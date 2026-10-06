@@ -35,14 +35,14 @@ class CorrectionHistory {
     private val entries = ShortArray(2 * SIZE)
 
     /** What to add to the evaluation of a position with these pawns and [color] to move, in centipawns. */
-    fun correction(color: Color, pawnKey: Long): Int = entries[indexOf(color, pawnKey)] / GRAIN
+    fun correction(color: Color, hash: Long): Int = entries[indexOf(color, hash)] / GRAIN
 
     /**
      * Takes note that a search to [depth] found a position with these pawns and [color] to move to be worth
      * [difference] centipawns more than it had been taken for.
      */
-    fun update(color: Color, pawnKey: Long, depth: Depth, difference: Int) {
-        val index = indexOf(color, pawnKey)
+    fun update(color: Color, hash: Long, depth: Depth, difference: Int) {
+        val index = indexOf(color, hash)
         val weight = weightOf(depth)
         val target = difference.coerceIn(-MAX_DIFFERENCE, MAX_DIFFERENCE) * GRAIN
         val average = (entries[index] * (WEIGHT_SCALE - weight) + target * weight) / WEIGHT_SCALE
@@ -52,7 +52,7 @@ class CorrectionHistory {
 
     fun clear() = entries.fill(0)
 
-    private fun indexOf(color: Color, pawnKey: Long): Int = color.index * SIZE + (pawnKey.toInt() and (SIZE - 1))
+    private fun indexOf(color: Color, hash: Long): Int = color.index * SIZE + (hash.toInt() and (SIZE - 1))
 
     companion object {
         /** The most the evaluation is ever moved, in centipawns either way. */

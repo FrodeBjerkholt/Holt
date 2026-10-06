@@ -30,7 +30,16 @@ import io.kotest.matchers.equals.shouldEqual
  */
 internal class ValueClassSignatureTest :
     FunSpec({
-        val boxed = setOf(Score::class.java, Ply::class.java, Depth::class.java, ScoreArray::class.java)
+        val boxed =
+            setOf(
+                Score::class.java,
+                Ply::class.java,
+                Depth::class.java,
+                ScoreArray::class.java,
+                Polyglot::class.java,
+                PawnKey::class.java,
+                NonPawnKey::class.java,
+            )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
             (method.parameterTypes.toList() + method.returnType).filter { it in boxed }
@@ -45,10 +54,19 @@ internal class ValueClassSignatureTest :
                 }
         }
 
-        test("the table and the history tables take depths and scores as numbers too") {
-            listOf(TranspositionTable::class.java, HistoryHeuristic::class.java, CorrectionHistory::class.java)
+        test("the tables take depths, scores and keys as numbers too") {
+            listOf(
+                    TranspositionTable::class.java,
+                    PawnTable::class.java,
+                    HistoryHeuristic::class.java,
+                    CorrectionHistory::class.java,
+                )
                 .flatMap { it.declaredMethods.toList() }
-                .filter { it.name.startsWith("store") || it.name.startsWith("update") || it.name.startsWith("reward") }
+                .filter { method ->
+                    listOf("store", "update", "reward", "probe", "slotFor", "holds", "correction").any {
+                        method.name.startsWith(it)
+                    }
+                }
                 .also { it.shouldNotBeEmpty() }
                 .forEach { boxedIn(it) shouldEqual emptyList() }
         }

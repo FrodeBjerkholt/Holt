@@ -281,7 +281,7 @@ internal class PositionTest :
             position.getPiece(e7) shouldEqual Piece.NONE
             position.whitePawns shouldEqual Bitboard.empty
             position.blackRooks shouldEqual Bitboard.empty
-            position.pawnKey shouldEqual 0L
+            position.pawnKey shouldEqual PawnKey()
 
             position.unmake()
 

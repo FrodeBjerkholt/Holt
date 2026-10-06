@@ -67,7 +67,7 @@ interface Chess : Position {
     val gameState: GameState
 
     /** Identifies the position, for a transposition table or for spotting a repetition. */
-    val zobristKey: Long
+    val zobristKey: Polyglot
 
     /**
      * Whether a search that has come [ply] plies from its root may call this position a draw by repetition.
@@ -98,8 +98,8 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     var polyglot = Polyglot()
 
-    override val zobristKey: Long
-        get() = polyglot.key
+    override val zobristKey: Polyglot
+        get() = polyglot
 
     /** Zobrist key of the position at each ply, so repetitions can be detected. */
     private val keyHistory = LongArray(1000)

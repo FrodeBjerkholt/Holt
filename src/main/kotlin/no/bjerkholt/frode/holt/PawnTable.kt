@@ -31,15 +31,19 @@ package no.bjerkholt.frode.holt
  * set to nought. That is what lets the board keep this up to date with an exclusive or and no question asked: a knight
  * arriving toggles nothing, because toggling nothing is what its entry says.
  */
-object PawnKey {
+@JvmInline
+value class PawnKey(val key: Long = 0L) {
 
-    private val RANDOM =
-        LongArray(768) { index ->
-            // Piece indices nought and one are the black and the white pawn. See DefaultBoard.
-            if (index / 64 <= 1) Polyglot.RANDOM_PIECE[index] else 0L
-        }
+    /** This key with [piece] on [square] come or gone, which is the same thing to an exclusive or. */
+    fun toggle(piece: Piece, square: Square): PawnKey = PawnKey(key xor RANDOM[piece.index * 64 + square.index])
 
-    fun toggle(key: Long, piece: Piece, square: Square): Long = key xor RANDOM[piece.index * 64 + square.index]
+    companion object {
+        private val RANDOM =
+            LongArray(768) { index ->
+                // Piece indices nought and one are the black and the white pawn. See DefaultBoard.
+                if (index / 64 <= 1) Polyglot.RANDOM_PIECE[index] else 0L
+            }
+    }
 }
 
 /**
@@ -47,11 +51,15 @@ object PawnKey {
  * so that what the search learns about an evaluation can be filed under what a side has besides its pawns. See
  * [CorrectionHistory].
  */
-object NonPawnKey {
+@JvmInline
+value class NonPawnKey(val key: Long = 0L) {
 
-    private val RANDOM = LongArray(768) { index -> if (index / 64 >= 2) Polyglot.RANDOM_PIECE[index] else 0L }
+    /** This key with [piece] on [square] come or gone, which is the same thing to an exclusive or. */
+    fun toggle(piece: Piece, square: Square): NonPawnKey = NonPawnKey(key xor RANDOM[piece.index * 64 + square.index])
 
-    fun toggle(key: Long, piece: Piece, square: Square): Long = key xor RANDOM[piece.index * 64 + square.index]
+    companion object {
+        private val RANDOM = LongArray(768) { index -> if (index / 64 >= 2) Polyglot.RANDOM_PIECE[index] else 0L }
+    }
 }
 
 /**
@@ -89,9 +97,9 @@ class PawnTable {
     private val blackFiles = IntArray(SIZE)
     private val majorities = IntArray(SIZE)
 
-    fun slotFor(key: Long): Int = (key and MASK).toInt()
+    fun slotFor(key: PawnKey): Int = (key.key and MASK).toInt()
 
-    fun holds(slot: Int, key: Long): Boolean = keys[slot] == key
+    fun holds(slot: Int, key: PawnKey): Boolean = keys[slot] == key.key
 
     fun middlegameAt(slot: Int): Int = middlegame[slot]
 
@@ -114,7 +122,7 @@ class PawnTable {
 
     fun store(
         slot: Int,
-        key: Long,
+        key: PawnKey,
         middlegame: Int,
         endgame: Int,
         white: Bitboard,
@@ -123,7 +131,7 @@ class PawnTable {
         blackFiles: Int,
         majorities: Int,
     ) {
-        keys[slot] = key
+        keys[slot] = key.key
         this.middlegame[slot] = middlegame
         this.endgame[slot] = endgame
         whitePassed[slot] = white.toLong()

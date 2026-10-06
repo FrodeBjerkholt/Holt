@@ -201,9 +201,9 @@ internal class ParallelSearchTest :
                 val table = TranspositionTable(8)
 
                 ParallelSearch(board(middlegame), table = table, threads = threads).search(Depth(6))
-                table.store(1L, Move.NONE, Score(0), Depth(1), Bound.EXACT)
+                table.store(Polyglot(1L), Move.NONE, Score(0), Depth(1), Bound.EXACT)
 
-                return table.probe(1L).generation
+                return table.probe(Polyglot(1L)).generation
             }
 
             // Four threads ageing it four times over would have each of them throwing away what

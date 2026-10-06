@@ -82,11 +82,11 @@ internal class TranspositionEntryTest :
             val table = TranspositionTable(1)
             val move = Move(Square.e2, Square.e4)
 
-            table.store(0x1234L, move, Score(50), Depth(3), Bound.EXACT, staticEval = Score(77))
-            table.store(0x1234L, move, Score(60), Depth(4), Bound.EXACT)
+            table.store(Polyglot(0x1234L), move, Score(50), Depth(3), Bound.EXACT, staticEval = Score(77))
+            table.store(Polyglot(0x1234L), move, Score(60), Depth(4), Bound.EXACT)
 
-            table.probe(0x1234L).staticEval shouldEqual Score(77)
-            table.probe(0x1234L).score shouldEqual Score(60)
+            table.probe(Polyglot(0x1234L)).staticEval shouldEqual Score(77)
+            table.probe(Polyglot(0x1234L)).score shouldEqual Score(60)
         }
 
         test("an empty entry is a miss") {
@@ -128,14 +128,14 @@ internal class TranspositionTableTest :
         val move = Move(Square.g1, Square.f3)
 
         test("a key that was never stored is a miss") {
-            TranspositionTable(1).probe(0x1234L).present shouldEqual false
+            TranspositionTable(1).probe(Polyglot(0x1234L)).present shouldEqual false
         }
 
         test("what was stored comes back") {
             val table = TranspositionTable(1)
-            table.store(0x1234L, move, Score(-250), Depth(7), Bound.UPPER)
+            table.store(Polyglot(0x1234L), move, Score(-250), Depth(7), Bound.UPPER)
 
-            val entry = table.probe(0x1234L)
+            val entry = table.probe(Polyglot(0x1234L))
 
             entry.present shouldEqual true
             entry.move shouldEqual move
@@ -152,11 +152,13 @@ internal class TranspositionTableTest :
             val table = TranspositionTable(1)
             val keys = table.sharingACluster(0x1234L, TranspositionTable.CLUSTER_SIZE)
 
-            keys.forEachIndexed { index, key -> table.store(key, move, Score(100 + index), Depth(4), Bound.EXACT) }
+            keys.forEachIndexed { index, key ->
+                table.store(Polyglot(key), move, Score(100 + index), Depth(4), Bound.EXACT)
+            }
 
             keys.forEachIndexed { index, key ->
-                table.probe(key).present shouldEqual true
-                table.probe(key).score shouldEqual Score(100) + index
+                table.probe(Polyglot(key)).present shouldEqual true
+                table.probe(Polyglot(key)).score shouldEqual Score(100) + index
             }
         }
 
@@ -166,25 +168,25 @@ internal class TranspositionTableTest :
             val depths = listOf(9, 2, 7)
 
             keys.take(TranspositionTable.CLUSTER_SIZE).forEachIndexed { index, key ->
-                table.store(key, move, Score(100), Depth(depths[index]), Bound.EXACT)
+                table.store(Polyglot(key), move, Score(100), Depth(depths[index]), Bound.EXACT)
             }
 
-            table.store(keys.last(), move, Score(200), Depth(4), Bound.EXACT)
+            table.store(Polyglot(keys.last()), move, Score(200), Depth(4), Bound.EXACT)
 
             // The shallowest of the three gave way, and it alone.
-            table.probe(keys[1]).present shouldEqual false
-            table.probe(keys[0]).depth shouldEqual Depth(9)
-            table.probe(keys[2]).depth shouldEqual Depth(7)
-            table.probe(keys.last()).score shouldEqual Score(200)
+            table.probe(Polyglot(keys[1])).present shouldEqual false
+            table.probe(Polyglot(keys[0])).depth shouldEqual Depth(9)
+            table.probe(Polyglot(keys[2])).depth shouldEqual Depth(7)
+            table.probe(Polyglot(keys.last())).score shouldEqual Score(200)
         }
 
         test("a position sharing a cluster never reads back its neighbour's entry") {
             val table = TranspositionTable(1)
             val keys = table.sharingACluster(0x1234L, TranspositionTable.CLUSTER_SIZE)
 
-            table.store(keys.first(), move, Score(100), Depth(4), Bound.EXACT)
+            table.store(Polyglot(keys.first()), move, Score(100), Depth(4), Bound.EXACT)
 
-            keys.drop(1).forEach { table.probe(it).present shouldEqual false }
+            keys.drop(1).forEach { table.probe(Polyglot(it)).present shouldEqual false }
         }
 
         test("a cluster is looked through however deep the entry sits in it") {
@@ -193,60 +195,60 @@ internal class TranspositionTableTest :
 
             // Filling from the front puts the last key in the last slot, which a probe still has to
             // reach.
-            keys.forEach { table.store(it, move, Score(42), Depth(4), Bound.EXACT) }
+            keys.forEach { table.store(Polyglot(it), move, Score(42), Depth(4), Bound.EXACT) }
 
-            table.probe(keys.last()).score shouldEqual Score(42)
+            table.probe(Polyglot(keys.last())).score shouldEqual Score(42)
         }
 
         test("a deeper search of the same position replaces the earlier one") {
             val table = TranspositionTable(1)
 
-            table.store(0x30L, move, Score(100), Depth(4), Bound.LOWER)
-            table.store(0x30L, move, Score(150), Depth(9), Bound.EXACT)
+            table.store(Polyglot(0x30L), move, Score(100), Depth(4), Bound.LOWER)
+            table.store(Polyglot(0x30L), move, Score(150), Depth(9), Bound.EXACT)
 
-            table.probe(0x30L).score shouldEqual Score(150)
-            table.probe(0x30L).depth shouldEqual Depth(9)
+            table.probe(Polyglot(0x30L)).score shouldEqual Score(150)
+            table.probe(Polyglot(0x30L)).depth shouldEqual Depth(9)
         }
 
         test("a shallower search of the same position is kept out unless it is exact") {
             val table = TranspositionTable(1)
 
-            table.store(0x40L, move, Score(100), Depth(9), Bound.LOWER)
-            table.store(0x40L, move, Score(150), Depth(2), Bound.LOWER)
-            table.probe(0x40L).score shouldEqual Score(100)
+            table.store(Polyglot(0x40L), move, Score(100), Depth(9), Bound.LOWER)
+            table.store(Polyglot(0x40L), move, Score(150), Depth(2), Bound.LOWER)
+            table.probe(Polyglot(0x40L)).score shouldEqual Score(100)
 
-            table.store(0x40L, move, Score(175), Depth(2), Bound.EXACT)
-            table.probe(0x40L).score shouldEqual Score(175)
+            table.store(Polyglot(0x40L), move, Score(175), Depth(2), Bound.EXACT)
+            table.probe(Polyglot(0x40L)).score shouldEqual Score(175)
         }
 
         test("an entry from an earlier search gives way whatever its depth") {
             val table = TranspositionTable(1)
 
-            table.store(0x50L, move, Score(100), Depth(20), Bound.EXACT)
+            table.store(Polyglot(0x50L), move, Score(100), Depth(20), Bound.EXACT)
             table.newSearch()
-            table.store(0x50L, move, Score(150), Depth(1), Bound.LOWER)
+            table.store(Polyglot(0x50L), move, Score(150), Depth(1), Bound.LOWER)
 
-            table.probe(0x50L).score shouldEqual Score(150)
-            table.probe(0x50L).depth shouldEqual Depth(1)
+            table.probe(Polyglot(0x50L)).score shouldEqual Score(150)
+            table.probe(Polyglot(0x50L)).depth shouldEqual Depth(1)
         }
 
         test("storing without a move keeps the one already known for that position") {
             val table = TranspositionTable(1)
 
-            table.store(0x60L, move, Score(100), Depth(4), Bound.EXACT)
-            table.store(0x60L, Move.NONE, Score(120), Depth(6), Bound.EXACT)
+            table.store(Polyglot(0x60L), move, Score(100), Depth(4), Bound.EXACT)
+            table.store(Polyglot(0x60L), Move.NONE, Score(120), Depth(6), Bound.EXACT)
 
-            table.probe(0x60L).move shouldEqual move
-            table.probe(0x60L).score shouldEqual Score(120)
+            table.probe(Polyglot(0x60L)).move shouldEqual move
+            table.probe(Polyglot(0x60L)).score shouldEqual Score(120)
         }
 
         test("clearing empties the table") {
             val table = TranspositionTable(1)
 
-            table.store(0x70L, move, Score(100), Depth(4), Bound.EXACT)
+            table.store(Polyglot(0x70L), move, Score(100), Depth(4), Bound.EXACT)
             table.clear()
 
-            table.probe(0x70L).present shouldEqual false
+            table.probe(Polyglot(0x70L)).present shouldEqual false
         }
 
         test("the table holds a power of two clusters, three slots each") {
@@ -269,15 +271,15 @@ internal class TranspositionTableTest :
 
             // The line is worth keeping whatever it was searched to, so it is the shallowest here
             // by a wide margin.
-            table.store(keys[0], move, Score(100), Depth(1), Bound.EXACT, principal = true)
-            table.store(keys[1], move, Score(100), Depth(20), Bound.EXACT)
-            table.store(keys[2], move, Score(100), Depth(18), Bound.EXACT)
+            table.store(Polyglot(keys[0]), move, Score(100), Depth(1), Bound.EXACT, principal = true)
+            table.store(Polyglot(keys[1]), move, Score(100), Depth(20), Bound.EXACT)
+            table.store(Polyglot(keys[2]), move, Score(100), Depth(18), Bound.EXACT)
 
-            table.store(keys[3], move, Score(200), Depth(4), Bound.EXACT)
+            table.store(Polyglot(keys[3]), move, Score(200), Depth(4), Bound.EXACT)
 
-            table.probe(keys[0]).present shouldEqual true // passed over despite being the shallowest
-            table.probe(keys[2]).present shouldEqual false // the shallower of the two that were up for it
-            table.probe(keys[3]).score shouldEqual Score(200)
+            table.probe(Polyglot(keys[0])).present shouldEqual true // passed over despite being the shallowest
+            table.probe(Polyglot(keys[2])).present shouldEqual false // the shallower of the two that were up for it
+            table.probe(Polyglot(keys[3])).score shouldEqual Score(200)
         }
 
         test("a cluster holding nothing but the principal variation still gives a slot up") {
@@ -286,60 +288,66 @@ internal class TranspositionTableTest :
             val depths = listOf(9, 2, 7)
 
             keys.take(TranspositionTable.CLUSTER_SIZE).forEachIndexed { index, key ->
-                table.store(key, move, Score(100), Depth(depths[index]), Bound.EXACT, principal = true)
+                table.store(Polyglot(key), move, Score(100), Depth(depths[index]), Bound.EXACT, principal = true)
             }
 
-            table.store(keys.last(), move, Score(200), Depth(4), Bound.EXACT)
+            table.store(Polyglot(keys.last()), move, Score(200), Depth(4), Bound.EXACT)
 
             // Protection cannot mean refusing to store, so the least valuable of them gives way
             // after all.
-            table.probe(keys.last()).score shouldEqual Score(200)
-            table.probe(keys[1]).present shouldEqual false
-            table.probe(keys[0]).present shouldEqual true
-            table.probe(keys[2]).present shouldEqual true
+            table.probe(Polyglot(keys.last())).score shouldEqual Score(200)
+            table.probe(Polyglot(keys[1])).present shouldEqual false
+            table.probe(Polyglot(keys[0])).present shouldEqual true
+            table.probe(Polyglot(keys[2])).present shouldEqual true
         }
 
         test("the principal variation of an earlier search is not protected") {
             val table = TranspositionTable(1)
             val keys = table.sharingACluster(0xA0L, TranspositionTable.CLUSTER_SIZE + 1)
 
-            table.store(keys[0], move, Score(100), Depth(1), Bound.EXACT, principal = true)
+            table.store(Polyglot(keys[0]), move, Score(100), Depth(1), Bound.EXACT, principal = true)
             table.newSearch()
-            table.store(keys[1], move, Score(100), Depth(20), Bound.EXACT)
-            table.store(keys[2], move, Score(100), Depth(18), Bound.EXACT)
+            table.store(Polyglot(keys[1]), move, Score(100), Depth(20), Bound.EXACT)
+            table.store(Polyglot(keys[2]), move, Score(100), Depth(18), Bound.EXACT)
 
-            table.store(keys[3], move, Score(200), Depth(4), Bound.EXACT)
+            table.store(Polyglot(keys[3]), move, Score(200), Depth(4), Bound.EXACT)
 
             // It describes the line the search before this one was following, which is nothing to
             // this one.
-            table.probe(keys[0]).present shouldEqual false
-            table.probe(keys[3]).score shouldEqual Score(200)
+            table.probe(Polyglot(keys[0])).present shouldEqual false
+            table.probe(Polyglot(keys[3])).score shouldEqual Score(200)
         }
 
         test("a position stays marked when it is reached again away from the principal variation") {
             val table = TranspositionTable(1)
             val keys = table.sharingACluster(0xB0L, TranspositionTable.CLUSTER_SIZE + 1)
 
-            table.store(keys[0], move, Score(100), Depth(4), Bound.EXACT, principal = true)
-            table.store(keys[0], move, Score(120), Depth(6), Bound.LOWER) // the same position, down some other line
-            table.store(keys[1], move, Score(100), Depth(20), Bound.EXACT)
-            table.store(keys[2], move, Score(100), Depth(18), Bound.EXACT)
+            table.store(Polyglot(keys[0]), move, Score(100), Depth(4), Bound.EXACT, principal = true)
+            table.store(
+                Polyglot(keys[0]),
+                move,
+                Score(120),
+                Depth(6),
+                Bound.LOWER,
+            ) // the same position, down some other line
+            table.store(Polyglot(keys[1]), move, Score(100), Depth(20), Bound.EXACT)
+            table.store(Polyglot(keys[2]), move, Score(100), Depth(18), Bound.EXACT)
 
-            table.store(keys[3], move, Score(200), Depth(9), Bound.EXACT)
+            table.store(Polyglot(keys[3]), move, Score(200), Depth(9), Bound.EXACT)
 
-            table.probe(keys[0]).present shouldEqual true
-            table.probe(keys[0]).score shouldEqual Score(120)
+            table.probe(Polyglot(keys[0])).present shouldEqual true
+            table.probe(Polyglot(keys[0])).score shouldEqual Score(120)
         }
 
         test("a mark does not outlive the search that made it") {
             val table = TranspositionTable(1)
             val key = 0xC0L
 
-            table.store(key, move, Score(100), Depth(4), Bound.EXACT, principal = true)
+            table.store(Polyglot(key), move, Score(100), Depth(4), Bound.EXACT, principal = true)
             table.newSearch()
-            table.store(key, move, Score(120), Depth(4), Bound.EXACT)
+            table.store(Polyglot(key), move, Score(120), Depth(4), Bound.EXACT)
 
-            table.probe(key).principal shouldEqual false
+            table.probe(Polyglot(key)).principal shouldEqual false
         }
 
         test("a position reached again is recognised by its Zobrist key") {
@@ -381,10 +389,16 @@ internal class TranspositionTableThreadTest :
                         repeat(60_000) { round ->
                             val key = keys.first + (round * 7 + index * 13) % (keys.last - keys.first)
 
-                            table.store(key, moveFor(key), Score(scoreFor(key)), Depth(round and 0xFF), Bound.EXACT)
+                            table.store(
+                                Polyglot(key),
+                                moveFor(key),
+                                Score(scoreFor(key)),
+                                Depth(round and 0xFF),
+                                Bound.EXACT,
+                            )
 
                             val other = keys.first + (round * 11 + index) % (keys.last - keys.first)
-                            val entry = table.probe(other)
+                            val entry = table.probe(Polyglot(other))
 
                             if (entry.present && (entry.score.cp != scoreFor(other) || entry.move != moveFor(other))) {
                                 wrong.incrementAndGet()
@@ -405,9 +419,9 @@ internal class TranspositionTableThreadTest :
             val table = TranspositionTable(1)
             val key = 0x0123456789ABCDEFL
 
-            thread(isDaemon = true) { table.store(key, Move.NONE, Score(42), Depth(7), Bound.EXACT) }.join()
+            thread(isDaemon = true) { table.store(Polyglot(key), Move.NONE, Score(42), Depth(7), Bound.EXACT) }.join()
 
-            val entry = table.probe(key)
+            val entry = table.probe(Polyglot(key))
 
             entry.present shouldEqual true
             entry.score shouldEqual Score(42)
@@ -439,8 +453,8 @@ internal class TranspositionTableEdgeTest :
             val table = TranspositionTable(1)
 
             fun generationNow(): Int {
-                table.store(0x99L, move, Score(0), Depth(1), Bound.EXACT)
-                return table.probe(0x99L).generation
+                table.store(Polyglot(0x99L), move, Score(0), Depth(1), Bound.EXACT)
+                return table.probe(Polyglot(0x99L)).generation
             }
 
             generationNow() shouldEqual 0
@@ -455,18 +469,18 @@ internal class TranspositionTableEdgeTest :
             val keys = table.sharingACluster(0x40L, TranspositionTable.CLUSTER_SIZE + 1)
 
             repeat(62) { table.newSearch() }
-            table.store(keys[0], move, Score(0), Depth(30), Bound.EXACT) // two searches ago, worth 30 - 16
+            table.store(Polyglot(keys[0]), move, Score(0), Depth(30), Bound.EXACT) // two searches ago, worth 30 - 16
             table.newSearch()
-            table.store(keys[1], move, Score(0), Depth(18), Bound.EXACT) // last search, worth 18 - 8
+            table.store(Polyglot(keys[1]), move, Score(0), Depth(18), Bound.EXACT) // last search, worth 18 - 8
             table.newSearch() // round to nought
-            table.store(keys[2], move, Score(0), Depth(12), Bound.EXACT) // this search, worth 12
+            table.store(Polyglot(keys[2]), move, Score(0), Depth(12), Bound.EXACT) // this search, worth 12
 
-            table.store(keys[3], move, Score(0), Depth(1), Bound.EXACT)
+            table.store(Polyglot(keys[3]), move, Score(0), Depth(1), Bound.EXACT)
 
-            table.probe(keys[1]).present shouldEqual false
-            table.probe(keys[0]).depth shouldEqual Depth(30)
-            table.probe(keys[2]).depth shouldEqual Depth(12)
-            table.probe(keys[3]).depth shouldEqual Depth(1)
+            table.probe(Polyglot(keys[1])).present shouldEqual false
+            table.probe(Polyglot(keys[0])).depth shouldEqual Depth(30)
+            table.probe(Polyglot(keys[2])).depth shouldEqual Depth(12)
+            table.probe(Polyglot(keys[3])).depth shouldEqual Depth(1)
         }
 
         test("a table is sized to the largest power of two clusters that fit, and to at least one megabyte") {
@@ -483,49 +497,49 @@ internal class TranspositionTableEdgeTest :
         test("resizing throws everything away and starts the generations again") {
             val table = TranspositionTable(1)
             table.newSearch()
-            table.store(0x1234L, move, Score(50), Depth(5), Bound.EXACT)
+            table.store(Polyglot(0x1234L), move, Score(50), Depth(5), Bound.EXACT)
 
             table.resize(2)
 
             table.clusters shouldEqual 32768
-            table.probe(0x1234L).present shouldEqual false
+            table.probe(Polyglot(0x1234L)).present shouldEqual false
 
-            table.store(0x1234L, move, Score(50), Depth(5), Bound.EXACT)
+            table.store(Polyglot(0x1234L), move, Score(50), Depth(5), Bound.EXACT)
 
-            table.probe(0x1234L).generation shouldEqual 0
+            table.probe(Polyglot(0x1234L)).generation shouldEqual 0
         }
 
         test("an entry outlives the search that stored it until something better wants its slot") {
             val table = TranspositionTable(1)
-            table.store(0x1234L, move, Score(50), Depth(5), Bound.EXACT)
+            table.store(Polyglot(0x1234L), move, Score(50), Depth(5), Bound.EXACT)
 
             table.newSearch()
             table.newSearch()
 
-            table.probe(0x1234L).score shouldEqual Score(50)
-            table.probe(0x1234L).generation shouldEqual 0
+            table.probe(Polyglot(0x1234L)).score shouldEqual Score(50)
+            table.probe(Polyglot(0x1234L)).generation shouldEqual 0
         }
 
         test("the same position searched to the same depth again takes the newer result") {
             val table = TranspositionTable(1)
-            table.store(0x1234L, move, Score(50), Depth(5), Bound.LOWER)
+            table.store(Polyglot(0x1234L), move, Score(50), Depth(5), Bound.LOWER)
 
-            table.store(0x1234L, Move(Square.e2, Square.e4), Score(-20), Depth(5), Bound.UPPER)
+            table.store(Polyglot(0x1234L), Move(Square.e2, Square.e4), Score(-20), Depth(5), Bound.UPPER)
 
-            table.probe(0x1234L).score shouldEqual Score(-20)
-            table.probe(0x1234L).bound shouldEqual Bound.UPPER
-            table.probe(0x1234L).move shouldEqual Move(Square.e2, Square.e4)
+            table.probe(Polyglot(0x1234L)).score shouldEqual Score(-20)
+            table.probe(Polyglot(0x1234L)).bound shouldEqual Bound.UPPER
+            table.probe(Polyglot(0x1234L)).move shouldEqual Move(Square.e2, Square.e4)
         }
 
         test("the key nought is a position like any other, and an empty slot is not mistaken for it") {
             val table = TranspositionTable(1)
 
-            table.probe(0L).present shouldEqual false
+            table.probe(Polyglot(0L)).present shouldEqual false
 
-            table.store(0L, move, Score(7), Depth(3), Bound.EXACT)
+            table.store(Polyglot(0L), move, Score(7), Depth(3), Bound.EXACT)
 
-            table.probe(0L).present shouldEqual true
-            table.probe(0L).score shouldEqual Score(7)
-            table.probe(table.clusters.toLong()).present shouldEqual false
+            table.probe(Polyglot(0L)).present shouldEqual true
+            table.probe(Polyglot(0L)).score shouldEqual Score(7)
+            table.probe(Polyglot(table.clusters.toLong())).present shouldEqual false
         }
     })

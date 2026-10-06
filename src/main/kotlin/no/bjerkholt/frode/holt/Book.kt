@@ -49,7 +49,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
      * different position of the same key, and a move that cannot be played would otherwise be handed to the GUI.
      */
     fun moveFor(chess: Chess, random: Random = Random.Default): Move {
-        val key = chess.zobristKey
+        val key = chess.zobristKey.key
         var at = firstEntryFor(key)
         if (at < 0) return Move.NONE
 
