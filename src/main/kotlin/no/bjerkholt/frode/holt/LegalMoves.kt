@@ -322,7 +322,7 @@ fun Position.vouchesFor(move: Move): Boolean {
     if (diagonalPins contains from && !(diagonalPins contains to)) return false
 
     if (piece.type == PieceType.PAWN) {
-        val promotes = to.rank.index == (if (isWhiteToMove()) 7 else 0)
+        val promotes = to.rank == ownSide.pawnsPromotionRank
         if ((type == MoveType.PROMOTION) != promotes) return false
 
         val side = ownSide

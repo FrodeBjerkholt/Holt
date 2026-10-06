@@ -105,6 +105,36 @@ internal class PawnTableTest :
             table.majoritiesAt(slot) shouldEqual 3
         }
 
+        test("the files and the majorities are found by colour, each colour its own, with no question asked which") {
+            val table = PawnTable()
+            val key = PawnKey().toggle(Piece.WHITE_PAWN, e4)
+            val slot = table.slotFor(key)
+
+            table.store(
+                slot,
+                key,
+                middlegame = 0,
+                endgame = 0,
+                white = Bitboard.empty,
+                black = Bitboard.empty,
+                whiteFiles = 0b00010000,
+                blackFiles = 0b10000000,
+                majorities = PawnTable.KINGSIDE or (PawnTable.QUEENSIDE shl 2),
+            )
+
+            table.filesAt(slot, Color.WHITE) shouldEqual 0b00010000
+            table.filesAt(slot, Color.BLACK) shouldEqual 0b10000000
+            table.filesAt(slot, Color.WHITE) shouldEqual table.whiteFilesAt(slot)
+            table.filesAt(slot, Color.BLACK) shouldEqual table.blackFilesAt(slot)
+
+            table.majoritiesAt(slot, Color.WHITE) shouldEqual PawnTable.KINGSIDE
+            table.majoritiesAt(slot, Color.BLACK) shouldEqual PawnTable.QUEENSIDE
+
+            // A slot is told apart from its neighbour, since two colours share each pair of cells.
+            table.filesAt(slot + 1, Color.WHITE) shouldEqual 0
+            table.filesAt(slot + 1, Color.BLACK) shouldEqual 0
+        }
+
         test("a newer entry in the same slot replaces the older one") {
             val table = PawnTable()
             val first = PawnKey().toggle(Piece.WHITE_PAWN, e4)

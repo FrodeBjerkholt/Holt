@@ -140,7 +140,7 @@ class DataGen(
 
             val found = search.search(Search.MAX_DEPTH, maxNodes = nodes)
             val move = chosen(found, random)
-            val score = if (chess.isWhiteToMove()) found.score.cp else -found.score.cp
+            val score = found.score.cp * chess.colorToMove.sign
 
             if (opening && abs(score) > OPENING_LIMIT) return null
             opening = false

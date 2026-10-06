@@ -39,7 +39,7 @@ class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("u
      * however it is going to be reported. Which way round that has to be turned is settled once, here, rather than
      * asked of the board at every leaf.
      */
-    private val ownIsWhite = ownSide.color == Color.WHITE
+    private val sign = ownSide.color.sign
 
     override fun evaluate(): Score {
         // Read rather than added up. The board carries these along as it changes, so the whole of
@@ -51,7 +51,7 @@ class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("u
         val opening = tables.phase.coerceAtMost(TOTAL_PHASE)
         val score = (tables.middlegame * opening + tables.endgame * (TOTAL_PHASE - opening)) / TOTAL_PHASE
 
-        return Score(if (ownIsWhite) score else -score)
+        return Score(score * sign)
     }
 
     /** Open to the module because [DefaultEvaluator] builds on the same tables rather than keeping a second copy. */

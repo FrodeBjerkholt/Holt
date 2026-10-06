@@ -28,6 +28,13 @@ value class Color(val index: Int) : Comparable<Color> {
     inline val fen: Char
         get() = if (index == 1) 'w' else 'b'
 
+    /**
+     * Plus one for white and minus one for black, which is what turns a score from white's point of view into this
+     * colour's, and the other way round, without asking which colour it is.
+     */
+    inline val sign: Int
+        get() = 2 * index - 1
+
     override inline fun compareTo(other: Color): Int = index.compareTo(other.index)
 
     companion object {

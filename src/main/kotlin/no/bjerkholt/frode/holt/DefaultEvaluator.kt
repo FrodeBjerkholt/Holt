@@ -175,7 +175,7 @@ class DefaultEvaluator(
      * between [ownSide] and [enemySide], so the tables are the only part needing turning and they are turned once
      * rather than at every term.
      */
-    private val squares = if (ownSide.color == Color.WHITE) 1 else -1
+    private val squares = ownSide.color.sign
 
     // Read out once rather than looked up per position: a tuner hands over a whole set and gets
     // back a new evaluator, so within one search none of these move.
@@ -328,16 +328,8 @@ class DefaultEvaluator(
 
         // Worked out once and lent to whichever terms want them, since a pawn attack map is a walk
         // over the pawns rather than a field to read.
-        val ownPawnAttacks =
-            if (mobility || kingActivity || threatsPlayed)
-                (ownSide.pawnsCapturesLeft(ownSide.pawns and notLeftFile) or
-                    ownSide.pawnsCapturesRight(ownSide.pawns and notRightFile))
-            else Bitboard()
-        val enemyPawnAttacks =
-            if (mobility || kingActivity || threatsPlayed)
-                (enemySide.pawnsCapturesLeft(enemySide.pawns and notLeftFile) or
-                    enemySide.pawnsCapturesRight(enemySide.pawns and notRightFile))
-            else Bitboard()
+        val ownPawnAttacks = if (mobility || kingActivity || threatsPlayed) pawnAttacks(ownSide) else Bitboard()
+        val enemyPawnAttacks = if (mobility || kingActivity || threatsPlayed) pawnAttacks(enemySide) else Bitboard()
 
         // The squares each king stands among, wanted twice over: once as what the other side's
         // pieces are measured against, and once as where this side's own pawns ought still to be.
@@ -384,21 +376,19 @@ class DefaultEvaluator(
 
             if (rookFilesPlayed) {
                 // Already this side's, being a difference, so it is not turned like the tables are.
-                val white = pawnTable.whiteFilesAt(slot)
-                val black = pawnTable.blackFilesAt(slot)
+                val ownFiles = pawnTable.filesAt(slot, ownSide.color)
+                val enemyFiles = pawnTable.filesAt(slot, enemySide.color)
 
-                val mine = rookFiles(ownSide, white, black)
-                val theirs = rookFiles(enemySide, white, black)
+                val mine = rookFiles(ownSide, ownFiles, enemyFiles)
+                val theirs = rookFiles(enemySide, enemyFiles, ownFiles)
 
                 middlegame += mine.middlegame - theirs.middlegame
                 endgame += mine.endgame - theirs.endgame
             }
 
             if (majorityPlayed) {
-                val majorities = pawnTable.majoritiesAt(slot)
-
-                val mine = outsideMajority(ownSide, enemySide, majorities)
-                val theirs = outsideMajority(enemySide, ownSide, majorities)
+                val mine = outsideMajority(enemySide, pawnTable.majoritiesAt(slot, ownSide.color))
+                val theirs = outsideMajority(ownSide, pawnTable.majoritiesAt(slot, enemySide.color))
 
                 middlegame += (mine - theirs) * majorityMiddlegame
                 endgame += (mine - theirs) * majorityEndgame
@@ -466,11 +456,8 @@ class DefaultEvaluator(
 
         if (pawnTable.holds(slot, key)) return slot
 
-        val white = position.whiteSide.pawns
-        val black = position.blackSide.pawns
-
-        structure(whiteStructure, white = true, own = white, enemy = black)
-        structure(blackStructure, white = false, own = black, enemy = white)
+        structure(whiteStructure, position.whiteSide, position.blackSide)
+        structure(blackStructure, position.blackSide, position.whiteSide)
 
         pawnTable.store(
             slot,
@@ -514,13 +501,17 @@ class DefaultEvaluator(
      * candidate or a passer of its own there, and more pawns there than the other side. What that is worth depends on
      * the kings, so it is kept for [outsideMajority] rather than scored here.
      */
-    private fun structure(into: Structure, white: Boolean, own: Bitboard, enemy: Bitboard) {
+    private fun structure(into: Structure, side: Side, other: Side) {
         into.clear()
+
+        val own = side.pawns
+        val enemy = other.pawns
+        val white = side.color == Color.WHITE
 
         into.files = PawnTable.filesOf(own)
 
-        val ownAttacks = pawnAttacks(own, white)
-        val enemyAttacks = pawnAttacks(enemy, !white)
+        val ownAttacks = pawnAttacks(side)
+        val enemyAttacks = pawnAttacks(other)
 
         own.forEachSquare { square ->
             val advance = square.pawnAdvance(white)
@@ -565,7 +556,7 @@ class DefaultEvaluator(
                 into.endgame += advance * connectedEndgame
             } else if (
                 (own and square.supportMask(white)).isEmpty() &&
-                    (enemyAttacks and stopSquare(square, white)).isNotEmpty()
+                    (enemyAttacks and side.pawnsForward(square.toBitboard())).isNotEmpty()
             ) {
                 into.middlegame -= backwardMiddlegame
                 into.endgame -= backwardEndgame
@@ -603,10 +594,7 @@ class DefaultEvaluator(
      * Which files hold pawns comes from the pawn table, since it is a fact about the pawns and nothing else. See
      * [PawnTable.filesOf].
      */
-    private fun rookFiles(side: Side, whiteFiles: Int, blackFiles: Int): Phased {
-        val own = if (side.color == Color.WHITE) whiteFiles else blackFiles
-        val enemy = if (side.color == Color.WHITE) blackFiles else whiteFiles
-
+    private fun rookFiles(side: Side, own: Int, enemy: Int): Phased {
         var open = 0
         var semiOpen = 0
 
@@ -657,8 +645,7 @@ class DefaultEvaluator(
      * The wings are the a to d files and the e to h files, so every pawn belongs to one of them, and a king on the d
      * file is on the queenside.
      */
-    private fun outsideMajority(side: Side, other: Side, majorities: Int): Int {
-        val wings = if (side.color == Color.WHITE) majorities else majorities shr 2
+    private fun outsideMajority(other: Side, wings: Int): Int {
         val far = if (other.kingSquare.file.index <= 3) PawnTable.KINGSIDE else PawnTable.QUEENSIDE
 
         return if ((wings and far) != 0) 1 else 0
@@ -667,20 +654,9 @@ class DefaultEvaluator(
     /** Whether [own] has more pawns than [enemy] on this [wing], with a pawn there that can become a passed one. */
     private fun majorityOn(wing: Bitboard, own: Bitboard, enemy: Bitboard, makers: Bitboard): Boolean =
         (own and wing).countOneBits() > (enemy and wing).countOneBits() && (makers and wing).isNotEmpty()
-    /** The square this pawn would step to, as a board of one square, or an empty one from the last rank. */
-    private fun stopSquare(square: Square, white: Boolean): Bitboard {
-        val board = square.toBitboard()
-
-        return if (white) board.up() else board.down()
-    }
-
     /** Every square this side's pawns cover, by shifting them rather than by walking them one at a time. */
-    private fun pawnAttacks(pawns: Bitboard, white: Boolean): Bitboard {
-        val left = pawns and notLeftFile
-        val right = pawns and notRightFile
-
-        return if (white) left.leftUp() or right.rightUp() else left.leftDown() or right.rightDown()
-    }
+    private fun pawnAttacks(side: Side): Bitboard =
+        side.pawnsCapturesLeft(side.pawns and notLeftFile) or side.pawnsCapturesRight(side.pawns and notRightFile)
 
     /**
      * What the kings are worth against the passed pawns, from white's point of view.

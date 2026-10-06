@@ -93,8 +93,9 @@ class PawnTable {
     private val endgame = IntArray(SIZE)
     private val whitePassed = LongArray(SIZE)
     private val blackPassed = LongArray(SIZE)
-    private val whiteFiles = IntArray(SIZE)
-    private val blackFiles = IntArray(SIZE)
+    // Two a slot, the black colour's first, so that a colour finds its own by its index and nobody
+    // asks which it is.
+    private val files = IntArray(2 * SIZE)
     private val majorities = IntArray(SIZE)
 
     fun slotFor(key: PawnKey): Int = (key.key and MASK).toInt()
@@ -110,15 +111,21 @@ class PawnTable {
     fun blackPassedAt(slot: Int): Bitboard = Bitboard(blackPassed[slot])
 
     /** Which of the eight files hold a white pawn, bit nought being the a file. See [filesOf]. */
-    fun whiteFilesAt(slot: Int): Int = whiteFiles[slot]
+    fun whiteFilesAt(slot: Int): Int = filesAt(slot, Color.WHITE)
 
-    fun blackFilesAt(slot: Int): Int = blackFiles[slot]
+    fun blackFilesAt(slot: Int): Int = filesAt(slot, Color.BLACK)
+
+    /** Which of the eight files hold a pawn of [color], bit nought being the a file. */
+    fun filesAt(slot: Int, color: Color): Int = files[2 * slot + color.index]
 
     /**
      * Which wings each side holds a pawn majority on that can make a passed pawn, four bits: white's queenside and
      * kingside in the lowest two, black's in the two above. See [QUEENSIDE] and [KINGSIDE].
      */
     fun majoritiesAt(slot: Int): Int = majorities[slot]
+
+    /** The two bits of [majoritiesAt] that are [color]'s, queenside in the lower and kingside in the upper. */
+    fun majoritiesAt(slot: Int, color: Color): Int = (majorities[slot] shr (2 - 2 * color.index)) and 3
 
     fun store(
         slot: Int,
@@ -136,8 +143,8 @@ class PawnTable {
         this.endgame[slot] = endgame
         whitePassed[slot] = white.toLong()
         blackPassed[slot] = black.toLong()
-        this.whiteFiles[slot] = whiteFiles
-        this.blackFiles[slot] = blackFiles
+        files[2 * slot + Color.WHITE.index] = whiteFiles
+        files[2 * slot + Color.BLACK.index] = blackFiles
         this.majorities[slot] = majorities
     }
 
