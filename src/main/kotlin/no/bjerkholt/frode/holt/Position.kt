@@ -372,7 +372,7 @@ open class DefaultPosition(
             when (arriving) {
                 // A pawn of ours attacks the king exactly when it stands on a square an enemy pawn
                 // there would attack.
-                PieceType.PAWN -> king.pawnAttacks(enemySide.color) contains toBit
+                PieceType.PAWN -> enemySide.pawnAttacks(king) contains toBit
                 PieceType.KNIGHT -> king.knightMoves() contains toBit
                 PieceType.BISHOP -> onDiagonal && king.bishopAttacks(occupiedAfter) contains toBit
                 PieceType.ROOK -> onLine && king.rookAttacks(occupiedAfter) contains toBit
@@ -464,7 +464,7 @@ open class DefaultPosition(
 
         // A pawn of ours attacks the king exactly when it stands on a square an enemy pawn there
         // would attack.
-        return (enemyKingSquare.pawnAttacks(enemySide.color) and pawns).isNotEmpty() ||
+        return (enemySide.pawnAttacks(enemyKingSquare) and pawns).isNotEmpty() ||
             (enemyKingSquare.knightMoves() and knights).isNotEmpty() ||
             (enemyKingSquare.bishopAttacks(occupiedAfter) and bishopsAndQueens).isNotEmpty() ||
             (enemyKingSquare.rookAttacks(occupiedAfter) and rooksAndQueens).isNotEmpty()

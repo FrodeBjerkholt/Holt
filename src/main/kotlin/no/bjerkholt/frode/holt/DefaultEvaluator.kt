@@ -506,7 +506,6 @@ class DefaultEvaluator(
 
         val own = side.pawns
         val enemy = other.pawns
-        val white = side.color == Color.WHITE
 
         into.files = PawnTable.filesOf(own)
 
@@ -514,17 +513,17 @@ class DefaultEvaluator(
         val enemyAttacks = pawnAttacks(other)
 
         own.forEachSquare { square ->
-            val advance = square.pawnAdvance(white)
-            val stoppers = enemy and square.passedMask(white)
+            val advance = side.pawnAdvance(square)
+            val stoppers = enemy and side.passedMask(square)
 
             if (stoppers.isEmpty()) {
                 into.passed = into.passed or square.toBitboard()
                 into.middlegame += advance * passedMiddlegame
                 into.endgame += advance * passedEndgame
             } else if (
-                (enemy and square.aheadMask(white)).isEmpty() &&
-                    (own and square.aheadMask(white)).isEmpty() &&
-                    (own and square.supportMask(white)).countOneBits() >= stoppers.countOneBits()
+                (enemy and side.aheadMask(square)).isEmpty() &&
+                    (own and side.aheadMask(square)).isEmpty() &&
+                    (own and side.supportMask(square)).countOneBits() >= stoppers.countOneBits()
             ) {
                 // Nothing in front of it on its own file, so every pawn that could stop it is on a
                 // file beside it, and it has at least as many friends there to trade them off
@@ -541,7 +540,7 @@ class DefaultEvaluator(
                 into.endgame -= isolatedEndgame
             }
 
-            if ((own and square.aheadMask(white)).isNotEmpty()) {
+            if ((own and side.aheadMask(square)).isNotEmpty()) {
                 into.middlegame -= doubledMiddlegame
                 into.endgame -= doubledEndgame
             }
@@ -555,7 +554,7 @@ class DefaultEvaluator(
                 into.middlegame += advance * connectedMiddlegame
                 into.endgame += advance * connectedEndgame
             } else if (
-                (own and square.supportMask(white)).isEmpty() &&
+                (own and side.supportMask(square)).isEmpty() &&
                     (enemyAttacks and side.pawnsForward(square.toBitboard())).isNotEmpty()
             ) {
                 into.middlegame -= backwardMiddlegame

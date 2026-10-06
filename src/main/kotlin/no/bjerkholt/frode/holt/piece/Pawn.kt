@@ -23,24 +23,8 @@ package no.bjerkholt.frode.holt.piece
 import no.bjerkholt.frode.holt.*
 
 object Pawn {
-    val whiteMoves = BitboardArray(LongArray(64) { index -> createWhiteMoves(Square[index]).toLong() })
-    val blackMoves = BitboardArray(LongArray(64) { index -> createBlackMoves(Square[index]).toLong() })
     val whiteAttacks = BitboardArray(LongArray(64) { index -> createWhiteAttacks(Square[index]).toLong() })
     val blackAttacks = BitboardArray(LongArray(64) { index -> createBlackAttacks(Square[index]).toLong() })
-    val whiteMoveCounts = IntArray(64) { index -> whiteMoves[index].countOneBits() }
-    val blackMoveCounts = IntArray(64) { index -> blackMoves[index].countOneBits() }
-
-    private fun createWhiteMoves(square: Square): Bitboard {
-        return if (square.rank == Rank.TWO)
-            square.merge(Square::leftUp, Square::up, Square::rightUp, { sq: Square -> sq.moveUp(2) })
-        else square.merge(Square::leftUp, Square::up, Square::rightUp)
-    }
-
-    private fun createBlackMoves(square: Square): Bitboard {
-        return if (square.rank == Rank.SEVEN)
-            square.merge(Square::leftDown, Square::down, Square::rightDown, { sq: Square -> sq.moveDown(2) })
-        else square.merge(Square::leftDown, Square::down, Square::rightDown)
-    }
 
     private fun createWhiteAttacks(square: Square): Bitboard {
         return square.merge(Square::leftUp, Square::rightUp)
@@ -134,44 +118,28 @@ object Pawn {
     }
 }
 
-/**
- * How far this pawn has come, counted from its own side: one where it started and six a step from queening.
- *
- * Counted from one rather than from nought so that a passed pawn that has not moved is still worth something. It is
- * passed whatever rank it stands on, and a term that paid nothing for it until it moved would be saying otherwise.
- */
-inline fun Square.pawnAdvance(white: Boolean): Int = if (white) rank.index else 7 - rank.index
+/** The squares that must be clear of black pawns for a white pawn here to be passed. See [Pawn.whitePassed]. */
+inline fun Square.whitePassedMask(): Bitboard = Pawn.whitePassed[index]
 
-/** The squares that must be clear of enemy pawns for a pawn here to be passed. See [Pawn.whitePassed]. */
-inline fun Square.passedMask(white: Boolean): Bitboard =
-    if (white) Pawn.whitePassed[index] else Pawn.blackPassed[index]
+/** The squares that must be clear of white pawns for a black pawn here to be passed. See [Pawn.blackPassed]. */
+inline fun Square.blackPassedMask(): Bitboard = Pawn.blackPassed[index]
 
 /** The two files beside this one. A pawn with none of its own here is isolated. See [Pawn.adjacentFiles]. */
 inline fun Square.adjacentFiles(): Bitboard = Pawn.adjacentFiles[index]
 
-/** This pawn's own file ahead of it, where another of its own would make the pair doubled. See [Pawn.whiteAhead]. */
-inline fun Square.aheadMask(white: Boolean): Bitboard = if (white) Pawn.whiteAhead[index] else Pawn.blackAhead[index]
+/**
+ * A white pawn's own file ahead of it, where another of its own would make the pair doubled. See [Pawn.whiteAhead].
+ */
+inline fun Square.whiteAheadMask(): Bitboard = Pawn.whiteAhead[index]
 
-/** Where a friendly pawn could still come to this one's defence. See [Pawn.whiteSupport]. */
-inline fun Square.supportMask(white: Boolean): Bitboard =
-    if (white) Pawn.whiteSupport[index] else Pawn.blackSupport[index]
+/** A black pawn's own file ahead of it. See [Pawn.blackAhead]. */
+inline fun Square.blackAheadMask(): Bitboard = Pawn.blackAhead[index]
 
-inline fun Square.countPawns(colorToMove: Color) =
-    if (colorToMove == Color.WHITE) countWhitePawnMoves() else countBlackPawnMoves()
+/** Where a friendly pawn could still come to a white pawn's defence here. See [Pawn.whiteSupport]. */
+inline fun Square.whiteSupportMask(): Bitboard = Pawn.whiteSupport[index]
 
-inline fun Square.countWhitePawnMoves() = Pawn.whiteMoveCounts[index]
-
-inline fun Square.countBlackPawnMoves() = Pawn.blackMoveCounts[index]
-
-inline fun Square.pawnMoves(colorToMove: Color) =
-    if (colorToMove == Color.WHITE) whitePawnMoves() else blackPawnMoves()
-
-inline fun Square.whitePawnMoves() = Pawn.whiteMoves[index]
-
-inline fun Square.blackPawnMoves() = Pawn.blackMoves[index]
-
-inline fun Square.pawnAttacks(colorToMove: Color) =
-    if (colorToMove == Color.WHITE) whitePawnAttacks() else blackPawnAttacks()
+/** Where a friendly pawn could still come to a black pawn's defence here. See [Pawn.blackSupport]. */
+inline fun Square.blackSupportMask(): Bitboard = Pawn.blackSupport[index]
 
 inline fun Square.whitePawnAttacks() = Pawn.whiteAttacks[index]
 

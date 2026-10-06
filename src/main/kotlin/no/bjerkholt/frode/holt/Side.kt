@@ -20,6 +20,15 @@
 
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.piece.blackAheadMask
+import no.bjerkholt.frode.holt.piece.blackPassedMask
+import no.bjerkholt.frode.holt.piece.blackPawnAttacks
+import no.bjerkholt.frode.holt.piece.blackSupportMask
+import no.bjerkholt.frode.holt.piece.whiteAheadMask
+import no.bjerkholt.frode.holt.piece.whitePassedMask
+import no.bjerkholt.frode.holt.piece.whitePawnAttacks
+import no.bjerkholt.frode.holt.piece.whiteSupportMask
+
 interface Side {
 
     val color: Color
@@ -103,6 +112,30 @@ interface Side {
     fun pawnCapturesLeft(pawn: Square): Square
 
     fun pawnCapturesRight(pawn: Square): Square
+
+    /** The squares a pawn of this side standing on [square] attacks. */
+    fun pawnAttacks(square: Square): Bitboard
+
+    /**
+     * How far a pawn of this side on [square] has come, counted from its own side: one where it started and six a step
+     * from queening.
+     *
+     * Counted from one rather than from nought so that a passed pawn that has not moved is still worth something. It
+     * is passed whatever rank it stands on, and a term that paid nothing for it until it moved would be saying
+     * otherwise.
+     */
+    fun pawnAdvance(square: Square): Int
+
+    /** The squares that must be clear of enemy pawns for a pawn of this side on [square] to be passed. */
+    fun passedMask(square: Square): Bitboard
+
+    /**
+     * The squares of its own file ahead of a pawn of this side on [square], where a pawn of its own makes it doubled.
+     */
+    fun aheadMask(square: Square): Bitboard
+
+    /** Where a friendly pawn could still come to the defence of a pawn of this side on [square]. */
+    fun supportMask(square: Square): Bitboard
 }
 
 @JvmInline
@@ -284,6 +317,16 @@ value class WhiteSide(val position: Position) : Side {
     override inline fun pawnCapturesLeft(pawn: Square): Square = pawn.whitePawnCapturesLeft
 
     override inline fun pawnCapturesRight(pawn: Square): Square = pawn.whitePawnCapturesRight
+
+    override inline fun pawnAttacks(square: Square): Bitboard = square.whitePawnAttacks()
+
+    override inline fun pawnAdvance(square: Square): Int = square.rank.index
+
+    override inline fun passedMask(square: Square): Bitboard = square.whitePassedMask()
+
+    override inline fun aheadMask(square: Square): Bitboard = square.whiteAheadMask()
+
+    override inline fun supportMask(square: Square): Bitboard = square.whiteSupportMask()
 }
 
 @JvmInline
@@ -460,4 +503,14 @@ value class BlackSide(val position: Position) : Side {
     override inline fun pawnCapturesLeft(pawn: Square): Square = pawn.blackPawnCapturesLeft
 
     override inline fun pawnCapturesRight(pawn: Square): Square = pawn.blackPawnCapturesRight
+
+    override inline fun pawnAttacks(square: Square): Bitboard = square.blackPawnAttacks()
+
+    override inline fun pawnAdvance(square: Square): Int = 7 - square.rank.index
+
+    override inline fun passedMask(square: Square): Bitboard = square.blackPassedMask()
+
+    override inline fun aheadMask(square: Square): Bitboard = square.blackAheadMask()
+
+    override inline fun supportMask(square: Square): Bitboard = square.blackSupportMask()
 }

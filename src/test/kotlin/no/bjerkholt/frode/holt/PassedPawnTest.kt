@@ -22,14 +22,15 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
-import no.bjerkholt.frode.holt.piece.passedMask
-import no.bjerkholt.frode.holt.piece.pawnAdvance
 
 internal class PassedMaskTest :
     FunSpec({
+        val whiteSide = DefaultPosition().whiteSide
+        val blackSide = DefaultPosition().blackSide
+
         test("a pawn is passed when nothing stands ahead of it on its file or either file beside it") {
             // d5 for white: the mask is c, d and e from rank six upwards, and nothing below.
-            val mask = Square.d5.passedMask(white = true)
+            val mask = whiteSide.passedMask(Square.d5)
 
             listOf(Square.d6, Square.d7, Square.c6, Square.e6, Square.c8, Square.e8).forEach {
                 (mask contains it) shouldEqual true
@@ -42,25 +43,25 @@ internal class PassedMaskTest :
         }
 
         test("black's mask looks the other way") {
-            val mask = Square.d4.passedMask(white = false)
+            val mask = blackSide.passedMask(Square.d4)
 
             listOf(Square.d3, Square.c3, Square.e1).forEach { (mask contains it) shouldEqual true }
             listOf(Square.d4, Square.d5, Square.c5, Square.b3).forEach { (mask contains it) shouldEqual false }
         }
 
         test("a pawn on the edge has only two files to keep clear") {
-            Square.a4.passedMask(white = true).countOneBits() shouldEqual 2 * 4
-            Square.h4.passedMask(white = true).countOneBits() shouldEqual 2 * 4
-            Square.d4.passedMask(white = true).countOneBits() shouldEqual 3 * 4
+            whiteSide.passedMask(Square.a4).countOneBits() shouldEqual 2 * 4
+            whiteSide.passedMask(Square.h4).countOneBits() shouldEqual 2 * 4
+            whiteSide.passedMask(Square.d4).countOneBits() shouldEqual 3 * 4
         }
 
         test("advancement is counted from the pawn's own side, and from one rather than from nothing") {
             // A pawn that has not moved is still passed if nothing stands ahead of it, so the
             // count starts at one: at nought the term would pay nothing for it until it stepped.
-            Square.a2.pawnAdvance(white = true) shouldEqual 1
-            Square.a7.pawnAdvance(white = true) shouldEqual 6
-            Square.a7.pawnAdvance(white = false) shouldEqual 1
-            Square.a2.pawnAdvance(white = false) shouldEqual 6
+            whiteSide.pawnAdvance(Square.a2) shouldEqual 1
+            whiteSide.pawnAdvance(Square.a7) shouldEqual 6
+            blackSide.pawnAdvance(Square.a7) shouldEqual 1
+            blackSide.pawnAdvance(Square.a2) shouldEqual 6
         }
     })
 
