@@ -31,22 +31,22 @@ internal class SearchScoreTest :
     FunSpec({
         test("an ordinary score passes through the table untouched") {
             listOf(0, 1, -1, 250, -4000).forEach { score ->
-                Search.scoreToTable(score, 7) shouldEqual score
-                Search.scoreFromTable(score, 7) shouldEqual score
+                Score(score).toTable(7) shouldEqual Score(score)
+                Score(score).fromTable(7) shouldEqual Score(score)
             }
         }
 
         test("a mate score is stored as a distance from the position and read back as one from the root") {
-            listOf(Search.MATE - 1, Search.MATE - 30, -Search.MATE + 1, -Search.MATE + 30).forEach { score ->
-                Search.isMate(score) shouldEqual true
-                Search.scoreFromTable(Search.scoreToTable(score, 9), 9) shouldEqual score
+            listOf(Score.MATE - 1, Score.MATE - 30, -Score.MATE + 1, -Score.MATE + 30).forEach { score ->
+                score.isMate shouldEqual true
+                score.toTable(9).fromTable(9) shouldEqual score
             }
         }
 
         test("mate distance is counted in plies") {
-            Search.matePlies(Search.MATE - 1) shouldEqual 1
-            Search.matePlies(Search.MATE - 6) shouldEqual 6
-            Search.matePlies(-Search.MATE + 3) shouldEqual -3
+            (Score.MATE - 1).matePlies shouldEqual 1
+            (Score.MATE - 6).matePlies shouldEqual 6
+            (-Score.MATE + 3).matePlies shouldEqual -3
         }
     })
 
@@ -77,8 +77,8 @@ internal class SearchTest :
             // Searching deeper must not change either the move or how far off the mate is reported
             // to be.
             result.bestMove.toString() shouldEqual if (fen == whiteMatesInOne) "a1a8" else "a8a1"
-            result.score shouldEqual Search.MATE - 1
-            Search.matePlies(result.score) shouldEqual 1
+            result.score shouldEqual Score.MATE - 1
+            result.score.matePlies shouldEqual 1
         }
 
         test("a position that is already mate scores as lost with no move to make") {
@@ -86,14 +86,14 @@ internal class SearchTest :
             val result = search("R5k1/5ppp/8/8/8/8/8/6K1 b - -", 4)
 
             result.bestMove shouldEqual Move.NONE
-            result.score shouldEqual -Search.MATE
+            result.score shouldEqual -Score.MATE
         }
 
         test("a stalemate is a draw") {
             val result = search("7k/5Q2/6K1/8/8/8/8/8 b - -", 4)
 
             result.bestMove shouldEqual Move.NONE
-            result.score shouldEqual Search.DRAW
+            result.score shouldEqual Score.DRAW
         }
 
         test("a free queen is taken") {
@@ -104,7 +104,7 @@ internal class SearchTest :
             // The score is what is left on the board afterwards, a bishop and a pawn against a bare
             // king.
             result.bestMove.toString() shouldEqual "e4d5"
-            result.score shouldBeGreaterThan 300
+            result.score.cp shouldBeGreaterThan 300
         }
 
         test("quiescence keeps the search from grabbing a defended pawn") {
@@ -113,7 +113,7 @@ internal class SearchTest :
             val result = search("3rk3/8/8/3p4/8/8/8/3RK3 w - -", 1)
 
             (result.bestMove.toString() == "d1d5") shouldEqual false
-            result.score shouldBeLessThan 100
+            result.score.cp shouldBeLessThan 100
         }
 
         test("the node budget is respected") {
@@ -212,7 +212,7 @@ internal class SearchTest :
             val result = search(whiteMatesInOne, 6)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a king and pawn endgame is searched without passing") {
@@ -241,7 +241,7 @@ internal class SearchTest :
 
             val result = search.search(6)
 
-            Search.isMate(result.score) shouldEqual false
+            result.score.isMate shouldEqual false
             chess.legalMoves.contains(result.bestMove) shouldEqual true
         }
 
@@ -525,7 +525,7 @@ internal class SearchAspirationTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         withTests(
@@ -542,7 +542,7 @@ internal class SearchAspirationTest :
 
             // A mate score is nowhere near the quiet one a window would have been drawn round, so
             // it is the score most easily lost to a window that is believed too readily.
-            Search.isMate(wide.score) shouldEqual true
+            wide.score.isMate shouldEqual true
             windowed.score shouldEqual wide.score
             windowed.bestMove shouldEqual wide.bestMove
         }
@@ -570,13 +570,13 @@ internal class CheckExtensionTest :
             // so the mate is out of sight; extending the check in the middle brings it back in.
             val extended = search(4, checkExtension = true)
 
-            Search.isMate(extended.score) shouldEqual true
-            Search.matePlies(extended.score) shouldEqual 5
+            extended.score.isMate shouldEqual true
+            extended.score.matePlies shouldEqual 5
         }
 
         test("the same mate is out of sight at that depth without the extension, and in sight one ply deeper") {
-            Search.isMate(search(4, checkExtension = false).score) shouldEqual false
-            Search.matePlies(search(5, checkExtension = false).score) shouldEqual 5
+            search(4, checkExtension = false).score.isMate shouldEqual false
+            search(5, checkExtension = false).score.matePlies shouldEqual 5
         }
     })
 
@@ -634,7 +634,7 @@ internal class ReverseFutilityTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, reverseFutility = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -657,7 +657,7 @@ internal class LateMovePruningTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, lateMovePruning = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a side with nothing but pawns searches every move") {
@@ -692,7 +692,7 @@ internal class FutilityPruningTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, futilityPruning = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a side with nothing but pawns searches every move") {
@@ -772,7 +772,7 @@ internal class SeePruningTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, seePruning = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a side with nothing but pawns searches every move") {
@@ -794,19 +794,21 @@ internal class ImprovingTest :
         }
 
         test("a side is improving when its evaluation has risen since its previous move, and not otherwise") {
-            Search.hasImproved(now = 30, before = 20, longBefore = 50) shouldEqual true
-            Search.hasImproved(now = 20, before = 20, longBefore = 0) shouldEqual false
-            Search.hasImproved(now = 10, before = 20, longBefore = 0) shouldEqual false
+            Search.hasImproved(now = Score(30), before = Score(20), longBefore = Score(50)) shouldEqual true
+            Search.hasImproved(now = Score(20), before = Score(20), longBefore = Score(0)) shouldEqual false
+            Search.hasImproved(now = Score(10), before = Score(20), longBefore = Score(0)) shouldEqual false
         }
 
         test("a previous move made in check is passed over for the one before it") {
-            Search.hasImproved(now = 30, before = Search.NO_STATIC_EVAL, longBefore = 20) shouldEqual true
-            Search.hasImproved(now = 10, before = Search.NO_STATIC_EVAL, longBefore = 20) shouldEqual false
+            Search.hasImproved(now = Score(30), before = Search.NO_STATIC_EVAL, longBefore = Score(20)) shouldEqual
+                true
+            Search.hasImproved(now = Score(10), before = Search.NO_STATIC_EVAL, longBefore = Score(20)) shouldEqual
+                false
         }
 
         test("a side with nothing to measure itself against is taken to be improving") {
             Search.hasImproved(
-                now = -500,
+                now = Score(-500),
                 before = Search.NO_STATIC_EVAL,
                 longBefore = Search.NO_STATIC_EVAL,
             ) shouldEqual true
@@ -822,7 +824,7 @@ internal class ImprovingTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, trackImproving = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -851,7 +853,7 @@ internal class ImprovingReductionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, improvingReductions = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -906,7 +908,7 @@ internal class IterativeReductionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, iterativeReductions = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -927,11 +929,11 @@ internal class TwofoldDrawTest :
             val result = search(perpetual, 4, twofoldDraws = true)
 
             result.bestMove.toString() shouldEqual "h5e8"
-            result.score shouldEqual Search.DRAW
+            result.score shouldEqual Score.DRAW
         }
 
         test("waiting for the third occurrence, the same search sees only what it is behind by") {
-            search(perpetual, 4, twofoldDraws = false).score shouldBeLessThan -500
+            search(perpetual, 4, twofoldDraws = false).score.cp shouldBeLessThan -500
         }
 
         test("calling the first repetition a draw changes the search") {
@@ -951,7 +953,7 @@ internal class TwofoldDrawTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, twofoldDraws = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -976,7 +978,7 @@ internal class CorrectionHistorySearchTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, correctionHistory = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material is still seen") {
@@ -1006,7 +1008,7 @@ internal class QuiescenceTableTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceTable = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material at the end of a line of captures is still seen") {
@@ -1036,7 +1038,7 @@ internal class LinearHistoryTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, linearHistory = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1059,7 +1061,7 @@ internal class CaptureHistorySearchTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureHistory = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material at the end of a line of captures is still seen") {
@@ -1090,7 +1092,7 @@ internal class CaptureCutoffMalusTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureCutoffMalus = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1122,7 +1124,7 @@ internal class NodeKindReductionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, nodeKindReductions = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material is still seen") {
@@ -1154,7 +1156,7 @@ internal class CaptureReductionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureReductions = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material at the end of a line of captures is still seen") {
@@ -1183,7 +1185,7 @@ internal class KillerReductionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, killerReductions = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1206,7 +1208,7 @@ internal class DeeperResearchTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, deeperResearch = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1264,21 +1266,21 @@ internal class PartialIterationTest :
     FunSpec({
         val e4 = Move(Square.e2, Square.e4)
         val d4 = Move(Square.d2, Square.d4)
-        val before = SearchResult(e4, 30, 8, 1000)
+        val before = SearchResult(e4, Score(30), 8, 1000)
 
         test("an iteration that scored none of its moves is thrown away") {
-            Search.worthKeeping(SearchResult(e4, -Search.INFINITE, 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(e4, -Score.INFINITE, 9, 2000), before) shouldEqual false
         }
 
         test("an iteration that holds the move the search already had is kept, whatever it scored it") {
-            Search.worthKeeping(SearchResult(e4, 10, 9, 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(e4, 50, 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(e4, Score(10), 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(e4, Score(50), 9, 2000), before) shouldEqual true
         }
 
         test("an iteration that found another move is kept only where that move beat the old score") {
-            Search.worthKeeping(SearchResult(d4, 31, 9, 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(d4, 30, 9, 2000), before) shouldEqual false
-            Search.worthKeeping(SearchResult(d4, 10, 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(d4, Score(31), 9, 2000), before) shouldEqual true
+            Search.worthKeeping(SearchResult(d4, Score(30), 9, 2000), before) shouldEqual false
+            Search.worthKeeping(SearchResult(d4, Score(10), 9, 2000), before) shouldEqual false
         }
     })
 
@@ -1338,7 +1340,7 @@ internal class TableEvalTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, tableEval = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1361,7 +1363,7 @@ internal class TableScoreEvalTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, tableScoreEval = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1386,7 +1388,7 @@ internal class NonPawnCorrectionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, nonPawnCorrection = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1411,7 +1413,7 @@ internal class ContinuationCorrectionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, continuationCorrection = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1440,7 +1442,7 @@ internal class StagedPickerTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, stagedPicker = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1476,7 +1478,7 @@ internal class MergedEndingsTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, mergedEndings = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1499,7 +1501,7 @@ internal class DoubleExtensionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, doubleExtension = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
     })
 
@@ -1524,7 +1526,7 @@ internal class NegativeExtensionTest :
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, negativeExtension = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("a win of material at the end of a line of captures is still seen") {

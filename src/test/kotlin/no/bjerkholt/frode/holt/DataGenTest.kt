@@ -63,7 +63,7 @@ internal class DataGenTest :
                     chess.load(FEN(sample.fen))
 
                     chess.checkers.isEmpty() shouldEqual true
-                    Search.isDecisive(sample.score) shouldEqual false
+                    Score(sample.score).isDecisive shouldEqual false
                 }
         }
 

@@ -63,8 +63,8 @@ value class TranspositionEntry(val data: Long) {
     inline val move: Move
         inline get() = Move((data and 0xFFFF).toUShort())
 
-    inline val score: Int
-        inline get() = ((data ushr SCORE_SHIFT).toInt() and 0xFFFF).toShort().toInt()
+    inline val score: Score
+        inline get() = Score(((data ushr SCORE_SHIFT).toInt() and 0xFFFF).toShort().toInt())
 
     inline val depth: Int
         inline get() = ((data ushr DEPTH_SHIFT) and 0xFF).toInt()
@@ -73,10 +73,10 @@ value class TranspositionEntry(val data: Long) {
         inline get() = Bound(((data ushr BOUND_SHIFT) and 0b11).toInt())
 
     /** The static evaluation stored with the entry, or [NO_EVAL] where the node that wrote it had none. */
-    inline val staticEval: Int
+    inline val staticEval: Score
         inline get() {
             val raw = ((data ushr EVAL_SHIFT) and EVAL_MASK).toInt()
-            return if (raw == 0) NO_EVAL else raw - EVAL_OFFSET
+            return if (raw == 0) NO_EVAL else Score(raw - EVAL_OFFSET)
         }
 
     inline val generation: Int
@@ -115,24 +115,24 @@ value class TranspositionEntry(val data: Long) {
         const val EVAL_MASK = 0x7FFFL
 
         /** What [staticEval] answers where none was stored. */
-        const val NO_EVAL = Int.MIN_VALUE
+        val NO_EVAL = Score.NONE
 
         fun of(
             move: Move,
-            score: Int,
+            score: Score,
             depth: Int,
             bound: Bound,
             generation: Int,
             principal: Boolean = false,
-            staticEval: Int = NO_EVAL,
+            staticEval: Score = NO_EVAL,
         ): TranspositionEntry =
             TranspositionEntry(
                 move.data.toLong() or
                     (if (staticEval == NO_EVAL) 0L
                     else
-                        (staticEval.coerceIn(1 - EVAL_OFFSET, EVAL_OFFSET - 1) + EVAL_OFFSET).toLong() shl
+                        (staticEval.cp.coerceIn(1 - EVAL_OFFSET, EVAL_OFFSET - 1) + EVAL_OFFSET).toLong() shl
                             EVAL_SHIFT) or
-                    ((score.toLong() and 0xFFFF) shl SCORE_SHIFT) or
+                    ((score.cp.toLong() and 0xFFFF) shl SCORE_SHIFT) or
                     ((depth.toLong() and 0xFF) shl DEPTH_SHIFT) or
                     (bound.id.toLong() shl BOUND_SHIFT) or
                     ((generation.toLong() and GENERATION_MASK.toLong()) shl GENERATION_SHIFT) or
@@ -249,11 +249,11 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     fun store(
         key: Long,
         move: Move,
-        score: Int,
+        score: Score,
         depth: Int,
         bound: Bound,
         principal: Boolean = false,
-        staticEval: Int = TranspositionEntry.NO_EVAL,
+        staticEval: Score = TranspositionEntry.NO_EVAL,
     ) {
         var index = slotHolding(key)
         val samePosition = index >= 0

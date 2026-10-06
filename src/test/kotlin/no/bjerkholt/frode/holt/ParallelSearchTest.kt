@@ -165,7 +165,7 @@ internal class ParallelSearchTest :
             val result = ParallelSearch(board(freeQueen), table = TranspositionTable(8), threads = 4).search(6)
 
             result.bestMove.toString() shouldEqual "e4d5"
-            result.score shouldBeGreaterThan 300
+            result.score.cp shouldBeGreaterThan 300
         }
 
         test("four threads find a mate in one") {
@@ -174,7 +174,7 @@ internal class ParallelSearchTest :
                     .search(4)
 
             result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Search.MATE - 1
+            result.score shouldEqual Score.MATE - 1
         }
 
         test("the budget is what each thread is given, so four of them do several searches' worth of work") {
@@ -199,7 +199,7 @@ internal class ParallelSearchTest :
                 val table = TranspositionTable(8)
 
                 ParallelSearch(board(middlegame), table = table, threads = threads).search(6)
-                table.store(1L, Move.NONE, 0, 1, Bound.EXACT)
+                table.store(1L, Move.NONE, Score(0), 1, Bound.EXACT)
 
                 return table.probe(1L).generation
             }

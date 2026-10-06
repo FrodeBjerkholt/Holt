@@ -83,7 +83,7 @@ internal class NearBestTest :
         test("a mate is played as found, whatever else might be nearly as good") {
             val result = search(mateInOne, 3)
 
-            Search.isMate(result.score) shouldEqual true
+            result.score.isMate shouldEqual true
             result.nearBest shouldEqual emptyList()
         }
 

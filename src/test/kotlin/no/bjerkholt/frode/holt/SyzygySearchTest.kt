@@ -89,9 +89,9 @@ internal class SyzygySearchTest :
         }
 
         test("a win found in the tables scores below every mate and is not itself a mate") {
-            Search.isMate(Search.TABLEBASE_WIN) shouldEqual false
-            Search.isDecisive(Search.TABLEBASE_WIN - Search.MAX_PLY + 1) shouldEqual true
+            Score.TABLEBASE_WIN.isMate shouldEqual false
+            (Score.TABLEBASE_WIN - Search.MAX_PLY + 1).isDecisive shouldEqual true
             // The slowest mate the search reports still outranks the fastest tablebase win.
-            Search.LONGEST_MATE shouldBeGreaterThan Search.TABLEBASE_WIN
+            Score.LONGEST_MATE shouldBeGreaterThan Score.TABLEBASE_WIN
         }
     })

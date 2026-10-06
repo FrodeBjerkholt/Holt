@@ -140,7 +140,7 @@ class DataGen(
 
             val found = search.search(Search.MAX_PLY, maxNodes = nodes)
             val move = chosen(found, random)
-            val score = if (chess.isWhiteToMove()) found.score else -found.score
+            val score = if (chess.isWhiteToMove()) found.score.cp else -found.score.cp
 
             if (opening && abs(score) > OPENING_LIMIT) return null
             opening = false
@@ -173,8 +173,8 @@ class DataGen(
         return if (near.size < 2) found.bestMove else near[random.nextInt(near.size)]
     }
 
-    private fun worthKeeping(chess: DefaultChess, move: Move, score: Int): Boolean =
-        chess.checkers.isEmpty() && !chess.isTactical(move) && !Search.isDecisive(score)
+    private fun worthKeeping(chess: DefaultChess, move: Move, score: Score): Boolean =
+        chess.checkers.isEmpty() && !chess.isTactical(move) && !score.isDecisive
 
     companion object {
         /** Nodes searched for each move: enough for seven or eight plies, which is what makes a game take a second. */

@@ -712,10 +712,10 @@ class Uci(
     }
 
     /** A mate is reported in moves rather than plies, and negative when the engine is the side being mated. */
-    private fun scoreOf(score: Int): String {
-        if (!Search.isMate(score)) return "cp $score"
+    private fun scoreOf(score: Score): String {
+        if (!score.isMate) return "cp $score"
 
-        val plies = Search.matePlies(score)
+        val plies = score.matePlies
 
         return "mate ${if (plies > 0) (plies + 1) / 2 else -((1 - plies) / 2)}"
     }

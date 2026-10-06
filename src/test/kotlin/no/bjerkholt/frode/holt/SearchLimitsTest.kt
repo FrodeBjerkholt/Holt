@@ -115,11 +115,11 @@ internal class SearchLimitsTest :
 
             inOne.depth shouldEqual 1
             reports shouldContainExactly listOf(1)
-            Search.matePlies(inOne.score) shouldEqual 1
+            inOne.score.matePlies shouldEqual 1
 
             reports.clear()
 
-            val scores = mutableListOf<Int>()
+            val scores = mutableListOf<Score>()
             val inTwo =
                 Search(chess("k7/8/2K5/8/8/8/8/7R w - -")).search(20) {
                     reports += it.depth
@@ -130,9 +130,9 @@ internal class SearchLimitsTest :
             reports shouldContainExactly (1..inTwo.depth).toList()
             // No iteration before the last had the mate, and the last one did: that is what ended
             // it.
-            scores.dropLast(1).none { Search.isMate(it) } shouldEqual true
-            Search.isMate(scores.last()) shouldEqual true
-            Search.matePlies(inTwo.score) shouldEqual 3
+            scores.dropLast(1).none { it.isMate } shouldEqual true
+            scores.last().isMate shouldEqual true
+            inTwo.score.matePlies shouldEqual 3
         }
 
         test("what was visited is the last search's count, and nothing is probed without tables") {
@@ -157,28 +157,28 @@ internal class SearchLimitsTest :
         }
 
         test("a tablebase win is decisive but no mate, and the lines between the scores hold at their edges") {
-            Search.isMate(Search.MATE) shouldEqual true
-            Search.isMate(Search.LONGEST_MATE) shouldEqual true
-            Search.isMate(Search.LONGEST_MATE - 1) shouldEqual false
-            Search.isMate(-Search.LONGEST_MATE) shouldEqual true
+            Score.MATE.isMate shouldEqual true
+            Score.LONGEST_MATE.isMate shouldEqual true
+            (Score.LONGEST_MATE - 1).isMate shouldEqual false
+            (-Score.LONGEST_MATE).isMate shouldEqual true
 
-            Search.isDecisive(Search.TABLEBASE_WIN) shouldEqual true
-            Search.isMate(Search.TABLEBASE_WIN) shouldEqual false
-            Search.isDecisive(Search.LONGEST_TABLEBASE_WIN) shouldEqual true
-            Search.isDecisive(Search.LONGEST_TABLEBASE_WIN - 1) shouldEqual false
-            Search.isDecisive(-Search.TABLEBASE_WIN) shouldEqual true
-            Search.isDecisive(20_000) shouldEqual false
+            Score.TABLEBASE_WIN.isDecisive shouldEqual true
+            Score.TABLEBASE_WIN.isMate shouldEqual false
+            Score.LONGEST_TABLEBASE_WIN.isDecisive shouldEqual true
+            (Score.LONGEST_TABLEBASE_WIN - 1).isDecisive shouldEqual false
+            (-Score.TABLEBASE_WIN).isDecisive shouldEqual true
+            Score(20_000).isDecisive shouldEqual false
 
-            Search.matePlies(Search.MATE) shouldEqual 0
-            Search.matePlies(-Search.MATE) shouldEqual 0
+            Score.MATE.matePlies shouldEqual 0
+            (-Score.MATE).matePlies shouldEqual 0
         }
 
         test("a tablebase win is kept as a distance in the table the way a mate is, and an ordinary score is not") {
-            Search.scoreToTable(Search.TABLEBASE_WIN, 5) shouldEqual Search.TABLEBASE_WIN + 5
-            Search.scoreToTable(-Search.TABLEBASE_WIN, 5) shouldEqual -Search.TABLEBASE_WIN - 5
-            Search.scoreFromTable(Search.scoreToTable(Search.TABLEBASE_WIN, 5), 5) shouldEqual Search.TABLEBASE_WIN
-            Search.scoreToTable(Search.LONGEST_TABLEBASE_WIN - 1, 5) shouldEqual Search.LONGEST_TABLEBASE_WIN - 1
-            Search.scoreToTable(20_000, 5) shouldEqual 20_000
-            Search.scoreFromTable(-20_000, 5) shouldEqual -20_000
+            Score.TABLEBASE_WIN.toTable(5) shouldEqual Score.TABLEBASE_WIN + 5
+            (-Score.TABLEBASE_WIN).toTable(5) shouldEqual -Score.TABLEBASE_WIN - 5
+            Score.TABLEBASE_WIN.toTable(5).fromTable(5) shouldEqual Score.TABLEBASE_WIN
+            (Score.LONGEST_TABLEBASE_WIN - 1).toTable(5) shouldEqual Score.LONGEST_TABLEBASE_WIN - 1
+            Score(20_000).toTable(5) shouldEqual Score(20_000)
+            Score(-20_000).fromTable(5) shouldEqual Score(-20_000)
         }
     })

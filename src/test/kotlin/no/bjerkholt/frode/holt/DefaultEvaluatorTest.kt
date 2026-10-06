@@ -159,7 +159,7 @@ internal class DefaultEvaluatorTest :
                     "QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/K6k w - -",
                     "qqqqqqqq/qqqqqqqq/8/8/8/8/8/K6k b - -",
                 )
-                .forEach { fen -> evaluate(fen).let { Search.isMate(it) shouldEqual false } }
+                .forEach { fen -> evaluate(fen).let { Score(it).isMate shouldEqual false } }
         }
     })
 

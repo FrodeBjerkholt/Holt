@@ -22,13 +22,18 @@ package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
 import kotlin.math.ln
+import no.bjerkholt.frode.holt.Score.Companion.DRAW
+import no.bjerkholt.frode.holt.Score.Companion.INFINITE
+import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
+import no.bjerkholt.frode.holt.Score.Companion.MATE
+import no.bjerkholt.frode.holt.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.Search.Companion.REDUCTIONS
 import no.bjerkholt.frode.holt.Search.Companion.REDUCTION_SCALE
 
 /** What a search settled on. */
 data class SearchResult(
     val bestMove: Move,
-    val score: Int,
+    val score: Score,
     val depth: Int,
     val nodes: Long,
     /** Positions looked up in the tablebases along the way. */
@@ -364,7 +369,7 @@ class Search(
      * The static evaluation of each node on the way down to the one being searched, from the point of view of the side
      * to move there, or [NO_STATIC_EVAL] for a node in check. See [isImproving].
      */
-    private val staticEvals = IntArray(MAX_PLY + 1)
+    private val staticEvals = ScoreArray(MAX_PLY + 1)
 
     private val prober = tablebases?.let { SyzygyProbe(it, position) }
 
@@ -386,11 +391,11 @@ class Search(
     private var allowedRootMoveCount = 0
 
     /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
-    private var rootTablebaseScore = NO_TABLEBASE_SCORE
+    private var rootTablebaseScore: Score = NO_TABLEBASE_SCORE
 
     /** The root moves the iteration under way has scored exactly, with their scores. See [searchRoot]. */
     private val exactMoves = MoveList(MoveList.MAX_MOVES)
-    private val exactScores = IntArray(MoveList.MAX_MOVES)
+    private val exactScores = ScoreArray(MoveList.MAX_MOVES)
     private var exactCount = 0
 
     private var nodes = 0L
@@ -528,7 +533,7 @@ class Search(
 
             onIteration(reported(best))
 
-            if (stopped || isMate(result.score) || onlyMove) break
+            if (stopped || result.score.isMate || onlyMove) break
             if (spent(started, softMillis, steady, scoreSteady, depth, best.bestMove)) break
         }
 
@@ -597,15 +602,15 @@ class Search(
      * relative to the mover at every node, and an evaluator built for a colour answers for that colour, so which of
      * them to ask is the whole of the conversion.
      */
-    private fun evaluate(): Int =
-        if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
+    private fun evaluate(): Score =
+        if (position.isWhiteToMove()) Score(whiteEvaluator.evaluate()) else Score(blackEvaluator.evaluate())
 
     /**
      * The evaluation of the position as the network gives it, read from [entry] where the table wrote it down on an
      * earlier visit and worked out afresh where not. The same number either way, since the network is the same, which
      * is what lets the table's copy stand in for the asking.
      */
-    private fun rawEvaluation(entry: TranspositionEntry): Int =
+    private fun rawEvaluation(entry: TranspositionEntry): Score =
         if (tableEval && entry.present && entry.staticEval != TranspositionEntry.NO_EVAL) entry.staticEval
         else evaluate()
 
@@ -656,8 +661,8 @@ class Search(
      * says that is the better guess, since a score is what a search found and an evaluation only what the network
      * guessed; else [staticEval] as it stands.
      */
-    private fun refined(entry: TranspositionEntry, staticEval: Int): Int {
-        if (!tableScoreEval || !entry.present || isDecisive(entry.score)) return staticEval
+    private fun refined(entry: TranspositionEntry, staticEval: Score): Score {
+        if (!tableScoreEval || !entry.present || entry.score.isDecisive) return staticEval
 
         val better =
             when (entry.bound) {
@@ -669,7 +674,7 @@ class Search(
         return if (better) entry.score else staticEval
     }
 
-    private fun terminalOrEvaluated(): Int {
+    private fun terminalOrEvaluated(): Score {
         val state = position.gameState
         return if (state.finished) terminalScore(state, 0) else evaluate()
     }
@@ -718,20 +723,20 @@ class Search(
      * The score to report for a root move of this [rank]: a tablebase win or loss where the result is certain, a draw,
      * and a few centipawns either side for a result the fifty move rule is about to take away.
      */
-    private fun rootScore(rank: Int, byDistance: Boolean): Int {
+    private fun rootScore(rank: Int, byDistance: Boolean): Score {
         if (!byDistance) {
             return when (rank) {
                 SyzygyProbe.MAX_DTZ -> TABLEBASE_WIN
                 -SyzygyProbe.MAX_DTZ -> -TABLEBASE_WIN
-                else -> 2 * Integer.signum(rank)
+                else -> Score(2 * Integer.signum(rank))
             }
         }
 
         return when {
             rank >= SyzygyProbe.MAX_DTZ - 100 -> TABLEBASE_WIN
-            rank > 0 -> maxOf(3, rank - (SyzygyProbe.MAX_DTZ - 200)) / 2
+            rank > 0 -> Score(maxOf(3, rank - (SyzygyProbe.MAX_DTZ - 200)) / 2)
             rank == 0 -> DRAW
-            rank > -(SyzygyProbe.MAX_DTZ - 100) -> minOf(-3, rank + (SyzygyProbe.MAX_DTZ - 200)) / 2
+            rank > -(SyzygyProbe.MAX_DTZ - 100) -> Score(minOf(-3, rank + (SyzygyProbe.MAX_DTZ - 200)) / 2)
             else -> -TABLEBASE_WIN
         }
     }
@@ -741,7 +746,7 @@ class Search(
      * them.
      */
     private fun reported(result: SearchResult): SearchResult =
-        if (rootTablebaseScore != NO_TABLEBASE_SCORE && !isMate(result.score))
+        if (rootTablebaseScore != NO_TABLEBASE_SCORE && !result.score.isMate)
             result.copy(score = rootTablebaseScore, tablebaseHits = tablebaseHits)
         else result.copy(tablebaseHits = tablebaseHits)
 
@@ -770,10 +775,10 @@ class Search(
      * an optimisation but the only way to get an answer. Losing it upwards costs a re-search too, but whatever caused
      * it is real and the move that did it is already known.
      */
-    private fun aspirate(depth: Int, previousBest: Move, previousScore: Int): SearchResult {
+    private fun aspirate(depth: Int, previousBest: Move, previousScore: Score): SearchResult {
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
         // not to search around.
-        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || isDecisive(previousScore)) {
+        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || previousScore.isDecisive) {
             return searchRoot(depth, previousBest, -INFINITE, INFINITE)
         }
 
@@ -789,12 +794,12 @@ class Search(
             // position that somehow scores at the very edge of what a score can be.
             if (stopped) return result
             if (alpha == -INFINITE && beta == INFINITE) return result
-            if (result.score in (alpha + 1) ..< beta) return result
+            if (result.score.isBetween(alpha, beta)) return result
 
             if (result.score <= alpha) {
                 // Down, but not the whole way down: the other side comes in to meet it, so the
                 // re-search is still narrow enough to be worth having.
-                beta = (alpha + beta) / 2
+                beta = alpha midway beta
                 alpha = result.score - delta
             } else {
                 beta = result.score + delta
@@ -802,7 +807,7 @@ class Search(
 
             delta += delta / 2
 
-            if (delta > ASPIRATION_MAX_DELTA || isDecisive(result.score)) {
+            if (delta > ASPIRATION_MAX_DELTA || result.score.isDecisive) {
                 alpha = -INFINITE
                 beta = INFINITE
             }
@@ -823,7 +828,7 @@ class Search(
      * always did. The best move, its score and the line are what they would have been either way: a move scoring under
      * the best does not raise the window, whatever its exact score is known to be.
      */
-    private fun searchRoot(depth: Int, previousBest: Move, originalAlpha: Int, beta: Int): SearchResult {
+    private fun searchRoot(depth: Int, previousBest: Move, originalAlpha: Score, beta: Score): SearchResult {
         val state = position.gameState
         if (state.finished) return SearchResult(Move.NONE, terminalScore(state, 0), depth, nodes)
 
@@ -898,8 +903,8 @@ class Search(
      * rather than a score to be within a few centipawns of, and where the best move's own score is only a bound, since
      * a list the best move is missing from would be a list of worse moves.
      */
-    private fun nearlyAsGood(bestMove: Move, bestScore: Int): List<Move> {
-        if (!nearBest || stopped || isDecisive(bestScore)) return emptyList()
+    private fun nearlyAsGood(bestMove: Move, bestScore: Score): List<Move> {
+        if (!nearBest || stopped || bestScore.isDecisive) return emptyList()
 
         val near = ArrayList<Move>(exactCount)
         var bestIncluded = false
@@ -924,12 +929,12 @@ class Search(
     private fun searchChild(
         depth: Int,
         ply: Int,
-        alpha: Int,
-        beta: Int,
+        alpha: Score,
+        beta: Score,
         first: Boolean,
         reduction: Int,
         cutNode: Boolean,
-    ): Int {
+    ): Score {
         // What kind of node the child is expected to be follows from what its parent is, which is
         // what [cutNode] says of the parent. The first child of a node on the principal variation
         // is on it too. Any other child is what its parent is not: where a node is expected to be
@@ -954,7 +959,7 @@ class Search(
 
         val score = -alphaBeta(full, ply, -alpha - 1, -alpha, allowNull = true, cutNode = !cutNode)
 
-        if (score !in (alpha + 1) ..< beta) return score
+        if (!score.isBetween(alpha, beta)) return score
 
         return -alphaBeta(full, ply, -beta, -alpha, allowNull = true, cutNode = false)
     }
@@ -962,11 +967,11 @@ class Search(
     private fun alphaBeta(
         wanted: Int,
         ply: Int,
-        originalAlpha: Int,
-        beta: Int,
+        originalAlpha: Score,
+        beta: Score,
         allowNull: Boolean,
         cutNode: Boolean,
-    ): Int {
+    ): Score {
         if (checkStopped()) return DRAW
 
         // Whether the game is over here, and whether the line has come back to where it has been,
@@ -999,7 +1004,7 @@ class Search(
         val verifying = excludedMove != Move.NONE
 
         if (!verifying && entry.present && entry.depth >= wanted) {
-            val score = scoreFromTable(entry.score, ply)
+            val score = entry.score.fromTable(ply)
 
             when (entry.bound) {
                 Bound.EXACT -> return score
@@ -1028,7 +1033,7 @@ class Search(
                     when {
                         wdl < SyzygyProbe.BLESSED_LOSS -> -TABLEBASE_WIN + ply
                         wdl > SyzygyProbe.CURSED_WIN -> TABLEBASE_WIN - ply
-                        else -> 2 * wdl
+                        else -> Score(2 * wdl)
                     }
 
                 // A win is at least what the tables say, since the search could still find a mate,
@@ -1045,13 +1050,7 @@ class Search(
                         (bound == Bound.LOWER && score >= beta) ||
                         (bound == Bound.UPPER && score <= alpha)
                 ) {
-                    table.store(
-                        key,
-                        Move.NONE,
-                        scoreToTable(score, ply),
-                        (wanted + 6).coerceAtMost(MAX_PLY - 1),
-                        bound,
-                    )
+                    table.store(key, Move.NONE, score.toTable(ply), (wanted + 6).coerceAtMost(MAX_PLY - 1), bound)
                     return score
                 }
             }
@@ -1085,11 +1084,11 @@ class Search(
         // leaves what that node wrote down where it is.
         val evaluated = pruning && !inCheck && !verifying && (!principal || trackImproving || correctionHistory)
         val rawEval = if (evaluated) rawEvaluation(entry) else TranspositionEntry.NO_EVAL
-        val staticEval = if (evaluated) rawEval + correctionAt(ply) else 0
+        val staticEval = if (evaluated) rawEval + correctionAt(ply) else DRAW
 
         // What the shortcuts below judge the node by. The improving stack and the correction keep
         // the evaluation itself, since both measure the evaluation and not the table.
-        val eval = if (evaluated) refined(entry, staticEval) else 0
+        val eval = if (evaluated) refined(entry, staticEval) else DRAW
 
         if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
 
@@ -1111,7 +1110,7 @@ class Search(
 
             // A mate or tablebase win that only exists because one side was allowed to pass has not
             // been proved, so report the bound.
-            if (score >= beta) return if (isDecisive(score)) beta else score
+            if (score >= beta) return if (score.isDecisive) beta else score
         }
 
         // Before the move list is built, since it borrows the same picker to run through the
@@ -1160,7 +1159,7 @@ class Search(
                 if (futility <= alpha) {
                     // The hope stands in for the move, so that the node does not claim to be worse
                     // than a move it never looked at might have made it.
-                    bestScore = maxOf(bestScore, futility)
+                    bestScore = bestScore max futility
                     continue
                 }
             }
@@ -1255,7 +1254,7 @@ class Search(
         if (
             correctionHistory &&
                 evaluated &&
-                !isDecisive(bestScore) &&
+                !bestScore.isDecisive &&
                 (bestMove == Move.NONE || !position.isTactical(bestMove)) &&
                 !(bound == Bound.LOWER && bestScore <= staticEval) &&
                 !(bound == Bound.UPPER && bestScore >= staticEval)
@@ -1263,7 +1262,7 @@ class Search(
             correct(ply, depth, bestScore - staticEval)
         }
 
-        if (!verifying) table.store(key, bestMove, scoreToTable(bestScore, ply), depth, bound, principal, rawEval)
+        if (!verifying) table.store(key, bestMove, bestScore.toTable(ply), depth, bound, principal, rawEval)
 
         return bestScore
     }
@@ -1283,7 +1282,7 @@ class Search(
         entry: TranspositionEntry,
         depth: Int,
         ply: Int,
-        beta: Int,
+        beta: Score,
         principal: Boolean,
         cutNode: Boolean,
     ): Int {
@@ -1293,7 +1292,7 @@ class Search(
 
         // A mate or tablebase score is already as far from the rest as a score can be, so it would
         // call every move singular.
-        if (isDecisive(scoreFromTable(entry.score, ply))) return 0
+        if (entry.score.fromTable(ply).isDecisive) return 0
 
         val target = singularTarget(entry, depth, ply)
 
@@ -1365,8 +1364,8 @@ class Search(
      * Short of what the table believes by a little more for every ply of depth, since a deeper entry is a firmer claim
      * and the shallow search asking the question is a rougher instrument the further it has to reach.
      */
-    private fun singularTarget(entry: TranspositionEntry, depth: Int, ply: Int): Int =
-        scoreFromTable(entry.score, ply) - singularMargin * depth
+    private fun singularTarget(entry: TranspositionEntry, depth: Int, ply: Int): Score =
+        entry.score.fromTable(ply) - singularMargin * depth
 
     /**
      * Plays out the captures until the position is quiet enough to judge.
@@ -1374,7 +1373,7 @@ class Search(
      * Standing pat covers the case where doing nothing is already good enough, which is most of the time; it is not
      * allowed while in check, where the check has to be answered first and every move is searched.
      */
-    private fun quiescence(ply: Int, originalAlpha: Int, beta: Int): Int {
+    private fun quiescence(ply: Int, originalAlpha: Score, beta: Score): Score {
         if (checkStopped()) return DRAW
 
         // Only the first node of a quiescence search, or one answering a check, can be a position
@@ -1404,7 +1403,7 @@ class Search(
         val entry = if (quiescenceTable) table.probe(key) else TranspositionEntry.NONE
 
         if (entry.present) {
-            val score = scoreFromTable(entry.score, ply)
+            val score = entry.score.fromTable(ply)
 
             when (entry.bound) {
                 Bound.EXACT -> return score
@@ -1424,7 +1423,7 @@ class Search(
 
             if (bestScore >= beta) {
                 if (quiescenceTable) {
-                    table.store(key, Move.NONE, scoreToTable(bestScore, ply), 0, Bound.LOWER, staticEval = rawEval)
+                    table.store(key, Move.NONE, bestScore.toTable(ply), 0, Bound.LOWER, staticEval = rawEval)
                 }
 
                 return bestScore
@@ -1467,7 +1466,7 @@ class Search(
                     else -> Bound.UPPER
                 }
 
-            table.store(key, bestMove, scoreToTable(bestScore, ply), 0, bound, staticEval = rawEval)
+            table.store(key, bestMove, bestScore.toTable(ply), 0, bound, staticEval = rawEval)
         }
 
         return bestScore
@@ -1491,22 +1490,22 @@ class Search(
     private fun probCut(
         depth: Int,
         ply: Int,
-        beta: Int,
+        beta: Score,
         principal: Boolean,
         inCheck: Boolean,
         entry: TranspositionEntry,
         cutNode: Boolean,
-    ): Int {
+    ): Score {
         if (!pruning || !probCut || principal || inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
         // A margin added to a mate or tablebase score is not a number worth searching towards.
-        if (isDecisive(beta)) return NO_CUT
+        if (beta.isDecisive) return NO_CUT
 
         val target = beta + probCutMargin
 
         // An entry searched nearly this deep, saying the position falls short of the target, knows
         // better than the shallow search about to be run.
-        if (entry.present && entry.depth >= depth - PROB_CUT_REDUCTION && scoreFromTable(entry.score, ply) < target) {
+        if (entry.present && entry.depth >= depth - PROB_CUT_REDUCTION && entry.score.fromTable(ply) < target) {
             return NO_CUT
         }
 
@@ -1552,7 +1551,7 @@ class Search(
      * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
      * variation is the line the result actually rests on.
      */
-    private fun nullMoveAllowed(depth: Int, alpha: Int, beta: Int, inCheck: Boolean, staticEval: Int): Boolean {
+    private fun nullMoveAllowed(depth: Int, alpha: Score, beta: Score, inCheck: Boolean, staticEval: Score): Boolean {
         if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
         if (beta - alpha > 1) return false
         if (!sideHasPieces()) return false
@@ -1609,15 +1608,15 @@ class Search(
      */
     private fun reverseFutilityCut(
         depth: Int,
-        beta: Int,
+        beta: Score,
         principal: Boolean,
         inCheck: Boolean,
         verifying: Boolean,
-        staticEval: Int,
+        staticEval: Score,
         improving: Boolean,
     ): Boolean {
         if (!pruning || !reverseFutility || principal || inCheck || verifying) return false
-        if (depth > REVERSE_FUTILITY_MAX_DEPTH || isDecisive(beta)) return false
+        if (depth > REVERSE_FUTILITY_MAX_DEPTH || beta.isDecisive) return false
 
         val plies = if (trackImproving && improving) depth - 1 else depth
 
@@ -1673,14 +1672,14 @@ class Search(
      */
     private fun futilityValue(
         depth: Int,
-        alpha: Int,
+        alpha: Score,
         principal: Boolean,
         inCheck: Boolean,
         verifying: Boolean,
-        staticEval: Int,
-    ): Int {
+        staticEval: Score,
+    ): Score {
         if (!pruning || !futilityPruning || principal || inCheck || verifying) return NO_FUTILITY_VALUE
-        if (depth > FUTILITY_MAX_DEPTH || isDecisive(alpha) || !sideHasPieces()) return NO_FUTILITY_VALUE
+        if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
         return staticEval + FUTILITY_MARGINS[depth]
     }
@@ -1881,14 +1880,10 @@ class Search(
         return stopped
     }
 
-    private fun terminalScore(state: GameState, ply: Int): Int =
+    private fun terminalScore(state: GameState, ply: Int): Score =
         if (state.endReason == GameEndReason.CHECKMATE) -MATE + ply else DRAW
 
     companion object {
-        const val DRAW = 0
-        const val MATE = 32000
-        const val INFINITE = 32001
-
         const val MAX_PLY = 128
         const val MAX_QUIETS = 64
 
@@ -1919,7 +1914,7 @@ class Search(
         private const val NO_LATE_MOVE_LIMIT = Int.MAX_VALUE
 
         /** The static evaluation of a node in check, which has none worth measuring anything against. */
-        const val NO_STATIC_EVAL = Int.MIN_VALUE
+        val NO_STATIC_EVAL = Score.NONE
 
         /**
          * Whether a side whose static evaluation is [now] is improving, given what it was at its previous move,
@@ -1929,7 +1924,7 @@ class Search(
          * Measured against the previous move where there is one to measure against, else against the one before it.
          * Where there is neither, the side is taken to be improving, as Stockfish takes it.
          */
-        fun hasImproved(now: Int, before: Int, longBefore: Int): Boolean =
+        fun hasImproved(now: Score, before: Score, longBefore: Score): Boolean =
             when {
                 before != NO_STATIC_EVAL -> now > before
                 longBefore != NO_STATIC_EVAL -> now > longBefore
@@ -1946,7 +1941,7 @@ class Search(
         private val FUTILITY_MARGINS = intArrayOf(0, 200, 300, 500)
 
         /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
-        private const val NO_FUTILITY_VALUE = Int.MAX_VALUE
+        private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
 
         /** The most plies a node may have left and still pass over moves that give material away. */
         const val SEE_PRUNING_MAX_DEPTH = 6
@@ -2010,7 +2005,7 @@ class Search(
         const val PROB_CUT_REDUCTION = 4
 
         /** [probCut] found nothing to say. No real score can be this, so it cannot be mistaken for one. */
-        const val NO_CUT = Int.MIN_VALUE
+        val NO_CUT = Score.NONE
 
         /**
          * Depth below which the last iteration's score is not worth searching around.
@@ -2137,9 +2132,6 @@ class Search(
             return (scaled / REDUCTION_SCALE).coerceIn(0, depth - 2)
         }
 
-        /** Any score this large can only have come from a forced mate. */
-        const val LONGEST_MATE = MATE - MAX_PLY
-
         private const val TIME_CHECK_INTERVAL = 2047L
 
         /**
@@ -2204,43 +2196,7 @@ class Search(
         fun effortPercent(share: Int): Int =
             if (share == UNKNOWN_SHARE) 100 else (EFFORT_BASE - share) * EFFORT_SLOPE / EFFORT_SCALE
 
-        fun isMate(score: Int): Boolean = abs(score) >= LONGEST_MATE
-
-        /**
-         * The score of a win the tablebases proved, less the plies from the root it was found at: below every mate, so
-         * that a mate the search finds is still preferred, and falling with distance like a mate does, so that the
-         * nearer of two such wins is preferred too.
-         */
-        const val TABLEBASE_WIN = LONGEST_MATE - 1
-
-        /** Any score this large is a mate, or a win the tablebases proved. */
-        const val LONGEST_TABLEBASE_WIN = LONGEST_MATE - MAX_PLY
-
-        fun isDecisive(score: Int): Boolean = abs(score) >= LONGEST_TABLEBASE_WIN
-
         /** No tablebase score for the root, the root not being in the tables. */
-        private const val NO_TABLEBASE_SCORE = Int.MIN_VALUE
-
-        /** Plies to mate, for a score that [isMate]. Positive when the side to move gives mate. */
-        fun matePlies(score: Int): Int = if (score > 0) MATE - score else -MATE - score
-
-        /**
-         * A mate score, and a tablebase win, counts plies from the position it was found in, but the table is shared
-         * by every path that reaches that position, so it has to be stored as a distance from the position rather than
-         * from the root.
-         */
-        fun scoreToTable(score: Int, ply: Int): Int =
-            when {
-                score >= LONGEST_TABLEBASE_WIN -> score + ply
-                score <= -LONGEST_TABLEBASE_WIN -> score - ply
-                else -> score
-            }
-
-        fun scoreFromTable(score: Int, ply: Int): Int =
-            when {
-                score >= LONGEST_TABLEBASE_WIN -> score - ply
-                score <= -LONGEST_TABLEBASE_WIN -> score + ply
-                else -> score
-            }
+        private val NO_TABLEBASE_SCORE = Score.NONE
     }
 }

@@ -210,7 +210,7 @@ class ParallelSearch(
 
     /** The best of what the threads came back with, threads that came back with nothing passed over. */
     private fun best(answers: Array<SearchResult?>): SearchResult {
-        var chosen = answers[0] ?: SearchResult(Move.NONE, Search.DRAW, 0, 0)
+        var chosen = answers[0] ?: SearchResult(Move.NONE, Score.DRAW, 0, 0)
 
         for (index in 1 ..< answers.size) {
             val answer = answers[index] ?: continue
@@ -233,8 +233,8 @@ class ParallelSearch(
         if (candidate.bestMove == Move.NONE) return false
         if (incumbent.bestMove == Move.NONE) return true
 
-        val mates = Search.isMate(candidate.score) && candidate.score > 0
-        val mated = Search.isMate(incumbent.score) && incumbent.score > 0
+        val mates = candidate.score.isMate && candidate.score > Score.DRAW
+        val mated = incumbent.score.isMate && incumbent.score > Score.DRAW
 
         if (mates != mated) return mates
         if (mates) return candidate.score > incumbent.score
