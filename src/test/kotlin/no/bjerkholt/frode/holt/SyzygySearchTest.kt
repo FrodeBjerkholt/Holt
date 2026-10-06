@@ -23,6 +23,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.equals.shouldEqual
+import kotlin.math.sign
 import kotlin.random.Random
 
 /**
@@ -62,11 +63,11 @@ internal class SyzygySearchTest :
                     if (chess.legalMoves.isEmpty()) {
                         if (chess.checkers.isNotEmpty()) -1 else 0
                     } else {
-                        Integer.signum(probe.probeWdl())
+                        probe.probeWdl().sign
                     }
                 chess.unmake()
 
-                withClue("${chess.toFEN()} played $played") { -after shouldEqual Integer.signum(result) }
+                withClue("${chess.toFEN()} played $played") { -after shouldEqual result.sign }
                 checked++
             }
         }

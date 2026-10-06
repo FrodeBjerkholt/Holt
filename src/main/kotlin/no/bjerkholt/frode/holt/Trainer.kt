@@ -41,6 +41,7 @@ import jdk.incubator.vector.VectorSpecies
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -669,8 +670,8 @@ class Trainer(
     private fun move(step: Float, count: Int) {
         steps++
 
-        val meanCorrection = 1 - Math.pow(MEAN_DECAY.toDouble(), steps.toDouble()).toFloat()
-        val varianceCorrection = 1 - Math.pow(VARIANCE_DECAY.toDouble(), steps.toDouble()).toFloat()
+        val meanCorrection = 1 - MEAN_DECAY.toDouble().pow(steps.toDouble()).toFloat()
+        val varianceCorrection = 1 - VARIANCE_DECAY.toDouble().pow(steps.toDouble()).toFloat()
 
         for (p in parameters.indices) {
             val values = parameters[p]

@@ -27,6 +27,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import kotlin.math.abs
+import kotlin.math.sign
 
 // The layouts are held once, as constants, which is what lets the compiler see through a read from
 // a mapped segment to a single load from memory.
@@ -717,7 +718,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         if (outcome == FAILED) return 0
 
         if (outcome != CHANGE_SIDE) {
-            return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) 100 else 0)) * Integer.signum(wdl)
+            return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) 100 else 0)) * wdl.sign
         }
 
         // The file only holds the other side to move, so every move is looked at one ply down and
@@ -734,8 +735,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             var distance = if (zeroing) -beforeZeroing(searchCaptures()) else -probeDtz()
 
             if (distance == 1 && position.checkers.isNotEmpty() && position.legalMoves.isEmpty()) best = 1
-            if (!zeroing) distance += Integer.signum(distance)
-            if (distance < best && Integer.signum(distance) == Integer.signum(wdl)) best = distance
+            if (!zeroing) distance += distance.sign
+            if (distance < best && distance.sign == wdl.sign) best = distance
 
             position.unmake()
 
@@ -926,7 +927,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             leadPawns = pawns
 
             while (pawns != 0L) {
-                squares[size++] = java.lang.Long.numberOfTrailingZeros(pawns) xor flipSquares
+                squares[size++] = pawns.countTrailingZeroBits() xor flipSquares
                 pawns = pawns and (pawns - 1)
             }
 
@@ -953,7 +954,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
         var rest = position.occupied.toLong() xor leadPawns
         while (rest != 0L) {
-            val square = java.lang.Long.numberOfTrailingZeros(rest)
+            val square = rest.countTrailingZeroBits()
             val piece = position.getPiece(Square[square])
 
             squares[size] = square xor flipSquares
@@ -1108,7 +1109,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
         while (true) {
             var length = 0
-            while (java.lang.Long.compareUnsigned(buffer, d.base[length]) < 0) length++
+            while (buffer.toULong() < d.base[length].toULong()) length++
 
             symbol = ((buffer - d.base[length]) ushr (64 - length - d.minSymbolLength)).toInt()
             symbol = (symbol + file.u16(d.lowestSymbol + 2L * length)) and 0xFFFF

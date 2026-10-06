@@ -22,6 +22,7 @@ package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.sign
 import no.bjerkholt.frode.holt.Score.Companion.DRAW
 import no.bjerkholt.frode.holt.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
@@ -729,7 +730,7 @@ class Search(
             return when (rank) {
                 SyzygyProbe.MAX_DTZ -> TABLEBASE_WIN
                 -SyzygyProbe.MAX_DTZ -> -TABLEBASE_WIN
-                else -> Score(2 * Integer.signum(rank))
+                else -> Score(2 * rank.sign)
             }
         }
 

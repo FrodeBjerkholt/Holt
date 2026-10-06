@@ -27,6 +27,7 @@ import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.util.zip.GZIPOutputStream
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -616,7 +617,7 @@ internal class TrainerEdgeTest :
             network.outputBias shouldEqual 0.toShort()
             // Drawn within one over the root of the inputs, which the scale makes a few whole
             // numbers.
-            network.featureWeights.maxOf { Math.abs(it.toInt()) } shouldBeLessThan 12
+            network.featureWeights.maxOf { abs(it.toInt()) } shouldBeLessThan 12
             network.featureWeights.any { it.toInt() != 0 } shouldEqual true
         }
 

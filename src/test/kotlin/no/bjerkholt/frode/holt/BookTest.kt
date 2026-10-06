@@ -52,7 +52,7 @@ internal class BookTest :
 
         /** Writes a book of [records], each a key, a move and a weight, in the order the format wants them. */
         fun bookOf(vararg records: Triple<Long, Int, Int>): Book {
-            val sorted = records.sortedWith { a, b -> java.lang.Long.compareUnsigned(a.first, b.first) }
+            val sorted = records.sortedWith { a, b -> a.first.toULong().compareTo(b.first.toULong()) }
             val buffer = ByteBuffer.allocate(sorted.size * Book.ENTRY_BYTES).order(ByteOrder.BIG_ENDIAN)
 
             sorted.forEach { (key, move, weight) ->
@@ -278,7 +278,7 @@ internal class BookEdgeTest :
             (from.rank.index shl 9) or (from.file.index shl 6) or (to.rank.index shl 3) or to.file.index
 
         fun bookFile(records: List<Triple<Long, Int, Int>>): File {
-            val sorted = records.sortedWith { a, b -> java.lang.Long.compareUnsigned(a.first, b.first) }
+            val sorted = records.sortedWith { a, b -> a.first.toULong().compareTo(b.first.toULong()) }
             val buffer = ByteBuffer.allocate(sorted.size * Book.ENTRY_BYTES).order(ByteOrder.BIG_ENDIAN)
 
             sorted.forEach { (key, move, weight) ->

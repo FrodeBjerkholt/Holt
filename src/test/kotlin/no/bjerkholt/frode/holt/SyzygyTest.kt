@@ -28,6 +28,8 @@ import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlin.random.Random
 
 /** Where the tests expect the 3-4-5 piece tables. Tests needing them are skipped where they are not. */
@@ -179,7 +181,7 @@ internal class SyzygyConsistencyTest :
                                 if (chess.legalMoves.isEmpty()) {
                                     if (chess.checkers.isNotEmpty()) -1 else 0
                                 } else {
-                                    Integer.signum(probe.probeWdl()).also { probe.succeeded shouldEqual true }
+                                    probe.probeWdl().sign.also { probe.succeeded shouldEqual true }
                                 }
 
                             chess.unmake()
@@ -187,7 +189,7 @@ internal class SyzygyConsistencyTest :
                         }
                     }
 
-                withClue(chess.toFEN()) { Integer.signum(wdl) shouldEqual expected }
+                withClue(chess.toFEN()) { wdl.sign shouldEqual expected }
                 checked++
             }
         }
@@ -207,7 +209,7 @@ internal class SyzygyConsistencyTest :
                 val dtz = probe.probeDtz()
                 probe.succeeded shouldEqual true
 
-                withClue(chess.toFEN()) { Integer.signum(dtz) shouldEqual Integer.signum(wdl) }
+                withClue(chess.toFEN()) { dtz.sign shouldEqual wdl.sign }
 
                 // Only plain wins are followed, since a win the fifty move rule takes away is
                 // counted from a hundred and is not a distance anything else is measured in.
@@ -240,7 +242,7 @@ internal class SyzygyConsistencyTest :
 
                 // The tables are allowed to read a ply short, and the moves' distances were read
                 // from the same tables, so the two can differ by one and no more.
-                withClue(chess.toFEN()) { Math.abs(dtz - fastest) shouldBeLessThanOrEqualTo 1 }
+                withClue(chess.toFEN()) { abs(dtz - fastest) shouldBeLessThanOrEqualTo 1 }
                 checked++
             }
         }
@@ -267,7 +269,7 @@ internal fun randomPosition(material: String, random: Random): DefaultChess? {
     val whiteKing = place('K')
     val blackKing = place('k')
 
-    if (Math.abs(whiteKing / 8 - blackKing / 8) <= 1 && Math.abs(whiteKing % 8 - blackKing % 8) <= 1) return null
+    if (abs(whiteKing / 8 - blackKing / 8) <= 1 && abs(whiteKing % 8 - blackKing % 8) <= 1) return null
 
     white.drop(1).forEach { place(it) }
     black.drop(1).forEach { place(it.lowercaseChar()) }

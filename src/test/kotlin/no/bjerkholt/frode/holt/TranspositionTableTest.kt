@@ -255,7 +255,7 @@ internal class TranspositionTableTest :
             listOf(1, 3, 16, 0).forEach { megabytes ->
                 val table = TranspositionTable(megabytes)
 
-                table.clusters shouldEqual Integer.highestOneBit(table.clusters)
+                table.clusters shouldEqual table.clusters.takeHighestOneBit()
                 table.slots shouldEqual table.clusters * TranspositionTable.CLUSTER_SIZE
             }
 

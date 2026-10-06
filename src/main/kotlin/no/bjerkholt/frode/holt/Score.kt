@@ -20,6 +20,8 @@
 
 package no.bjerkholt.frode.holt
 
+import kotlin.math.abs
+
 /**
  * A score in centipawns, from the point of view of the side to move unless it is said otherwise.
  *
@@ -66,11 +68,11 @@ value class Score(val cp: Int) : Comparable<Score> {
 
     /** Whether this is the score of a forced mate. */
     inline val isMate: Boolean
-        get() = Math.abs(cp) >= LONGEST_MATE.cp
+        get() = abs(cp) >= LONGEST_MATE.cp
 
     /** Whether this is a mate, or a win the tablebases proved. */
     inline val isDecisive: Boolean
-        get() = Math.abs(cp) >= LONGEST_TABLEBASE_WIN.cp
+        get() = abs(cp) >= LONGEST_TABLEBASE_WIN.cp
 
     /** Plies to mate, for a score that [isMate]. Positive when the side to move gives mate. */
     inline val matePlies: Int

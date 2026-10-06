@@ -24,6 +24,7 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.string.shouldContain
+import kotlin.math.abs
 
 /** The Eigenmann Rapid Engine Test as published, read off the classpath. */
 private fun eret(): Suite =
@@ -389,7 +390,7 @@ internal class SuiteTest :
                 Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
                     .run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
 
-            (Math.abs(result.solutionNodes - result.entries.first().nodes) < 1.0) shouldEqual true
+            (abs(result.solutionNodes - result.entries.first().nodes) < 1.0) shouldEqual true
             result.summary() shouldContain "geometric mean of"
         }
 

@@ -84,7 +84,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
             val middle = (low + high) / 2
             // Keys are unsigned, and comparing them as signed longs would put half of them in the
             // wrong order.
-            val order = java.lang.Long.compareUnsigned(keyAt(middle), key)
+            val order = keyAt(middle).toULong().compareTo(key.toULong())
 
             when {
                 order < 0 -> low = middle + 1
