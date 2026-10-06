@@ -318,7 +318,7 @@ internal class TrainerTest :
             val chess = DefaultChess()
             chess.load(FEN(fen))
 
-            return Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate()
+            return Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate().cp
         }
 
         test("teaching brings the error down, and the network that comes out knows what a queen is worth") {

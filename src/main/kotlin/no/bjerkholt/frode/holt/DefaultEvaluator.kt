@@ -318,7 +318,7 @@ class DefaultEvaluator(
      */
     private val pawnTable = PawnTable()
 
-    override fun evaluate(): Int {
+    override fun evaluate(): Score {
         // Read rather than added up: the board carries the tables along as pieces move. See
         // [PieceSquares].
         val tables = position.pieceSquares
@@ -437,7 +437,9 @@ class DefaultEvaluator(
         // be clamped.
         val opening = tables.phase.coerceAtMost(PestoEvaluator.TOTAL_PHASE)
 
-        return (middlegame * opening + endgame * (PestoEvaluator.TOTAL_PHASE - opening)) / PestoEvaluator.TOTAL_PHASE
+        return Score(
+            (middlegame * opening + endgame * (PestoEvaluator.TOTAL_PHASE - opening)) / PestoEvaluator.TOTAL_PHASE
+        )
     }
 
     /**

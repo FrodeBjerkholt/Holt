@@ -34,7 +34,7 @@ interface StaticEvaluator {
      * Relative rather than absolute so that a negamax search can simply negate it as it alternates sides, which is
      * also why a search holds one of these a colour and asks whichever one matches the side to move.
      */
-    fun evaluate(): Int
+    fun evaluate(): Score
 }
 
 /**

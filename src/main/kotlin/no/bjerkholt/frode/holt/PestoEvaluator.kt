@@ -41,7 +41,7 @@ class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("u
      */
     private val ownIsWhite = ownSide.color == Color.WHITE
 
-    override fun evaluate(): Int {
+    override fun evaluate(): Score {
         // Read rather than added up. The board carries these along as it changes, so the whole of
         // this evaluation is now a blend of two numbers it already had. See [PieceSquares].
         val tables = position.pieceSquares
@@ -51,7 +51,7 @@ class PestoEvaluator(private val position: Position, ownSide: Side, @Suppress("u
         val opening = tables.phase.coerceAtMost(TOTAL_PHASE)
         val score = (tables.middlegame * opening + tables.endgame * (TOTAL_PHASE - opening)) / TOTAL_PHASE
 
-        return if (ownIsWhite) score else -score
+        return Score(if (ownIsWhite) score else -score)
     }
 
     /** Open to the module because [DefaultEvaluator] builds on the same tables rather than keeping a second copy. */

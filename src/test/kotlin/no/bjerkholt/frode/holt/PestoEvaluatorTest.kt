@@ -34,7 +34,7 @@ internal class PestoEvaluatorTest :
             val own = if (position.isWhiteToMove()) position.whiteSide else position.blackSide
             val enemy = if (position.isWhiteToMove()) position.blackSide else position.whiteSide
 
-            return PestoEvaluator(position, own, enemy).evaluate()
+            return PestoEvaluator(position, own, enemy).evaluate().cp
         }
 
         /** The same position with the colours swapped and the board turned around. */
@@ -134,8 +134,8 @@ internal class PestoBlendTest :
         ) { fen ->
             val board = board(fen)
 
-            PestoEvaluator(board, board.whiteSide, board.blackSide).evaluate() shouldEqual blend(board)
-            PestoEvaluator(board, board.blackSide, board.whiteSide).evaluate() shouldEqual -blend(board)
+            PestoEvaluator(board, board.whiteSide, board.blackSide).evaluate().cp shouldEqual blend(board)
+            PestoEvaluator(board, board.blackSide, board.whiteSide).evaluate().cp shouldEqual -blend(board)
         }
 
         test("with the pieces gone the endgame table speaks alone, and with all of them on the middlegame table") {
@@ -143,9 +143,10 @@ internal class PestoBlendTest :
             val opening = board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -")
 
             pawns.pieceSquares.phase shouldEqual 0
-            PestoEvaluator(pawns, pawns.whiteSide, pawns.blackSide).evaluate() shouldEqual pawns.pieceSquares.endgame
+            PestoEvaluator(pawns, pawns.whiteSide, pawns.blackSide).evaluate().cp shouldEqual
+                pawns.pieceSquares.endgame
             opening.pieceSquares.phase shouldEqual PestoEvaluator.TOTAL_PHASE
-            PestoEvaluator(opening, opening.whiteSide, opening.blackSide).evaluate() shouldEqual
+            PestoEvaluator(opening, opening.whiteSide, opening.blackSide).evaluate().cp shouldEqual
                 opening.pieceSquares.middlegame
         }
 
@@ -153,7 +154,7 @@ internal class PestoBlendTest :
             val queens = board("QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/K6k w - -")
 
             (queens.pieceSquares.phase > PestoEvaluator.TOTAL_PHASE) shouldEqual true
-            PestoEvaluator(queens, queens.whiteSide, queens.blackSide).evaluate() shouldEqual
+            PestoEvaluator(queens, queens.whiteSide, queens.blackSide).evaluate().cp shouldEqual
                 queens.pieceSquares.middlegame
         }
 

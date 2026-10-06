@@ -68,7 +68,7 @@ internal class NetworkBucketTest :
             val own = if (chess.isWhiteToMove()) chess.whiteSide else chess.blackSide
             val enemy = if (chess.isWhiteToMove()) chess.blackSide else chess.whiteSide
 
-            return Evaluators.of(network).of(chess, own, enemy).evaluate()
+            return Evaluators.of(network).of(chess, own, enemy).evaluate().cp
         }
 
         test("a king's key names its bucket and whether its side sees the board in a mirror") {

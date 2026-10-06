@@ -604,7 +604,7 @@ class Search(
      * them to ask is the whole of the conversion.
      */
     private fun evaluate(): Score =
-        if (position.isWhiteToMove()) Score(whiteEvaluator.evaluate()) else Score(blackEvaluator.evaluate())
+        if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
 
     /**
      * The evaluation of the position as the network gives it, read from [entry] where the table wrote it down on an

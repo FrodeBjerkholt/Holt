@@ -635,13 +635,15 @@ class NetworkEvaluator(
     private val ownWhite: Boolean,
 ) : StaticEvaluator {
 
-    override fun evaluate(): Int {
+    override fun evaluate(): Score {
         if (accumulator.stale) accumulator.freshen(board)
 
         val own = if (ownWhite) accumulator.white else accumulator.black
         val other = if (ownWhite) accumulator.black else accumulator.white
 
-        return network.evaluate(own, other, Network.outputBucket(board.occupied.countOneBits(), network.outputBuckets))
+        return Score(
+            network.evaluate(own, other, Network.outputBucket(board.occupied.countOneBits(), network.outputBuckets))
+        )
     }
 }
 

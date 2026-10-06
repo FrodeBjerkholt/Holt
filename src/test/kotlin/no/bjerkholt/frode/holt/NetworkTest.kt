@@ -121,8 +121,8 @@ internal class NetworkTest :
             val white = board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -", network)
             val black = board("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", network)
 
-            val forWhite = Evaluators.of(network).of(white, white.whiteSide, white.blackSide).evaluate()
-            val forBlack = Evaluators.of(network).of(black, black.blackSide, black.whiteSide).evaluate()
+            val forWhite = Evaluators.of(network).of(white, white.whiteSide, white.blackSide).evaluate().cp
+            val forBlack = Evaluators.of(network).of(black, black.blackSide, black.whiteSide).evaluate().cp
 
             forWhite shouldEqual forBlack
             forWhite shouldNotEqual 0
@@ -133,8 +133,8 @@ internal class NetworkTest :
             val chess = board(kiwipete, network)
             val sums = chess.accumulator!!
 
-            val forWhite = Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate()
-            val forBlack = Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide).evaluate()
+            val forWhite = Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate().cp
+            val forBlack = Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide).evaluate().cp
 
             forWhite shouldEqual network.evaluate(sums.white, sums.black)
             forBlack shouldEqual network.evaluate(sums.black, sums.white)

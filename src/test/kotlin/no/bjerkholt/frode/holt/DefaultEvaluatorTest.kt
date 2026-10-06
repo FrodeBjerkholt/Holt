@@ -39,9 +39,9 @@ internal class DefaultEvaluatorTest :
             if (board.isWhiteToMove()) evaluators.of(board, board.whiteSide, board.blackSide)
             else evaluators.of(board, board.blackSide, board.whiteSide)
 
-        fun evaluate(fen: String): Int = board(fen).let { mover(it).evaluate() }
+        fun evaluate(fen: String): Int = board(fen).let { mover(it).evaluate().cp }
 
-        fun pesto(fen: String): Int = board(fen).let { mover(it, Evaluators.PESTO).evaluate() }
+        fun pesto(fen: String): Int = board(fen).let { mover(it, Evaluators.PESTO).evaluate().cp }
 
         /**
          * What the added terms are worth on their own.
@@ -274,7 +274,7 @@ internal class EvaluatorSwitchTest :
 
         fun nothing(): Weights = Weights(IntArray(Weights().size))
 
-        fun pesto(board: DefaultPosition): Int = PestoEvaluator(board, board.ownSide, board.enemySide).evaluate()
+        fun pesto(board: DefaultPosition): Int = PestoEvaluator(board, board.ownSide, board.enemySide).evaluate().cp
 
         test("with every term switched off and every weight at nothing, the written evaluation is the tables alone") {
             listOf(
@@ -296,7 +296,7 @@ internal class EvaluatorSwitchTest :
                             kingActivity = false,
                         )
 
-                    bare.evaluate() shouldEqual pesto(board)
+                    bare.evaluate().cp shouldEqual pesto(board)
                 }
         }
 
@@ -318,7 +318,8 @@ internal class EvaluatorSwitchTest :
                         kingSafety = false,
                         kingActivity = false,
                     )
-                    .evaluate() - pesto(board)
+                    .evaluate()
+                    .cp - pesto(board)
             }
 
             mobility(usual = 2) shouldEqual 0
@@ -342,7 +343,8 @@ internal class EvaluatorSwitchTest :
                         kingSafety = false,
                         kingActivity = false,
                     )
-                    .evaluate() - pesto(board)
+                    .evaluate()
+                    .cp - pesto(board)
             }
 
             // A knight alone is one twenty fourth of the phase; a queen each side adds eight more.
@@ -373,7 +375,8 @@ internal class EvaluatorSwitchTest :
                         mobility = false,
                         kingActivity = false,
                     )
-                    .evaluate() - pesto(board)
+                    .evaluate()
+                    .cp - pesto(board)
             }
 
             // The phase is a queen and a rook, six of twenty four, so a middlegame term comes
@@ -401,7 +404,8 @@ internal class EvaluatorSwitchTest :
                         mobility = false,
                         kingActivity = false,
                     )
-                    .evaluate() - pesto(board)
+                    .evaluate()
+                    .cp - pesto(board)
             }
 
             // Kings and pawns only, so the whole of a middlegame term is blended away: the term is

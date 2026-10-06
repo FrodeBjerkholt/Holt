@@ -53,7 +53,7 @@ class Tuner(private val positions: Positions, private val bounds: Array<IntRange
         var total = 0.0
 
         positions.forEach { _, result ->
-            val score = evaluator.evaluate()
+            val score = evaluator.evaluate().cp
             val difference = result - sigmoid(score, scale)
 
             total += difference * difference
