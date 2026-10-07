@@ -914,45 +914,89 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         val flipSquares = if (flipped) 56 else 0
         val stm = (if (flipped) 1 else 0) xor (if (blackToMove) 1 else 0)
 
-        var size = 0
-        var leadPawnCount = 0
-        var leadPawns = 0L
-        var leadFile = 0
+        val leadPawns = if (file.hasPawns) leadPawnsOf(file, flipColor) else 0L
+        val leadPawnCount = if (file.hasPawns) placeLeadPawns(leadPawns, flipSquares) else 0
+        val leadFile = if (file.hasPawns) leadFileOnBoard(squares[0]) else 0
 
-        if (file.hasPawns) {
-            // Pawns come first in every one of the file's tables, and their colour is the one the
-            // file leads with.
-            val pawn = file.get(0, 0).pieces[0] xor flipColor
-            var pawns = if ((pawn and 8) == 0) position.whitePawns.toLong() else position.blackPawns.toLong()
-            leadPawns = pawns
-
-            while (pawns != 0L) {
-                squares[size++] = pawns.countTrailingZeroBits() xor flipSquares
-                pawns = pawns and (pawns - 1)
-            }
-
-            leadPawnCount = size
-
-            var lead = 0
-            for (i in 1 ..< leadPawnCount) if (
-                SyzygyIndex.MAP_PAWNS[squares[i]] > SyzygyIndex.MAP_PAWNS[squares[lead]]
-            )
-                lead = i
-            swap(squares, 0, lead)
-
-            val leadFileOnBoard = SyzygyIndex.file(squares[0])
-            leadFile = if (leadFileOnBoard > 3) 7 - leadFileOnBoard else leadFileOnBoard
+        if (file.dtz && !storesSide(file, stm, leadFile)) {
+            outcome = CHANGE_SIDE
+            return 0
         }
 
-        if (file.dtz) {
-            val stored = (file.get(stm, leadFile).flags and TablebaseFile.STM) == stm
-            if (!stored && !(file.key == file.key2 && !file.hasPawns)) {
-                outcome = CHANGE_SIDE
-                return 0
-            }
+        val size = placeOtherPieces(leadPawns, leadPawnCount, flipColor, flipSquares)
+        val d = file.get(stm, leadFile)
+
+        arrangeAsStored(d, leadPawnCount, size)
+
+        if (SyzygyIndex.file(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 7
+
+        val lead = if (file.hasPawns) pawnIndex(leadPawnCount) else pieceIndex(file, d, size)
+        val index = lead * d.groupIndex[0] + groupsIndex(file, d)
+
+        val value = decompress(segment, d, index)
+
+        return if (file.dtz) distance(file, segment, leadFile, value, wdl) else value - 2
+    }
+
+    /**
+     * The pawns the file leads with, as a bitboard.
+     *
+     * Pawns come first in every one of the file's tables, and their colour is the one the file leads with.
+     */
+    private fun leadPawnsOf(file: TablebaseFile, flipColor: Int): Long {
+        val pawn = file.get(0, 0).pieces[0] xor flipColor
+
+        return if ((pawn and 8) == 0) position.whitePawns.toLong() else position.blackPawns.toLong()
+    }
+
+    /**
+     * Puts the squares of [pawns] first in [squares], the one the index is led by at the front, and answers how many
+     * there are. The lead is the pawn the pawn map numbers highest.
+     */
+    private fun placeLeadPawns(pawns: Long, flipSquares: Int): Int {
+        var left = pawns
+        var count = 0
+
+        while (left != 0L) {
+            squares[count++] = left.countTrailingZeroBits() xor flipSquares
+            left = left and (left - 1)
         }
 
+        var lead = 0
+        for (i in 1 ..< count) if (SyzygyIndex.MAP_PAWNS[squares[i]] > SyzygyIndex.MAP_PAWNS[squares[lead]]) lead = i
+        swap(squares, 0, lead)
+
+        return count
+    }
+
+    /**
+     * The file of the lead pawn that the tables are kept by: the board is mirrored so that it is one of the first
+     * four.
+     */
+    private fun leadFileOnBoard(leadSquare: Int): Int {
+        val onBoard = SyzygyIndex.file(leadSquare)
+
+        return if (onBoard > 3) 7 - onBoard else onBoard
+    }
+
+    /**
+     * Whether [file] holds the side to move for this position's lead pawn file, or does not need to: a table of the
+     * distance to zeroing holds one side only, and for the other every move has to be looked at one ply down instead.
+     */
+    private fun storesSide(file: TablebaseFile, stm: Int, leadFile: Int): Boolean {
+        val stored = (file.get(stm, leadFile).flags and TablebaseFile.STM) == stm
+
+        return stored || (file.key == file.key2 && !file.hasPawns)
+    }
+
+    /**
+     * Puts the squares and the pieces of everything but the lead pawns after them in [squares] and [pieces], and
+     * answers how many places that makes in all.
+     */
+    private fun placeOtherPieces(leadPawns: Long, leadPawnCount: Int, flipColor: Int, flipSquares: Int): Int {
+        var size = leadPawnCount
         var rest = position.occupied.toLong() xor leadPawns
+
         while (rest != 0L) {
             val square = rest.countTrailingZeroBits()
             val piece = position.getPiece(Square[square])
@@ -964,9 +1008,14 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             rest = rest and (rest - 1)
         }
 
-        val d = file.get(stm, leadFile)
+        return size
+    }
 
-        // Into the order the file stores the pieces in, which is the one that compressed best.
+    /**
+     * Puts the pieces, and the squares with them, in the order the file stores them in, which is the one that
+     * compressed best.
+     */
+    private fun arrangeAsStored(d: PairsData, leadPawnCount: Int, size: Int) {
         for (i in leadPawnCount ..< size - 1) {
             for (j in i + 1 ..< size) {
                 if (d.pieces[i] == pieces[j]) {
@@ -976,38 +1025,44 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
                 }
             }
         }
+    }
 
-        if (SyzygyIndex.file(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 7
+    /** The index of the lead pawns: where the lead stands, and then the combination the rest of them make. */
+    private fun pawnIndex(leadPawnCount: Int): Long {
+        var index = SyzygyIndex.LEAD_PAWN_INDEX[leadPawnCount][squares[0]]
 
-        var index: Long
+        sortByPawnMap(1, leadPawnCount)
+        for (i in 1 ..< leadPawnCount) index += SyzygyIndex.BINOMIAL[i][SyzygyIndex.MAP_PAWNS[squares[i]]]
 
-        if (file.hasPawns) {
-            index = SyzygyIndex.LEAD_PAWN_INDEX[leadPawnCount][squares[0]]
+        return index
+    }
 
-            sortByPawnMap(1, leadPawnCount)
-            for (i in 1 ..< leadPawnCount) index += SyzygyIndex.BINOMIAL[i][SyzygyIndex.MAP_PAWNS[squares[i]]]
-        } else {
-            if (SyzygyIndex.rank(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 56
+    /**
+     * The index of the lead group of a file without pawns, after the squares are mirrored again, in rank and across
+     * the diagonal, until the lead piece stands in the part of the board the index covers.
+     */
+    private fun pieceIndex(file: TablebaseFile, d: PairsData, size: Int): Long {
+        if (SyzygyIndex.rank(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 56
 
-            for (i in 0 ..< d.groupLength[0]) {
-                val off = SyzygyIndex.offA1H8(squares[i])
-                if (off == 0) continue
+        for (i in 0 ..< d.groupLength[0]) {
+            val off = SyzygyIndex.offA1H8(squares[i])
+            if (off == 0) continue
 
-                if (off > 0) {
-                    for (j in i ..< size) squares[j] = ((squares[j] ushr 3) or (squares[j] shl 3)) and 63
-                }
-                break
+            if (off > 0) {
+                for (j in i ..< size) squares[j] = ((squares[j] ushr 3) or (squares[j] shl 3)) and 63
             }
-
-            index =
-                if (file.hasUniquePieces) uniqueLeadIndex()
-                else {
-                    SyzygyIndex.MAP_KK[SyzygyIndex.MAP_A1D1D4[squares[0]]][squares[1]].toLong()
-                }
+            break
         }
 
-        index *= d.groupIndex[0]
+        return if (file.hasUniquePieces) uniqueLeadIndex()
+        else SyzygyIndex.MAP_KK[SyzygyIndex.MAP_A1D1D4[squares[0]]][squares[1]].toLong()
+    }
 
+    /**
+     * What the groups after the lead one add to the index: each group's squares as a combination of those still free.
+     */
+    private fun groupsIndex(file: TablebaseFile, d: PairsData): Long {
+        var index = 0L
         var group = d.groupLength[0]
         var remainingPawns = file.hasPawns && file.pawnCount[1] != 0
         var next = 1
@@ -1032,9 +1087,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             next++
         }
 
-        val value = decompress(segment, d, index)
-
-        return if (file.dtz) distance(file, segment, leadFile, value, wdl) else value - 2
+        return index
     }
 
     /**
