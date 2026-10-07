@@ -25,6 +25,7 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import jdk.incubator.vector.IntVector
+import jdk.incubator.vector.LongVector
 import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorOperators
 import jdk.incubator.vector.VectorSpecies
@@ -118,30 +119,35 @@ class Network(
      */
     fun evaluate(own: ShortArray, other: ShortArray, bucket: Int = 0): Int {
         val offset = bucket * 2 * hidden
-        val sum =
-            if (narrow) narrowSum(own, other, offset).toLong()
-            else wideSum(own, offset) + wideSum(other, offset + hidden)
+        val sum = if (narrow) narrowSum(own, other, offset) else wideSum(own, offset) + wideSum(other, offset + hidden)
 
         // The product of two clamped sums carries the feature scale twice, and the bias only once.
         return ((sum / FEATURE_SCALE + outputBiases[bucket]) * SCORE_SCALE / (FEATURE_SCALE * OUTPUT_SCALE)).toInt()
     }
 
     /**
-     * Whether one side's squashed sums, weighed, are sure to fit thirty two bits whatever the position: a clamped sum
-     * squared is at most [FEATURE_SCALE] squared, so it is a matter of how many there are and how large the weights.
-     * The trainers keep the weights small enough for a network up to 256 wide. It is worth knowing because thirty two
-     * bits is what [narrowSum] adds up in, a vector at a time, and sixty four has to be added up one by one.
+     * Whether the running totals of [narrowSum] are sure to fit thirty two bits whatever the position. A clamped sum
+     * squared is at most [FEATURE_SCALE] squared, and a lane of the totals takes four terms for every vector of sums,
+     * so it is a matter of how many vectors there are and how large the weights. The lanes are added together in sixty
+     * four bits, so what has to fit is one lane and not the whole.
+     *
+     * It was the whole, counted for one side, which a network up to 256 wide passes and a network 512 wide did not: it
+     * was then added up one number at a time in sixty four bits, at 376,000 nodes a second where 256 wide ran 650,000.
+     * A lane of a 512-wide network is a quarter of that.
      */
     private val narrow: Boolean =
-        hidden.toLong() * FEATURE_SCALE * FEATURE_SCALE * (outputWeights.maxOfOrNull { abs(it.toInt()) } ?: 0) <=
-            Int.MAX_VALUE
+        4L *
+            (hidden / LANES.length() + 1) *
+            FEATURE_SCALE *
+            FEATURE_SCALE *
+            (outputWeights.maxOfOrNull { abs(it.toInt()) } ?: 0) <= Int.MAX_VALUE
 
     /**
      * Both sides' squashed sums, weighed and added up, a vector at a time: a vector of sums is clamped as shorts, then
      * widened to two vectors of ints, since a clamped sum squared does not fit a short, and squared and weighed there
-     * into running totals a lane each, which are added together at the end. A width that is not a whole number of
-     * vectors leaves a few for the loop below. It is all whole numbers, so the order they are added in does not
-     * matter, and this answers exactly what the plain loop answered: the search it feeds does not change.
+     * into running totals a lane each, which are added together at the end, in sixty four bits. A width that is not a
+     * whole number of vectors leaves a few for the loop below. It is all whole numbers, so the order they are added in
+     * does not matter, and this answers exactly what the plain loop answered: the search it feeds does not change.
      *
      * It was a plain loop, in the belief that the virtual machine would turn it into vector instructions by itself. It
      * did not, and at 256 wide the loop was taking a third of the search's time: 930 nanoseconds an evaluation, which
@@ -153,7 +159,7 @@ class Network(
      * vector in a register and make an object of it at every step, and the loop then ran four times slower than the
      * same loop in Java. `reinterpretAsInts` gives the same [IntVector] without a cast.
      */
-    private fun narrowSum(own: ShortArray, other: ShortArray, offset: Int): Int {
+    private fun narrowSum(own: ShortArray, other: ShortArray, offset: Int): Long {
         val bound = LANES.loopBound(hidden)
         val weights = outputWeights
         var totals = IntVector.zero(INT_LANES)
@@ -185,7 +191,11 @@ class Network(
             i += LANES.length()
         }
 
-        var total = totals.reduceLanes(VectorOperators.ADD)
+        // The lanes of ints are widened to lanes of longs before they are added together, in two
+        // halves.
+        val low = totals.convertShape(VectorOperators.I2L, LONG_LANES, 0).reinterpretAsLongs()
+        val high = totals.convertShape(VectorOperators.I2L, LONG_LANES, 1).reinterpretAsLongs()
+        var total = low.add(high).reduceLanes(VectorOperators.ADD)
 
         while (i < hidden) {
             val value = minOf(maxOf(own[i].toInt(), 0), FEATURE_SCALE)
@@ -356,6 +366,9 @@ class Network(
 
         /** The same width in ints, which is half as many lanes, so a vector of shorts widens into [PARTS] of them. */
         private val INT_LANES: VectorSpecies<Int> = IntVector.SPECIES_PREFERRED
+
+        /** And half as many again in longs, for adding the lanes of the totals together. */
+        private val LONG_LANES: VectorSpecies<Long> = LongVector.SPECIES_PREFERRED
 
         private val PARTS: Int = LANES.length() / INT_LANES.length()
 

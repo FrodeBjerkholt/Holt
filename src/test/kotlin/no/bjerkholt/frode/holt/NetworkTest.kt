@@ -52,6 +52,62 @@ internal class NetworkTest :
             return chess
         }
 
+        test("the last step is the sum it was written as at every width, the wide ones and the extremes included") {
+            // The sums of a position clamped to nought and 255, squared and weighed, by the plain
+            // formula with nothing vectorised in it. 512 wide is the case that was added up one
+            // number at a time because its whole could overflow thirty two bits, which its lanes
+            // cannot; the extremes, every sum at the top and every weight as large as the trainers
+            // let it be, are where a lane would overflow first.
+            fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int {
+                val offset = bucket * 2 * network.hidden
+                var sum = 0L
+
+                for (i in 0 ..< network.hidden) {
+                    val a = own[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
+                    val b = other[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
+                    sum += a.toLong() * a * network.outputWeights[offset + i]
+                    sum += b.toLong() * b * network.outputWeights[offset + network.hidden + i]
+                }
+
+                return ((sum / Network.FEATURE_SCALE + network.outputBiases[bucket]) * Network.SCORE_SCALE /
+                        (Network.FEATURE_SCALE * Network.OUTPUT_SCALE))
+                    .toInt()
+            }
+
+            fun network(hidden: Int, weight: (Random) -> Int): Network {
+                val random = Random(hidden)
+
+                return Network(
+                    hidden,
+                    ShortArray(4 * Network.FEATURES * hidden),
+                    ShortArray(hidden),
+                    ShortArray(2 * 8 * hidden) { weight(random).toShort() },
+                    ShortArray(8) { random.nextInt(-2000, 2001).toShort() },
+                    4,
+                    8,
+                )
+            }
+
+            val random = Random(11)
+
+            for (hidden in listOf(48, 128, 256, 400, 512, 1024)) {
+                val mixed = network(hidden) { it.nextInt(-127, 128) }
+                val largest = network(hidden) { 127 }
+                val smallest = network(hidden) { -127 }
+
+                for (net in listOf(mixed, largest, smallest)) {
+                    for (bucket in 0 ..< 8) {
+                        val own = ShortArray(hidden) { random.nextInt(-300, 400).toShort() }
+                        val other = ShortArray(hidden) { random.nextInt(-300, 400).toShort() }
+                        val top = ShortArray(hidden) { 400 }
+
+                        net.evaluate(own, other, bucket) shouldEqual reference(net, own, other, bucket)
+                        net.evaluate(top, top, bucket) shouldEqual reference(net, top, top, bucket)
+                    }
+                }
+            }
+        }
+
         test("a side's own piece on its own side of the board is the same switch to either side") {
             Network.whiteFeature(Piece.WHITE_PAWN, Square.e2) shouldEqual
                 Network.blackFeature(Piece.BLACK_PAWN, Square.e7)
