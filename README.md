@@ -62,6 +62,10 @@ terminal and talk UCI to it by hand.
   as long that is only there to be safe. An iteration the clock interrupts is kept where it had scored a move above
   the one before it, a position with one legal move is played at once, and `MoveOverhead` says what to hold back
   for the GUI
+- Pondering: with the `Ponder` option on, the engine names the reply it expects after its move, `bestmove e2e4
+  ponder e7e5`, and a `go ponder` searches the position the GUI sends with no clock running, holds its answer back
+  until the GUI says `ponderhit` or `stop` however soon the search has run out of depth or found a mate, and on
+  `ponderhit` goes on with the very search it has, the time for the move counted from that moment
 - [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
   and choose the best move at the root
 
@@ -139,10 +143,11 @@ which is how the engine's own strength gains have been measured.
 ### UCI protocol and tooling
 
 - `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`, `UCI_Chess960`,
-  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove` and `MoveOverhead` UCI options; `EvalFile` names a
-  network to play with in place of the one carried in the jar, and `RandomizeRootMoves`, on by default, plays a
-  move within `RootMoveDelta` centipawns of the best rather than always the best until the game has passed move
-  `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns off
+  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `MoveOverhead` and `Ponder` UCI options;
+  `EvalFile` names a network to play with in place of the one carried in the jar, and `RandomizeRootMoves`, on by
+  default, plays a move within `RootMoveDelta` centipawns of the best rather than always the best until the game has
+  passed move `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns
+  off
 - [Chess960](https://en.wikipedia.org/wiki/Chess960): the king and the rooks may start anywhere on the back rank, and
   castling still puts the king on g or c with the rook beside it, wherever the two of them came from, a king that is
   already on its square staying put while the rook goes round it. The castling field of a FEN is read as chess

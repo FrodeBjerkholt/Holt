@@ -56,8 +56,9 @@ necessary big step; hand-written evaluation terms are interim.
 ## Tools in the repository
 
 - `Holt` (the UCI engine; options `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`,
-  `UCI_Chess960`, `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`). Chess960 is played: castling is
-  held as the king's square and its rook's, and FENs carry the castling rooks as X-FEN or Shredder-FEN letters.
+  `UCI_Chess960`, `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `Ponder`).
+  Chess960 is played: castling is held as the king's square and its rook's, and FENs carry the castling rooks as
+  X-FEN or Shredder-FEN letters.
   `position chess960 N` and `position chess324 N` set numbered starting positions up (`FEN.chess960`,
   `FEN.chess324`), Holt's own words beside the protocol's.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the

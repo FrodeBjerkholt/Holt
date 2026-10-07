@@ -30,7 +30,7 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 /** An engine fed commands one at a time, with everything it says back collected. */
-private class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {
+internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {
 
     val lines = mutableListOf<String>()
 

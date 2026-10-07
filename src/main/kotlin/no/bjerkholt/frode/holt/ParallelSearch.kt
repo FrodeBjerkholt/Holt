@@ -119,6 +119,17 @@ class ParallelSearch(
         searches.forEach { it.stop() }
     }
 
+    /**
+     * Puts the clock on a group that has been searching without one. See [Search.ponderHit].
+     *
+     * The soft mark is the first thread's alone, as it is in [search]: the others have none, and stop when it does.
+     */
+    fun ponderHit(maxMillis: Long, softMillis: Long) {
+        searches.forEachIndexed { index, search ->
+            search.ponderHit(maxMillis, if (index == 0) softMillis else Long.MAX_VALUE)
+        }
+    }
+
     /** Clears a previous [stop] on every thread. As [Search.clearStop], call it before the search is handed over. */
     fun clearStop() {
         searches.forEach { it.clearStop() }

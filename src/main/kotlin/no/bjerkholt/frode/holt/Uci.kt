@@ -22,6 +22,7 @@ package no.bjerkholt.frode.holt
 
 import java.io.BufferedReader
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
@@ -78,6 +79,11 @@ data class Limits(
     val blackIncrement: Long = 0,
     val movesToGo: Int = 0,
     val infinite: Boolean = false,
+    /**
+     * Whether the search is to be run on the move the opponent is expected to play, with the clock not running until
+     * the GUI says `ponderhit`. See [Uci.ponderHit].
+     */
+    val ponder: Boolean = false,
     /**
      * Held back from every move for the time it takes to notice the clock and answer the GUI. See [OVERHEAD_MILLIS].
      */
@@ -185,6 +191,7 @@ data class Limits(
                         "binc" -> limits.copy(blackIncrement = value.asLong(limits.blackIncrement))
                         "movestogo" -> limits.copy(movesToGo = value.asInt(limits.movesToGo))
                         "infinite" -> limits.copy(infinite = true)
+                        "ponder" -> limits.copy(ponder = true)
                         else -> limits
                     }
             }
@@ -278,6 +285,23 @@ class Uci(
      */
     private var randomizeUntilMove = RANDOMIZE_UNTIL_MOVE
 
+    /**
+     * Whether the GUI will have the engine think on the opponent's time, which is what `Ponder` says. The protocol has
+     * the engine name the reply it expects, `bestmove e2e4 ponder e7e5`, only where the GUI is going to use it.
+     */
+    private var ponderOption = false
+
+    /**
+     * Held by the search that is pondering until the GUI says what came of it, `ponderhit` or `stop`. The protocol
+     * does not let a pondering engine answer by itself, however soon the search has run out of depth or found a mate,
+     * so the answer waits on this. Null when nothing is being pondered.
+     */
+    private var ponderLatch: CountDownLatch? = null
+
+    /** What the move is allowed once the opponent has played the move pondered on. See [ponderHit]. */
+    @Volatile private var ponderMillis = Long.MAX_VALUE
+    @Volatile private var ponderSoftMillis = Long.MAX_VALUE
+
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -324,9 +348,9 @@ class Uci(
                 "go" -> go(arguments)
                 "stop" -> stopSearch()
                 "quit" -> return false
-                // Taken and ignored: there is nothing extra to report, and nothing is pondered.
-                "debug",
-                "ponderhit" -> Unit
+                "ponderhit" -> ponderHit()
+                // Taken and ignored: there is nothing extra to report.
+                "debug" -> Unit
             }
         } catch (e: Exception) {
             // A GUI sending something the engine cannot make sense of should not be able to take
@@ -363,6 +387,7 @@ class Uci(
             "option name RandomizeUntilMove type spin default $RANDOMIZE_UNTIL_MOVE min 0 max $MAX_RANDOMIZE_UNTIL_MOVE"
         )
         output("option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max $MAX_MOVE_OVERHEAD")
+        output("option name Ponder type check default false")
         output("uciok")
     }
 
@@ -447,6 +472,7 @@ class Uci(
                 rootMoveDelta = delta.coerceIn(0, MAX_ROOT_MOVE_DELTA)
                 search = null
             }
+            "ponder" -> ponderOption = value.equals("true", ignoreCase = true)
             "moveoverhead" -> value.toLongOrNull()?.let { moveOverhead = it.coerceIn(0L, MAX_MOVE_OVERHEAD) }
             "randomizeuntilmove" -> {
                 val move = value.toIntOrNull() ?: return
@@ -608,6 +634,15 @@ class Uci(
 
         stopSearch()
 
+        val limits = Limits.parse(arguments, moveOverhead)
+
+        // Pondering is thinking on the opponent's time, about the move it is expected to play. The
+        // clock the GUI sent is the one the answer will be played against, and it does not start
+        // until the opponent has played that move, so the search runs without one until it hears
+        // `ponderhit`, and is held back from answering until then. See [ponderHit].
+        val latch = if (limits.ponder) CountDownLatch(1) else null
+        ponderLatch = latch
+
         // A move the book knows is played as it stands. Nothing is searched, so nothing of the
         // clock is spent, and
         // because the book draws among its moves by weight the game takes a different turn each
@@ -617,14 +652,32 @@ class Uci(
 
             if (fromBook != Move.NONE) {
                 output("info string book move ${uci(fromBook)}")
-                output("bestmove ${uci(fromBook)}")
+
+                if (latch == null) {
+                    output("bestmove ${uci(fromBook)}")
+                } else {
+                    worker =
+                        thread(name = "$NAME book", isDaemon = true) {
+                            latch.await()
+                            output("bestmove ${uci(fromBook)}")
+                        }
+                }
+
                 return
             }
         }
 
-        val limits = Limits.parse(arguments, moveOverhead)
-        val millis = limits.millisFor(position.isWhiteToMove())
-        val softMillis = limits.softMillisFor(position.isWhiteToMove())
+        val whiteToMove = position.isWhiteToMove()
+        val allowed = limits.millisFor(whiteToMove)
+        val soft = limits.softMillisFor(whiteToMove)
+
+        // What the search is given: no limit while it ponders, and what the clock allows from the
+        // moment of `ponderhit` is kept for then.
+        ponderMillis = allowed
+        ponderSoftMillis = soft
+
+        val millis = if (limits.ponder) Long.MAX_VALUE else allowed
+        val softMillis = if (limits.ponder) Long.MAX_VALUE else soft
         val searching = group()
 
         // Asked for the moves nearly as good as the best only while one of them may be played.
@@ -656,8 +709,47 @@ class Uci(
                 // not worth stopping for.
                 searching.failure?.let { output("info string search thread failed: ${it.message}") }
 
-                output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best)}")
+                // A search that ended of its own accord, out of depth or on a mate, still has to
+                // wait to be told what came of the move it was pondering.
+                latch?.await()
+
+                output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best) + ponderAfter(best)}")
             }
+    }
+
+    /**
+     * What the GUI says when the opponent has played the move that was being pondered on: the clock now runs, and the
+     * search that has been thinking all along is given what is left of it.
+     *
+     * Nothing is restarted, since the search is on the very position the game has come to, and everything it has
+     * learnt stands. A `ponderhit` with nothing being pondered is taken and ignored, as the protocol allows.
+     */
+    private fun ponderHit() {
+        val latch = ponderLatch ?: return
+
+        search?.ponderHit(ponderMillis, ponderSoftMillis)
+
+        ponderLatch = null
+        latch.countDown()
+    }
+
+    /**
+     * ` ponder e7e5` after the move to play, the reply the search expects to it, where the GUI has said it will ponder
+     * and the transposition table holds a reply that can be played; otherwise nothing.
+     *
+     * Read out of the table the way the line shown is, the position being the one the move leads to. Called from the
+     * search's own thread once the search is over, so the board is its own and is put back.
+     */
+    private fun ponderAfter(best: Move): String {
+        if (!ponderOption || !position.legalMoves.contains(best)) return ""
+
+        position.make(best)
+        val reply = table.probe(position.zobristKey).move
+        val playable = reply != Move.NONE && position.legalMoves.contains(reply)
+        val written = if (playable) " ponder ${uci(reply)}" else ""
+        position.unmake()
+
+        return written
     }
 
     /** [move] as the GUI wants it written: castling as the king onto its rook when it is playing Chess960. */
@@ -694,6 +786,11 @@ class Uci(
         val running = worker ?: return
 
         search?.stop()
+
+        // A search holding its answer back until the GUI says how the pondering went has been told.
+        ponderLatch?.countDown()
+        ponderLatch = null
+
         running.join()
         worker = null
     }

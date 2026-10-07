@@ -408,7 +408,12 @@ class Search(
     private val rootSpent = LongArray(MoveList.MAX_MOVES)
     private var rootSearchedCount = 0
     private var iterationNodes = 0L
-    private var deadline = Long.MAX_VALUE
+    // Read on this thread every so often and written by [ponderHit] from another, which is why they
+    // are volatile.
+    // See [ponderHit].
+    @Volatile private var deadline = Long.MAX_VALUE
+    @Volatile private var clockStarted = 0L
+    @Volatile private var softLimit = Long.MAX_VALUE
     private var stopped = false
 
     /**
@@ -447,6 +452,22 @@ class Search(
     }
 
     /**
+     * Puts the clock on a search that has been running without one, from this moment on: the opponent played the move
+     * the search was pondering on, so the time the move is to take starts now and not when the search did.
+     *
+     * [maxMillis] is the most the move may take from now, as [search] is given it, and [softMillis] the mark to aim
+     * at, the iteration a mark falls in being the last one begun. Either may be [Long.MAX_VALUE] for no limit. Meant
+     * to be called from another thread while [search] runs, and takes effect at its next check.
+     */
+    fun ponderHit(maxMillis: Long, softMillis: Long) {
+        val now = System.nanoTime()
+
+        clockStarted = now
+        softLimit = softMillis
+        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
+    }
+
+    /**
      * Searches to [maxDepth], deepening one ply at a time so that each iteration can order its moves by what the last
      * one learned, and so that there is always a usable move if the search is cut short.
      *
@@ -471,6 +492,8 @@ class Search(
 
         nodes = 0
         nodeLimit = maxNodes
+        clockStarted = started
+        softLimit = softMillis
         deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
         stopped = false
 
@@ -536,7 +559,7 @@ class Search(
             onIteration(reported(best))
 
             if (stopped || result.score.isMate || onlyMove) break
-            if (spent(started, softMillis, steady, scoreSteady, depth, best.bestMove)) break
+            if (spent(clockStarted, softLimit, steady, scoreSteady, depth, best.bestMove)) break
         }
 
         return reported(best).copy(nodes = nodes)
