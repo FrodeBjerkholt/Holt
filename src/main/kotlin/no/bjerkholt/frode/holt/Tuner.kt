@@ -239,18 +239,13 @@ class Positions(private val records: List<String>, private val results: DoubleAr
  * results are what they are for in the end.
  */
 fun main(args: Array<String>) {
-    val path = args.getOrNull(0) ?: "quiet-labeled.epd"
-    val every = args.getOrNull(1)?.toIntOrNull() ?: 2
-    val from = if (args.getOrNull(2) == "default") Weights.DEFAULT else Weights.HAND_SET
-    val target = if (args.contains(EVALS)) Positions.EXPECTED else Positions.RESULT
+    val line = CommandLine(args, prefixes = listOf(HOLD), words = setOf(EVALS))
+    val path = line.positional.getOrNull(0) ?: "quiet-labeled.epd"
+    val every = line.positional.getOrNull(1)?.toIntOrNull() ?: 2
+    val from = if (line.positional.getOrNull(2) == "default") Weights.DEFAULT else Weights.HAND_SET
+    val target = if (line.has(EVALS)) Positions.EXPECTED else Positions.RESULT
 
-    // Weights to leave exactly where they start, named as in Weights.NAMES and separated by commas.
-    // Fitting a term with part of it held at nothing is how one half of it is told from the other,
-    // and holding a weight is done by giving it nowhere to go rather than by special casing it.
-    val held =
-        (args.firstOrNull { it.startsWith(HOLD) }?.removePrefix(HOLD)?.split(",") ?: listOf())
-            .map { name -> Weights.NAMES.indexOf(name.trim()) }
-            .filter { it >= 0 }
+    val held = heldWeights(line.value(HOLD))
 
     val bounds = Weights.BOUNDS.copyOf().also { held.forEach { index -> it[index] = from[index]..from[index] } }
 
@@ -275,44 +270,55 @@ fun main(args: Array<String>) {
     val before = tuner.error(start, scale)
     val beforeHeld = checker.error(start, scale)
 
-    println(
-        "scale ${"%.4f".format(Locale.ROOT, scale)}, error before ${"%.6f".format(Locale.ROOT, before)} " +
-            "(held back ${"%.6f".format(Locale.ROOT, beforeHeld)})"
-    )
+    println("scale ${fixed(scale, 4)}, error before ${fixed(before, 6)} (held back ${fixed(beforeHeld, 6)})")
 
     val started = System.nanoTime()
     val tuned =
         tuner.tune(start, scale) { index, value, error ->
-            println("  ${Weights.NAMES[index]} -> $value  error ${"%.6f".format(Locale.ROOT, error)}")
+            println("  ${Weights.NAMES[index]} -> $value  error ${fixed(error, 6)}")
         }
     val after = tuner.error(tuned, scale)
     val afterHeld = checker.error(tuned, scale)
 
     println()
     println(
-        "error after ${"%.6f".format(Locale.ROOT, after)}, " +
-            "down ${"%.2f".format(Locale.ROOT, 100.0 * (before - after) / before)}%, " +
+        "error after ${fixed(after, 6)}, down ${fixed(100.0 * (before - after) / before, 2)}%, " +
             "${(System.nanoTime() - started) / 1_000_000_000} s"
     )
+    println("held back  ${fixed(afterHeld, 6)}, down ${fixed(100.0 * (beforeHeld - afterHeld) / beforeHeld, 2)}%")
+
+    if (target != Positions.RESULT) printAgainstResults(text, every, bounds, start, tuned)
+
+    printWeights(start, tuned)
+}
+
+/**
+ * The weights to leave exactly where they start, from the comma separated names after `hold=`, as in [Weights.NAMES].
+ * A name that is no weight's is passed over.
+ *
+ * Fitting a term with part of it held at nothing is how one half of it is told from the other, and holding a weight is
+ * done by giving it nowhere to go rather than by special casing it.
+ */
+private fun heldWeights(names: String?): List<Int> =
+    (names?.split(",") ?: listOf()).map { name -> Weights.NAMES.indexOf(name.trim()) }.filter { it >= 0 }
+
+/**
+ * What the fit did to how well the weights predict the results themselves, where it was fitted to something else.
+ * Measured at the scale that suits the starting weights, so that the two numbers differ in the weights alone.
+ */
+private fun printAgainstResults(text: String, every: Int, bounds: Array<IntRange>, start: Weights, tuned: Weights) {
+    val results = Positions.read(text, every, 1)
+    val judge = Tuner(results, bounds)
+    val resultScale = judge.fitScale(start)
+
     println(
-        "held back  ${"%.6f".format(Locale.ROOT, afterHeld)}, " +
-            "down ${"%.2f".format(Locale.ROOT, 100.0 * (beforeHeld - afterHeld) / beforeHeld)}%"
+        "against the results themselves ${fixed(judge.error(start, resultScale), 6)} before, " +
+            "${fixed(judge.error(tuned, resultScale), 6)} after"
     )
+}
 
-    if (target != Positions.RESULT) {
-        // What the fit did to how well the weights predict the results themselves. Measured at the
-        // scale that suits the starting weights, so that the two numbers differ in the weights
-        // alone.
-        val results = Positions.read(text, every, 1)
-        val judge = Tuner(results, bounds)
-        val resultScale = judge.fitScale(start)
-
-        println(
-            "against the results themselves ${"%.6f".format(Locale.ROOT, judge.error(start, resultScale))} before, " +
-                "${"%.6f".format(Locale.ROOT, judge.error(tuned, resultScale))} after"
-        )
-    }
-
+/** The fitted weights as source to paste, as an array, and which of them moved. */
+private fun printWeights(start: Weights, tuned: Weights) {
     println()
     println(tuned.asSource())
     println()
@@ -323,6 +329,8 @@ fun main(args: Array<String>) {
     println()
     println("moved: ${moved.joinToString(", ") { "${Weights.NAMES[it]} ${start[it]}->${tuned[it]}" }}")
 }
+
+private fun fixed(value: Double, digits: Int): String = "%.${digits}f".format(Locale.ROOT, value)
 
 private const val HOLD = "hold="
 

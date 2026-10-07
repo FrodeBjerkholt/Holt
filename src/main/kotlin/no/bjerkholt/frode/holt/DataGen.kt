@@ -106,20 +106,9 @@ class DataGen(
     /** Plays one game, or returns null where the opening drawn by [random] was over or lost before it began. */
     fun play(random: Random): SelfPlayGame? {
         val chess = DefaultChess()
-        chess.load(
-            when (start) {
-                Start.CHESS -> FEN.STARTING_POSITION
-                Start.CHESS324 -> FEN.chess324(random.nextInt(FEN.CHESS324_POSITIONS))
-                Start.CHESS960 -> FEN.chess960(random.nextInt(FEN.CHESS960_POSITIONS))
-            }
-        )
+        chess.load(startingPosition(random))
 
-        repeat(randomPlies + random.nextInt(2)) {
-            if (chess.gameState.finished) return null
-
-            val moves = chess.legalMoves
-            chess.make(moves[random.nextInt(moves.size)])
-        }
+        if (!playRandomOpening(chess, random)) return null
 
         table.clear()
 
@@ -127,11 +116,9 @@ class DataGen(
         // use.
         val search = Search(chess, evaluators, table, nearBest = vary > 0, nearBestDelta = vary)
         val samples = ArrayList<Sample>()
+        val adjudication = Adjudication()
 
         var opening = true
-        var winning = 0
-        var winner = 0
-        var level = 0
 
         while (true) {
             val state = chess.gameState
@@ -145,18 +132,9 @@ class DataGen(
             if (opening && abs(score) > OPENING_LIMIT) return null
             opening = false
 
-            val side = if (score > 0) 1 else -1
-
-            winning = if (abs(score) < WIN_SCORE) 0 else if (side == winner) winning + 1 else 1
-            winner = side
-
-            if (winning >= WIN_PLIES) {
-                return SelfPlayGame(samples, if (side > 0) GameResult.WHITE_WON else GameResult.BLACK_WON, chess.depth)
+            adjudication.verdict(score, chess.fullMoveCount)?.let {
+                return SelfPlayGame(samples, it, chess.depth)
             }
-
-            level = if (chess.fullMoveCount >= DRAW_FROM_MOVE && abs(score) <= DRAW_SCORE) level + 1 else 0
-
-            if (level >= DRAW_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.depth)
 
             // Judged by the move the search wanted, whatever is played: it is that move's score
             // that is written.
@@ -164,6 +142,29 @@ class DataGen(
 
             chess.make(move)
         }
+    }
+
+    /** Where a game begins: the ordinary position, or one of the variant's drawn by [random]. */
+    private fun startingPosition(random: Random): FEN =
+        when (start) {
+            Start.CHESS -> FEN.STARTING_POSITION
+            Start.CHESS324 -> FEN.chess324(random.nextInt(FEN.CHESS324_POSITIONS))
+            Start.CHESS960 -> FEN.chess960(random.nextInt(FEN.CHESS960_POSITIONS))
+        }
+
+    /**
+     * Plays [randomPlies] moves of [chess], or one more, picked by [random]: the opening that makes the games differ.
+     * Answers false where the game ended before the opening did.
+     */
+    private fun playRandomOpening(chess: DefaultChess, random: Random): Boolean {
+        repeat(randomPlies + random.nextInt(2)) {
+            if (chess.gameState.finished) return false
+
+            val moves = chess.legalMoves
+            chess.make(moves[random.nextInt(moves.size)])
+        }
+
+        return true
     }
 
     /** The best move, or one drawn by [random] among those the search found nearly as good, where there are any. */
@@ -211,6 +212,32 @@ class DataGen(
 }
 
 /**
+ * Decides when a game is over before it has been played out: won once the score has stood at [DataGen.WIN_SCORE] or
+ * more for the same side for [DataGen.WIN_PLIES] plies, drawn once it has stood within [DataGen.DRAW_SCORE] for
+ * [DataGen.DRAW_PLIES] plies from move [DataGen.DRAW_FROM_MOVE] on. It is told the score of each move in turn, as
+ * white sees it, and remembers how long the score has stood where it is.
+ */
+private class Adjudication {
+    private var winning = 0
+    private var winner = 0
+    private var level = 0
+
+    /** How the game ends at this [score] on move [fullMove], or null where it goes on. */
+    fun verdict(score: Int, fullMove: Int): GameResult? {
+        val side = if (score > 0) 1 else -1
+
+        winning = if (abs(score) < DataGen.WIN_SCORE) 0 else if (side == winner) winning + 1 else 1
+        winner = side
+
+        if (winning >= DataGen.WIN_PLIES) return if (side > 0) GameResult.WHITE_WON else GameResult.BLACK_WON
+
+        level = if (fullMove >= DataGen.DRAW_FROM_MOVE && abs(score) <= DataGen.DRAW_SCORE) level + 1 else 0
+
+        return if (level >= DataGen.DRAW_PLIES) GameResult.DRAW else null
+    }
+}
+
+/**
  * Generates training positions: `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N]
  * [start=WHERE]`.
  *
@@ -228,11 +255,12 @@ class DataGen(
 fun main(arguments: Array<String>) {
     Network.requireVectorApi()
 
-    val network =
-        arguments.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
+    val line = CommandLine(arguments, prefixes = listOf(NETWORK, START, VARY))
+
+    val network = line.value(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
     val start =
-        when (arguments.firstOrNull { it.startsWith(START) }?.removePrefix(START)) {
+        when (line.value(START)) {
             null,
             "chess" -> DataGen.Start.CHESS
             "chess324" -> DataGen.Start.CHESS324
@@ -242,8 +270,8 @@ fun main(arguments: Array<String>) {
                 return
             }
         }
-    val vary = arguments.firstOrNull { it.startsWith(VARY) }?.removePrefix(VARY)?.toIntOrNull() ?: DataGen.VARY_DELTA
-    val args = arguments.filterNot { it.startsWith(NETWORK) || it.startsWith(START) || it.startsWith(VARY) }
+    val vary = line.int(VARY) ?: DataGen.VARY_DELTA
+    val args = line.positional
 
     if (args.size < 2) {
         println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=WHERE]")
@@ -263,39 +291,74 @@ fun main(arguments: Array<String>) {
             (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
     )
 
-    val stream = FileOutputStream(output, true)
-    val writer: Writer = (if (output.name.endsWith(".gz")) GZIPOutputStream(stream, true) else stream).bufferedWriter()
+    Generation(output, wanted, threads, seed) { DataGen(nodes, evaluators = evaluators, start = start, vary = vary) }
+        .run()
+}
 
-    val written = AtomicLong()
-    val games = AtomicLong()
-    val results = Array(GameResult.entries.size) { AtomicLong() }
-    val started = System.nanoTime()
+/**
+ * Plays games on [threads] threads until [wanted] positions have been written to [output], and says now and then how
+ * it is going. Each thread makes its own generator, with [newGenerator], and draws from a random sequence of its own
+ * that [seed] and its number decide.
+ */
+private class Generation(
+    output: File,
+    private val wanted: Long,
+    private val threads: Int,
+    private val seed: Long,
+    private val newGenerator: () -> DataGen,
+) {
+    private val writer: Writer =
+        FileOutputStream(output, true)
+            .let { if (output.name.endsWith(".gz")) GZIPOutputStream(it, true) else it }
+            .bufferedWriter()
 
-    val workers =
-        List(threads) { index ->
-            Thread {
-                val generator = DataGen(nodes, evaluators = evaluators, start = start, vary = vary)
-                val random = Random(seed + index)
+    private val written = AtomicLong()
+    private val games = AtomicLong()
+    private val results = Array(GameResult.entries.size) { AtomicLong() }
+    private val started = System.nanoTime()
 
-                while (written.get() < wanted) {
-                    val game = generator.play(random) ?: continue
-                    val lines = game.lines()
+    fun run() {
+        val workers = List(threads) { index -> Thread { play(index) } }
 
-                    synchronized(writer) {
-                        lines.forEach { writer.appendLine(it) }
-                        writer.flush()
-                    }
+        workers.forEach { it.start() }
 
-                    written.addAndGet(lines.size.toLong())
-                    games.incrementAndGet()
-                    results[game.result.ordinal].incrementAndGet()
-                }
+        var reported = System.nanoTime()
+
+        while (workers.any { it.isAlive }) {
+            Thread.sleep(POLL_MILLIS)
+
+            if (System.nanoTime() - reported >= REPORT_MILLIS * 1_000_000) {
+                report()
+                reported = System.nanoTime()
             }
         }
 
-    workers.forEach { it.start() }
+        report()
 
-    fun report() {
+        writer.close()
+    }
+
+    /** What the thread numbered [index] does: games, written whole, until enough positions are in. */
+    private fun play(index: Int) {
+        val generator = newGenerator()
+        val random = Random(seed + index)
+
+        while (written.get() < wanted) {
+            val game = generator.play(random) ?: continue
+            val lines = game.lines()
+
+            synchronized(writer) {
+                lines.forEach { writer.appendLine(it) }
+                writer.flush()
+            }
+
+            written.addAndGet(lines.size.toLong())
+            games.incrementAndGet()
+            results[game.result.ordinal].incrementAndGet()
+        }
+    }
+
+    private fun report() {
         val seconds = (System.nanoTime() - started) / 1_000_000_000.0
         val tally = GameResult.entries.joinToString(", ") { "${it.name.lowercase()} ${results[it.ordinal].get()}" }
 
@@ -304,26 +367,12 @@ fun main(arguments: Array<String>) {
                 .format(Locale.ROOT, written.get(), games.get(), seconds, written.get() / seconds, tally)
         )
     }
-
-    var reported = System.nanoTime()
-
-    while (workers.any { it.isAlive }) {
-        Thread.sleep(POLL_MILLIS)
-
-        if (System.nanoTime() - reported >= REPORT_MILLIS * 1_000_000) {
-            report()
-            reported = System.nanoTime()
-        }
-    }
-
-    report()
-
-    writer.close()
 }
 
 private const val NETWORK = "net="
 
 private const val START = "start="
+
 private const val VARY = "vary="
 
 private const val REPORT_MILLIS = 60_000L

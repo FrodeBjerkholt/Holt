@@ -109,13 +109,6 @@ private const val SYZYGY = "syzygy="
 
 private const val NETWORK = "net="
 
-/** The words that carry a value after them, which are no part of the positional arguments. */
-private val PREFIXES = listOf(DELTA, DEPTH, SYZYGY, NETWORK)
-
-/** The value given after [prefix], if the word was given at all. */
-private fun Array<String>.valueOf(prefix: String): String? =
-    firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
-
 /**
  * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
  * engine's and not the machine's.
@@ -150,9 +143,14 @@ private fun Array<String>.valueOf(prefix: String): String? =
 fun main(args: Array<String>) {
     Network.requireVectorApi()
 
-    val switches = SWITCHES.filter { it.word in args }
-    val words = SWITCHES.map { it.word } + PESTO + WRITTEN
-    val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
+    val line =
+        CommandLine(
+            args,
+            prefixes = listOf(DELTA, DEPTH, SYZYGY, NETWORK),
+            words = SWITCHES.map { it.word }.toSet() + PESTO + WRITTEN,
+        )
+    val switches = SWITCHES.filter { line.has(it.word) }
+    val positional = line.positional
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
@@ -160,23 +158,23 @@ fun main(args: Array<String>) {
     val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
     // A network named after the flag judges the positions in place of the evaluation that was
     // written down.
-    val network = args.valueOf(NETWORK)?.let { Network.read(File(it)) }
+    val network = line.value(NETWORK)?.let { Network.read(File(it)) }
 
     // The refresh cache changes how fast the sums are built again, never what they come to, so
     // turning it off must leave every node count as it was.
-    val refreshCache = NO_REFRESH_CACHE !in args
-    val (evaluators, judge) = judgeOf(args, network, refreshCache)
+    val refreshCache = !line.has(NO_REFRESH_CACHE)
+    val (evaluators, judge) = judgeOf(line, network, refreshCache)
 
-    val delta = args.valueOf(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
+    val delta = line.int(DELTA) ?: Search.ASPIRATION_DELTA
     val options = switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch -> switch.change(options) }
 
     // A depth given instead of a node count turns the run round: every position is searched to
     // the same depth and what is measured is what that cost. It is the one way to ask what a
     // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
-    val depth = args.valueOf(DEPTH)?.toIntOrNull()?.let { Depth(it) } ?: Search.MAX_DEPTH
+    val depth = line.int(DEPTH)?.let { Depth(it) } ?: Search.MAX_DEPTH
 
     // Tables to probe, found in the directories named after the flag. See Tablebases.open.
-    val tablebases = args.valueOf(SYZYGY)?.let { Tablebases.open(it) }
+    val tablebases = line.value(SYZYGY)?.let { Tablebases.open(it) }
 
     val suite = Suite.of(File(path).readText())
     val table = TranspositionTable(hash)
@@ -209,11 +207,11 @@ fun main(args: Array<String>) {
 }
 
 /** The evaluators the words ask for, and how the first line of a run names them. */
-private fun judgeOf(args: Array<String>, network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
+private fun judgeOf(line: CommandLine, network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
     when {
         network != null -> Evaluators.of(network, refreshCache) to "a ${network.shape} network"
-        PESTO in args -> Evaluators.PESTO to "PestoEvaluator"
-        WRITTEN in args -> Evaluators.WRITTEN to "DefaultEvaluator"
+        line.has(PESTO) -> Evaluators.PESTO to "PestoEvaluator"
+        line.has(WRITTEN) -> Evaluators.WRITTEN to "DefaultEvaluator"
         !refreshCache ->
             Evaluators.of(Network.EMBEDDED, refreshCache = false) to "the ${Network.EMBEDDED.shape} network in the jar"
         else -> Evaluators.DEFAULT to "the ${Network.EMBEDDED.shape} network in the jar"

@@ -547,10 +547,11 @@ class Trainer(
 fun main(args: Array<String>) {
     Network.requireVectorApi()
 
-    val kingBuckets = args.firstOrNull { it.startsWith(KINGS) }?.removePrefix(KINGS)?.toIntOrNull() ?: 1
-    val outputBuckets = args.firstOrNull { it.startsWith(OUTPUTS) }?.removePrefix(OUTPUTS)?.toIntOrNull() ?: 1
-    val window = args.firstOrNull { it.startsWith(WINDOW) }?.removePrefix(WINDOW)?.toIntOrNull() ?: 0
-    val plain = args.filterNot { it.startsWith(KINGS) || it.startsWith(OUTPUTS) || it.startsWith(WINDOW) }
+    val line = CommandLine(args, prefixes = listOf(KINGS, OUTPUTS, WINDOW))
+    val kingBuckets = line.int(KINGS) ?: 1
+    val outputBuckets = line.int(OUTPUTS) ?: 1
+    val window = line.int(WINDOW) ?: 0
+    val plain = line.positional
 
     if (plain.size < 2) {
         println(
@@ -562,7 +563,7 @@ fun main(args: Array<String>) {
     val output = File(plain[1])
     val hidden = plain.getOrNull(2)?.toIntOrNull() ?: 128
     val epochs = plain.getOrNull(3)?.toIntOrNull() ?: 30
-    val threads = plain.getOrNull(4)?.toIntOrNull() ?: Runtime.getRuntime().availableProcessors() / 2
+    val threads = plain.getOrNull(4)?.toIntOrNull() ?: (Runtime.getRuntime().availableProcessors() / 2)
     val resultShare = plain.getOrNull(5)?.toFloatOrNull() ?: Trainer.RESULT_SHARE
 
     val started = System.nanoTime()
@@ -587,10 +588,35 @@ fun main(args: Array<String>) {
     if (window > 0)
         println("with %d blocks of %,d positions open at a time".format(Locale.ROOT, window, Trainer.BLOCK))
 
-    trainer.train(set, train, epochs, window) { epoch, error ->
-        val network = trainer.network()
-        output.outputStream().use { network.write(it) }
+    Teaching(trainer, set, train, output, resultShare, started).run(epochs, window)
 
+    trainer.close()
+    set.close()
+}
+
+/**
+ * One run of the trainer from the command line: [trainer] taught from the first [train] positions of [set], the rest
+ * held back to see how well it does on positions it has not met. After every pass the network is written to [output]
+ * and the pass reported, [started] being when the run began.
+ */
+private class Teaching(
+    private val trainer: Trainer,
+    private val set: TrainingSet,
+    private val train: Int,
+    private val output: File,
+    private val resultShare: Float,
+    private val started: Long,
+) {
+    fun run(epochs: Int, window: Int) {
+        trainer.train(set, train, epochs, window) { epoch, error ->
+            val network = trainer.network()
+            output.outputStream().use { network.write(it) }
+
+            report(epoch, error, network)
+        }
+    }
+
+    private fun report(epoch: Int, error: Double, network: Network) {
         println(
             "pass %d: error %.6f, held back %.6f, held back as written %.6f, %.0f s"
                 .format(
@@ -603,9 +629,6 @@ fun main(args: Array<String>) {
                 )
         )
     }
-
-    trainer.close()
-    set.close()
 }
 
 internal fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
