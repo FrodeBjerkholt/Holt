@@ -98,6 +98,13 @@ class ParallelSearch(
         searches.forEach { it.nearBest = on }
     }
 
+    /**
+     * Tells every thread's search how many lines to look for, between one search and the next. See [Search.multiPv].
+     */
+    fun findLines(count: Int) {
+        searches.forEach { it.multiPv = count }
+    }
+
     /** How many threads a search will actually run on, the asked for count having been brought into range. */
     val threads: Int
         get() = searches.size
@@ -208,7 +215,12 @@ class ParallelSearch(
             helpers.forEach { it.join() }
         }
 
-        return best(answers).copy(nodes = visited(), tablebaseHits = probed())
+        // Lines are the first thread's alone: another thread's answer is only the best of its own
+        // lines, and swapping in
+        // its first would leave the others standing under a move they were found without.
+        val answer = if (searches[0].multiPv > 1) answers[0] ?: best(answers) else best(answers)
+
+        return answer.copy(nodes = visited(), tablebaseHits = probed())
     }
 
     /**

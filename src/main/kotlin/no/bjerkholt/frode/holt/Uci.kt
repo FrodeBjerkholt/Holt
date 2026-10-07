@@ -292,6 +292,13 @@ class Uci(
     private var ponderOption = false
 
     /**
+     * How many lines the GUI wants to see, which is what `MultiPV` says. One is the search as it was: a single line,
+     * with no `multipv` in it. More is for analysis, where each of the best moves is searched for in turn and reported
+     * under its number; the move played is still the first line's, and no move is drawn among the near best.
+     */
+    private var multiPv = 1
+
+    /**
      * Held by the search that is pondering until the GUI says what came of it, `ponderhit` or `stop`. The protocol
      * does not let a pondering engine answer by itself, however soon the search has run out of depth or found a mate,
      * so the answer waits on this. Null when nothing is being pondered.
@@ -388,6 +395,7 @@ class Uci(
         )
         output("option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max $MAX_MOVE_OVERHEAD")
         output("option name Ponder type check default false")
+        output("option name MultiPV type spin default 1 min 1 max $MAX_MULTI_PV")
         output("uciok")
     }
 
@@ -473,6 +481,12 @@ class Uci(
                 search = null
             }
             "ponder" -> ponderOption = value.equals("true", ignoreCase = true)
+            "multipv" -> {
+                val lines = value.toIntOrNull() ?: return
+
+                stopSearch()
+                multiPv = lines.coerceIn(1, MAX_MULTI_PV)
+            }
             "moveoverhead" -> value.toLongOrNull()?.let { moveOverhead = it.coerceIn(0L, MAX_MOVE_OVERHEAD) }
             "randomizeuntilmove" -> {
                 val move = value.toIntOrNull() ?: return
@@ -681,7 +695,8 @@ class Uci(
         val searching = group()
 
         // Asked for the moves nearly as good as the best only while one of them may be played.
-        searching.findNearBest(varying())
+        searching.findNearBest(varying() && multiPv == 1)
+        searching.findLines(multiPv)
 
         // Cleared here rather than on the search's own thread, so that a stop arriving straight
         // after cannot be cleared by the very search it was meant to stop.
@@ -799,14 +814,22 @@ class Uci(
         val millis = (System.nanoTime() - started) / 1_000_000
         val nps = result.nodes * 1000 / millis.coerceAtLeast(1)
 
-        val info =
-            "info depth ${result.depth} score ${scoreOf(result.score)} " +
-                "nodes ${result.nodes} nps $nps time $millis" +
-                (if (tablebases == null) "" else " tbhits ${result.tablebaseHits}")
+        val lines = listOf(RootLine(result.bestMove, result.score)) + result.otherLines
 
-        val principalVariation = principalVariation(result.bestMove, result.depth)
+        // Each line is written under its number where more than one was asked for, the first of
+        // them too.
+        lines.forEachIndexed { index, line ->
+            val info =
+                "info depth ${result.depth}" +
+                    (if (multiPv > 1) " multipv ${index + 1}" else "") +
+                    " score ${scoreOf(line.score)} " +
+                    "nodes ${result.nodes} nps $nps time $millis" +
+                    (if (tablebases == null) "" else " tbhits ${result.tablebaseHits}")
 
-        output(if (principalVariation.isEmpty()) info else "$info pv $principalVariation")
+            val principalVariation = principalVariation(line.move, result.depth)
+
+            output(if (principalVariation.isEmpty()) info else "$info pv $principalVariation")
+        }
     }
 
     /** A mate is reported in moves rather than plies, and negative when the engine is the side being mated. */
@@ -881,6 +904,9 @@ class Uci(
         const val CHESS960_STANDARD = 518
         /** The most `RootMoveDelta` may be set to: ten pawns, which is any move at all in most positions. */
         const val MAX_ROOT_MOVE_DELTA = 1000
+
+        /** The most lines `MultiPV` may ask for, which is as many as a position has moves. */
+        const val MAX_MULTI_PV = MoveList.MAX_MOVES
 
         /** The most a GUI may ask to be held back from every move, in milliseconds. */
         const val MAX_MOVE_OVERHEAD = 5000L

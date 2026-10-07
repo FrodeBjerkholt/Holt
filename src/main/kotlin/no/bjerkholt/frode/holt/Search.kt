@@ -45,7 +45,15 @@ data class SearchResult(
      * it could not say for certain, which is what keeps a worse move from ever being chosen. See [Search.searchRoot].
      */
     val nearBest: List<Move> = emptyList(),
+    /**
+     * The second best root move and the ones after it, each with the score of its own search, where the search was
+     * asked for more than one line. The first line is [bestMove] and [score]. See [Search.multiPv].
+     */
+    val otherLines: List<RootLine> = emptyList(),
 )
+
+/** A root move and what a search that left out the better ones scored it. See [SearchResult.otherLines]. */
+data class RootLine(val move: Move, val score: Score)
 
 /**
  * Principal variation search, an alpha beta search that bets on the move ordering being right.
@@ -140,6 +148,12 @@ class Search(
      * See [SearchResult.nearBest] and [searchRoot].
      */
     var nearBest: Boolean = false,
+    /**
+     * How many lines to search for, the best move and the best of the rest in turn. One is the search as it has always
+     * been. It may be changed between searches. A search for several lines does not look for the near best moves,
+     * which the caller leaves off, and has no use for the tablebases' narrowing of the root. See [searchLines].
+     */
+    var multiPv: Int = 1,
     /** How far below the best a root move may score and still be nearly as good. See [NEAR_BEST_DELTA]. */
     private val nearBestDelta: Int = NEAR_BEST_DELTA,
     /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
@@ -391,6 +405,12 @@ class Search(
     private val allowedRootMoves = MoveList(MoveList.MAX_MOVES)
     private var allowedRootMoveCount = 0
 
+    /**
+     * The root moves the lines already found by the iteration under way have taken, which the next line leaves out.
+     */
+    private val excludedRootMoves = MoveList(MoveList.MAX_MOVES)
+    private var excludedRootMoveCount = 0
+
     /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
     private var rootTablebaseScore: Score = NO_TABLEBASE_SCORE
 
@@ -532,6 +552,7 @@ class Search(
         // where somebody else has already done it. See [threads].
         if (threads <= 1) table.newSearch()
 
+        excludedRootMoveCount = 0
         rankRoot()
 
         var best = SearchResult(Move.NONE, terminalOrEvaluated(), Depth.ZERO, 0)
@@ -566,7 +587,7 @@ class Search(
                 break
             }
 
-            val result = aspirate(depth, best.bestMove, best.score)
+            val result = if (multiPv > 1) searchLines(depth, best) else aspirate(depth, best.bestMove, best.score)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is
             // the honest answer, unless what it did look at is better. See [worthKeeping].
@@ -589,7 +610,9 @@ class Search(
 
             onIteration(reported(best))
 
-            if (stopped || result.score.isMate || onlyMove) break
+            // A mate on the first line leaves the other lines unsettled, and they are what was
+            // asked for.
+            if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
             if (spent(clockStarted, softLimit, steady, scoreSteady, depth, best.bestMove)) break
         }
 
@@ -613,7 +636,10 @@ class Search(
 
         val stability = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
         val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(scoreSteady) else 100
-        val effort = if (effortTiming && depth >= EFFORT_MIN_DEPTH) effortPercent(shareOf(bestMove)) else 100
+        // The shares are of the nodes of every line together, so they say nothing of the best move
+        // alone.
+        val effort =
+            if (effortTiming && multiPv == 1 && depth >= EFFORT_MIN_DEPTH) effortPercent(shareOf(bestMove)) else 100
 
         return (System.nanoTime() - started) / 1_000_000 >=
             softMillis * stability / 100 * scoreStability / 100 * effort / 100
@@ -756,6 +782,9 @@ class Search(
         probeLimit = tablebases?.largest ?: 0
 
         val probe = prober ?: return
+        // Narrowing the root to the best the tables allow would leave nothing to fill the other
+        // lines with.
+        if (multiPv > 1) return
         if (!position.castlingAbilities.isEmpty() || position.occupied.countOneBits() > probeLimit) return
         if (position.gameState.finished) return
 
@@ -810,6 +839,83 @@ class Search(
         for (i in 0 ..< allowedRootMoveCount) if (allowedRootMoves[i] == move) return true
         return false
     }
+
+    private fun excludedAtRoot(move: Move): Boolean {
+        for (i in 0 ..< excludedRootMoveCount) if (excludedRootMoves[i] == move) return true
+        return false
+    }
+
+    /**
+     * One iteration of a search for [multiPv] lines: the best move found as it always is, then the best of the moves
+     * that are left, and so on down. Each line is its own search of the root with the moves of the lines above it left
+     * out, inside a window guessed from what the same line scored the iteration before, as [aspirate] does for one.
+     *
+     * The lines come out in the order of their scores, the best as the answer and the rest in
+     * [SearchResult.otherLines]. See [ordered]. Where the search is stopped part of the way through, the lines that
+     * were not finished cannot be trusted and neither can the order they stand in, so the iteration is given up whole:
+     * the answer then holds nothing worth keeping, as [worthKeeping] reads it, and the iteration before stands. Only a
+     * search with nothing yet to fall back on keeps what it has.
+     */
+    private fun searchLines(depth: Depth, previous: SearchResult): SearchResult {
+        val wanted = minOf(multiPv, position.legalMoves.size)
+        if (wanted < 2) return aspirate(depth, previous.bestMove, previous.score)
+
+        excludedRootMoveCount = 0
+
+        var first: SearchResult? = null
+        val others = ArrayList<RootLine>(wanted - 1)
+
+        // Every line in the order it was searched, for [ordered] to put right once all of them are
+        // in.
+        val found = ArrayList<RootLine>(wanted)
+
+        for (line in 0 ..< wanted) {
+            val before =
+                if (line == 0) RootLine(previous.bestMove, previous.score) else previous.otherLines.getOrNull(line - 1)
+
+            // A line never searched has no score to centre a window on.
+            val result =
+                if (before == null || before.move == Move.NONE) searchRoot(depth, Move.NONE, -INFINITE, INFINITE)
+                else aspirate(depth, before.move, before.score)
+
+            if (stopped) {
+                excludedRootMoveCount = 0
+
+                if (previous.bestMove != Move.NONE) return SearchResult(previous.bestMove, -INFINITE, depth, nodes)
+
+                return (first ?: result).copy(otherLines = others, nodes = nodes)
+            }
+
+            if (result.bestMove == Move.NONE) break
+
+            if (first == null) first = result else others.add(RootLine(result.bestMove, result.score))
+            found.add(RootLine(result.bestMove, result.score))
+
+            excludedRootMoves[excludedRootMoveCount++] = result.bestMove
+        }
+
+        excludedRootMoveCount = 0
+
+        val lines = ordered(found)
+
+        return first!!.copy(
+            bestMove = lines[0].move,
+            score = lines[0].score,
+            otherLines = lines.drop(1),
+            nodes = nodes,
+        )
+    }
+
+    /**
+     * [lines] with the best score first, lines that scored the same left in the order they were searched.
+     *
+     * Each line is searched with the better ones left out, so the order they come in is the order they are expected to
+     * score in, but not a promise: a line is searched on its own window and to its own luck, and a move taken as the
+     * second best may come back scoring a little above the first. Reported in the order found, the line numbered one
+     * would then not be the best one, so the lines are put in the order of their scores, and the move found second may
+     * become the answer. Its score is the score of a full search of that move, as good a measure as the first's.
+     */
+    private fun ordered(lines: List<RootLine>): List<RootLine> = lines.sortedByDescending { it.score.cp }
 
     /**
      * Searches the root inside a window guessed from what the last iteration found, and widens it only where the guess
@@ -910,6 +1016,9 @@ class Search(
 
             // A root in the tables is searched only among the moves they allow. See [rankRoot].
             if (allowedRootMoveCount > 0 && !allowedAtRoot(move)) continue
+
+            // A move an earlier line of this iteration has already taken. See [searchLines].
+            if (excludedRootMoveCount > 0 && excludedAtRoot(move)) continue
 
             // A move the search never got to score is still better than no move at all, for an
             // iteration cut short before the first one came back.

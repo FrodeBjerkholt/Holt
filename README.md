@@ -143,7 +143,14 @@ which is how the engine's own strength gains have been measured.
 ### UCI protocol and tooling
 
 - `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`, `UCI_Chess960`,
-  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `MoveOverhead` and `Ponder` UCI options;
+  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `MoveOverhead`, `Ponder` and `MultiPV` UCI options;
+  `MultiPV` asks for that many lines, each reported as `info ... multipv N` with its own score and line: the best
+  move is searched for as ever, then the best of the moves left, and so on down, each line inside a window around
+  what it scored the iteration before, put in the order of their scores once all are in so that line one is the best,
+  with every thread of a group searching them and the first thread's answer
+  the one reported. Left at one the search and its reports are what they were, to the node. A search for several
+  lines plays the first line's move, draws nothing among the near best, and does not stop at a mate on the first
+  line, since the others are what was asked for;
   `EvalFile` names a network to play with in place of the one carried in the jar, and `RandomizeRootMoves`, on by
   default, plays a move within `RootMoveDelta` centipawns of the best rather than always the best until the game has
   passed move `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns
