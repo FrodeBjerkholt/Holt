@@ -414,6 +414,12 @@ class Search(
     @Volatile private var deadline = Long.MAX_VALUE
     @Volatile private var clockStarted = 0L
     @Volatile private var softLimit = Long.MAX_VALUE
+
+    /** The clock a [ponderHit] handed over, kept for a search that has not got as far as reading its own. */
+    @Volatile private var handed: HandedClock? = null
+
+    private class HandedClock(val started: Long, val softMillis: Long, val deadline: Long)
+
     private var stopped = false
 
     /**
@@ -461,10 +467,30 @@ class Search(
      */
     fun ponderHit(maxMillis: Long, softMillis: Long) {
         val now = System.nanoTime()
+        val deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
+        val clock = HandedClock(now, softMillis, deadline)
 
-        clockStarted = now
-        softLimit = softMillis
-        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
+        // Kept as well as used: the GUI sends `go ponder` and `ponderhit` close enough together
+        // that the one may
+        // arrive before the thread the search runs on has begun, and a search that sets its own
+        // clock as it begins
+        // would then throw this one away and ponder until it was stopped. See [search].
+        handed = clock
+        use(clock)
+    }
+
+    private fun use(clock: HandedClock) {
+        clockStarted = clock.started
+        softLimit = clock.softMillis
+        deadline = clock.deadline
+    }
+
+    /**
+     * Forgets a clock [ponderHit] handed over, so that the next search does not begin with it. Call it, as
+     * [clearStop], before the search is handed to the thread that will run it.
+     */
+    fun clearPonderHit() {
+        handed = null
     }
 
     /**
@@ -495,6 +521,11 @@ class Search(
         clockStarted = started
         softLimit = softMillis
         deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
+
+        // Read after the clock above is set, so that a ponderhit that came first is not lost and
+        // one that comes
+        // later sets it again itself.
+        handed?.let { use(it) }
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement

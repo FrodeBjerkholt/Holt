@@ -100,6 +100,25 @@ internal class UciPonderTest :
             took shouldBeLessThan 3_000L
         }
 
+        test("a ponderhit sent straight after the go is not lost to a search that has not begun") {
+            val engine = TestEngine().send(startpos)
+
+            repeat(20) {
+                synchronized(engine.lines) { engine.lines.clear() }
+
+                // No pause between the two, as a GUI sends them, so the ponderhit may be handled
+                // before the search
+                // thread has run at all.
+                engine.send("go ponder movetime 100", "ponderhit")
+
+                val answered = waitUntil(3_000) { engine.said("bestmove") }
+
+                if (!answered) engine.send("stop")
+
+                answered shouldEqual true
+            }
+        }
+
         test("a ponderhit with nothing being pondered is taken and ignored") {
             val engine = TestEngine().send(startpos, "ponderhit")
 

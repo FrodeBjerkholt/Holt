@@ -74,6 +74,62 @@ internal class PonderHitTest :
             ((System.nanoTime() - hit) / 1_000_000) shouldBeLessThan 3_000L
         }
 
+        test("a ponderhit that arrives before the search has begun is not lost") {
+            val search = Search(chess(kiwipete))
+            val finished = AtomicBoolean(false)
+
+            search.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+
+            val worker =
+                thread(isDaemon = true) {
+                    search.search(Search.MAX_DEPTH)
+                    finished.set(true)
+                }
+
+            worker.join(5_000)
+
+            finished.get() shouldEqual true
+        }
+
+        test("the same for a group, whose helpers begin on threads of their own") {
+            val group = ParallelSearch(chess(kiwipete), threads = 2)
+            val finished = AtomicBoolean(false)
+
+            group.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+
+            val worker =
+                thread(isDaemon = true) {
+                    group.search(Search.MAX_DEPTH)
+                    finished.set(true)
+                }
+
+            worker.join(5_000)
+
+            finished.get() shouldEqual true
+        }
+
+        test("a clock handed over and then cleared does not carry into the next search") {
+            val search = Search(chess(kiwipete))
+            val finished = AtomicBoolean(false)
+
+            search.ponderHit(maxMillis = 100, softMillis = Long.MAX_VALUE)
+            search.clearPonderHit()
+
+            val worker =
+                thread(isDaemon = true) {
+                    search.search(Search.MAX_DEPTH)
+                    finished.set(true)
+                }
+
+            Thread.sleep(700)
+            finished.get() shouldEqual false
+
+            search.stop()
+            worker.join(5_000)
+
+            finished.get() shouldEqual true
+        }
+
         test("the mark to aim at is handed over with the clock, and ends the search at the next iteration") {
             val search = Search(chess(kiwipete))
             val finished = AtomicBoolean(false)

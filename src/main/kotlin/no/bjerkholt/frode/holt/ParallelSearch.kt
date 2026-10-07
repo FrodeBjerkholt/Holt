@@ -132,7 +132,10 @@ class ParallelSearch(
 
     /** Clears a previous [stop] on every thread. As [Search.clearStop], call it before the search is handed over. */
     fun clearStop() {
-        searches.forEach { it.clearStop() }
+        searches.forEach {
+            it.clearStop()
+            it.clearPonderHit()
+        }
     }
 
     /**
