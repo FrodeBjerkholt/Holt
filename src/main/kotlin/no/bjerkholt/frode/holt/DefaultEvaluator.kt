@@ -337,17 +337,7 @@ class DefaultEvaluator(
         val enemyBeside = enemySide.kingSquare.let { it.kingMoves() or it.toBitboard() }
 
         if (mobility || kingSafety || threatsPlayed) {
-            // The rank in front of a king counts as its own. An attack arrives there first, and a
-            // king whose next rank is covered is in trouble before anything reaches the squares it
-            // stands among. Which way is forward is the side's own business, so it is asked.
-            val ownZone = ownBeside or ownSide.pawnsForward(ownBeside)
-            val enemyZone = enemyBeside or enemySide.pawnsForward(enemyBeside)
-
-            // Each side walked once. What its pieces can reach answers both questions, so the
-            // walk gathers this side's room to move and its pressure on the other side's king
-            // together rather than working the same attack squares out twice.
-            walk(ownSide, ownPressure, (ownSide.pieces or enemyPawnAttacks).inv(), enemyZone)
-            walk(enemySide, enemyPressure, (enemySide.pieces or ownPawnAttacks).inv(), ownZone)
+            walkBothSides(ownPawnAttacks, enemyPawnAttacks, ownBeside, enemyBeside)
         }
 
         if (mobility) {
@@ -360,67 +350,34 @@ class DefaultEvaluator(
             middlegame += kingDanger(enemySide, enemyBeside, ownPressure)
         }
 
+        // Each of the terms below hands back the middlegame and the endgame it came to, already
+        // signed for this side, and is added here.
         if (pawnsPlayed) {
-            val slot = passed()
+            val pawns = pawnTerms()
 
-            if (passedPlayed) {
-                // White's, like the tables, so it is turned the same way round.
-                middlegame += squares * pawnTable.middlegameAt(slot)
-                endgame += squares * pawnTable.endgameAt(slot)
-
-                // And then the half that the pawns cannot answer on their own. Where the kings are
-                // standing is no part of a pawn structure, so it is worked out here from the passed
-                // pawns the structure gave back rather than remembered alongside them.
-                endgame += squares * kingsAgainstPassed(pawnTable.whitePassedAt(slot), pawnTable.blackPassedAt(slot))
-            }
-
-            if (rookFilesPlayed) {
-                // Already this side's, being a difference, so it is not turned like the tables are.
-                val ownFiles = pawnTable.filesAt(slot, ownSide.color)
-                val enemyFiles = pawnTable.filesAt(slot, enemySide.color)
-
-                val mine = rookFiles(ownSide, ownFiles, enemyFiles)
-                val theirs = rookFiles(enemySide, enemyFiles, ownFiles)
-
-                middlegame += mine.middlegame - theirs.middlegame
-                endgame += mine.endgame - theirs.endgame
-            }
-
-            if (majorityPlayed) {
-                val mine = outsideMajority(enemySide, pawnTable.majoritiesAt(slot, ownSide.color))
-                val theirs = outsideMajority(ownSide, pawnTable.majoritiesAt(slot, enemySide.color))
-
-                middlegame += (mine - theirs) * majorityMiddlegame
-                endgame += (mine - theirs) * majorityEndgame
-            }
+            middlegame += pawns.middlegame
+            endgame += pawns.endgame
         }
 
         if (bishopPairPlayed) {
-            val mine = if (hasBishopPair(ownSide)) 1 else 0
-            val theirs = if (hasBishopPair(enemySide)) 1 else 0
+            val pair = bishopPairTerm()
 
-            middlegame += (mine - theirs) * bishopPairMiddlegame
-            endgame += (mine - theirs) * bishopPairEndgame
+            middlegame += pair.middlegame
+            endgame += pair.endgame
         }
 
         if (threatsPlayed) {
-            // Penalties, so what this side stands to lose is taken away and what the other side
-            // does is given back.
-            val mine = threatened(ownSide, enemySide, ownPressure, enemyPressure, ownPawnAttacks, enemyPawnAttacks)
-            val theirs = threatened(enemySide, ownSide, enemyPressure, ownPressure, enemyPawnAttacks, ownPawnAttacks)
+            val threats = threatTerm(ownPawnAttacks, enemyPawnAttacks)
 
-            middlegame -= mine.middlegame - theirs.middlegame
-            endgame -= mine.endgame - theirs.endgame
+            middlegame += threats.middlegame
+            endgame += threats.endgame
         }
 
         if (kingActivity) {
-            val pawns = ownSide.pawns or enemySide.pawns
+            val activity = kingActivityTerm(ownPawnAttacks, enemyPawnAttacks)
 
-            val mine = kingActivity(ownSide, enemyPawnAttacks, pawns)
-            val theirs = kingActivity(enemySide, ownPawnAttacks, pawns)
-
-            middlegame += mine.middlegame - theirs.middlegame
-            endgame += mine.endgame - theirs.endgame
+            middlegame += activity.middlegame
+            endgame += activity.endgame
         }
 
         // Promotions can put more material on the board than the opening had, so the blend has to
@@ -433,12 +390,103 @@ class DefaultEvaluator(
     }
 
     /**
-     * What this side's pieces can do, counted against what each usually can.
+     * Walks each side's pieces once, leaving what they found in [ownPressure] and [enemyPressure].
      *
-     * Squares held by its own pieces are not moves, and squares an enemy pawn covers are not moves worth having, so
-     * neither is counted. Sliders are looked at through the whole board, which means a rook behind its own rook is
-     * paid for what it can reach today rather than for what it would reach if the one in front moved.
+     * The rank in front of a king counts as its own. An attack arrives there first, and a king whose next rank is
+     * covered is in trouble before anything reaches the squares it stands among. Which way is forward is the side's
+     * own business, so it is asked. What a side's pieces can reach answers both questions, so the walk gathers this
+     * side's room to move and its pressure on the other side's king together rather than working the same attack
+     * squares out twice.
      */
+    private fun walkBothSides(
+        ownPawnAttacks: Bitboard,
+        enemyPawnAttacks: Bitboard,
+        ownBeside: Bitboard,
+        enemyBeside: Bitboard,
+    ) {
+        val ownZone = ownBeside or ownSide.pawnsForward(ownBeside)
+        val enemyZone = enemyBeside or enemySide.pawnsForward(enemyBeside)
+
+        walk(ownSide, ownPressure, (ownSide.pieces or enemyPawnAttacks).inv(), enemyZone)
+        walk(enemySide, enemyPressure, (enemySide.pieces or ownPawnAttacks).inv(), ownZone)
+    }
+
+    /**
+     * What the pawns are worth, in the three ways that read the pawn table: the structure and the kings' distance to
+     * the passed pawns, the rooks on the files the pawns leave open, and a majority on the wing away from the king.
+     *
+     * Any of the three alone is reason enough to work the slot out. What each does with what it finds is still asked
+     * separately, since a fit that silenced one of them should not leave the other paying for it.
+     */
+    private fun pawnTerms(): Phased {
+        val slot = passed()
+
+        var middlegame = 0
+        var endgame = 0
+
+        if (passedPlayed) {
+            // White's, like the tables, so it is turned the same way round.
+            middlegame += squares * pawnTable.middlegameAt(slot)
+            endgame += squares * pawnTable.endgameAt(slot)
+
+            // And then the half that the pawns cannot answer on their own. Where the kings are
+            // standing is no part of a pawn structure, so it is worked out here from the passed
+            // pawns the structure gave back rather than remembered alongside them.
+            endgame += squares * kingsAgainstPassed(pawnTable.whitePassedAt(slot), pawnTable.blackPassedAt(slot))
+        }
+
+        if (rookFilesPlayed) {
+            // Already this side's, being a difference, so it is not turned like the tables are.
+            val ownFiles = pawnTable.filesAt(slot, ownSide.color)
+            val enemyFiles = pawnTable.filesAt(slot, enemySide.color)
+
+            val mine = rookFiles(ownSide, ownFiles, enemyFiles)
+            val theirs = rookFiles(enemySide, enemyFiles, ownFiles)
+
+            middlegame += mine.middlegame - theirs.middlegame
+            endgame += mine.endgame - theirs.endgame
+        }
+
+        if (majorityPlayed) {
+            val mine = outsideMajority(enemySide, pawnTable.majoritiesAt(slot, ownSide.color))
+            val theirs = outsideMajority(ownSide, pawnTable.majoritiesAt(slot, enemySide.color))
+
+            middlegame += (mine - theirs) * majorityMiddlegame
+            endgame += (mine - theirs) * majorityEndgame
+        }
+
+        return Phased.of(middlegame, endgame)
+    }
+
+    /** What the bishop pair is worth to this side, less what it is worth to the other. */
+    private fun bishopPairTerm(): Phased {
+        val mine = if (hasBishopPair(ownSide)) 1 else 0
+        val theirs = if (hasBishopPair(enemySide)) 1 else 0
+
+        return Phased.of((mine - theirs) * bishopPairMiddlegame, (mine - theirs) * bishopPairEndgame)
+    }
+
+    /**
+     * What the pieces standing where they can be taken for less than they are worth cost the other side, less what
+     * they cost this one. They are penalties, so what this side stands to lose is taken away and what the other side
+     * does is given back.
+     */
+    private fun threatTerm(ownPawnAttacks: Bitboard, enemyPawnAttacks: Bitboard): Phased {
+        val mine = threatened(ownSide, enemySide, ownPressure, enemyPressure, ownPawnAttacks, enemyPawnAttacks)
+        val theirs = threatened(enemySide, ownSide, enemyPressure, ownPressure, enemyPawnAttacks, ownPawnAttacks)
+
+        return Phased.of(theirs.middlegame - mine.middlegame, theirs.endgame - mine.endgame)
+    }
+
+    /** What this side's king is doing, less what the other side's is. See [kingActivity]. */
+    private fun kingActivityTerm(ownPawnAttacks: Bitboard, enemyPawnAttacks: Bitboard): Phased {
+        val pawns = ownSide.pawns or enemySide.pawns
+
+        val mine = kingActivity(ownSide, enemyPawnAttacks, pawns)
+        val theirs = kingActivity(enemySide, ownPawnAttacks, pawns)
+
+        return Phased.of(mine.middlegame - theirs.middlegame, mine.endgame - theirs.endgame)
+    }
 
     /**
      * The slot holding what this position's pawns are worth, worked out first if it is not there yet.
@@ -686,6 +734,13 @@ class DefaultEvaluator(
         return score
     }
 
+    /**
+     * What this side's pieces can do, counted against what each usually can.
+     *
+     * Squares held by its own pieces are not moves, and squares an enemy pawn covers are not moves worth having, so
+     * neither is counted. Sliders are looked at through the whole board, which means a rook behind its own rook is
+     * paid for what it can reach today rather than for what it would reach if the one in front moved.
+     */
     private fun walk(side: Side, into: Pressure, area: Bitboard, zone: Bitboard) {
         val occupied = position.occupied
 
