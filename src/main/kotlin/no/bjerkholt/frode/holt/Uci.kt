@@ -113,11 +113,10 @@ class Uci(
     private var ownBook = false
 
     /**
-     * Whether the GUI is playing Chess960, which changes one thing on the wire: castling is written as the king onto
-     * its own rook, `e1h1`, since with the king and rooks anywhere on the back rank the king's two squares can name a
-     * plain step as well. Moves are read either way whatever this says; see [moveFor].
+     * Writes the moves, scores and `info` lines the GUI is sent. It is told about Chess960 by the `UCI_Chess960`
+     * option.
      */
-    private var chess960 = false
+    private val info = UciInfo(position, table)
 
     /**
      * Whether to play one of the moves the search found nearly as good as the best, drawn at random, and how far below
@@ -194,7 +193,7 @@ class Uci(
             UciOption.string("EvalFile", ::useNetwork),
             UciOption.check("OwnBook", false) { ownBook = it },
             UciOption.string("BookFile", ::useBook),
-            UciOption.check("UCI_Chess960", false) { chess960 = it },
+            UciOption.check("UCI_Chess960", false) { info.chess960 = it },
             UciOption.check("RandomizeRootMoves", true) { on ->
                 stopSearch()
                 randomizeRootMoves = on
@@ -644,9 +643,7 @@ class Uci(
         return written
     }
 
-    /** [move] as the GUI wants it written: castling as the king onto its rook when it is playing Chess960. */
-    private fun uci(move: Move): String =
-        if (chess960 && move.type == MoveType.CASTLING) "${move.from}${move.to}" else move.toString()
+    private fun uci(move: Move): String = info.notation(move)
 
     /** Whether a move may be drawn in the position as it stands: the option on, and the game not yet past the move. */
     private fun varying(): Boolean = randomizeRootMoves && position.fullMoveCount <= randomizeUntilMove
@@ -689,67 +686,8 @@ class Uci(
 
     private fun report(result: SearchResult, started: Long) {
         val millis = (System.nanoTime() - started) / 1_000_000
-        val nps = result.nodes * 1000 / millis.coerceAtLeast(1)
 
-        val lines = listOf(RootLine(result.bestMove, result.score)) + result.otherLines
-
-        // Each line is written under its number where more than one was asked for, the first of
-        // them too.
-        lines.forEachIndexed { index, line ->
-            val info =
-                "info depth ${result.depth}" +
-                    (if (multiPv > 1) " multipv ${index + 1}" else "") +
-                    " score ${scoreOf(line.score)} " +
-                    "nodes ${result.nodes} nps $nps time $millis" +
-                    (if (tablebases == null) "" else " tbhits ${result.tablebaseHits}")
-
-            val principalVariation = principalVariation(line.move, result.depth)
-
-            output(if (principalVariation.isEmpty()) info else "$info pv $principalVariation")
-        }
-    }
-
-    /** A mate is reported in moves rather than plies, and negative when the engine is the side being mated. */
-    private fun scoreOf(score: Score): String {
-        if (!score.isMate) return "cp $score"
-
-        val plies = score.matePlies
-
-        return "mate ${if (plies > 0) (plies + 1) / 2 else -((1 - plies) / 2)}"
-    }
-
-    /**
-     * The line the search expects to be played.
-     *
-     * Only the first move is the search's actual answer. The rest are read back out of the transposition table, which
-     * is not asked to keep them and may have given the slots away, so the walk stops at the first position the table
-     * has nothing for or that it answers with a move this position cannot play.
-     *
-     * It is cut off at [depth], since the table still holds what a deeper search of the same position found earlier,
-     * and a line longer than the iteration reporting it belongs to a score that iteration never saw.
-     *
-     * It runs from the searching thread between iterations, with the position back at the root, and puts every move it
-     * played back before returning.
-     */
-    private fun principalVariation(best: Move, depth: Depth): String {
-        val moves = StringBuilder()
-        val longest = depth.plies.coerceAtMost(MAX_PRINCIPAL_VARIATION)
-        var move = best
-        var played = 0
-
-        while (move != Move.NONE && played < longest && position.legalMoves.contains(move)) {
-            if (played > 0) moves.append(' ')
-            moves.append(uci(move))
-
-            position.make(move)
-            played++
-
-            move = table.probe(position.zobristKey).move
-        }
-
-        repeat(played) { position.unmake() }
-
-        return moves.toString()
+        info.lines(result, millis, multiPv, tablebases != null).forEach(::output)
     }
 
     companion object {
@@ -795,8 +733,6 @@ class Uci(
 
         /** What the protocol asks for when there is no move to make, because the game is already over. */
         const val NO_MOVE = "(none)"
-
-        private const val MAX_PRINCIPAL_VARIATION = 32
 
         private val WHITESPACE = Regex("\\s+")
 
