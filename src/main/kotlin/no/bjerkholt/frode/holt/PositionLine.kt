@@ -1,0 +1,150 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import java.nio.ByteBuffer
+
+/**
+ * A line of positions as [DataGen] writes it, `board side castling en-passant clock move | score | result`, and how it
+ * becomes a [TrainingSet] record.
+ *
+ * Every line is read from the bytes it came in, without being made into a string, since billions of them are read and
+ * the reading is most of what it costs to make the records. The functions here are small so that each can be read on
+ * its own; none of them allocates.
+ */
+internal object PositionLine {
+
+    /** The longest line kept; anything past it is cut off. */
+    const val MAX_LINE = 256
+
+    private const val MAX_SCORE = 32_000
+
+    private const val BAR = '|'.code.toByte()
+
+    private const val SPACE = ' '.code.toByte()
+
+    /**
+     * Whether a line that did not end in a new line is all there: both bars, and the three characters of the result
+     * after the second. One that is not is a line caught half written.
+     */
+    fun isWhole(line: ByteArray, length: Int): Boolean {
+        var bars = 0
+        var second = 0
+
+        for (i in 0 ..< length) {
+            if (line[i] == BAR && ++bars == 2) second = i
+        }
+
+        return bars == 2 && length >= second + 5
+    }
+
+    /**
+     * Reads one [line], which ends in a nought, and writes its record at [into]'s place.
+     *
+     * The record has everything as the side to move sees it, so the score and the point are turned round for black.
+     */
+    fun parse(line: ByteArray, into: ByteBuffer) {
+        // The side to move stands after the board, and decides how the board is to be seen.
+        val boardEnd = indexOf(line, SPACE, from = 0)
+        val white = line[boardEnd + 1] == 'w'.code.toByte()
+
+        writeBoard(line, boardEnd, white, into)
+
+        // Two bars: the score is after the first and the result after the second.
+        val scoreStart = afterBar(line, boardEnd)
+        val score = scoreFrom(line, scoreStart)
+        val point = pointFrom(line, afterBar(line, scoreStart))
+
+        into.putShort((if (white) score else -score).coerceIn(-MAX_SCORE, MAX_SCORE).toShort())
+        into.put((if (white) point else 2 - point).toByte())
+        into.put((if (white) 1 else 0).toByte())
+    }
+
+    /**
+     * Writes the squares that are stood on, a bit each, and what stands on them, four bits each in two words, for the
+     * board that fills the first [end] bytes of [line].
+     */
+    private fun writeBoard(line: ByteArray, end: Int, white: Boolean, into: ByteBuffer) {
+        var squares = 0L
+        var low = 0L
+        var high = 0L
+        var count = 0
+        var square = 56
+
+        for (i in 0 ..< end) {
+            val char = line[i].toInt().toChar()
+
+            when {
+                char == '/' -> square -= 16
+                char.isDigit() -> square += char - '0'
+                else -> {
+                    val piece = Piece.fromLetter(char)
+                    val feature =
+                        if (white) Network.whiteFeature(piece, Square(square))
+                        else Network.blackFeature(piece, Square(square))
+
+                    require(count < TrainingSet.MAX_PIECES) { "more than ${TrainingSet.MAX_PIECES} pieces on a board" }
+
+                    // What stands there is the switch without its square, which the bit says.
+                    val kind = (feature ushr 6).toLong()
+
+                    if (count < 16) low = low or (kind shl (count shl 2))
+                    else high = high or (kind shl ((count - 16) shl 2))
+
+                    squares = squares or (1L shl (square xor 56))
+                    count++
+                    square++
+                }
+            }
+        }
+
+        into.putLong(squares)
+        into.putLong(low)
+        into.putLong(high)
+    }
+
+    /** The place of the first [byte] of [line] from [from] on. */
+    private fun indexOf(line: ByteArray, byte: Byte, from: Int): Int {
+        var at = from
+
+        while (line[at] != byte) at++
+
+        return at
+    }
+
+    /** Where the number after the next bar begins: past the bar and the space that follows it. */
+    private fun afterBar(line: ByteArray, from: Int): Int = indexOf(line, BAR, from) + 2
+
+    /** The score that begins at [from], in centipawns for white, with its sign if it has one. */
+    private fun scoreFrom(line: ByteArray, from: Int): Int {
+        var at = from
+
+        val negative = line[at] == '-'.code.toByte()
+        if (negative) at++
+
+        var score = 0
+        while (line[at] in '0'.code.toByte()..'9'.code.toByte()) score = score * 10 + (line[at++] - '0'.code.toByte())
+
+        return if (negative) -score else score
+    }
+
+    /** Twice the point white took, from the result that begins at [from]: `1.0`, `0.5` or `0.0`. */
+    private fun pointFrom(line: ByteArray, from: Int): Int =
+        if (line[from] == '1'.code.toByte()) 2 else if (line[from + 2] == '5'.code.toByte()) 1 else 0
+}
