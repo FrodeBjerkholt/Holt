@@ -16,11 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunSuite")
-
 package no.bjerkholt.frode.holt
 
-import java.io.File
 import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
@@ -286,7 +283,8 @@ class Suite(val records: List<EPD>) {
      * suite takes long enough that a caller will want to watch.
      *
      * Each position is given its own search and an emptied table. Sharing either would let one position be answered
-     * partly out of what the one before it left behind, which is not what the record is asking.
+     * partly out of what the one before it left behind, which is not what the record is asking. The search techniques
+     * are [options], which leave the engine's own where nothing is changed.
      */
     fun run(
         millisPerPosition: Long = DEFAULT_MILLIS,
@@ -294,52 +292,13 @@ class Suite(val records: List<EPD>) {
         nodes: Long = Long.MAX_VALUE,
         table: TranspositionTable = TranspositionTable(),
         evaluators: Evaluators = Evaluators.DEFAULT,
-        singular: Boolean = true,
-        multiCut: Boolean = true,
-        singularMargin: Int = Search.SINGULAR_MARGIN,
-        singularDepthDivisor: Int = Search.SINGULAR_DEPTH_DIVISOR,
-        probCut: Boolean = false,
-        probCutMargin: Int = Search.PROB_CUT_MARGIN,
-        aspiration: Boolean = true,
-        aspirationDelta: Int = Search.ASPIRATION_DELTA,
-        /** Whether the search is to score the root moves nearly as good as the best exactly. See [Search.nearBest]. */
-        nearBest: Boolean = false,
+        options: SearchOptions = SearchOptions(),
         threads: Int = 1,
         tablebases: Tablebases? = null,
-        checkExtension: Boolean = true,
-        reverseFutility: Boolean = true,
-        lateMovePruning: Boolean = true,
-        futilityPruning: Boolean = true,
-        continuationHistory: Boolean = true,
-        historyReductions: Boolean = true,
-        linearHistory: Boolean = true,
-        captureHistory: Boolean = true,
-        captureCutoffMalus: Boolean = true,
-        seePruning: Boolean = true,
-        trackImproving: Boolean = true,
-        improvingReductions: Boolean = true,
-        quiescenceTable: Boolean = true,
-        correctionHistory: Boolean = true,
-        tableEval: Boolean = true,
-        tableScoreEval: Boolean = true,
-        nonPawnCorrection: Boolean = true,
-        continuationCorrection: Boolean = true,
-        doubleExtension: Boolean = true,
-        negativeExtension: Boolean = false,
-        mergedEndings: Boolean = true,
-        stagedPicker: Boolean = true,
-        twofoldDraws: Boolean = true,
-        nodeKindReductions: Boolean = true,
-        captureReductions: Boolean = true,
-        killerReductions: Boolean = true,
-        deeperResearch: Boolean = true,
-        iterativeReductions: Boolean = true,
-        effortTiming: Boolean = true,
-        scoreStabilityTiming: Boolean = true,
-        partialIterations: Boolean = true,
-        oneMoveShortcut: Boolean = true,
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
+        val searching =
+            PositionSearch(millisPerPosition, depth, nodes, table, evaluators, options, threads, tablebases)
         val entries = mutableListOf<SuiteEntry>()
         var skipped = 0
 
@@ -347,120 +306,62 @@ class Suite(val records: List<EPD>) {
             val position = DefaultChess()
             position.load(record)
 
-            val wanted = movesFor(record, EPD.BEST_MOVE, position)
-            val avoided = movesFor(record, EPD.AVOID_MOVE, position)
-            val scores = scoresFor(record, position)
+            val question = Question.of(record, position)
 
-            if (wanted.isEmpty() && avoided.isEmpty() && scores.isEmpty()) {
+            if (question == null) {
                 skipped++
                 continue
             }
 
             table.clear()
 
-            val available = scores.values.maxOrNull() ?: 0
-
-            // Where the moves are scored, having answered the position means having found a move
-            // worth as much as any of them, which is not always the one written as the best: two
-            // of the Strategic Test Suite's positions name a pair of moves worth ten apiece.
-            fun solves(move: Move): Boolean =
-                when {
-                    scores.isNotEmpty() -> (scores[move] ?: 0) == available
-                    wanted.isEmpty() -> move !in avoided
-                    else -> move in wanted
-                }
-
-            // When the answer arrived and was never let go of again, in nodes. An iteration playing
-            // anything else starts the count over.
-            var solvedSince = 0L
-
-            val started = System.nanoTime()
-            val result =
-                ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
-                        Search(
-                            board,
-                            evaluators,
-                            table,
-                            singular = singular,
-                            multiCut = multiCut,
-                            singularMargin = singularMargin,
-                            singularDepthDivisor = singularDepthDivisor,
-                            probCut = probCut,
-                            probCutMargin = probCutMargin,
-                            aspiration = aspiration,
-                            aspirationDelta = aspirationDelta,
-                            nearBest = nearBest,
-                            thread = index,
-                            threads = threads,
-                            tablebases = tablebases,
-                            checkExtension = checkExtension,
-                            reverseFutility = reverseFutility,
-                            lateMovePruning = lateMovePruning,
-                            futilityPruning = futilityPruning,
-                            continuationHistory = continuationHistory,
-                            historyReductions = historyReductions,
-                            linearHistory = linearHistory,
-                            captureHistory = captureHistory,
-                            captureCutoffMalus = captureCutoffMalus,
-                            seePruning = seePruning,
-                            trackImproving = trackImproving,
-                            improvingReductions = improvingReductions,
-                            quiescenceTable = quiescenceTable,
-                            correctionHistory = correctionHistory,
-                            tableEval = tableEval,
-                            tableScoreEval = tableScoreEval,
-                            doubleExtension = doubleExtension,
-                            negativeExtension = negativeExtension,
-                            nonPawnCorrection = nonPawnCorrection,
-                            mergedEndings = mergedEndings,
-                            continuationCorrection = continuationCorrection,
-                            stagedPicker = stagedPicker,
-                            twofoldDraws = twofoldDraws,
-                            nodeKindReductions = nodeKindReductions,
-                            captureReductions = captureReductions,
-                            killerReductions = killerReductions,
-                            deeperResearch = deeperResearch,
-                            iterativeReductions = iterativeReductions,
-                            effortTiming = effortTiming,
-                            scoreStabilityTiming = scoreStabilityTiming,
-                            partialIterations = partialIterations,
-                            oneMoveShortcut = oneMoveShortcut,
-                        )
-                    }
-                    .search(depth, nodes, millisPerPosition) { iteration ->
-                        if (!solves(iteration.bestMove)) solvedSince = 0L
-                        else if (solvedSince == 0L) solvedSince = iteration.nodes.coerceAtLeast(1)
-                    }
-            val elapsed = (System.nanoTime() - started) / 1_000_000
-
-            val points = scores[result.bestMove] ?: 0
-            val solved = solves(result.bestMove)
-
-            // A group of threads can answer with a move its own first thread never reported, which
-            // was then found by the end at the latest.
-            val solvedAtNodes =
-                if (!solved) 0L else if (solvedSince > 0) solvedSince else result.nodes.coerceAtLeast(1)
-
-            val entry =
-                SuiteEntry(
-                    id = record.operand(EPD.ID) ?: "",
-                    wanted = written(record),
-                    played = result.bestMove,
-                    solved = solved,
-                    depth = result.depth,
-                    nodes = result.nodes,
-                    millis = elapsed,
-                    points = points,
-                    available = available,
-                    tablebaseHits = result.tablebaseHits,
-                    solvedAtNodes = solvedAtNodes,
-                )
+            val entry = entryFor(record, position, question, searching)
 
             entries.add(entry)
             onEntry(entry)
         }
 
         return SuiteResult(entries, skipped, millisPerPosition, nodes, threads)
+    }
+
+    /** Searches [position] and sets what the search answered against what [record] asked, which is [question]. */
+    private fun entryFor(
+        record: EPD,
+        position: DefaultChess,
+        question: Question,
+        searching: PositionSearch,
+    ): SuiteEntry {
+        // When the answer arrived and was never let go of again, in nodes. An iteration playing
+        // anything else starts the count over.
+        var solvedSince = 0L
+
+        val started = System.nanoTime()
+        val result =
+            searching.search(position) { iteration ->
+                if (!question.solves(iteration.bestMove)) solvedSince = 0L
+                else if (solvedSince == 0L) solvedSince = iteration.nodes.coerceAtLeast(1)
+            }
+        val elapsed = (System.nanoTime() - started) / 1_000_000
+
+        val solved = question.solves(result.bestMove)
+
+        // A group of threads can answer with a move its own first thread never reported, which
+        // was then found by the end at the latest.
+        val solvedAtNodes = if (!solved) 0L else if (solvedSince > 0) solvedSince else result.nodes.coerceAtLeast(1)
+
+        return SuiteEntry(
+            id = record.operand(EPD.ID) ?: "",
+            wanted = written(record),
+            played = result.bestMove,
+            solved = solved,
+            depth = result.depth,
+            nodes = result.nodes,
+            millis = elapsed,
+            points = question.pointsFor(result.bestMove),
+            available = question.available,
+            tablebaseHits = result.tablebaseHits,
+            solvedAtNodes = solvedAtNodes,
+        )
     }
 
     companion object {
@@ -531,6 +432,50 @@ class Suite(val records: List<EPD>) {
 
             return "$opcode ${record.operands(opcode).joinToString(" ")}"
         }
+    }
+}
+
+/**
+ * What a record asks of the search: the moves it wants found, the moves it wants kept away from, and what each move is
+ * worth where the record scores its moves.
+ */
+private class Question(val wanted: List<Move>, val avoided: List<Move>, val scores: Map<Move, Int>) {
+
+    /** The most the record had to give, or zero on a record that does not score its moves at all. */
+    val available: Int = scores.values.maxOrNull() ?: 0
+
+    /**
+     * Whether [move] answers the record.
+     *
+     * Where the moves are scored, having answered the position means having found a move worth as much as any of them,
+     * which is not always the one written as the best: two of the Strategic Test Suite's positions name a pair of
+     * moves worth ten apiece.
+     */
+    fun solves(move: Move): Boolean =
+        when {
+            scores.isNotEmpty() -> pointsFor(move) == available
+            wanted.isEmpty() -> move !in avoided
+            else -> move in wanted
+        }
+
+    /** What [move] scores, which is nothing for a move the record does not name or does not score. */
+    fun pointsFor(move: Move): Int = scores[move] ?: 0
+
+    companion object {
+        /**
+         * What [record] asks of the search in [position], or null for a record that names neither a move to find nor a
+         * move to avoid, which is not a test and is left out of the count.
+         */
+        fun of(record: EPD, position: Position): Question? {
+            val question =
+                Question(
+                    movesFor(record, EPD.BEST_MOVE, position),
+                    movesFor(record, EPD.AVOID_MOVE, position),
+                    scoresFor(record, position),
+                )
+
+            return question.takeUnless { it.wanted.isEmpty() && it.avoided.isEmpty() && it.scores.isEmpty() }
+        }
 
         /**
          * What each move named by [EPD.SCORED_MOVES] is worth, resolved against the position it is named for.
@@ -590,326 +535,23 @@ class Suite(val records: List<EPD>) {
 }
 
 /**
- * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
- * engine's and not the machine's.
- *
- * The first argument is the file to read, the second how many nodes each position may have, the third how many
- * megabytes of table to give it and the fourth how many threads to search on. Left out, they run ERET the way it is
- * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Three words may appear anywhere among
- * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
- * against, `written` judges positions with the evaluation that was written down by hand rather than with the network
- * in the jar, and `wide` gives every iteration the widest window there is, which is what the aspiration window is
- * worth measuring against. `nearbest` scouts every root move after the first a tenth of a pawn below the best, so that
- * the moves nearly as good as it are scored exactly, as the engine does when it is asked to vary its play; the suite
- * still answers with the best move, so the word measures only what the finding costs.
- *
- * `net=FILE` judges positions with the network in that file instead of the one carried in the jar. `syzygy=PATH`
- * probes the Syzygy tables found in that directory, or in several, separated as the platform separates paths.
- * `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `nolmp`
- * turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking what was
- * played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however much they
- * give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces the same,
- * `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that repeats a
- * position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without what the
- * search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main search
- * alone, and `nokindred` reduces a late move the same whether the node it is played from is expected to be cut off, is
- * on the principal variation, or is neither, `nocapred` never reduces a capture, `nokillred` reduces a killer like any
- * other quiet move, and `nodeeper` never searches a reduced move that beat alpha deeper than asked.
- *
- * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
- * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
- * reproducible.
+ * How every position of a run is searched, which is the same for all of them: the budget and what searches with it.
  */
-fun main(args: Array<String>) {
-    Network.requireVectorApi()
+private class PositionSearch(
+    private val millis: Long,
+    private val depth: Depth,
+    private val nodes: Long,
+    private val table: TranspositionTable,
+    private val evaluators: Evaluators,
+    private val options: SearchOptions,
+    private val threads: Int,
+    private val tablebases: Tablebases?,
+) {
 
-    val words =
-        setOf(
-            PESTO,
-            WRITTEN,
-            WIDE,
-            NEAR_BEST,
-            NO_CHECK_EXTENSION,
-            NO_REVERSE_FUTILITY,
-            NO_LATE_MOVE_PRUNING,
-            NO_FUTILITY_PRUNING,
-            NO_CONTINUATION,
-            NO_HISTORY_REDUCTIONS,
-            NO_LINEAR_HISTORY,
-            NO_CAPTURE_HISTORY,
-            NO_CAPTURE_CUTOFF_MALUS,
-            NO_SEE_PRUNING,
-            NO_IMPROVING,
-            NO_DOUBLE_EXTENSION,
-            NEGATIVE_EXTENSION,
-            NO_IMPROVING_REDUCTIONS,
-            NO_QUIESCENCE_TABLE,
-            NO_CORRECTION_HISTORY,
-            NO_TABLE_EVAL,
-            NO_MERGED_ENDINGS,
-            NO_TABLE_SCORE_EVAL,
-            NO_NON_PAWN_CORRECTION,
-            NO_CONTINUATION_CORRECTION,
-            NO_STAGED_PICKER,
-            NO_TWOFOLD_DRAWS,
-            NO_NODE_KIND_REDUCTIONS,
-            NO_CAPTURE_REDUCTIONS,
-            NO_KILLER_REDUCTIONS,
-            NO_DEEPER_RESEARCH,
-            NO_ITERATIVE_REDUCTIONS,
-            NO_EFFORT_TIMING,
-            NO_SCORE_STABILITY,
-            NO_PARTIAL_ITERATIONS,
-            NO_ONE_MOVE_SHORTCUT,
-            NO_REFRESH_CACHE,
-        )
-    val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
-
-    val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
-    val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
-    val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
-    val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
-    // A network named after the flag judges the positions in place of the evaluation that was
-    // written down.
-    val network = args.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
-
-    // The refresh cache changes how fast the sums are built again, never what they come to, so
-    // turning it off must
-    // leave every node count as it was.
-    val refreshCache = !args.contains(NO_REFRESH_CACHE)
-    val evaluators =
-        when {
-            network != null -> Evaluators.of(network, refreshCache)
-            args.contains(PESTO) -> Evaluators.PESTO
-            args.contains(WRITTEN) -> Evaluators.WRITTEN
-            !refreshCache -> Evaluators.of(Network.EMBEDDED, refreshCache = false)
-            else -> Evaluators.DEFAULT
-        }
-
-    val judge =
-        when {
-            network != null -> "a ${network.shape} network"
-            args.contains(PESTO) -> "PestoEvaluator"
-            args.contains(WRITTEN) -> "DefaultEvaluator"
-            else -> "the ${Network.EMBEDDED.shape} network in the jar"
-        }
-    val aspiration = !args.contains(WIDE)
-    val nearBest = args.contains(NEAR_BEST)
-    val delta =
-        args.firstOrNull { it.startsWith(DELTA) }?.removePrefix(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
-
-    // A depth given instead of a node count turns the run round: every position is searched to
-    // the same depth and what is measured is what that cost. It is the one way to ask what a
-    // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
-    val depth =
-        args.firstOrNull { it.startsWith(DEPTH) }?.removePrefix(DEPTH)?.toIntOrNull()?.let { Depth(it) }
-            ?: Search.MAX_DEPTH
-
-    // Tables to probe, found in the directories named after the flag. See Tablebases.open.
-    val tablebases = args.firstOrNull { it.startsWith(SYZYGY) }?.removePrefix(SYZYGY)?.let { Tablebases.open(it) }
-
-    val suite = Suite.of(File(path).readText())
-    val table = TranspositionTable(hash)
-
-    println(
-        "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
-            "${if (aspiration) "aspiration window of $delta" else "widest window"}"
-    )
-    tablebases?.let { println("probing $it") }
-    if (args.contains(NEAR_BEST)) println("root moves nearly as good as the best scored exactly")
-    if (args.contains(NO_CHECK_EXTENSION)) println("checks not extended")
-    if (args.contains(NO_REVERSE_FUTILITY)) println("no reverse futility pruning")
-    if (args.contains(NO_LATE_MOVE_PRUNING)) println("no late move pruning")
-    if (args.contains(NO_FUTILITY_PRUNING)) println("no futility pruning")
-    if (args.contains(NO_CONTINUATION)) println("no continuation history")
-    if (args.contains(NO_HISTORY_REDUCTIONS)) println("reductions without history")
-    if (args.contains(NO_LINEAR_HISTORY)) println("history moved by the square of the depth")
-    if (args.contains(NO_CAPTURE_HISTORY)) println("captures ordered by what they take alone")
-    if (args.contains(NO_CAPTURE_CUTOFF_MALUS)) println("quiet moves not held against after a capture cuts off")
-    if (args.contains(NO_DOUBLE_EXTENSION)) println("a move standing alone extended one ply at most")
-    if (args.contains(NEGATIVE_EXTENSION)) println("the table's move searched shallower where it does not stand alone")
-    if (args.contains(NO_SEE_PRUNING)) println("no SEE pruning")
-    if (args.contains(NO_IMPROVING)) println("pruning and reductions blind to improving")
-    if (args.contains(NO_IMPROVING_REDUCTIONS)) println("reductions blind to improving")
-    if (args.contains(NO_QUIESCENCE_TABLE)) println("no table in the quiescence search")
-    if (args.contains(NO_CORRECTION_HISTORY)) println("the evaluation taken as it comes")
-    if (args.contains(NO_MERGED_ENDINGS)) println("the game's end and the repetition asked apart")
-    if (args.contains(NO_TABLE_EVAL)) println("the evaluation worked out afresh at every node")
-    if (!refreshCache) println("a king's new bucket summed from nothing")
-    if (args.contains(NO_TABLE_SCORE_EVAL)) println("the pruning judging by the evaluation alone")
-    if (args.contains(NO_NON_PAWN_CORRECTION)) println("no correction by the pieces besides the pawns")
-    if (args.contains(NO_CONTINUATION_CORRECTION)) println("no correction by the move just played")
-    if (args.contains(NO_STAGED_PICKER)) println("every move generated before the first is tried")
-    if (args.contains(NO_TWOFOLD_DRAWS)) println("a repetition is a draw only the third time")
-    if (args.contains(NO_NODE_KIND_REDUCTIONS)) println("reductions blind to the kind of node")
-    if (args.contains(NO_CAPTURE_REDUCTIONS)) println("captures never reduced")
-    if (args.contains(NO_KILLER_REDUCTIONS)) println("killers reduced like any quiet move")
-    if (args.contains(NO_DEEPER_RESEARCH)) println("no deeper re-search")
-    if (args.contains(NO_ITERATIVE_REDUCTIONS)) println("no internal iterative reductions")
-    if (args.contains(NO_EFFORT_TIMING)) println("the clock blind to the best move's share of the work")
-    if (args.contains(NO_SCORE_STABILITY)) println("the clock blind to the score holding still")
-    if (args.contains(NO_PARTIAL_ITERATIONS)) println("an interrupted iteration thrown away whole")
-    if (args.contains(NO_ONE_MOVE_SHORTCUT)) println("one legal move searched like any position")
-    println()
-
-    // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
-    val result =
-        suite.run(
-            millisPerPosition = Long.MAX_VALUE,
-            depth = depth,
-            nodes = nodes,
-            table = table,
-            evaluators = evaluators,
-            aspiration = aspiration,
-            aspirationDelta = delta,
-            nearBest = nearBest,
-            threads = threads,
-            tablebases = tablebases,
-            checkExtension = !args.contains(NO_CHECK_EXTENSION),
-            reverseFutility = !args.contains(NO_REVERSE_FUTILITY),
-            lateMovePruning = !args.contains(NO_LATE_MOVE_PRUNING),
-            futilityPruning = !args.contains(NO_FUTILITY_PRUNING),
-            continuationHistory = !args.contains(NO_CONTINUATION),
-            historyReductions = !args.contains(NO_HISTORY_REDUCTIONS),
-            linearHistory = !args.contains(NO_LINEAR_HISTORY),
-            doubleExtension = !args.contains(NO_DOUBLE_EXTENSION),
-            negativeExtension = args.contains(NEGATIVE_EXTENSION),
-            captureHistory = !args.contains(NO_CAPTURE_HISTORY),
-            captureCutoffMalus = !args.contains(NO_CAPTURE_CUTOFF_MALUS),
-            seePruning = !args.contains(NO_SEE_PRUNING),
-            trackImproving = !args.contains(NO_IMPROVING),
-            improvingReductions = !args.contains(NO_IMPROVING_REDUCTIONS),
-            quiescenceTable = !args.contains(NO_QUIESCENCE_TABLE),
-            mergedEndings = !args.contains(NO_MERGED_ENDINGS),
-            correctionHistory = !args.contains(NO_CORRECTION_HISTORY),
-            tableEval = !args.contains(NO_TABLE_EVAL),
-            tableScoreEval = !args.contains(NO_TABLE_SCORE_EVAL),
-            nonPawnCorrection = !args.contains(NO_NON_PAWN_CORRECTION),
-            continuationCorrection = !args.contains(NO_CONTINUATION_CORRECTION),
-            stagedPicker = !args.contains(NO_STAGED_PICKER),
-            twofoldDraws = !args.contains(NO_TWOFOLD_DRAWS),
-            nodeKindReductions = !args.contains(NO_NODE_KIND_REDUCTIONS),
-            captureReductions = !args.contains(NO_CAPTURE_REDUCTIONS),
-            killerReductions = !args.contains(NO_KILLER_REDUCTIONS),
-            deeperResearch = !args.contains(NO_DEEPER_RESEARCH),
-            iterativeReductions = !args.contains(NO_ITERATIVE_REDUCTIONS),
-            effortTiming = !args.contains(NO_EFFORT_TIMING),
-            scoreStabilityTiming = !args.contains(NO_SCORE_STABILITY),
-            partialIterations = !args.contains(NO_PARTIAL_ITERATIONS),
-            oneMoveShortcut = !args.contains(NO_ONE_MOVE_SHORTCUT),
-        ) {
-            println(it)
-        }
-
-    // Where the records are grouped by the idea they test, how each group went is the half of the
-    // answer a single rate cannot give.
-    val themes = result.themes()
-
-    if (themes.size > 1 && themes.size < result.total) {
-        println()
-        themes.forEach { println(it) }
-    }
-
-    println()
-    println(result.summary())
-
-    if (tablebases != null) {
-        println("${result.entries.sumOf { it.tablebaseHits }} positions looked up in $tablebases")
-        tablebases.close()
-    }
-
-    // Said plainly and once, with what it rests on, rather than printed as though it were a
-    // measurement of anything. See SuiteResult.rating.
-    if (result.scored) {
-        println(
-            "the STS-Rating regression reads that as ${"%.0f".format(Locale.ROOT, result.rating())} Elo, " +
-                "though it was fitted against a clock rather than a node budget and does not transfer to one"
-        )
-    }
+    /** Searches [position] within the budget, handing each finished iteration to [onIteration]. */
+    fun search(position: DefaultChess, onIteration: (SearchResult) -> Unit): SearchResult =
+        ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
+                options.searchOn(board, evaluators, table, index, threads, tablebases)
+            }
+            .search(depth, nodes, millis, onIteration = onIteration)
 }
-
-private const val PESTO = "pesto"
-
-private const val WRITTEN = "written"
-
-private const val WIDE = "wide"
-
-private const val NEAR_BEST = "nearbest"
-
-private const val DELTA = "delta="
-
-private const val DEPTH = "depth="
-
-private const val SYZYGY = "syzygy="
-
-private const val NETWORK = "net="
-
-/** The words that carry a value after them, which are no part of the positional arguments. */
-private val PREFIXES = listOf(DELTA, DEPTH, SYZYGY, NETWORK)
-
-private const val NO_CHECK_EXTENSION = "nocheckext"
-
-private const val NO_REVERSE_FUTILITY = "norfp"
-
-private const val NO_LATE_MOVE_PRUNING = "nolmp"
-
-private const val NO_FUTILITY_PRUNING = "nofp"
-
-private const val NO_CONTINUATION = "nocont"
-
-private const val NO_HISTORY_REDUCTIONS = "nohistred"
-
-private const val NO_LINEAR_HISTORY = "nolinhist"
-
-private const val NO_CAPTURE_HISTORY = "nocapthist"
-
-private const val NO_CAPTURE_CUTOFF_MALUS = "nocutmalus"
-
-private const val NO_SEE_PRUNING = "nosee"
-
-private const val NO_IMPROVING = "noimp"
-
-private const val NO_IMPROVING_REDUCTIONS = "noimpred"
-
-private const val NO_QUIESCENCE_TABLE = "noqtt"
-
-private const val NO_CORRECTION_HISTORY = "nocorr"
-
-private const val NO_TABLE_EVAL = "notteval"
-
-private const val NO_REFRESH_CACHE = "nofinny"
-
-private const val NO_TABLE_SCORE_EVAL = "nottscore"
-
-private const val NO_NON_PAWN_CORRECTION = "nonpcorr"
-
-private const val NO_CONTINUATION_CORRECTION = "nocontcorr"
-
-private const val NO_STAGED_PICKER = "nostaged"
-
-private const val NO_MERGED_ENDINGS = "nomerged"
-
-private const val NO_DOUBLE_EXTENSION = "nodoubleext"
-
-private const val NEGATIVE_EXTENSION = "negext"
-
-private const val NO_TWOFOLD_DRAWS = "notwofold"
-
-private const val NO_NODE_KIND_REDUCTIONS = "nokindred"
-
-private const val NO_CAPTURE_REDUCTIONS = "nocapred"
-
-private const val NO_KILLER_REDUCTIONS = "nokillred"
-
-private const val NO_DEEPER_RESEARCH = "nodeeper"
-
-private const val NO_ITERATIVE_REDUCTIONS = "noiir"
-
-private const val NO_EFFORT_TIMING = "noeffort"
-
-private const val NO_SCORE_STABILITY = "noscorestab"
-
-private const val NO_PARTIAL_ITERATIONS = "nopartial"
-
-private const val NO_ONE_MOVE_SHORTCUT = "noonemove"

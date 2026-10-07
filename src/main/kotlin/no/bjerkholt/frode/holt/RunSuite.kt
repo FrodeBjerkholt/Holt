@@ -1,0 +1,249 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+@file:JvmName("RunSuite")
+
+package no.bjerkholt.frode.holt
+
+import java.io.File
+import java.util.Locale
+
+/**
+ * One of the words `RunSuite` takes beside its positional arguments, each of which gives the search the way it was
+ * before a technique, so that the technique can be measured against its absence.
+ *
+ * A word is a name, a line saying what the run is doing without it, and what it does to the [SearchOptions] the run
+ * searches with. Adding a technique's word is adding one entry to [SWITCHES]: that is where the word is recognised,
+ * told to the person running, and acted on.
+ */
+private class SwitchWord(
+    val word: String,
+    /**
+     * What the run says of itself when the word is given, or null where the line above the results says it already.
+     */
+    val description: String?,
+    val change: (SearchOptions) -> SearchOptions,
+)
+
+/** The switch words, in the order a run tells of the ones it was given. */
+private val SWITCHES =
+    listOf(
+        SwitchWord("nearbest", "root moves nearly as good as the best scored exactly") { it.copy(nearBest = true) },
+        SwitchWord("wide", null) { it.copy(aspiration = false) },
+        SwitchWord("nocheckext", "checks not extended") { it.copy(checkExtension = false) },
+        SwitchWord("norfp", "no reverse futility pruning") { it.copy(reverseFutility = false) },
+        SwitchWord("nolmp", "no late move pruning") { it.copy(lateMovePruning = false) },
+        SwitchWord("nofp", "no futility pruning") { it.copy(futilityPruning = false) },
+        SwitchWord("nocont", "no continuation history") { it.copy(continuationHistory = false) },
+        SwitchWord("nohistred", "reductions without history") { it.copy(historyReductions = false) },
+        SwitchWord("nolinhist", "history moved by the square of the depth") { it.copy(linearHistory = false) },
+        SwitchWord("nocapthist", "captures ordered by what they take alone") { it.copy(captureHistory = false) },
+        SwitchWord("nocutmalus", "quiet moves not held against after a capture cuts off") {
+            it.copy(captureCutoffMalus = false)
+        },
+        SwitchWord("nodoubleext", "a move standing alone extended one ply at most") {
+            it.copy(doubleExtension = false)
+        },
+        SwitchWord("negext", "the table's move searched shallower where it does not stand alone") {
+            it.copy(negativeExtension = true)
+        },
+        SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },
+        SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },
+        SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
+        SwitchWord("noqtt", "no table in the quiescence search") { it.copy(quiescenceTable = false) },
+        SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
+        SwitchWord("nomerged", "the game's end and the repetition asked apart") { it.copy(mergedEndings = false) },
+        SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
+        // Changes how fast a king's new sums are built, never what they come to: see [refreshCache]
+        // in main.
+        SwitchWord(NO_REFRESH_CACHE, "a king's new bucket summed from nothing") { it },
+        SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
+        SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
+        SwitchWord("nocontcorr", "no correction by the move just played") { it.copy(continuationCorrection = false) },
+        SwitchWord("nostaged", "every move generated before the first is tried") { it.copy(stagedPicker = false) },
+        SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
+        SwitchWord("nokindred", "reductions blind to the kind of node") { it.copy(nodeKindReductions = false) },
+        SwitchWord("nocapred", "captures never reduced") { it.copy(captureReductions = false) },
+        SwitchWord("nokillred", "killers reduced like any quiet move") { it.copy(killerReductions = false) },
+        SwitchWord("nodeeper", "no deeper re-search") { it.copy(deeperResearch = false) },
+        SwitchWord("noiir", "no internal iterative reductions") { it.copy(iterativeReductions = false) },
+        SwitchWord("noeffort", "the clock blind to the best move's share of the work") {
+            it.copy(effortTiming = false)
+        },
+        SwitchWord("noscorestab", "the clock blind to the score holding still") {
+            it.copy(scoreStabilityTiming = false)
+        },
+        SwitchWord("nopartial", "an interrupted iteration thrown away whole") { it.copy(partialIterations = false) },
+        SwitchWord("noonemove", "one legal move searched like any position") { it.copy(oneMoveShortcut = false) },
+    )
+
+/** Searches with material and piece squares alone, which is what the added terms are worth measuring against. */
+private const val PESTO = "pesto"
+
+/** Judges positions with the evaluation that was written down by hand rather than with the network in the jar. */
+private const val WRITTEN = "written"
+
+/** Builds a king's new bucket from nothing instead of from the cache of the last one. See [Evaluators.of]. */
+private const val NO_REFRESH_CACHE = "nofinny"
+
+private const val DELTA = "delta="
+
+private const val DEPTH = "depth="
+
+private const val SYZYGY = "syzygy="
+
+private const val NETWORK = "net="
+
+/** The words that carry a value after them, which are no part of the positional arguments. */
+private val PREFIXES = listOf(DELTA, DEPTH, SYZYGY, NETWORK)
+
+/** The value given after [prefix], if the word was given at all. */
+private fun Array<String>.valueOf(prefix: String): String? =
+    firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
+
+/**
+ * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
+ * engine's and not the machine's.
+ *
+ * The first argument is the file to read, the second how many nodes each position may have, the third how many
+ * megabytes of table to give it and the fourth how many threads to search on. Left out, they run ERET the way it is
+ * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Three words may appear anywhere among
+ * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
+ * against, `written` judges positions with the evaluation that was written down by hand rather than with the network
+ * in the jar, and `wide` gives every iteration the widest window there is, which is what the aspiration window is
+ * worth measuring against. `nearbest` scouts every root move after the first a tenth of a pawn below the best, so that
+ * the moves nearly as good as it are scored exactly, as the engine does when it is asked to vary its play; the suite
+ * still answers with the best move, so the word measures only what the finding costs.
+ *
+ * `net=FILE` judges positions with the network in that file instead of the one carried in the jar. `syzygy=PATH`
+ * probes the Syzygy tables found in that directory, or in several, separated as the platform separates paths.
+ * `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `nolmp`
+ * turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking what was
+ * played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however much they
+ * give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces the same,
+ * `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that repeats a
+ * position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without what the
+ * search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main search
+ * alone, and `nokindred` reduces a late move the same whether the node it is played from is expected to be cut off, is
+ * on the principal variation, or is neither, `nocapred` never reduces a capture, `nokillred` reduces a killer like any
+ * other quiet move, and `nodeeper` never searches a reduced move that beat alpha deeper than asked.
+ *
+ * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
+ * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
+ * reproducible.
+ */
+fun main(args: Array<String>) {
+    Network.requireVectorApi()
+
+    val switches = SWITCHES.filter { it.word in args }
+    val words = SWITCHES.map { it.word } + PESTO + WRITTEN
+    val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
+
+    val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
+    val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
+    val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
+    val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
+    // A network named after the flag judges the positions in place of the evaluation that was
+    // written down.
+    val network = args.valueOf(NETWORK)?.let { Network.read(File(it)) }
+
+    // The refresh cache changes how fast the sums are built again, never what they come to, so
+    // turning it off must leave every node count as it was.
+    val refreshCache = NO_REFRESH_CACHE !in args
+    val (evaluators, judge) = judgeOf(args, network, refreshCache)
+
+    val delta = args.valueOf(DELTA)?.toIntOrNull() ?: Search.ASPIRATION_DELTA
+    val options = switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch -> switch.change(options) }
+
+    // A depth given instead of a node count turns the run round: every position is searched to
+    // the same depth and what is measured is what that cost. It is the one way to ask what a
+    // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
+    val depth = args.valueOf(DEPTH)?.toIntOrNull()?.let { Depth(it) } ?: Search.MAX_DEPTH
+
+    // Tables to probe, found in the directories named after the flag. See Tablebases.open.
+    val tablebases = args.valueOf(SYZYGY)?.let { Tablebases.open(it) }
+
+    val suite = Suite.of(File(path).readText())
+    val table = TranspositionTable(hash)
+
+    println(
+        "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
+            "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
+            if (options.aspiration) "aspiration window of $delta" else "widest window"
+    )
+    tablebases?.let { println("probing $it") }
+    switches.forEach { switch -> switch.description?.let { println(it) } }
+    println()
+
+    // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
+    val result =
+        suite.run(
+            millisPerPosition = Long.MAX_VALUE,
+            depth = depth,
+            nodes = nodes,
+            table = table,
+            evaluators = evaluators,
+            options = options,
+            threads = threads,
+            tablebases = tablebases,
+        ) {
+            println(it)
+        }
+
+    printSummary(result, tablebases)
+}
+
+/** The evaluators the words ask for, and how the first line of a run names them. */
+private fun judgeOf(args: Array<String>, network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
+    when {
+        network != null -> Evaluators.of(network, refreshCache) to "a ${network.shape} network"
+        PESTO in args -> Evaluators.PESTO to "PestoEvaluator"
+        WRITTEN in args -> Evaluators.WRITTEN to "DefaultEvaluator"
+        !refreshCache ->
+            Evaluators.of(Network.EMBEDDED, refreshCache = false) to "the ${Network.EMBEDDED.shape} network in the jar"
+        else -> Evaluators.DEFAULT to "the ${Network.EMBEDDED.shape} network in the jar"
+    }
+
+/** What a run says once it is over: how each theme went, the totals, and what the tables were asked. */
+private fun printSummary(result: SuiteResult, tablebases: Tablebases?) {
+    // Where the records are grouped by the idea they test, how each group went is the half of the
+    // answer a single rate cannot give.
+    val themes = result.themes()
+
+    if (themes.size > 1 && themes.size < result.total) {
+        println()
+        themes.forEach { println(it) }
+    }
+
+    println()
+    println(result.summary())
+
+    if (tablebases != null) {
+        println("${result.entries.sumOf { it.tablebaseHits }} positions looked up in $tablebases")
+        tablebases.close()
+    }
+
+    // Said plainly and once, with what it rests on, rather than printed as though it were a
+    // measurement of anything. See SuiteResult.rating.
+    if (result.scored) {
+        println(
+            "the STS-Rating regression reads that as ${"%.0f".format(Locale.ROOT, result.rating())} Elo, " +
+                "though it was fitted against a clock rather than a node budget and does not transfer to one"
+        )
+    }
+}
