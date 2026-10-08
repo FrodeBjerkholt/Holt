@@ -213,8 +213,14 @@ which is how the engine's own strength gains have been measured.
   memory but mapped into it: each file of them gets a file of 28-byte records beside it, written the first time it
   is read and added to when it has grown, so the pile is bounded by neither the heap nor what one array holds, and
   is read once rather than at every run. A pile larger than memory is gone through with `window=N`: the positions
-  are cut into blocks of a million, the blocks shuffled, and N of them at a time shuffled among themselves, so that
-  a batch still mixes positions from all over the pile while the reading stays within a couple of gigabytes
+  are cut into blocks of a million and N of them are open at a time, each position being the next of a block chosen
+  at random among them and a block that is used up replaced by the next, so that a batch still mixes positions from
+  many places while the reading stays within a couple of gigabytes. For the blocks to be samples of the whole pile and
+  not slices of one generation the pile is shuffled once on the disk first, by `RunShuffle`: a two-pass shuffle that
+  scatters the positions over some dozens of files at random and shuffles each in memory, without a random read, and
+  keeps the held back fiftieth where it is. On one pile a network taught from the shuffled records ended its ten
+  passes at a held back error of 0.024429 against 0.024422 for a shuffle of everything, and was level with it at every
+  pass between, where the blocks of the pile as it lay stayed 0.0007 behind for five passes
 - [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
   embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
 

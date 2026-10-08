@@ -204,6 +204,19 @@ private constructor(
             it.switches.take(it.count)
         }
 
+    /**
+     * Copies the record of position number [position] into [into] from index [at], [RECORD] bytes of it, as it is
+     * kept: what [Shuffle] moves from file to file without turning it into anything.
+     */
+    fun copy(position: Int, into: ByteArray, at: Int) {
+        var part = 0
+        while (starts[part + 1] <= position) part++
+
+        val from = (position - starts[part]).toLong() * RECORD
+
+        MemorySegment.copy(parts[part], ValueLayout.JAVA_BYTE, from, into, at, RECORD.toInt())
+    }
+
     fun score(position: Int): Int =
         Position().let {
             read(position, it)
@@ -245,8 +258,30 @@ private constructor(
 
         private const val MAGIC = 0x31534F50544C4F48L
 
-        /** The file [file]'s records are kept in. */
-        fun recordsOf(file: File): File = File(file.path + SUFFIX)
+        /** The file [file]'s records are kept in; a file that is itself records, as [Shuffle] writes, is its own. */
+        fun recordsOf(file: File): File = if (file.name.endsWith(SUFFIX)) file else File(file.path + SUFFIX)
+
+        /** The start of a file of records that hold [positions], made from [through] bytes of positions. */
+        fun header(positions: Long, through: Long): ByteBuffer =
+            buffer(HEADER.toInt()).putLong(MAGIC).putLong(RECORD).putLong(positions).putLong(through).flip()
+
+        /** How many positions the records in [file] say they hold and how far into their text they reach, or null. */
+        private fun counted(file: File): LongArray? {
+            if (file.length() < HEADER) return null
+
+            val header = buffer(HEADER.toInt())
+
+            FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
+                while (header.hasRemaining() && channel.read(header) >= 0) Unit
+            }
+
+            header.flip()
+
+            if (header.remaining() != HEADER.toInt() || header.getLong() != MAGIC || header.getLong() != RECORD)
+                return null
+
+            return longArrayOf(header.getLong(), header.getLong())
+        }
 
         /**
          * Maps [files], any of which may be compressed, one after another, first bringing the records of each up to
@@ -298,32 +333,29 @@ private constructor(
          */
         private fun upToDate(file: File, said: (String) -> Unit): Long {
             val records = recordsOf(file)
+
+            if (records == file) {
+                val held = requireNotNull(counted(file)) { "${file.name} is not a file of records" }
+
+                require(file.length() >= HEADER + held[0] * RECORD) { "${file.name} holds fewer records than it says" }
+
+                return held[0]
+            }
+
             val length = file.length()
             val compressed = file.name.endsWith(".gz")
 
             var positions = 0L
             var through = 0L
 
-            if (records.length() >= HEADER) {
-                val header = buffer(HEADER.toInt())
+            val held = counted(records)
 
-                FileChannel.open(records.toPath(), StandardOpenOption.READ).use { channel ->
-                    while (header.hasRemaining() && channel.read(header) >= 0) Unit
-                }
-
-                header.flip()
-
-                val known =
-                    header.remaining() == HEADER.toInt() && header.getLong() == MAGIC && header.getLong() == RECORD
-
-                if (known) {
-                    positions = header.getLong()
-                    through = header.getLong()
-                }
+            if (held != null) {
+                positions = held[0]
+                through = held[1]
 
                 val usable =
-                    known &&
-                        records.length() >= HEADER + positions * RECORD &&
+                    records.length() >= HEADER + positions * RECORD &&
                         (through == length || (!compressed && through < length))
 
                 if (!usable) {
@@ -378,8 +410,7 @@ private constructor(
 
                 through = if (compressed) length else through + read
 
-                val header = buffer(HEADER.toInt())
-                header.putLong(MAGIC).putLong(RECORD).putLong(positions).putLong(through).flip()
+                val header = header(positions, through)
 
                 channel.position(0)
                 while (header.hasRemaining()) channel.write(header)
@@ -604,7 +635,7 @@ class Trainer(
      * With [window] nought the order is a shuffle of all the positions, which is the order the teaching has always had
      * and the one that gives the same network as before. It also reads the pile all over at once, and a pile mapped
      * from a file larger than memory then goes to the disk for nearly every position. A [window] above nought keeps
-     * the reading together instead: see [shuffleInWindows].
+     * the reading together instead: see [shuffleSliding].
      */
     fun train(
         set: TrainingSet,
@@ -619,7 +650,7 @@ class Trainer(
         val total = epochs.toLong() * batches
 
         for (epoch in 1..epochs) {
-            if (window > 0) shuffleInWindows(order, window, block, random) else order.shuffle(random)
+            if (window > 0) shuffleSliding(order, window, block, random) else order.shuffle(random)
 
             var error = 0.0
 
@@ -897,44 +928,82 @@ class Trainer(
          */
         private val LANES: VectorSpecies<Float> = FloatVector.SPECIES_PREFERRED
 
-        /** How many positions a block of [shuffleInWindows] is: a million or so, twenty eight megabytes of records. */
+        /** How many positions a block of [shuffleSliding] is: a million or so, twenty eight megabytes of records. */
         const val BLOCK = 1 shl 20
 
         /**
          * Fills [order] with every number below its size, in an order that is shuffled but stays together: the
-         * positions are cut into blocks of [block] as they lie in the pile, the blocks are shuffled, and the positions
-         * of every [window] blocks in a row are shuffled among themselves.
+         * positions are cut into blocks of [block] as they lie in the pile and the blocks are shuffled, and then
+         * [active] blocks at a time are open, each with its positions shuffled. Every position of the order is the
+         * next one of a block chosen at random among those that are open, and a block that is used up is replaced by
+         * the next of the shuffled blocks, so that the blocks in play change one at a time, a sliding buffer.
          *
-         * A batch then holds positions from [window] blocks drawn from all over the pile, which is nearly as mixed as
+         * A batch then holds positions from [active] blocks drawn from all over the pile, which is nearly as mixed as
          * a batch out of a shuffle of everything, a few hundred positions of each block against a few of every game.
-         * But the positions being read at any time lie in those few blocks, a couple of gigabytes of the file with
-         * sixty four of them, so a pile that does not fit in memory is read a window at a time rather than a page at a
-         * time from all over the disk. The blocks fall differently at every pass.
+         * The positions being read at any time lie in those few blocks, a couple of gigabytes of the file with sixty
+         * four of them, so a pile that does not fit in memory is read a block at a time rather than a page at a time
+         * from all over the disk. The blocks fall differently at every pass.
+         *
+         * It was [active] blocks shuffled together and then the next [active], and the network was taught to the
+         * window it had just seen: on one pile, after three passes, the error over positions held back was 0.0009
+         * above that of a shuffle of everything while the error over the positions taught was below it, and the error
+         * is read at the end of a pass, right after the last window. Opened and closed one at a time the blocks give
+         * the network no edge to be taught to.
          */
-        fun shuffleInWindows(order: IntArray, window: Int, block: Int, random: Random) {
+        fun shuffleSliding(order: IntArray, active: Int, block: Int, random: Random) {
             val blocks = (order.size + block - 1) / block
             val sequence = IntArray(blocks) { it }
             sequence.shuffle(random)
 
-            var at = 0
-            var first = 0
+            val slots = minOf(active, blocks)
+            val open = Array(slots) { IntArray(block) }
+            val length = IntArray(slots)
+            val taken = IntArray(slots)
+            var next = 0
 
-            for (b in 0 ..< blocks) {
-                val from = sequence[b] * block
+            fun load(slot: Int) {
+                val from = sequence[next++] * block
                 val to = minOf(from + block, order.size)
+                val positions = open[slot]
 
-                for (position in from ..< to) order[at++] = position
+                for (i in 0 ..< to - from) positions[i] = from + i
 
-                if ((b + 1) % window == 0 || b == blocks - 1) {
-                    for (i in at - 1 downTo first + 1) {
-                        val j = first + random.nextInt(i - first + 1)
-                        val kept = order[i]
+                for (i in to - from - 1 downTo 1) {
+                    val j = random.nextInt(i + 1)
+                    val kept = positions[i]
 
-                        order[i] = order[j]
-                        order[j] = kept
+                    positions[i] = positions[j]
+                    positions[j] = kept
+                }
+
+                length[slot] = to - from
+                taken[slot] = 0
+            }
+
+            for (slot in 0 ..< slots) load(slot)
+
+            var live = slots
+
+            for (at in order.indices) {
+                val slot = random.nextInt(live)
+
+                order[at] = open[slot][taken[slot]++]
+
+                if (taken[slot] == length[slot]) {
+                    if (next < blocks) {
+                        load(slot)
+                    } else {
+                        // Nothing left to open: the last slot in play takes this one's place.
+                        live--
+                        if (slot != live) {
+                            val kept = open[slot]
+
+                            open[slot] = open[live]
+                            open[live] = kept
+                            length[slot] = length[live]
+                            taken[slot] = taken[live]
+                        }
                     }
-
-                    first = at
                 }
             }
         }
@@ -1009,8 +1078,8 @@ class Trainer(
  * [outputs=N]`, where the positions may be several files with commas between them. `kings=4 outputs=8` teaches the
  * second shape, a set of switches for each of four regions the king may stand in and a set of output weights for each
  * of eight bands of piece counts; without them the network is the first shape, one of each. `window=N` goes through
- * the positions N blocks of a million at a time rather than all over the pile at once, which is what a pile larger
- * than memory needs; see [Trainer.shuffleInWindows].
+ * the positions with N blocks of a million open at a time rather than all over the pile at once, which is what a pile
+ * larger than memory needs; see [Trainer.shuffleSliding].
  *
  * The last fiftieth of the positions is held back, never taught from, and the error over it is printed after every
  * pass beside the error over the rest, so that a network learning its examples by heart shows. The network is written
@@ -1056,7 +1125,8 @@ fun main(args: Array<String>) {
             )
     )
 
-    if (window > 0) println("in windows of %,d positions".format(Locale.ROOT, window.toLong() * Trainer.BLOCK))
+    if (window > 0)
+        println("with %d blocks of %,d positions open at a time".format(Locale.ROOT, window, Trainer.BLOCK))
 
     trainer.train(set, train, epochs, window) { epoch, error ->
         val network = trainer.network()
@@ -1079,9 +1149,9 @@ fun main(args: Array<String>) {
     set.close()
 }
 
-private fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
+internal fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
 
-private const val HELD_BACK = 50
+internal const val HELD_BACK = 50
 
 private const val KINGS = "kings="
 

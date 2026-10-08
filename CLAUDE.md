@@ -74,8 +74,13 @@ necessary big step; hand-written evaluation terms are interim.
   `Network.read` and the `EvalFile` option load; with `kings=4 outputs=8` it trains the second shape,
   `(768x4 -> n)x2 -> 1x8`, and writes Holt's format 2. Each file of positions gets a file of records beside it,
   `<name>.records`, which is what is mapped into memory and taught from; it is brought up to date by itself.
-  `window=64` goes through the pile sixty four million-position blocks at a time, for a pile larger than memory;
-  without it the order is a shuffle of everything, which gives the same network as always.
+  `window=64` goes through the pile with sixty four million-position blocks open at a time, a sliding buffer, for a
+  pile larger than memory; without it the order is a shuffle of everything, which gives the same network as always.
+  Blocks of a pile as it was played are slices of one generation, so shuffle it first with `RunShuffle`.
+- `RunShuffle <positions[,more]> <output.records> [seed] [keep=N]`: writes the positions as a file of records in a
+  random order, by scattering them over files at random and shuffling each, without a random read; the last `keep`
+  positions, the fiftieth the trainer holds back unless given, stay where they are. `RunTrainer` takes the output
+  in place of positions.
 - `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records.
 
 Training data is kept outside the repository. Measure every network by match against the evaluation it would

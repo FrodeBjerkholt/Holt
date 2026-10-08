@@ -1,0 +1,270 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+@file:JvmName("RunShuffle")
+
+package no.bjerkholt.frode.holt
+
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
+import java.util.Locale
+import java.util.SplittableRandom
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+/**
+ * Writes the positions of a [TrainingSet] to a file of records in an order that is a shuffle of all of them, except
+ * for the last few, which are left where they are.
+ *
+ * The pile lies in the order it was played: a generation after a generation, a game after a game. Cut into blocks, as
+ * [Trainer.shuffleSliding] does, a block is then a slice of one generation and a few thousand games, and a batch drawn
+ * from a few dozen of them is not a sample of the pile however they are mixed: teaching from them left the error over
+ * the positions held back 0.0007 above what a shuffle of the whole pile left. A shuffle of the whole pile is a random
+ * read of every position, which a pile larger than memory cannot give. So the pile is shuffled once, on the disk, and
+ * the teaching reads the result a block at a time, each block being a sample of all of it.
+ *
+ * It is done in two passes, neither of which reads at random. The first goes through the positions in order and
+ * appends each to one of a few dozen files chosen by chance, so that each position has the same chance of being in any
+ * of them. The second shuffles every file in memory and writes it to its place in the output, one after another. Every
+ * order of the positions is as likely as every other.
+ *
+ * [shuffle] leaves the last positions where they are. The trainer holds the last fiftieth of the positions back to
+ * measure with, and if the same are held back from the shuffled pile, a network taught from it can be read against one
+ * taught from the pile as it lay.
+ */
+object Shuffle {
+    /** About how many bytes of records go into a file of the first pass, which the second reads into memory. */
+    const val BUCKET_BYTES = 256L shl 20
+
+    /** How many records are collected for a file before they are written to it. */
+    private const val CHUNK = 2_340
+
+    /**
+     * How many bytes are read or written at a time out of an array. A channel given a bigger array than this copies it
+     * through a buffer of the same size, and Windows refuses one of a few hundred megabytes with "not enough system
+     * resources", which stopped the second pass on the first pile it was given.
+     */
+    private const val IO = 1 shl 22
+
+    /**
+     * Shuffles all but the last [keep] positions of [set] into [output], a file named with the [TrainingSet.SUFFIX]
+     * that the trainer takes as records already, using [threads] threads for the second pass and drawing everything
+     * from [seed], so that the same pile and seed give the same file. The pieces of the first pass are kept in a
+     * folder beside the output and removed again. [said] is told how far it has got.
+     */
+    fun shuffle(
+        set: TrainingSet,
+        output: File,
+        keep: Int,
+        seed: Long,
+        threads: Int = 4,
+        bucketBytes: Long = BUCKET_BYTES,
+        said: (String) -> Unit = {},
+    ) {
+        require(output.name.endsWith(TrainingSet.SUFFIX)) { "the output is to be named ...${TrainingSet.SUFFIX}" }
+        require(keep in 0..set.size) { "cannot keep $keep of ${set.size} positions" }
+
+        val record = TrainingSet.RECORD.toInt()
+        val shuffled = set.size - keep
+        val buckets = maxOf(1L, (shuffled.toLong() * record + bucketBytes - 1) / bucketBytes).toInt()
+        val folder = File(output.path + ".buckets")
+
+        folder.mkdirs()
+
+        val files = Array(buckets) { File(folder, "bucket-$it") }
+        val counts = IntArray(buckets)
+
+        // The first pass: every position to a bucket by chance.
+        val random = SplittableRandom(seed)
+        val pending = Array(buckets) { ByteArray(CHUNK * record) }
+        val filled = IntArray(buckets)
+        val channels = Array(buckets) { FileChannel.open(files[it].toPath(), *WRITING) }
+
+        fun flush(bucket: Int) {
+            val chunk = ByteBuffer.wrap(pending[bucket], 0, filled[bucket] * record)
+
+            while (chunk.hasRemaining()) channels[bucket].write(chunk)
+
+            filled[bucket] = 0
+        }
+
+        for (position in 0 ..< shuffled) {
+            val bucket = random.nextInt(buckets)
+
+            set.copy(position, pending[bucket], filled[bucket] * record)
+            counts[bucket]++
+
+            if (++filled[bucket] == CHUNK) flush(bucket)
+
+            if ((position and 0x3FFFFFF) == 0x3FFFFFF)
+                said("%,d positions scattered".format(Locale.ROOT, position + 1))
+        }
+
+        for (bucket in 0 ..< buckets) {
+            flush(bucket)
+            channels[bucket].close()
+        }
+
+        said("%,d positions scattered over %d files".format(Locale.ROOT, shuffled, buckets))
+
+        // The second pass: every bucket shuffled and written where the ones before it end.
+        val starts = LongArray(buckets + 1)
+
+        for (bucket in 0 ..< buckets) starts[bucket + 1] = starts[bucket] + counts[bucket]
+
+        RandomAccessFile(output, "rw").use { file ->
+            val channel = file.channel
+
+            file.setLength(TrainingSet.HEADER + set.size.toLong() * record)
+
+            val pool = Executors.newFixedThreadPool(threads)
+
+            try {
+                pool
+                    .invokeAll(
+                        (0 ..< buckets).map { bucket ->
+                            Callable {
+                                val count = counts[bucket]
+                                val read = ByteArray(count * record)
+
+                                FileChannel.open(files[bucket].toPath(), StandardOpenOption.READ).use { input ->
+                                    var from = 0
+
+                                    while (from < read.size) {
+                                        val got = input.read(ByteBuffer.wrap(read, from, minOf(IO, read.size - from)))
+
+                                        check(got >= 0) { "${files[bucket].name} is shorter than its count" }
+                                        from += got
+                                    }
+                                }
+
+                                // Each bucket draws from its own stream, so that the file does not
+                                // depend on which
+                                // thread comes to it first.
+                                val chance = SplittableRandom(seed * 31 + bucket + 1)
+                                val order = IntArray(count) { it }
+
+                                for (i in count - 1 downTo 1) {
+                                    val j = chance.nextInt(i + 1)
+                                    val swapped = order[i]
+
+                                    order[i] = order[j]
+                                    order[j] = swapped
+                                }
+
+                                val out = ByteArray(count * record)
+
+                                for (i in 0 ..< count) System.arraycopy(
+                                    read,
+                                    order[i] * record,
+                                    out,
+                                    i * record,
+                                    record,
+                                )
+
+                                var from = 0
+                                var at = TrainingSet.HEADER + starts[bucket] * record
+
+                                while (from < out.size) {
+                                    val put = channel.write(ByteBuffer.wrap(out, from, minOf(IO, out.size - from)), at)
+
+                                    from += put
+                                    at += put
+                                }
+
+                                files[bucket].delete()
+                            }
+                        }
+                    )
+                    .forEach { it.get() }
+            } finally {
+                pool.shutdown()
+            }
+
+            said("%d files shuffled and written".format(Locale.ROOT, buckets))
+
+            // The positions kept where they were.
+            val tail = ByteArray(CHUNK * record)
+            var at = TrainingSet.HEADER + shuffled.toLong() * record
+            var position = shuffled
+
+            while (position < set.size) {
+                val here = minOf(CHUNK, set.size - position)
+
+                for (i in 0 ..< here) set.copy(position + i, tail, i * record)
+
+                val whole = ByteBuffer.wrap(tail, 0, here * record)
+
+                while (whole.hasRemaining()) at += channel.write(whole, at)
+
+                position += here
+            }
+
+            // The header last, as for the records written from text: a file without one is not
+            // read.
+            val header = TrainingSet.header(set.size.toLong(), 0)
+
+            channel.position(0)
+            while (header.hasRemaining()) channel.write(header)
+            channel.force(true)
+        }
+
+        folder.delete()
+    }
+
+    private val WRITING =
+        arrayOf(StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+}
+
+/**
+ * Shuffles a pile once, on the disk: `RunShuffle <positions> <output> [seed] [keep=N]`, where the positions may be
+ * several files with commas between them, as for `RunTrainer`, and the output is named `<name>.records`, which
+ * `RunTrainer` takes in place of positions. The last `keep` positions, by default the last fiftieth, which the trainer
+ * holds back, stay where they are; see [Shuffle].
+ */
+fun main(args: Array<String>) {
+    val keep = args.firstOrNull { it.startsWith(KEEP) }?.removePrefix(KEEP)?.toIntOrNull()
+    val plain = args.filterNot { it.startsWith(KEEP) }
+
+    if (plain.size < 2) {
+        println("usage: RunShuffle <positions> <output.records> [seed] [keep=N]")
+        return
+    }
+
+    val started = System.nanoTime()
+    val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
+    val kept = keep ?: (set.size / HELD_BACK)
+    val seed = plain.getOrNull(2)?.toLongOrNull() ?: 1L
+
+    println(
+        "%,d positions read in %.0f s, the last %,d kept as they are"
+            .format(Locale.ROOT, set.size, seconds(started), kept)
+    )
+
+    Shuffle.shuffle(set, File(plain[1]), kept, seed) {
+        println("%s, %.0f s".format(Locale.ROOT, it, seconds(started)))
+    }
+
+    set.close()
+    println("shuffled in %.0f s".format(Locale.ROOT, seconds(started)))
+}
+
+private const val KEEP = "keep="

@@ -464,38 +464,56 @@ internal class TrainerTest :
             read.outputBiases.toList() shouldEqual network.outputBiases.toList()
         }
 
-        test("an order in windows is every position once, a window's worth of blocks at a time") {
-            // 1,200 positions in blocks of 100, three blocks to a window: twelve blocks and four
-            // windows, each a stretch of 300 in the order.
-            val order = IntArray(1200)
+        test("a sliding order is every position once, from a few blocks at a time that change one by one") {
+            // 2,400 positions in blocks of 100, three open at a time: twenty four blocks.
+            val order = IntArray(2400)
             val random = Random(5)
 
-            Trainer.shuffleInWindows(order, window = 3, block = 100, random = random)
+            Trainer.shuffleSliding(order, active = 3, block = 100, random = random)
 
-            order.sorted() shouldEqual (0 ..< 1200).toList()
+            order.sorted() shouldEqual (0 ..< 2400).toList()
 
-            // The blocks a stretch of the order draws on: three for each window, and never one
-            // that another window has.
-            val blocks = (0 ..< 4).map { w -> (w * 300 ..< (w + 1) * 300).map { order[it] / 100 }.toSet() }
+            // Local: a stretch of 300 draws on the three blocks open at its start and one more for
+            // every block used up inside it: at most five, three all but used up at its start and
+            // two new ones, so eight in all; the whole pile is twenty four.
+            for (start in 0 ..< 2100 step 50) {
+                val blocks = (start ..< start + 300).map { order[it] / 100 }.toSet()
+                (blocks.size <= 8) shouldEqual true
+            }
 
-            blocks.forEach { it.size shouldEqual 3 }
-            blocks.flatten().toSet().size shouldEqual 12
-
-            // Shuffled inside a window, and not the same at the next pass.
+            // Mixed: the first three hundred are from all three blocks open at the start, and from
+            // a
+            // fourth if one of them was used up, and in no order.
+            ((0 ..< 300).map { order[it] / 100 }.toSet().size >= 3) shouldEqual true
             order.take(300).toList() shouldNotEqual order.take(300).sorted()
 
-            val again = IntArray(1200)
-            Trainer.shuffleInWindows(again, window = 3, block = 100, random = random)
-            again.toList() shouldNotEqual order.toList()
-            again.sorted() shouldEqual (0 ..< 1200).toList()
+            // No jump: the blocks in play from one stretch to the next overlap.
+            val first = (0 ..< 300).map { order[it] / 100 }.toSet()
+            val second = (150 ..< 450).map { order[it] / 100 }.toSet()
+            first.intersect(second).isNotEmpty() shouldEqual true
 
-            // A last block that is short, and a last window that is, lose nothing either.
+            // Not the same at the next pass.
+            val again = IntArray(2400)
+            Trainer.shuffleSliding(again, active = 3, block = 100, random = random)
+            again.toList() shouldNotEqual order.toList()
+            again.sorted() shouldEqual (0 ..< 2400).toList()
+
+            // A last block that is short, fewer blocks than are to be open, and one block, lose
+            // nothing either.
             val ragged = IntArray(1050)
-            Trainer.shuffleInWindows(ragged, window = 4, block = 100, random = random)
+            Trainer.shuffleSliding(ragged, active = 4, block = 100, random = random)
             ragged.sorted() shouldEqual (0 ..< 1050).toList()
+
+            val few = IntArray(250)
+            Trainer.shuffleSliding(few, active = 8, block = 100, random = random)
+            few.sorted() shouldEqual (0 ..< 250).toList()
+
+            val one = IntArray(80)
+            Trainer.shuffleSliding(one, active = 4, block = 100, random = random)
+            one.sorted() shouldEqual (0 ..< 80).toList()
         }
 
-        test("teaching in windows brings the error down as teaching all over the pile does") {
+        test("teaching from a sliding order brings the error down as teaching all over the pile does") {
             val set = TrainingSet.of(materialLines(4000, seed = 13))
 
             fun taught(window: Int): Double {
