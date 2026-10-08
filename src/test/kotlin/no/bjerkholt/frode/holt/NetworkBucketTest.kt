@@ -90,6 +90,48 @@ internal class NetworkBucketTest :
             Network.key(true, Square.e1, 1) shouldEqual 0
         }
 
+        test("eight king buckets cut each of the four in two and never mix them") {
+            val halves = mutableMapOf<Int, Int>()
+
+            for (view in 0 ..< 64) {
+                if ((view and 7) >= 4) continue
+
+                val eight = Network.kingBucket(view, 8)
+                val four = Network.kingBucket(view, 4)
+
+                halves.getOrPut(eight) { four } shouldEqual four
+            }
+
+            halves shouldEqual mapOf(0 to 0, 1 to 1, 2 to 0, 3 to 1, 4 to 2, 5 to 2, 6 to 3, 7 to 3)
+
+            // The corner files of the back rank, then of the second, then the middle files of each,
+            // and so on up.
+            listOf(
+                    Square.a1 to 0,
+                    Square.g1 to 1,
+                    Square.c1 to 2,
+                    Square.e1 to 3,
+                    Square.a2 to 4,
+                    Square.e2 to 7,
+                    Square.e3 to 9,
+                    Square.d4 to 10,
+                    Square.a5 to 12,
+                    Square.a6 to 12,
+                    Square.a7 to 14,
+                    Square.a8 to 14,
+                )
+                .forEach { (square, key) -> Network.key(true, square, 8) shouldEqual key }
+        }
+
+        test("a network of eight king buckets reads back as it was written") {
+            val network = randomBucketNetwork(hidden = 8, kingBuckets = 8)
+            val read = Network.read(ByteArrayOutputStream().also { network.write(it) }.toByteArray().inputStream())
+
+            read.kingBuckets shouldEqual 8
+            read.shape shouldEqual "(768x8 -> 8)x2 -> 1x8"
+            read.featureWeights.toList() shouldEqual network.featureWeights.toList()
+        }
+
         test("a switch in the first bucket without a mirror is the switch the first format always had") {
             for (piece in 0 ..< 12) {
                 for (square in 0 ..< 64) {
@@ -135,37 +177,43 @@ internal class NetworkBucketTest :
             read.outputBiases.toList() shouldEqual network.outputBiases.toList()
         }
 
-        test("the sums kept move by move are the sums built from nothing, through king moves and castling") {
-            val network = randomBucketNetwork()
-            val chess = board(kiwipete, network)
-            val random = Random(11)
+        listOf(4, 8).forEach { buckets ->
+            test(
+                "the sums kept move by move are the sums built from nothing, through king moves and castling, $buckets"
+            ) {
+                val network = randomBucketNetwork(kingBuckets = buckets)
+                val chess = board(kiwipete, network)
+                val random = Random(11)
 
-            fun check() {
-                val kept = chess.accumulator!!
-                kept.freshen(chess)
-                val fresh = Accumulator(network).also { it.refresh(chess) }
+                fun check() {
+                    val kept = chess.accumulator!!
+                    kept.freshen(chess)
+                    val fresh = Accumulator(network).also { it.refresh(chess) }
 
-                kept.white.toList() shouldEqual fresh.white.toList()
-                kept.black.toList() shouldEqual fresh.black.toList()
-            }
-
-            check()
-
-            repeat(400) {
-                if (chess.gameState.finished || (chess.depth > 0 && random.nextInt(4) == 0)) {
-                    chess.unmake()
-                } else {
-                    val moves = chess.legalMoves
-                    // Kings are moved more often than chance would, since the king is what the test
-                    // is about.
-                    val kingMoves = moves.toList().filter { chess.getPiece(it.from).type == PieceType.KING }
-                    val move =
-                        if (kingMoves.isNotEmpty() && random.nextInt(3) == 0) kingMoves[random.nextInt(kingMoves.size)]
-                        else moves[random.nextInt(moves.size)]
-                    chess.make(move)
+                    kept.white.toList() shouldEqual fresh.white.toList()
+                    kept.black.toList() shouldEqual fresh.black.toList()
                 }
 
                 check()
+
+                repeat(400) {
+                    if (chess.gameState.finished || (chess.depth > 0 && random.nextInt(4) == 0)) {
+                        chess.unmake()
+                    } else {
+                        val moves = chess.legalMoves
+                        // Kings are moved more often than chance would, since the king is what the
+                        // test
+                        // is about.
+                        val kingMoves = moves.toList().filter { chess.getPiece(it.from).type == PieceType.KING }
+                        val move =
+                            if (kingMoves.isNotEmpty() && random.nextInt(3) == 0)
+                                kingMoves[random.nextInt(kingMoves.size)]
+                            else moves[random.nextInt(moves.size)]
+                        chess.make(move)
+                    }
+
+                    check()
+                }
             }
         }
 

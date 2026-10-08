@@ -112,8 +112,10 @@ which is how the engine's own strength gains have been measured.
   chosen by where each side's own king stands, a side whose king is on the e to h files sees the board in a mirror
   so that both halves teach the same weights, and the last step has eight sets of weights chosen by how many pieces
   are left. A king move into another region marks that side's sums to be built again from the board before they are
-  next read, which makes a move taken back free. A file of the first shape, `(768 -> n)x2 -> 1`, is still read and
-  summed exactly as before, to the node; the second announces itself with an eight-short header
+  next read, which makes a move taken back free. The king buckets may also be eight, each of the four cut in two (the
+  back rank from the second, the third from the fourth, the fifth and sixth from the seventh and eighth), which the
+  trainer teaches with `kings=8`; the shipped network has four. A file of the first shape, `(768 -> n)x2 -> 1`, is
+  still read and summed exactly as before, to the node; the second announces itself with an eight-short header
 - How wide to make it is a question about the data and not about the shape, and the answer has changed twice as the
   pile grew. On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and
   cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had

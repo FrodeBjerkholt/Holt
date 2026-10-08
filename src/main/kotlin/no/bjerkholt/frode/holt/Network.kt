@@ -106,7 +106,7 @@ class Network(
         get() = kingBuckets > 1
 
     init {
-        require(kingBuckets == 1 || kingBuckets == 4) { "king buckets: $kingBuckets" }
+        require(kingBuckets == 1 || kingBuckets == 4 || kingBuckets == 8) { "king buckets: $kingBuckets" }
         require(outputBuckets >= 1) { "output buckets: $outputBuckets" }
         require(featureWeights.size == kingBuckets * FEATURES * hidden) { "feature weights: ${featureWeights.size}" }
         require(featureBiases.size == hidden) { "feature biases: ${featureBiases.size}" }
@@ -290,11 +290,22 @@ class Network(
             intArrayOf(0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3)
 
         /**
+         * The same for eight buckets, each of the four cut in two: the back rank apart from the second, the third rank
+         * apart from the fourth, and the fifth and sixth ranks apart from the seventh and eighth.
+         */
+        private val KING_BUCKETS_8 =
+            intArrayOf(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7)
+
+        /**
          * The king bucket for a king on [view], a square from its own point of view and already mirrored onto the a to
-         * d files, in a network of [buckets] king buckets.
+         * d files, in a network of [buckets] king buckets, which are one, four or eight.
          */
         fun kingBucket(view: Int, buckets: Int): Int =
-            if (buckets == 1) 0 else KING_BUCKETS_4[(view shr 3) * 4 + (view and 7)]
+            when (buckets) {
+                1 -> 0
+                4 -> KING_BUCKETS_4[(view shr 3) * 4 + (view and 7)]
+                else -> KING_BUCKETS_8[(view shr 3) * 4 + (view and 7)]
+            }
 
         /**
          * What a point of view with its king on [kingSquare] uses of a network of [buckets] king buckets: the bucket
