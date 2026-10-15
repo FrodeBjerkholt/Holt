@@ -661,6 +661,7 @@ fun main(args: Array<String>) {
             NO_SCORE_STABILITY,
             NO_PARTIAL_ITERATIONS,
             NO_ONE_MOVE_SHORTCUT,
+            NO_REFRESH_CACHE,
         )
     val positional = args.filter { word -> word !in words && PREFIXES.none { word.startsWith(it) } }
 
@@ -672,11 +673,16 @@ fun main(args: Array<String>) {
     // written down.
     val network = args.firstOrNull { it.startsWith(NETWORK) }?.removePrefix(NETWORK)?.let { Network.read(File(it)) }
 
+    // The refresh cache changes how fast the sums are built again, never what they come to, so
+    // turning it off must
+    // leave every node count as it was.
+    val refreshCache = !args.contains(NO_REFRESH_CACHE)
     val evaluators =
         when {
-            network != null -> Evaluators.of(network)
+            network != null -> Evaluators.of(network, refreshCache)
             args.contains(PESTO) -> Evaluators.PESTO
             args.contains(WRITTEN) -> Evaluators.WRITTEN
+            !refreshCache -> Evaluators.of(Network.EMBEDDED, refreshCache = false)
             else -> Evaluators.DEFAULT
         }
 
@@ -730,6 +736,7 @@ fun main(args: Array<String>) {
     if (args.contains(NO_CORRECTION_HISTORY)) println("the evaluation taken as it comes")
     if (args.contains(NO_MERGED_ENDINGS)) println("the game's end and the repetition asked apart")
     if (args.contains(NO_TABLE_EVAL)) println("the evaluation worked out afresh at every node")
+    if (!refreshCache) println("a king's new bucket summed from nothing")
     if (args.contains(NO_TABLE_SCORE_EVAL)) println("the pruning judging by the evaluation alone")
     if (args.contains(NO_NON_PAWN_CORRECTION)) println("no correction by the pieces besides the pawns")
     if (args.contains(NO_CONTINUATION_CORRECTION)) println("no correction by the move just played")
@@ -870,6 +877,8 @@ private const val NO_QUIESCENCE_TABLE = "noqtt"
 private const val NO_CORRECTION_HISTORY = "nocorr"
 
 private const val NO_TABLE_EVAL = "notteval"
+
+private const val NO_REFRESH_CACHE = "nofinny"
 
 private const val NO_TABLE_SCORE_EVAL = "nottscore"
 

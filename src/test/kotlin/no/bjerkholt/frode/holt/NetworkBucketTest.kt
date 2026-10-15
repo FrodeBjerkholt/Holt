@@ -179,7 +179,7 @@ internal class NetworkBucketTest :
 
         listOf(4, 8).forEach { buckets ->
             test(
-                "the sums kept move by move are the sums built from nothing, through king moves and castling, $buckets"
+                "sums kept move by move and rebuilt from the cache are the sums built from nothing, $buckets buckets"
             ) {
                 val network = randomBucketNetwork(kingBuckets = buckets)
                 val chess = board(kiwipete, network)
@@ -188,7 +188,7 @@ internal class NetworkBucketTest :
                 fun check() {
                     val kept = chess.accumulator!!
                     kept.freshen(chess)
-                    val fresh = Accumulator(network).also { it.refresh(chess) }
+                    val fresh = Accumulator(network, refreshCache = false).also { it.refresh(chess) }
 
                     kept.white.toList() shouldEqual fresh.white.toList()
                     kept.black.toList() shouldEqual fresh.black.toList()

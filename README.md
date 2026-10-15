@@ -119,7 +119,12 @@ which is how the engine's own strength gains have been measured.
   chosen by where each side's own king stands, a side whose king is on the e to h files sees the board in a mirror
   so that both halves teach the same weights, and the last step has eight sets of weights chosen by how many pieces
   are left. A king move into another region marks that side's sums to be built again from the board before they are
-  next read, which makes a move taken back free. The king buckets may also be eight, each of the four cut in two (the
+  next read, which makes a move taken back free. They are built again from a cache rather than from nothing: each
+  side keeps the sums it last had for each region and the pieces it had them for, and only the pieces that have come
+  and gone since are added and taken away, which gives the same sums to the last bit. It saves about four percent of
+  the time in endgames, where kings move, and nothing measurable in the middlegame, and against the engine without it
+  it scored 170-118-409, 26 Elo, give or take 16.5, over 697 games, more than so small a saving can account for. The
+  king buckets may also be eight, each of the four cut in two (the
   back rank from the second, the third from the fourth, the fifth and sixth from the seventh and eighth), which the
   trainer teaches with `kings=8`; the shipped network has four. A file of the first shape, `(768 -> n)x2 -> 1`, is
   still read and summed exactly as before, to the node; the second announces itself with an eight-short header
@@ -203,7 +208,8 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `pesto`, `written`, `wide`, `nearbest`, and more),
+  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `nofinny`, `pesto`,
+  `written`, `wide`, `nearbest`, and more),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
@@ -291,7 +297,9 @@ itself under the GPL-3.0 or later, which each of them allows:
   transposition table, letting the table's score stand in for it where its bound allows, searching the table's move
   shallower where it turns out not to stand alone, and giving a lone move its second ply at most once along a line
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
-  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). The search's constants
+  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). Building a king's new
+  sums from a cache of the last ones for each region, rather than from nothing, follows the refresh table Stockfish's
+  authors call Finny tables ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt)). The search's constants
   were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
   schedule for the steps and the gains; the driver is Holt's own, kept outside the repository, and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,

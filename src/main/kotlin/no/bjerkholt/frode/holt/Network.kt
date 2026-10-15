@@ -510,11 +510,26 @@ class Network(
  * A board that has one tells it of every piece placed and removed, which is every move made and taken back, and of
  * every position set up. Taking a piece away is adding it exactly reversed, in whole numbers, so a move taken back
  * leaves the sums as they were and nothing has to be remembered from before it.
+ *
+ * A king that crosses into another bucket is the exception: its side's sum has to be built again for the new set of
+ * switches, and again when the move is taken back. With [refreshCache] it is not built from nothing. Each point of
+ * view keeps, for every set of switches it has used, the sum it last had there and the pieces it had it for, and a
+ * rebuild starts from that and adds and takes away only the pieces that have come and gone since, a handful as a rule
+ * where the board has thirty two. The sums come out the same to the last bit, since they are added up in whole numbers
+ * that wrap the same way in any order. Stockfish keeps the same cache, which its authors call Finny tables.
  */
-class Accumulator(val network: Network) {
+class Accumulator(val network: Network, val refreshCache: Boolean = true) {
 
     val white = ShortArray(network.hidden)
     val black = ShortArray(network.hidden)
+
+    // The refresh cache: by point of view, white first, and by key (see Network.key), the sum last
+    // built for that
+    // set of switches, and the pieces it was built for as a bitboard for each piece. Null until a
+    // key is first used.
+    private val keys = if (network.mirrors) network.kingBuckets * 2 else 1
+    private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keys) }
+    private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keys) }
 
     // What each point of view is using of the network, see Network.key, or STALE where its king
     // has moved somewhere that wants another set of switches and the sum is to be built again.
@@ -575,6 +590,9 @@ class Accumulator(val network: Network) {
         /** A key that says the sum is to be built again before it is read. */
         const val STALE = -1
 
+        /** Kinds of piece of both colours, as [Piece] numbers them. */
+        const val PIECES = 12
+
         fun addRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
             val bound = LANES.loopBound(hidden)
             var i = 0
@@ -628,6 +646,14 @@ class Accumulator(val network: Network) {
     private fun rebuild(board: Board, white: Boolean) {
         val sums = if (white) this.white else black
         val key = Network.key(white, if (white) board.whiteKingSquare else board.blackKingSquare, network.kingBuckets)
+
+        if (refreshCache) refreshFromCache(board, white, key, sums) else buildFromNothing(board, white, key, sums)
+
+        if (white) whiteKey = key else blackKey = key
+    }
+
+    /** Adds every piece on [board] to the biases, as the point of view [white] sees it through [key]. */
+    private fun buildFromNothing(board: Board, white: Boolean, key: Int, sums: ShortArray) {
         val weights = network.featureWeights
         val hidden = network.hidden
 
@@ -639,9 +665,66 @@ class Accumulator(val network: Network) {
 
             if (piece != Piece.NONE) addRow(sums, weights, Network.feature(white, key, piece, square) * hidden, hidden)
         }
-
-        if (white) whiteKey = key else blackKey = key
     }
+
+    /**
+     * Brings the cached sum for [key] from the pieces it was last built for to the pieces on [board], and copies it
+     * into [sums]. A key used for the first time starts from the biases and an empty board, which is building from
+     * nothing.
+     */
+    private fun refreshFromCache(board: Board, white: Boolean, key: Int, sums: ShortArray) {
+        val side = if (white) 0 else 1
+        val weights = network.featureWeights
+        val hidden = network.hidden
+        val cached = cachedSums[side][key] ?: network.featureBiases.copyOf().also { cachedSums[side][key] = it }
+        val pieces = cachedPieces[side][key] ?: LongArray(PIECES).also { cachedPieces[side][key] = it }
+
+        for (index in 0 ..< PIECES) {
+            val now = pieceBoard(board, index).data
+            val then = pieces[index]
+
+            if (now == then) continue
+
+            val piece = Piece(index)
+            var added = now and then.inv()
+            var removed = then and now.inv()
+
+            while (added != 0L) {
+                val square = Square(added.countTrailingZeroBits())
+                addRow(cached, weights, Network.feature(white, key, piece, square) * hidden, hidden)
+                added = added and (added - 1)
+            }
+
+            while (removed != 0L) {
+                val square = Square(removed.countTrailingZeroBits())
+                subtractRow(cached, weights, Network.feature(white, key, piece, square) * hidden, hidden)
+                removed = removed and (removed - 1)
+            }
+
+            pieces[index] = now
+        }
+
+        cached.copyInto(sums)
+    }
+
+    /**
+     * The squares of the piece whose index is [index], black's pawns first and white's king last, as [Piece] has it.
+     */
+    private fun pieceBoard(board: Board, index: Int): Bitboard =
+        when (index) {
+            0 -> board.blackPawns
+            1 -> board.whitePawns
+            2 -> board.blackKnights
+            3 -> board.whiteKnights
+            4 -> board.blackBishops
+            5 -> board.whiteBishops
+            6 -> board.blackRooks
+            7 -> board.whiteRooks
+            8 -> board.blackQueens
+            9 -> board.whiteQueens
+            10 -> board.blackKing
+            else -> board.whiteKing
+        }
 }
 
 /**
@@ -675,15 +758,16 @@ class NetworkEvaluator(
  * Evaluators that ask [network]. The two evaluators of a board share one set of running sums, which the board is given
  * to keep up to date. See [Accumulator].
  */
-fun Evaluators.Companion.of(network: Network): Evaluators = Evaluators { position, own, _ ->
-    val board = position as DefaultPosition
+fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true): Evaluators =
+    Evaluators { position, own, _ ->
+        val board = position as DefaultPosition
 
-    val accumulator =
-        board.accumulator?.takeIf { it.network === network }
-            ?: Accumulator(network).also {
-                it.refresh(board)
-                board.accumulator = it
-            }
+        val accumulator =
+            board.accumulator?.takeIf { it.network === network && it.refreshCache == refreshCache }
+                ?: Accumulator(network, refreshCache).also {
+                    it.refresh(board)
+                    board.accumulator = it
+                }
 
-    NetworkEvaluator(network, accumulator, board, ownWhite = own.color == Color.WHITE)
-}
+        NetworkEvaluator(network, accumulator, board, ownWhite = own.color == Color.WHITE)
+    }
