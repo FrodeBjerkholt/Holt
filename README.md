@@ -68,6 +68,13 @@ terminal and talk UCI to it by hand.
   `ponderhit` goes on with the very search it has, the time for the move counted from that moment
 - [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
   and choose the best move at the root
+- Twenty four of the search's constants (the pruning margins and depths, the reduction table, the null move
+  reduction, the history bonuses, the extension depths, the aspiration window and the time management factors)
+  tuned together by [SPSA](https://www.chessprogramming.org/SPSA) in the way the Stockfish project's fishtest does
+  it: 1,500 iterations of 28 games at 8+0.08 between two engines nudged opposite ways. The null move reduction
+  moved furthest, from a ply for every six of depth to one for every three; late moves are reduced about a seventh
+  less, and a move that stands far alone is given its second ply from six plies left rather than eight. Against the
+  hand-set values they scored 129-79-283, 35.5 Elo, give or take 20, over 491 games
 
 Most of these can be switched off individually from the command line (see [`Suite`](#test-suites--tuning) below),
 which is how the engine's own strength gains have been measured.
@@ -284,7 +291,9 @@ itself under the GPL-3.0 or later, which each of them allows:
   transposition table, letting the table's score stand in for it where its bound allows, searching the table's move
   shallower where it turns out not to stand alone, and giving a lone move its second ply at most once along a line
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
-  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)).
+  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). The search's constants
+  were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
+  schedule for the steps and the gains; the driver is Holt's own, kept outside the repository, and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
   a fixed amount for every ply of depth up to a cap rather than the square of the depth; the capture history, indexed
   by the piece capturing, the square and the kind of piece taken; reducing a late move a ply more at a node expected

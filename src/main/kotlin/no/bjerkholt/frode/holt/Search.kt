@@ -1270,7 +1270,7 @@ class Search(
         if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
 
         if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, eval)) {
-            val reduction = NULL_MOVE_REDUCTION + depth.plies / 6
+            val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
 
             played[ply.index] = ContinuationHistory.NONE
             position.makeNull()
@@ -2074,15 +2074,22 @@ class Search(
         val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(4)
 
         val NULL_MOVE_MIN_DEPTH = Depth(3)
+
+        /**
+         * Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. The
+         * divisor was six, the usual figure, until the SPSA run of October 2026 halved it: of the constants that run
+         * tuned, this is the one that moved furthest, three times as far as noise alone carried any of them.
+         */
         const val NULL_MOVE_REDUCTION = 2
+        const val NULL_MOVE_DEPTH_DIVISOR = 3
 
         /**
          * The most plies a node may have left and still be given up on from its evaluation. See [reverseFutilityCut].
          */
-        val REVERSE_FUTILITY_MAX_DEPTH = Depth(7)
+        val REVERSE_FUTILITY_MAX_DEPTH = Depth(6)
 
         /** Centipawns above beta the evaluation must stand for every ply left. See [reverseFutilityCut]. */
-        const val REVERSE_FUTILITY_MARGIN = 100
+        const val REVERSE_FUTILITY_MARGIN = 107
 
         /** The most plies a node may have left and still stop searching its late quiet moves. See [lateMoveLimit]. */
         val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(5)
@@ -2118,10 +2125,10 @@ class Search(
         val FUTILITY_MAX_DEPTH = Depth(3)
 
         /**
-         * Centipawns allowed for what a quiet move might gain, by plies left. The usual values to begin from, not yet
-         * tuned here. See [futilityValue].
+         * Centipawns allowed for what a quiet move might gain, by plies left: the usual 200, 300 and 500 as the SPSA
+         * run of October 2026 tuned them. See [futilityValue].
          */
-        private val FUTILITY_MARGINS = intArrayOf(0, 200, 300, 500)
+        private val FUTILITY_MARGINS = intArrayOf(0, 189, 311, 512)
 
         /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
         private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
@@ -2130,19 +2137,20 @@ class Search(
         val SEE_PRUNING_MAX_DEPTH = Depth(6)
 
         /** Centipawns a capture may lose on its exchange for every ply left and still be searched. */
-        const val SEE_CAPTURE_MARGIN = 100
+        const val SEE_CAPTURE_MARGIN = 101
 
         /** Centipawns a quiet move may lose on its exchange for the square of the plies left and still be searched. */
-        const val SEE_QUIET_MARGIN = 20
+        const val SEE_QUIET_MARGIN = 19
 
         val LATE_MOVE_MIN_DEPTH = Depth(3)
         const val LATE_MOVE_MIN_MOVES = 3
 
         /**
          * How far above alpha a reduced search has to land, over [DEEPER_PER_PLY] for every ply left, before the move
-         * is searched a ply deeper than asked. Stockfish's figures, not yet tuned here. See [searchChild].
+         * is searched a ply deeper than asked. Stockfish's figures, the margin as the SPSA run of October 2026 tuned
+         * it from forty. See [searchChild].
          */
-        const val DEEPER_MARGIN = 40
+        const val DEEPER_MARGIN = 38
         const val DEEPER_PER_PLY = 2
 
         /** Depth below which asking whether a move stands alone costs more than the answer is worth. */
@@ -2164,10 +2172,13 @@ class Search(
         const val DOUBLE = 2
 
         /** How far short of the target the rest must fall for the move to be worth two plies rather than one. */
-        const val SINGULAR_DOUBLE_MARGIN = 20
+        const val SINGULAR_DOUBLE_MARGIN = 19
 
-        /** The depth from which a move that stands far alone is worth the second ply. */
-        val DOUBLE_MIN_DEPTH = Depth(8)
+        /**
+         * The depth from which a move that stands far alone is worth the second ply: six since the SPSA run of October
+         * 2026, eight before.
+         */
+        val DOUBLE_MIN_DEPTH = Depth(6)
 
         /** How many moves on one line may be given the second ply. */
         const val DOUBLE_LIMIT = 1
@@ -2241,8 +2252,11 @@ class Search(
          * of the Strategic Test Suite and a hundred and eleven of ERET could not displace it. Worth asking again if
          * the evaluation moves, and worth asking at the depth the engine plays at rather than the depth that is quick
          * to measure.
+         *
+         * Games asked it in October 2026: an SPSA run over forty two thousand games moved it to twenty four, inside
+         * the noise of that run, and it is kept at that with the run's other values, since they were played together.
          */
-        const val ASPIRATION_DELTA = 25
+        const val ASPIRATION_DELTA = 24
 
         /**
          * How far below the best a root move may score and still be played in its place, when the engine is asked to
@@ -2260,20 +2274,22 @@ class Search(
 
         /**
          * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
-         * move's reduction, or puts one on: as much as one of the tables holds at its limit.
+         * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
+         * until the SPSA run of October 2026 moved it.
          */
-        const val HISTORY_PER_PLY = HistoryHeuristic.MAX_SCORE
+        const val HISTORY_PER_PLY = 17538
 
         /**
          * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
          * both: there is more to give away when the subtree is large, and less to lose the further down the list a
-         * move sits. In [REDUCTION_SCALE] parts of a ply.
+         * move sits. In [REDUCTION_SCALE] parts of a ply. The base and the divisor were 0.75 and 2.25 until the SPSA
+         * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less.
          */
         private val REDUCTIONS =
             Array(MAX_REDUCTION_INDEX + 1) { depth ->
                 IntArray(MAX_REDUCTION_INDEX + 1) { searched ->
                     if (depth < LATE_MOVE_MIN_DEPTH.plies || searched < LATE_MOVE_MIN_MOVES) 0
-                    else ((0.75 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.25) * REDUCTION_SCALE).toInt()
+                    else ((0.76 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.58) * REDUCTION_SCALE).toInt()
                 }
             }
 
@@ -2320,9 +2336,9 @@ class Search(
         /**
          * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
          * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
-         * shape, not yet tuned here. See [search].
+         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120. See [search].
          */
-        private val STABILITY_PERCENT = intArrayOf(250, 120, 90, 80, 75)
+        private val STABILITY_PERCENT = intArrayOf(225, 123, 90, 80, 75)
 
         /**
          * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its score has held
@@ -2333,7 +2349,7 @@ class Search(
         private val SCORE_STABILITY_PERCENT = intArrayOf(125, 115, 100, 94, 88)
 
         /** How far a score may move from one iteration to the next and still count as holding. */
-        const val SCORE_STABILITY_MARGIN = 20
+        const val SCORE_STABILITY_MARGIN = 17
 
         fun scoreStabilityPercent(scoreSteady: Int): Int =
             SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
@@ -2363,7 +2379,7 @@ class Search(
 
         private const val EFFORT_BASE = 1500
 
-        private const val EFFORT_SLOPE = 115
+        private const val EFFORT_SLOPE = 129
 
         /**
          * How much of its soft limit a search uses, in hundredths, when [share] parts in [EFFORT_SCALE] of the last
@@ -2374,7 +2390,8 @@ class Search(
          * which is what a position looks like shortly before the best move changes, and is worth more time. The line
          * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
          * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
-         * nodes, and a quarter more for one that took two fifths. Not yet tuned.
+         * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
+         * from 115 to 129, which gives a move about an eighth more time at the average share.
          */
         fun effortPercent(share: Int): Int =
             if (share == UNKNOWN_SHARE) 100 else (EFFORT_BASE - share) * EFFORT_SLOPE / EFFORT_SCALE
