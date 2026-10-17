@@ -260,6 +260,27 @@ leaves such a module alone unless it is asked for it. A jar cannot ask on its ow
 every command that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and
 `RunTrainer` tools. Started without it, Holt says so and stops rather than failing later with the clock running.
 
+## How Holt is developed
+
+Much of Holt's code, tests, tools and documentation has been written with [Claude Code](https://claude.com/claude-code),
+Anthropic's AI coding assistant, working under the author's direction. The author decides what is tried, what is kept
+and what is published. Every change has to pass the test suite before it is committed, and every change meant to make
+the engine stronger is first played against the engine without it, in matches on the author's machine. Commits the
+assistant wrote carry a `Co-Authored-By` line naming the model.
+
+That way of working comes with some cautions, stated plainly:
+
+- Code written with an AI assistant can be wrong in ways that look right. The tests and the matches catch much of
+  that, not all of it. Read the code as you would any other contributor's, and report what you find.
+- Where code, data or a file format was taken from elsewhere, or an idea followed, it is credited below with the
+  source's licence, and the assistant works to that rule. A model trained on public code may still write something
+  that resembles code it has seen. If a passage in Holt looks like yours, please open an issue, and it will be
+  credited or rewritten.
+- The strength figures in this README come from matches on one desktop machine at short time controls, reported
+  whether they favoured a change or not. They are measurements, not guarantees: other hardware and other time
+  controls will give other numbers.
+- As the licence says, Holt comes with no warranty of any kind, whoever or whatever wrote a given line.
+
 ## License
 
 Holt is free software, licensed under the [GNU General Public License v3.0](LICENSE) or (at your option) any later
