@@ -91,15 +91,15 @@ internal class RootTablebases(
         for (i in 0 ..< count) moves[i] = legal[i]
 
         val ranking = probe.rankRootMoves(moves, count, ranks)
-        if (ranking == SyzygyProbe.NOT_RANKED) return limit
+        if (ranking == TableRanking.NONE) return limit
 
         var best = Int.MIN_VALUE
         for (i in 0 ..< count) best = maxOf(best, ranks[i])
         for (i in 0 ..< count) if (ranks[i] == best) allowed[allowedCount++] = moves[i]
 
-        score = scoreOf(best, ranking == SyzygyProbe.RANKED_BY_DTZ)
+        score = scoreOf(best, ranking == TableRanking.BY_DTZ)
 
-        return if (ranking == SyzygyProbe.RANKED_BY_DTZ || score <= DRAW) 0 else limit
+        return if (ranking == TableRanking.BY_DTZ || score <= DRAW) 0 else limit
     }
 
     /**

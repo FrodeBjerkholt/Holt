@@ -673,12 +673,11 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
  */
 class SyzygyProbe(private val tablebases: Tablebases, private val position: Chess) {
 
-    /** How the last probe went. See [FAILED] and [succeeded]. */
-    var outcome = OK
-        private set
+    /** How the last probe went. See [ProbeOutcome] and [succeeded]. */
+    private var outcome = ProbeOutcome.OK
 
     val succeeded: Boolean
-        get() = outcome != FAILED
+        get() = outcome != ProbeOutcome.FAILED
 
     private val squares = IntArray(SyzygyIndex.PIECES)
     private val pieces = IntArray(SyzygyIndex.PIECES)
@@ -691,7 +690,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * move. Check [succeeded] before believing it: a position the tables do not cover answers a draw and fails.
      */
     fun probeWdl(): Int {
-        outcome = OK
+        outcome = ProbeOutcome.OK
         return searchCaptures()
     }
 
@@ -705,19 +704,19 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * [rankRootMoves].
      */
     fun probeDtz(): Int {
-        outcome = OK
+        outcome = ProbeOutcome.OK
         val wdl = searchCaptures(pawnMoves = true)
 
-        if (outcome == FAILED || wdl == DRAW) return 0
+        if (outcome == ProbeOutcome.FAILED || wdl == DRAW) return 0
 
         // A table stores nothing useful where the best move is itself a capture or pawn move that
         // wins, so the distance is simply the one of the move about to be made.
-        if (outcome == ZEROING_BEST_MOVE) return beforeZeroing(wdl)
+        if (outcome == ProbeOutcome.ZEROING_BEST_MOVE) return beforeZeroing(wdl)
 
         val stored = probeTable(dtz = true, wdl = wdl)
-        if (outcome == FAILED) return 0
+        if (outcome == ProbeOutcome.FAILED) return 0
 
-        if (outcome != CHANGE_SIDE) {
+        if (outcome != ProbeOutcome.CHANGE_SIDE) {
             return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) 100 else 0)) * wdl.sign
         }
 
@@ -740,7 +739,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
             position.unmake()
 
-            if (outcome == FAILED) return 0
+            if (outcome == ProbeOutcome.FAILED) return 0
         }
 
         return if (best == 0xFFFF) -1 else best
@@ -754,13 +753,14 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * the one it likes rather than the one the tables happen to count shortest; a win the rule is about to take away
      * ranks lower the nearer it is to being taken. Losses are ranked the other way round.
      *
-     * @return [RANKED_BY_DTZ], [RANKED_BY_WDL], or [NOT_RANKED] when the position is not in the tables.
+     * @return [TableRanking.BY_DTZ], [TableRanking.BY_WDL], or [TableRanking.NONE] when the position is not in the
+     *   tables.
      */
-    fun rankRootMoves(moves: MoveList, count: Int, ranks: IntArray): Int {
-        if (rankByDtz(moves, count, ranks)) return RANKED_BY_DTZ
-        if (rankByWdl(moves, count, ranks)) return RANKED_BY_WDL
+    fun rankRootMoves(moves: MoveList, count: Int, ranks: IntArray): TableRanking {
+        if (rankByDtz(moves, count, ranks)) return TableRanking.BY_DTZ
+        if (rankByWdl(moves, count, ranks)) return TableRanking.BY_WDL
 
-        return NOT_RANKED
+        return TableRanking.NONE
     }
 
     private fun rankByDtz(moves: MoveList, count: Int, ranks: IntArray): Boolean {
@@ -769,7 +769,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         for (i in 0 ..< count) {
             position.make(moves[i])
 
-            outcome = OK
+            outcome = ProbeOutcome.OK
             var distance: Int
 
             if (position.halfMoveClock == 0) {
@@ -789,7 +789,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
             position.unmake()
 
-            if (outcome == FAILED) return false
+            if (outcome == ProbeOutcome.FAILED) return false
 
             ranks[i] =
                 when {
@@ -808,7 +808,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             val wdl = -probeWdl()
             position.unmake()
 
-            if (outcome == FAILED) return false
+            if (outcome == ProbeOutcome.FAILED) return false
 
             ranks[i] = WDL_RANKS[wdl + 2]
         }
@@ -843,13 +843,13 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             val value = -searchCaptures()
             position.unmake()
 
-            if (outcome == FAILED) return DRAW
+            if (outcome == ProbeOutcome.FAILED) return DRAW
 
             if (value > best) {
                 best = value
 
                 if (value >= WIN) {
-                    outcome = ZEROING_BEST_MOVE
+                    outcome = ProbeOutcome.ZEROING_BEST_MOVE
                     return value
                 }
             }
@@ -863,16 +863,16 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             if (everyMoveTried) best
             else {
                 val stored = probeTable(dtz = false, wdl = DRAW)
-                if (outcome == FAILED) return DRAW
+                if (outcome == ProbeOutcome.FAILED) return DRAW
                 stored
             }
 
         if (best >= value) {
-            outcome = if (best > DRAW || everyMoveTried) ZEROING_BEST_MOVE else OK
+            outcome = if (best > DRAW || everyMoveTried) ProbeOutcome.ZEROING_BEST_MOVE else ProbeOutcome.OK
             return best
         }
 
-        outcome = OK
+        outcome = ProbeOutcome.OK
         return value
     }
 
@@ -886,13 +886,13 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         val key = Tablebases.materialKey(position)
         val file = (if (dtz) tablebases.dtz(key) else tablebases.wdl(key))
         if (file == null) {
-            outcome = FAILED
+            outcome = ProbeOutcome.FAILED
             return 0
         }
 
         val segment = tablebases.segment(file)
         if (segment == null) {
-            outcome = FAILED
+            outcome = ProbeOutcome.FAILED
             return 0
         }
 
@@ -919,7 +919,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         val leadFile = if (file.hasPawns) leadFileOnBoard(squares[0]) else 0
 
         if (file.dtz && !storesSide(file, stm, leadFile)) {
-            outcome = CHANGE_SIDE
+            outcome = ProbeOutcome.CHANGE_SIDE
             return 0
         }
 
@@ -1231,20 +1231,6 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         const val CURSED_WIN = 1
         const val WIN = 2
 
-        /** The position is not in the tables, or its file could not be read. */
-        const val FAILED = 0
-        const val OK = 1
-
-        /** The DTZ file holds the other side to move. Only ever seen inside a probe. */
-        const val CHANGE_SIDE = -1
-
-        /** The best move is a capture or pawn move, so the distance is that move's rather than the file's. */
-        const val ZEROING_BEST_MOVE = 2
-
-        const val NOT_RANKED = 0
-        const val RANKED_BY_DTZ = 1
-        const val RANKED_BY_WDL = 2
-
         /** The rank of a win sure to beat the fifty move rule. See [rankRootMoves]. */
         const val MAX_DTZ = 1000
 
@@ -1266,5 +1252,43 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             array[i] = array[j]
             array[j] = kept
         }
+    }
+}
+
+/**
+ * How the last probe of a [SyzygyProbe] went: [OK], or [FAILED] where the position is not in the tables, or one of the
+ * two things a probe has to know on its way to an answer.
+ *
+ * Held beside the answer rather than in it, as the tables' own probing code holds it, since a failed probe still has
+ * to answer something and a draw is what it answers.
+ */
+@JvmInline
+private value class ProbeOutcome(val id: Int) {
+    companion object {
+        /** The position is not in the tables, or its file could not be read. */
+        val FAILED = ProbeOutcome(0)
+
+        val OK = ProbeOutcome(1)
+
+        /** The DTZ file holds the other side to move. Only ever seen inside a probe. */
+        val CHANGE_SIDE = ProbeOutcome(-1)
+
+        /** The best move is a capture or pawn move, so the distance is that move's rather than the file's. */
+        val ZEROING_BEST_MOVE = ProbeOutcome(2)
+    }
+}
+
+/** What [SyzygyProbe.rankRootMoves] ranked the root moves by, if anything. */
+@JvmInline
+value class TableRanking(val id: Int) {
+    companion object {
+        /** The position is not in the tables, and the moves are not ranked. */
+        val NONE = TableRanking(0)
+
+        /** By distance to zeroing, which tells a win that beats the fifty move rule from one that does not. */
+        val BY_DTZ = TableRanking(1)
+
+        /** By win, draw or loss alone, where the DTZ files are not there. */
+        val BY_WDL = TableRanking(2)
     }
 }

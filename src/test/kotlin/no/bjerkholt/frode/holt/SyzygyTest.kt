@@ -422,7 +422,7 @@ internal class SyzygyFilesTest :
 
                 val ranks = IntArray(MoveList.MAX_MOVES)
 
-                probe.rankRootMoves(chess.legalMoves, chess.legalMoves.size, ranks) shouldEqual SyzygyProbe.NOT_RANKED
+                probe.rankRootMoves(chess.legalMoves, chess.legalMoves.size, ranks) shouldEqual TableRanking.NONE
                 FEN(chess) shouldEqual FEN("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
             }
         }
