@@ -65,14 +65,17 @@ data class SearchOptions(
      */
     val doubleExtension: Boolean = true,
     /**
-     * Turning this on searches the table's move a ply shallower where it turns out not to stand alone at a node
-     * expected to be cut off: another move already does as well, so this one is not the only way to the cutoff. Off by
-     * default until games have been played with it. On Win At Chess to depth 10 it takes eight percent off the nodes
-     * and finds three answers of three hundred more. The eighteen percent more nodes and three answers fewer measured
-     * before October 2026 were not of this: the ply taken off was written as the cutoff was, -1, and every move to be
-     * searched shallower ended its node instead. See [extensionFor] and [Extension].
+     * Turning this off searches the table's move to its full depth where it turns out not to stand alone at a node
+     * expected to be cut off, where with it the move is searched a ply shallower: another move already does as well,
+     * so this one is not the only way to the cutoff.
+     *
+     * On since October 2026, when it won an SPRT match against the search without it, +13.6 Elo with an error of 10.5
+     * over 1,662 games. On Win At Chess to depth 10 it takes eight percent off the nodes and finds three answers of
+     * three hundred more. The eighteen percent more nodes and three answers fewer measured before then were not of
+     * this: the ply taken off was written as the cutoff was, -1, and every move to be searched shallower ended its
+     * node instead. See [extensionFor] and [Extension].
      */
-    val negativeExtension: Boolean = false,
+    val negativeExtension: Boolean = true,
     /**
      * Whether to take the shallow look at the captures described on [probCut].
      *

@@ -49,9 +49,8 @@ terminal and talk UCI to it by hand.
   [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
   and in the quiescence search
 - Check extensions and singular extensions with multi-cut: a move that stands far alone is given two plies off the
-  principal variation, deep in the tree and once on a line; searching the table's move a ply shallower where it
-  turns out not to stand alone at a node expected to be cut off is implemented but off by default, like razoring: on
-  Win At Chess it adds eighteen percent to the nodes and loses three answers of three hundred
+  principal variation, deep in the tree and once on a line, and the table's move is searched a ply shallower where it
+  turns out not to stand alone at a node expected to be cut off (+13.6 Elo over 1,662 games)
 - A line that comes back to a position it has passed through below the root is called a draw at once, without
   waiting for the third occurrence the rules ask for; a position from the game itself still has to come twice
 - [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
@@ -208,9 +207,9 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `nosingular`, `nomulticut`,
-  `probcut`, `nopruning`, `nofinny`, `pesto`, `written`, `wide`, `nearbest`, and more; a word it does not know stops
-  the run rather than being passed over),
+  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `nonegext`, `nosingular`,
+  `nomulticut`, `probcut`, `nopruning`, `nofinny`, `pesto`, `written`, `wide`, `nearbest`, and more; a word it does
+  not know stops the run rather than being passed over),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,

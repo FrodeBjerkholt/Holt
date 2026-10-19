@@ -59,8 +59,8 @@ private val SWITCHES =
         SwitchWord("nodoubleext", "a move standing alone extended one ply at most") {
             it.copy(doubleExtension = false)
         },
-        SwitchWord("negext", "the table's move searched shallower where it does not stand alone") {
-            it.copy(negativeExtension = true)
+        SwitchWord("nonegext", "the table's move searched to its full depth where it does not stand alone") {
+            it.copy(negativeExtension = false)
         },
         SwitchWord("nosingular", "no asking whether a move stands alone") { it.copy(singular = false) },
         SwitchWord("nomulticut", "a node given up on only when a move stands alone") { it.copy(multiCut = false) },
