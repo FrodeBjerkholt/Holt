@@ -90,9 +90,52 @@ object Shuffle {
         folder.mkdirs()
 
         val files = Array(buckets) { File(folder, "bucket-$it") }
-        val counts = IntArray(buckets)
+        val counts = scatter(set, shuffled, files, seed, said)
 
-        // The first pass: every position to a bucket by chance.
+        said("%,d positions scattered over %d files".format(Locale.ROOT, shuffled, buckets))
+
+        // Every bucket is written where the ones before it end.
+        val starts = LongArray(buckets + 1)
+
+        for (bucket in 0 ..< buckets) starts[bucket + 1] = starts[bucket] + counts[bucket]
+
+        RandomAccessFile(output, "rw").use { file ->
+            val channel = file.channel
+
+            file.setLength(TrainingSet.HEADER + set.size.toLong() * record)
+
+            shuffleBuckets(files, counts, starts, channel, threads, seed)
+
+            said("%d files shuffled and written".format(Locale.ROOT, buckets))
+
+            copyTail(set, shuffled, channel)
+
+            // The header last, as for the records written from text: a file without one is not
+            // read.
+            val header = TrainingSet.header(set.size.toLong(), 0)
+
+            channel.position(0)
+            while (header.hasRemaining()) channel.write(header)
+            channel.force(true)
+        }
+
+        folder.delete()
+    }
+
+    /**
+     * The first pass: every one of the first [positions] of [set] to one of [files] by chance, drawn from [seed].
+     * Answers how many each of them got.
+     */
+    private fun scatter(
+        set: TrainingSet,
+        positions: Int,
+        files: Array<File>,
+        seed: Long,
+        said: (String) -> Unit,
+    ): IntArray {
+        val record = TrainingSet.RECORD.toInt()
+        val buckets = files.size
+        val counts = IntArray(buckets)
         val random = SplittableRandom(seed)
         val pending = Array(buckets) { ByteArray(CHUNK * record) }
         val filled = IntArray(buckets)
@@ -106,7 +149,7 @@ object Shuffle {
             filled[bucket] = 0
         }
 
-        for (position in 0 ..< shuffled) {
+        for (position in 0 ..< positions) {
             val bucket = random.nextInt(buckets)
 
             set.copy(position, pending[bucket], filled[bucket] * record)
@@ -123,111 +166,120 @@ object Shuffle {
             channels[bucket].close()
         }
 
-        said("%,d positions scattered over %d files".format(Locale.ROOT, shuffled, buckets))
+        return counts
+    }
 
-        // The second pass: every bucket shuffled and written where the ones before it end.
-        val starts = LongArray(buckets + 1)
+    /**
+     * The second pass: every bucket of [files] shuffled, on [threads] threads, and written to its place in [channel].
+     */
+    private fun shuffleBuckets(
+        files: Array<File>,
+        counts: IntArray,
+        starts: LongArray,
+        channel: FileChannel,
+        threads: Int,
+        seed: Long,
+    ) {
+        val pool = Executors.newFixedThreadPool(threads)
 
-        for (bucket in 0 ..< buckets) starts[bucket + 1] = starts[bucket] + counts[bucket]
+        try {
+            pool
+                .invokeAll(
+                    files.indices.map { bucket ->
+                        Callable {
+                            val position = TrainingSet.HEADER + starts[bucket] * TrainingSet.RECORD
+                            val records = readAll(files[bucket], counts[bucket])
 
-        RandomAccessFile(output, "rw").use { file ->
-            val channel = file.channel
+                            // Each bucket draws from its own stream, so that the file does not
+                            // depend on which thread comes to it first.
+                            writeAt(
+                                channel,
+                                position,
+                                permuted(records, counts[bucket], SplittableRandom(seed * 31 + bucket + 1)),
+                            )
 
-            file.setLength(TrainingSet.HEADER + set.size.toLong() * record)
-
-            val pool = Executors.newFixedThreadPool(threads)
-
-            try {
-                pool
-                    .invokeAll(
-                        (0 ..< buckets).map { bucket ->
-                            Callable {
-                                val count = counts[bucket]
-                                val read = ByteArray(count * record)
-
-                                FileChannel.open(files[bucket].toPath(), StandardOpenOption.READ).use { input ->
-                                    var from = 0
-
-                                    while (from < read.size) {
-                                        val got = input.read(ByteBuffer.wrap(read, from, minOf(IO, read.size - from)))
-
-                                        check(got >= 0) { "${files[bucket].name} is shorter than its count" }
-                                        from += got
-                                    }
-                                }
-
-                                // Each bucket draws from its own stream, so that the file does not
-                                // depend on which
-                                // thread comes to it first.
-                                val chance = SplittableRandom(seed * 31 + bucket + 1)
-                                val order = IntArray(count) { it }
-
-                                for (i in count - 1 downTo 1) {
-                                    val j = chance.nextInt(i + 1)
-                                    val swapped = order[i]
-
-                                    order[i] = order[j]
-                                    order[j] = swapped
-                                }
-
-                                val out = ByteArray(count * record)
-
-                                for (i in 0 ..< count) System.arraycopy(
-                                    read,
-                                    order[i] * record,
-                                    out,
-                                    i * record,
-                                    record,
-                                )
-
-                                var from = 0
-                                var at = TrainingSet.HEADER + starts[bucket] * record
-
-                                while (from < out.size) {
-                                    val put = channel.write(ByteBuffer.wrap(out, from, minOf(IO, out.size - from)), at)
-
-                                    from += put
-                                    at += put
-                                }
-
-                                files[bucket].delete()
-                            }
+                            files[bucket].delete()
                         }
-                    )
-                    .forEach { it.get() }
-            } finally {
-                pool.shutdown()
+                    }
+                )
+                .forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    /** The [count] records that [file] holds, read whole. */
+    private fun readAll(file: File, count: Int): ByteArray {
+        val records = ByteArray(count * TrainingSet.RECORD.toInt())
+
+        FileChannel.open(file.toPath(), StandardOpenOption.READ).use { input ->
+            var from = 0
+
+            while (from < records.size) {
+                val got = input.read(ByteBuffer.wrap(records, from, minOf(IO, records.size - from)))
+
+                check(got >= 0) { "${file.name} is shorter than its count" }
+                from += got
             }
-
-            said("%d files shuffled and written".format(Locale.ROOT, buckets))
-
-            // The positions kept where they were.
-            val tail = ByteArray(CHUNK * record)
-            var at = TrainingSet.HEADER + shuffled.toLong() * record
-            var position = shuffled
-
-            while (position < set.size) {
-                val here = minOf(CHUNK, set.size - position)
-
-                for (i in 0 ..< here) set.copy(position + i, tail, i * record)
-
-                val whole = ByteBuffer.wrap(tail, 0, here * record)
-
-                while (whole.hasRemaining()) at += channel.write(whole, at)
-
-                position += here
-            }
-
-            // The header last, as for the records written from text: a file without one is not
-            // read.
-            val header = TrainingSet.header(set.size.toLong(), 0)
-
-            channel.position(0)
-            while (header.hasRemaining()) channel.write(header)
-            channel.force(true)
         }
 
-        folder.delete()
+        return records
+    }
+
+    /** The [count] [records] in the order [chance] draws, every order being as likely as every other. */
+    private fun permuted(records: ByteArray, count: Int, chance: SplittableRandom): ByteArray {
+        val record = TrainingSet.RECORD.toInt()
+        val order = IntArray(count) { it }
+
+        for (i in count - 1 downTo 1) {
+            val j = chance.nextInt(i + 1)
+            val swapped = order[i]
+
+            order[i] = order[j]
+            order[j] = swapped
+        }
+
+        val shuffled = ByteArray(count * record)
+
+        for (i in 0 ..< count) System.arraycopy(records, order[i] * record, shuffled, i * record, record)
+
+        return shuffled
+    }
+
+    /** Writes [bytes] to [channel] from [position] on, a few megabytes at a time. See [IO]. */
+    private fun writeAt(channel: FileChannel, position: Long, bytes: ByteArray) {
+        var from = 0
+        var at = position
+
+        while (from < bytes.size) {
+            val put = channel.write(ByteBuffer.wrap(bytes, from, minOf(IO, bytes.size - from)), at)
+
+            from += put
+            at += put
+        }
+    }
+
+    /**
+     * The positions kept where they were: the ones of [set] after the first [shuffled], copied to [channel] as they
+     * are.
+     */
+    private fun copyTail(set: TrainingSet, shuffled: Int, channel: FileChannel) {
+        val record = TrainingSet.RECORD.toInt()
+        val tail = ByteArray(CHUNK * record)
+        var at = TrainingSet.HEADER + shuffled.toLong() * record
+        var position = shuffled
+
+        while (position < set.size) {
+            val here = minOf(CHUNK, set.size - position)
+
+            for (i in 0 ..< here) set.copy(position + i, tail, i * record)
+
+            val whole = ByteBuffer.wrap(tail, 0, here * record)
+
+            while (whole.hasRemaining()) at += channel.write(whole, at)
+
+            position += here
+        }
     }
 
     private val WRITING =
