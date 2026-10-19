@@ -381,18 +381,9 @@ class Search(
         softMillis: Long = Long.MAX_VALUE,
         onIteration: (SearchResult) -> Unit = {},
     ): SearchResult {
-        val started = System.nanoTime()
-
         nodes = 0
         nodeLimit = maxNodes
-        clockStarted = started
-        softLimit = softMillis
-        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
-
-        // Read after the clock above is set, so that a ponderhit that came first is not lost and
-        // one that comes
-        // later sets it again itself.
-        handed?.let { use(it) }
+        startClock(maxMillis, softMillis)
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement
@@ -411,12 +402,7 @@ class Search(
         var steady = 0
         var scoreSteady = 0
 
-        // A position with one legal move, or one move the tables allow, has nothing to choose
-        // between, and a search on a clock plays it as soon as it has a score to report with it.
-        val onlyMove =
-            oneMoveShortcut &&
-                softMillis != Long.MAX_VALUE &&
-                (allowedRootMoveCount == 1 || (allowedRootMoveCount == 0 && position.legalMoves.size == 1))
+        val onlyMove = hasOnlyMoveToPlay(softMillis)
 
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
@@ -465,6 +451,29 @@ class Search(
 
         return reported(best).copy(nodes = nodes)
     }
+
+    /** Starts the clock the search is measured against: [maxMillis] to keep from, [softMillis] to aim at. */
+    private fun startClock(maxMillis: Long, softMillis: Long) {
+        val started = System.nanoTime()
+
+        clockStarted = started
+        softLimit = softMillis
+        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
+
+        // Read after the clock above is set, so that a ponderhit that came first is not lost and
+        // one that comes later sets it again itself.
+        handed?.let { use(it) }
+    }
+
+    /**
+     * Whether the position has one move to play and the search is on a clock. A position with one legal move, or one
+     * move the tables allow, has nothing to choose between, and a search on a clock plays it as soon as it has a score
+     * to report with it.
+     */
+    private fun hasOnlyMoveToPlay(softMillis: Long): Boolean =
+        oneMoveShortcut &&
+            softMillis != Long.MAX_VALUE &&
+            (allowedRootMoveCount == 1 || (allowedRootMoveCount == 0 && position.legalMoves.size == 1))
 
     /**
      * Whether a search begun at [started] has used what it was meant to, given that its best move has held for
