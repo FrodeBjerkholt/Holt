@@ -386,6 +386,9 @@ class Search(
      */
     private val staticEvals = ScoreArray(MAX_PLY + 1)
 
+    /** Where [alphaBeta] hands what it has found out about a node to [searchMoves]. See [NodeFacts]. */
+    private val handOver = NodeFacts()
+
     private val prober = tablebases?.let { SyzygyProbe(it, position) }
 
     /**
@@ -1158,7 +1161,6 @@ class Search(
 
         nodes++
 
-        var alpha = originalAlpha
         val key = position.zobristKey
         val entry = table.probe(key)
 
@@ -1168,10 +1170,10 @@ class Search(
         val excludedMove = Move(excluded[ply.index])
         val verifying = excludedMove != Move.NONE
 
-        val tableScore = tableCutoff(entry, wanted, ply, alpha, beta, verifying)
+        val tableScore = tableCutoff(entry, wanted, ply, originalAlpha, beta, verifying)
         if (tableScore != NO_CUT) return tableScore
 
-        val tablebaseScore = tablebaseCutoff(key, wanted, ply, alpha, beta, verifying)
+        val tablebaseScore = tablebaseCutoff(key, wanted, ply, originalAlpha, beta, verifying)
         if (tablebaseScore != NO_CUT) return tablebaseScore
 
         val depth = depthAfterIterativeReduction(wanted, entry, verifying)
@@ -1203,7 +1205,7 @@ class Search(
         if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
 
         if (allowNull) {
-            val nullScore = nullMoveCutoff(depth, ply, alpha, beta, cutNode, inCheck, eval)
+            val nullScore = nullMoveCutoff(depth, ply, originalAlpha, beta, cutNode, inCheck, eval)
             if (nullScore != NO_CUT) return nullScore
         }
 
@@ -1214,6 +1216,55 @@ class Search(
 
             if (cut != NO_CUT) return cut
         }
+
+        handOver.open(
+            ply = ply,
+            depth = depth,
+            originalAlpha = originalAlpha,
+            beta = beta,
+            key = key,
+            entry = entry,
+            excludedMove = excludedMove,
+            principal = principal,
+            inCheck = inCheck,
+            verifying = verifying,
+            improving = improving,
+            cutNode = cutNode,
+            eval = eval,
+            staticEval = staticEval,
+            rawEval = rawEval,
+            evaluated = evaluated,
+        )
+
+        return searchMoves()
+    }
+
+    /**
+     * Tries the moves of the node [alphaBeta] has just handed over in [handOver], and answers what the node came to.
+     *
+     * Everything is read out of [handOver] before the first move is made and never from it again: the search that asks
+     * whether a move stands alone is a node of the same ply, and hands over another one while this node is still at
+     * its moves.
+     */
+    private fun searchMoves(): Score {
+        val ply = handOver.ply
+        val depth = handOver.depth
+        val originalAlpha = handOver.originalAlpha
+        val beta = handOver.beta
+        val key = handOver.key
+        val entry = handOver.entry
+        val excludedMove = handOver.excludedMove
+        val principal = handOver.principal
+        val inCheck = handOver.inCheck
+        val verifying = handOver.verifying
+        val improving = handOver.improving
+        val cutNode = handOver.cutNode
+        val eval = handOver.eval
+        val staticEval = handOver.staticEval
+        val rawEval = handOver.rawEval
+        val evaluated = handOver.evaluated
+
+        var alpha = originalAlpha
 
         val picker = if (verifying) verifyingPickers[ply.index] else pickers[ply.index]
         picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
@@ -1242,33 +1293,25 @@ class Search(
 
             val quiet = !position.isTactical(move)
             val checking = position.givesCheck(move)
+            val killer = picker.isKiller(move)
 
-            // A quiet move is left out past the limit, or where the most it can be hoped to bring
-            // does not reach alpha. Never one that gives check or has already cut a sibling off,
-            // and not while everything searched so far loses outright, since a quiet move may be
-            // the one way out: which also means the first move is always searched.
-            if (quiet && !checking && !picker.isKiller(move) && bestScore > -LONGEST_TABLEBASE_WIN) {
-                if (searched >= quietLimit) continue
+            if (mayBePassedOver(checking, killer, bestScore)) {
+                // A quiet move is left out past the limit, or where the most it can be hoped to
+                // bring does not reach alpha.
+                if (quiet) {
+                    if (searched >= quietLimit) continue
 
-                if (futility <= alpha) {
-                    // The hope stands in for the move, so that the node does not claim to be worse
-                    // than a move it never looked at might have made it.
-                    bestScore = bestScore max futility
-                    continue
+                    if (futility <= alpha) {
+                        // The hope stands in for the move, so that the node does not claim to be
+                        // worse than a move it never looked at might have made it.
+                        bestScore = bestScore max futility
+                        continue
+                    }
                 }
-            }
 
-            // A move whose exchange gives away more than the plies left can hope to win back is
-            // left out as well, a capture as much as a quiet move, on the same terms: never a check
-            // or a killer, and not while everything searched so far loses outright.
-            if (
-                exchangesPruned &&
-                    !checking &&
-                    !picker.isKiller(move) &&
-                    bestScore > -LONGEST_TABLEBASE_WIN &&
-                    givesTooMuchAway(move, quiet, depth)
-            ) {
-                continue
+                // A move whose exchange gives away more than the plies left can hope to win back
+                // is left out as well, a capture as much as a quiet move, on the same terms.
+                if (exchangesPruned && givesTooMuchAway(move, quiet, depth)) continue
             }
 
             if (!verifying) rememberTried(ply, move, quiet)
@@ -1292,7 +1335,7 @@ class Search(
                     depth,
                     searched,
                     quiet,
-                    picker.isKiller(move),
+                    killer,
                     inCheck,
                     checking,
                     improving,
@@ -1348,6 +1391,14 @@ class Search(
 
         return bestScore
     }
+
+    /**
+     * Whether a move may be left out of the search on the strength of the pruning rules: never one that gives check or
+     * has already cut a sibling off, and not while everything searched so far loses outright, since a quiet move may
+     * be the one way out. Which also means the first move is always searched.
+     */
+    private fun mayBePassedOver(checking: Boolean, killer: Boolean, bestScore: Score): Boolean =
+        !checking && !killer && bestScore > -LONGEST_TABLEBASE_WIN
 
     /**
      * The score the table can hand a node outright, or [NO_CUT] where it has none to give.
@@ -2467,5 +2518,69 @@ class Search(
 
         /** No tablebase score for the root, the root not being in the tables. */
         private val NO_TABLEBASE_SCORE = Score.NONE
+    }
+}
+
+/**
+ * What a node has found out about itself by the time its moves are to be tried, on its way from [Search.alphaBeta] to
+ * [Search.searchMoves].
+ *
+ * Sixteen values are too many to pass as arguments and too many to leave in a function that also decides what the node
+ * does, so they travel in one object. It is made once for a search and filled again for every node, since a node is
+ * searched a million times a second and nothing is to be allocated for it. That is safe because the hand over is the
+ * very next thing to happen, before any move is made and so before any other node can be reached.
+ */
+private class NodeFacts {
+    var ply = Ply(0)
+    var depth = Depth.ZERO
+    var originalAlpha = Score(0)
+    var beta = Score(0)
+    var key = Polyglot()
+    var entry = TranspositionEntry(0L)
+    var excludedMove = Move.NONE
+    var principal = false
+    var inCheck = false
+    var verifying = false
+    var improving = false
+    var cutNode = false
+    var eval = Score(0)
+    var staticEval = Score(0)
+    var rawEval = Score(0)
+    var evaluated = false
+
+    fun open(
+        ply: Ply,
+        depth: Depth,
+        originalAlpha: Score,
+        beta: Score,
+        key: Polyglot,
+        entry: TranspositionEntry,
+        excludedMove: Move,
+        principal: Boolean,
+        inCheck: Boolean,
+        verifying: Boolean,
+        improving: Boolean,
+        cutNode: Boolean,
+        eval: Score,
+        staticEval: Score,
+        rawEval: Score,
+        evaluated: Boolean,
+    ) {
+        this.ply = ply
+        this.depth = depth
+        this.originalAlpha = originalAlpha
+        this.beta = beta
+        this.key = key
+        this.entry = entry
+        this.excludedMove = excludedMove
+        this.principal = principal
+        this.inCheck = inCheck
+        this.verifying = verifying
+        this.improving = improving
+        this.cutNode = cutNode
+        this.eval = eval
+        this.staticEval = staticEval
+        this.rawEval = rawEval
+        this.evaluated = evaluated
     }
 }
