@@ -20,6 +20,7 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.equals.shouldEqual
 
 /** The lines of the last iteration a search reported, by their `multipv` number, each as the words after `pv`. */
@@ -88,11 +89,21 @@ internal class UciMultiPvTest :
             val engine = TestEngine().send("setoption name Threads value 2", "setoption name MultiPV value 2")
             val said = engine.send("position fen 6k1/5ppp/8/8/8/8/8/R6K w - -").think("go depth 6")
             val lines = said.lastLines()
+            val linesAtDepth =
+                said.filter { it.startsWith("info depth ") }.groupingBy { it.split(" ")[2].toInt() }.eachCount()
 
             lines.keys shouldEqual setOf(1, 2)
             lines.getValue(1).first() shouldEqual "a1a8"
             engine.bestMove shouldEqual "a1a8"
-            said.filter { it.startsWith("info depth 6 ") }.size shouldEqual 2
+
+            // Both lines are said at every depth the search reaches, and it reaches well past
+            // depth one, where a search for a single line stops on finding the mate. Not asked
+            // is that it reaches depth 6: the first of the two threads to finish its iteration
+            // to depth 6 stops the other, and which that is is a race, so the thread that
+            // reports says depth 6 only in the runs it wins. Asked for as it was, the test
+            // failed one run in thirty.
+            linesAtDepth.values.toSet() shouldEqual setOf(2)
+            linesAtDepth.keys.max() shouldBeGreaterThan 3
         }
 
         test("a search stopped in the middle of its lines still answers with a move") {
