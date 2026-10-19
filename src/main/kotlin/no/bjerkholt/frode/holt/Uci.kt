@@ -89,6 +89,15 @@ class Uci(
      */
     private val position = DefaultChess()
 
+    /**
+     * A board to try a FEN on before [position] is given it. See [setUp].
+     *
+     * Kept rather than made for every `position` command, since a board comes to more than half a megabyte and a GUI
+     * sends a position before every move: made afresh, it was nearly all of what a move cost the thread that reads the
+     * commands.
+     */
+    private val trial = DefaultChess()
+
     /** Cleared rather than rebuilt whenever a new game begins or the thread count moves on. See [group]. */
     private var search: ParallelSearch? = null
 
@@ -452,7 +461,7 @@ class Uci(
     private fun setUp(fen: FEN) {
         // Tried on a board of its own first, so that a FEN the engine cannot read leaves it playing
         // the game it already had rather than half of another one.
-        DefaultChess().load(fen)
+        trial.load(fen)
 
         position.load(fen)
     }
