@@ -62,6 +62,12 @@ private val SWITCHES =
         SwitchWord("negext", "the table's move searched shallower where it does not stand alone") {
             it.copy(negativeExtension = true)
         },
+        SwitchWord("nosingular", "no asking whether a move stands alone") { it.copy(singular = false) },
+        SwitchWord("nomulticut", "a node given up on only when a move stands alone") { it.copy(multiCut = false) },
+        SwitchWord("probcut", "a shallow look at the captures before the node is searched") {
+            it.copy(probCut = true)
+        },
+        SwitchWord("nopruning", "a plain alpha beta search, guessing at nothing") { it.copy(pruning = false) },
         SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },
         SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },
         SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
@@ -109,6 +115,9 @@ private const val SYZYGY = "syzygy="
 
 private const val NETWORK = "net="
 
+/** The file, the nodes, the megabytes of table and the threads. See [main]. */
+private const val POSITIONAL_ARGUMENTS = 4
+
 /**
  * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
  * engine's and not the machine's.
@@ -151,6 +160,13 @@ fun main(args: Array<String>) {
         )
     val switches = SWITCHES.filter { line.has(it.word) }
     val positional = line.positional
+
+    // Past the four positional arguments anything left is a word the run does not know, most
+    // likely a switch word mistyped or never added, and a run that went on without it would
+    // measure the search as it is while seeming to measure it without something.
+    require(positional.size <= POSITIONAL_ARGUMENTS) {
+        "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}"
+    }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
     val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES

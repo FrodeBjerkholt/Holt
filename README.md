@@ -208,8 +208,9 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `nofinny`, `pesto`,
-  `written`, `wide`, `nearbest`, and more),
+  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `negext`, `nosingular`, `nomulticut`,
+  `probcut`, `nopruning`, `nofinny`, `pesto`, `written`, `wide`, `nearbest`, and more; a word it does not know stops
+  the run rather than being passed over),
   used to measure what each one is worth
 - A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
   in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
