@@ -39,13 +39,24 @@ internal class ValueClassSignatureTest :
                 Polyglot::class.java,
                 PawnKey::class.java,
                 NonPawnKey::class.java,
+                Extension::class.java,
+                Ending::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
             (method.parameterTypes.toList() + method.returnType).filter { it in boxed }
 
         test("the search methods that pass scores, plies and depths take and give them as numbers") {
-            listOf("alphaBeta", "quiescence", "searchChild", "probCut", "futilityValue", "reverseFutilityCut")
+            listOf(
+                    "alphaBeta",
+                    "quiescence",
+                    "searchChild",
+                    "probCut",
+                    "futilityValue",
+                    "reverseFutilityCut",
+                    "extensionFor",
+                    "checkExtensionFor",
+                )
                 .forEach { name ->
                     val methods = Search::class.java.declaredMethods.filter { it.name.startsWith(name) }
 
@@ -67,6 +78,15 @@ internal class ValueClassSignatureTest :
                         method.name.startsWith(it)
                     }
                 }
+                .also { it.shouldNotBeEmpty() }
+                .forEach { boxedIn(it) shouldEqual emptyList() }
+        }
+
+        test("the board tells a search how the game has ended as a number") {
+            DefaultChess::class
+                .java
+                .declaredMethods
+                .filter { it.name.startsWith("ending") }
                 .also { it.shouldNotBeEmpty() }
                 .forEach { boxedIn(it) shouldEqual emptyList() }
         }

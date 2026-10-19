@@ -79,6 +79,14 @@ internal class ChessTest :
             chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.MOVE_CLOCK_RULE
         }
 
+        test("a search is told only whether the game goes on, the side to move is mated, or it is drawn") {
+            chess(FEN.STARTING_POSITION.string).ending(Ply(0), twofold = true) shouldEqual Ending.ONGOING
+            chess("R5k1/5ppp/8/8/8/8/8/6K1 b - -").ending(Ply(0), twofold = true) shouldEqual Ending.MATED
+            chess("7k/5Q2/6K1/8/8/8/8/8 b - -").ending(Ply(0), twofold = true) shouldEqual Ending.DRAWN
+            chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").ending(Ply(0), twofold = false) shouldEqual Ending.DRAWN
+            chess("7k/8/6K1/8/8/8/8/8 b - -").ending(Ply(0), twofold = false) shouldEqual Ending.DRAWN
+        }
+
         test("the state is worked out once and forgotten when the game moves on") {
             val chess = chess(FEN.STARTING_POSITION.string)
             val first = chess.gameState

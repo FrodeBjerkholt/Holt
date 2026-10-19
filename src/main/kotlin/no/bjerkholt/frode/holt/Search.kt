@@ -462,8 +462,8 @@ class Search(
         // [Chess.repeats].
         if (mergedEndings) {
             when (position.ending(ply, twofoldDraws)) {
-                MATED -> return -MATE + ply
-                DRAWN -> return DRAW
+                Ending.MATED -> return -MATE + ply
+                Ending.DRAWN -> return DRAW
             }
         } else {
             val state = position.gameState
@@ -994,8 +994,8 @@ class Search(
         // seen before, since a capture cannot be taken back. See [Chess.ending].
         if (mergedEndings) {
             when (position.ending(ply, twofoldDraws)) {
-                MATED -> return -MATE + ply
-                DRAWN -> return DRAW
+                Ending.MATED -> return -MATE + ply
+                Ending.DRAWN -> return DRAW
             }
         } else {
             val state = position.gameState
