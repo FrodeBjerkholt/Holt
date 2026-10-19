@@ -20,7 +20,6 @@
 
 package no.bjerkholt.frode.holt
 
-import kotlin.math.abs
 import kotlin.math.ln
 import no.bjerkholt.frode.holt.Score.Companion.DRAW
 import no.bjerkholt.frode.holt.Score.Companion.INFINITE
@@ -96,7 +95,7 @@ class Search(
      * threads are doing. What one works out the others read out of the table, and that is the whole of the
      * arrangement.
      */
-    private val thread: Int = 0,
+    thread: Int = 0,
     /**
      * How many threads are searching this position together, which only matters for being more than one.
      *
@@ -105,12 +104,12 @@ class Search(
      * itself; one that is part of a group leaves that to [ParallelSearch], which does it before any of them start.
      * Doing it here instead would leave the mark landing after the other threads had already begun writing.
      */
-    private val threads: Int = 1,
+    threads: Int = 1,
     /**
      * Syzygy endgame tables to look positions up in, shared by every search given them, or null to search without. See
      * [rankRoot] for what is done with them at the root, and [alphaBeta] for below it.
      */
-    private val tablebases: Tablebases? = null,
+    tablebases: Tablebases? = null,
 ) {
 
     private val pruning = options.pruning
@@ -122,8 +121,6 @@ class Search(
     private val negativeExtension = options.negativeExtension
     private val probCut = options.probCut
     private val probCutMargin = options.probCutMargin
-    private val aspiration = options.aspiration
-    private val aspirationDelta = options.aspirationDelta
     /**
      * Whether the search scores the root moves nearly as good as the best exactly, which a group of threads changes
      * between searches. See [SearchOptions.nearBest].
@@ -136,7 +133,6 @@ class Search(
      */
     var multiPv = options.multiPv
 
-    private val nearBestDelta = options.nearBestDelta
     private val checkExtension = options.checkExtension
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
@@ -149,10 +145,6 @@ class Search(
     private val seePruning = options.seePruning
     private val trackImproving = options.trackImproving
     private val improvingReductions = options.improvingReductions
-    private val effortTiming = options.effortTiming
-    private val scoreStabilityTiming = options.scoreStabilityTiming
-    private val partialIterations = options.partialIterations
-    private val oneMoveShortcut = options.oneMoveShortcut
     private val quiescenceTable = options.quiescenceTable
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
@@ -182,7 +174,7 @@ class Search(
     /** The pickers order the captures by their history only where the search keeps one. */
     private val pickerCaptures = if (captureHistory) captures else null
 
-    private val pickers =
+    internal val pickers =
         Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
@@ -191,13 +183,13 @@ class Search(
     private val blackSee = See(position, position.blackSide, position.whiteSide)
 
     /** The depth the current iteration was asked for, which is what bounds how far extensions may carry a line. */
-    private var rootDepth = Depth.ZERO
+    internal var rootDepth = Depth.ZERO
 
     /**
      * How many moves on the line to the current node were given two plies for standing far alone, so that the second
      * ply is given at most [DOUBLE_LIMIT] times on any one line. See [extensionFor].
      */
-    private var doublesOnPath = 0
+    internal var doublesOnPath = 0
 
     /**
      * A second set for the searches that ask whether one move stands alone.
@@ -221,13 +213,13 @@ class Search(
      * The move each ply played on the way down to the node being searched, as [ContinuationHistory] knows a move, or
      * [ContinuationHistory.NONE] for a null move.
      */
-    private val played = IntArray(MAX_PLY + 1)
+    internal val played = IntArray(MAX_PLY + 1)
 
     /**
      * The static evaluation of each node on the way down to the one being searched, from the point of view of the side
      * to move there, or [NO_STATIC_EVAL] for a node in check. See [isImproving].
      */
-    private val staticEvals = ScoreArray(MAX_PLY + 1)
+    internal val staticEvals = ScoreArray(MAX_PLY + 1)
 
     /** Where [alphaBeta] hands what it has found out about a node to [searchMoves]. See [NodeFacts]. */
     private val handOver = NodeFacts()
@@ -240,35 +232,20 @@ class Search(
      * Set afresh by every search from the tables it was given, and taken back down to nought where the root is in the
      * tables already. See [rankRoot].
      */
-    private var probeLimit = 0
+    internal var probeLimit = 0
 
-    private var tablebaseHits = 0L
+    internal var tablebaseHits = 0L
 
-    /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
-    private val rootTablebases = RootTablebases(position, tablebases, prober)
+    /** The root of the search, which deepens it one iteration at a time. See [RootSearch]. */
+    private val root = RootSearch(this, position, table, options, thread, threads, tablebases, prober)
 
-    /**
-     * The root moves the lines already found by the iteration under way have taken, which the next line leaves out.
-     */
-    private val excludedRootMoves = MoveList(MoveList.MAX_MOVES)
-    private var excludedRootMoveCount = 0
+    /** The clock the search is measured against. */
+    internal val clock = SearchClock()
 
-    /** The root moves the iteration under way has scored exactly, with their scores. See [searchRoot]. */
-    private val exactMoves = MoveList(MoveList.MAX_MOVES)
-    private val exactScores = ScoreArray(MoveList.MAX_MOVES)
-    private var exactCount = 0
-
-    private var nodes = 0L
-    private var nodeLimit = Long.MAX_VALUE
-
-    /** What each root move has taken of the iteration under way, for the clock. See [TimePolicy]. */
-    private val effort = RootEffort()
-
-    /** The clock the search is measured against, and the policy that says how much of it to spend. */
-    private val clock = SearchClock()
-    private val policy = TimePolicy(scoreStabilityTiming, effortTiming)
-
-    private var stopped = false
+    // The counters and the flag the root reads and sets from outside the nodes.
+    internal var nodes = 0L
+    internal var nodeLimit = Long.MAX_VALUE
+    internal var stopped = false
 
     /**
      * How many nodes this search has visited so far, for another thread to add up while it runs.
@@ -285,7 +262,7 @@ class Search(
         get() = tablebaseHits
 
     /** Written by whoever wants the search to give up, read by the thread running it. */
-    @Volatile private var aborted = false
+    @Volatile internal var aborted = false
 
     /**
      * Asks a running search to give up. Meant to be called from another thread, and takes effect at the search's next
@@ -331,9 +308,9 @@ class Search(
      * [maxMillis] stops the search wherever it has got to, and an iteration it interrupts is thrown away, so it is the
      * limit to be kept from rather than aimed at. [softMillis] is the one to aim at: past it, no further iteration is
      * begun. It is stretched where the best move has just changed and shortened where it has held for several
-     * iterations, by [STABILITY_PERCENT], since a move that keeps changing is a position not yet understood and one
-     * that has stood for five iterations is unlikely to fall in the sixth. And it is stretched or shortened again by
-     * how much of the last iteration's work went into the best move. See [effortPercent].
+     * iterations, since a move that keeps changing is a position not yet understood and one that has stood for five
+     * iterations is unlikely to fall in the sixth. And it is stretched or shortened again by how much of the last
+     * iteration's work went into the best move. See [TimePolicy].
      */
     fun search(
         maxDepth: Depth,
@@ -341,106 +318,10 @@ class Search(
         maxMillis: Long = Long.MAX_VALUE,
         softMillis: Long = Long.MAX_VALUE,
         onIteration: (SearchResult) -> Unit = {},
-    ): SearchResult {
-        nodes = 0
-        nodeLimit = maxNodes
-        clock.start(maxMillis, softMillis)
-        stopped = false
-
-        // Anything but a group, a count below one included, since a group is the only arrangement
-        // where somebody else has already done it. See [threads].
-        if (threads <= 1) table.newSearch()
-
-        excludedRootMoveCount = 0
-        rankRoot()
-
-        var best = SearchResult(Move.NONE, terminalOrEvaluated(), Depth.ZERO, 0)
-
-        val last = maxDepth.coerceAtMost(MAX_DEPTH)
-
-        // How many iterations in a row have ended on the same best move as the one before them,
-        // and how many on a score within SCORE_STABILITY_MARGIN of the one before.
-        var steady = 0
-        var scoreSteady = 0
-
-        val onlyMove = hasOnlyMoveToPlay(softMillis)
-
-        // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
-        // do at all.
-        for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
-            val depth = Depth(iteration)
-            effort.begin(nodes)
-
-            // A stop given between two iterations ends the search here, with the last whole one as
-            // the answer, rather than some way into the next: the clock and the flag are polled
-            // every so many nodes, and an iteration small enough slips through whole before the
-            // poll.
-            if (aborted && best.bestMove != Move.NONE) {
-                stopped = true
-                break
-            }
-
-            val result = if (multiPv > 1) searchLines(depth, best) else aspirate(depth, best.bestMove, best.score)
-
-            // An interrupted iteration has only looked at some of the moves, so the previous one is
-            // the honest answer, unless what it did look at is better. See
-            // [TimePolicy.worthKeeping].
-            if (stopped && best.bestMove != Move.NONE) {
-                if (partialIterations && TimePolicy.worthKeeping(result, best)) {
-                    best = result
-                    onIteration(reported(best))
-                }
-
-                break
-            }
-
-            steady = if (result.bestMove == best.bestMove) steady + 1 else 0
-            scoreSteady =
-                if (abs(result.score - best.score) <= TimePolicy.SCORE_STABILITY_MARGIN) scoreSteady + 1 else 0
-
-            // An iteration cut short before it scored even one move knows nothing about the
-            // position, and the empty window it opened with would read as a mate. It keeps the
-            // score the search already had.
-            best = if (result.score == -INFINITE) result.copy(score = best.score) else result
-
-            onIteration(reported(best))
-
-            // A mate on the first line leaves the other lines unsettled, and they are what was
-            // asked for.
-            if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
-            if (spent(steady, scoreSteady, depth, best.bestMove)) break
-        }
-
-        return reported(best).copy(nodes = nodes)
-    }
-
-    /**
-     * Whether the position has one move to play and the search is on a clock. A position with one legal move, or one
-     * move the tables allow, has nothing to choose between, and a search on a clock plays it as soon as it has a score
-     * to report with it.
-     */
-    private fun hasOnlyMoveToPlay(softMillis: Long): Boolean =
-        oneMoveShortcut &&
-            softMillis != Long.MAX_VALUE &&
-            (rootTablebases.allowedCount == 1 || (rootTablebases.allowedCount == 0 && position.legalMoves.size == 1))
+    ): SearchResult = root.search(maxDepth, maxNodes, maxMillis, softMillis, onIteration)
 
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
-    internal fun shareOf(move: Move): Int = effort.shareOf(move, nodes)
-
-    /**
-     * Whether the search has used what it was meant to, given that its best move has held for [steady] iterations and
-     * its score for [scoreSteady], and what the iteration to [depth] that has just ended spent on [bestMove]. See
-     * [TimePolicy.allowance].
-     */
-    private fun spent(steady: Int, scoreSteady: Int, depth: Depth, bestMove: Move): Boolean {
-        val softMillis = clock.softLimit
-        if (softMillis == Long.MAX_VALUE) return false
-
-        val share = shareOf(bestMove)
-        val allowance = policy.allowance(softMillis, steady, scoreSteady, depth, multiPv == 1, share)
-
-        return (System.nanoTime() - clock.started) / 1_000_000 >= allowance
-    }
+    internal fun shareOf(move: Move): Int = root.shareOf(move)
 
     /**
      * The score from the point of view of whoever is to move.
@@ -449,7 +330,7 @@ class Search(
      * relative to the mover at every node, and an evaluator built for a colour answers for that colour, so which of
      * them to ask is the whole of the conversion.
      */
-    private fun evaluate(): Score =
+    internal fun evaluate(): Score =
         if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
 
     /**
@@ -521,273 +402,6 @@ class Search(
         return if (better) entry.score else staticEval
     }
 
-    private fun terminalOrEvaluated(): Score {
-        val state = position.gameState
-        return if (state.finished) terminalScore(state, Ply.ROOT) else evaluate()
-    }
-
-    /**
-     * Asks the tablebases about the root, if it is in them, and narrows the moves the search looks at to the best they
-     * allow. See [RootTablebases.rank].
-     */
-    private fun rankRoot() {
-        tablebaseHits = 0
-        probeLimit = rootTablebases.rank(multiPv)
-    }
-
-    /**
-     * [result] as it is reported: with the tablebase hits so far, and with the tables' score where the root is in
-     * them.
-     */
-    private fun reported(result: SearchResult): SearchResult =
-        if (rootTablebases.score != RootTablebases.NONE && !result.score.isMate)
-            result.copy(score = rootTablebases.score, tablebaseHits = tablebaseHits)
-        else result.copy(tablebaseHits = tablebaseHits)
-
-    private fun excludedAtRoot(move: Move): Boolean {
-        for (i in 0 ..< excludedRootMoveCount) if (excludedRootMoves[i] == move) return true
-        return false
-    }
-
-    /**
-     * One iteration of a search for [multiPv] lines: the best move found as it always is, then the best of the moves
-     * that are left, and so on down. Each line is its own search of the root with the moves of the lines above it left
-     * out, inside a window guessed from what the same line scored the iteration before, as [aspirate] does for one.
-     *
-     * The lines come out in the order of their scores, the best as the answer and the rest in
-     * [SearchResult.otherLines]. See [ordered]. Where the search is stopped part of the way through, the lines that
-     * were not finished cannot be trusted and neither can the order they stand in, so the iteration is given up whole:
-     * the answer then holds nothing worth keeping, as [worthKeeping] reads it, and the iteration before stands. Only a
-     * search with nothing yet to fall back on keeps what it has.
-     */
-    private fun searchLines(depth: Depth, previous: SearchResult): SearchResult {
-        val wanted = minOf(multiPv, position.legalMoves.size)
-        if (wanted < 2) return aspirate(depth, previous.bestMove, previous.score)
-
-        excludedRootMoveCount = 0
-
-        var first: SearchResult? = null
-        val others = ArrayList<RootLine>(wanted - 1)
-
-        // Every line in the order it was searched, for [ordered] to put right once all of them are
-        // in.
-        val found = ArrayList<RootLine>(wanted)
-
-        for (line in 0 ..< wanted) {
-            val before =
-                if (line == 0) RootLine(previous.bestMove, previous.score) else previous.otherLines.getOrNull(line - 1)
-
-            // A line never searched has no score to centre a window on.
-            val result =
-                if (before == null || before.move == Move.NONE) searchRoot(depth, Move.NONE, -INFINITE, INFINITE)
-                else aspirate(depth, before.move, before.score)
-
-            if (stopped) {
-                excludedRootMoveCount = 0
-
-                if (previous.bestMove != Move.NONE) return SearchResult(previous.bestMove, -INFINITE, depth, nodes)
-
-                return (first ?: result).copy(otherLines = others, nodes = nodes)
-            }
-
-            if (result.bestMove == Move.NONE) break
-
-            if (first == null) first = result else others.add(RootLine(result.bestMove, result.score))
-            found.add(RootLine(result.bestMove, result.score))
-
-            excludedRootMoves[excludedRootMoveCount++] = result.bestMove
-        }
-
-        excludedRootMoveCount = 0
-
-        val lines = ordered(found)
-
-        return first!!.copy(
-            bestMove = lines[0].move,
-            score = lines[0].score,
-            otherLines = lines.drop(1),
-            nodes = nodes,
-        )
-    }
-
-    /**
-     * [lines] with the best score first, lines that scored the same left in the order they were searched.
-     *
-     * Each line is searched with the better ones left out, so the order they come in is the order they are expected to
-     * score in, but not a promise: a line is searched on its own window and to its own luck, and a move taken as the
-     * second best may come back scoring a little above the first. Reported in the order found, the line numbered one
-     * would then not be the best one, so the lines are put in the order of their scores, and the move found second may
-     * become the answer. Its score is the score of a full search of that move, as good a measure as the first's.
-     */
-    private fun ordered(lines: List<RootLine>): List<RootLine> = lines.sortedByDescending { it.score.cp }
-
-    /**
-     * Searches the root inside a window guessed from what the last iteration found, and widens it only where the guess
-     * turns out to have been wrong.
-     *
-     * A search is cheaper the narrower the window it is given, since a narrow one lets a node be dismissed sooner. The
-     * root has always been given the widest window there is, on the grounds that nothing is known about the position
-     * yet, and that is no longer true after the first iteration: a search one ply deeper nearly always lands close to
-     * where the one before it did. So the window is opened just [ASPIRATION_DELTA] either side of that score, and the
-     * whole iteration is run inside it.
-     *
-     * The bet is paid for when it is lost. A score landing outside the window has not been found, only bounded, and
-     * the iteration has to be run again with the window opened towards wherever it went. Each failure widens by half
-     * again, so a score that has really moved is caught in a few tries rather than one at a time, and a guess that has
-     * plainly failed gives up and opens the window all the way.
-     *
-     * Losing it downwards is the expensive direction and the dangerous one. A fail low says only that nothing reached
-     * the window, so no move has been shown to be best and there is nothing here worth playing; the re-search is not
-     * an optimisation but the only way to get an answer. Losing it upwards costs a re-search too, but whatever caused
-     * it is real and the move that did it is already known.
-     */
-    private fun aspirate(depth: Depth, previousBest: Move, previousScore: Score): SearchResult {
-        // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
-        // not to search around.
-        if (!aspiration || depth < ASPIRATION_MIN_DEPTH || previousScore.isDecisive) {
-            return searchRoot(depth, previousBest, -INFINITE, INFINITE)
-        }
-
-        var delta = aspirationDelta
-        var alpha = (previousScore - delta).coerceAtLeast(-INFINITE)
-        var beta = (previousScore + delta).coerceAtMost(INFINITE)
-
-        while (true) {
-            val result = searchRoot(depth, previousBest, alpha, beta)
-
-            // An answer from inside the window is the answer. One from a window that was already
-            // as wide as it goes is too, and saying so here is what stops this looping over a
-            // position that somehow scores at the very edge of what a score can be.
-            if (stopped) return result
-            if (alpha == -INFINITE && beta == INFINITE) return result
-            if (result.score.isBetween(alpha, beta)) return result
-
-            if (result.score <= alpha) {
-                // Down, but not the whole way down: the other side comes in to meet it, so the
-                // re-search is still narrow enough to be worth having.
-                beta = alpha midway beta
-                alpha = result.score - delta
-            } else {
-                beta = result.score + delta
-            }
-
-            delta += delta / 2
-
-            if (delta > ASPIRATION_MAX_DELTA || result.score.isDecisive) {
-                alpha = -INFINITE
-                beta = INFINITE
-            }
-
-            alpha = alpha.coerceAtLeast(-INFINITE)
-            beta = beta.coerceAtMost(INFINITE)
-        }
-    }
-
-    /**
-     * Searches every root move inside the window it is given, the first with the whole of it and the rest with a null
-     * window at the best so far, as [searchChild] does everywhere.
-     *
-     * Asked for the moves nearly as good as the best, it scouts every move after the first [nearBestDelta] below the
-     * best so far instead of at it. A move within that of the best then fails high on the scout and is searched again
-     * to an exact score, where it would otherwise have been dismissed with nothing but a bound, and a bound says
-     * nothing about how far below the best a move really is. A move further below fails low on the cheap scout as it
-     * always did. The best move, its score and the line are what they would have been either way: a move scoring under
-     * the best does not raise the window, whatever its exact score is known to be.
-     */
-    private fun searchRoot(depth: Depth, previousBest: Move, originalAlpha: Score, beta: Score): SearchResult {
-        val state = position.gameState
-        if (state.finished) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
-
-        val picker = pickers[0]
-        picker.reset(transpositionMove = previousBest)
-        rootDepth = depth
-        doublesOnPath = 0
-
-        // For the nodes two plies down to measure themselves against. See [isImproving].
-        if (pruning && trackImproving) {
-            staticEvals[0] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
-        }
-
-        var alpha = originalAlpha
-        var bestMove = Move.NONE
-        var bestScore = -INFINITE
-        var searched = 0
-        exactCount = 0
-
-        while (true) {
-            val move = picker.next()
-            if (move == Move.NONE) break
-
-            // A root in the tables is searched only among the moves they allow. See [rankRoot].
-            if (rootTablebases.allowedCount > 0 && !rootTablebases.allows(move)) continue
-
-            // A move an earlier line of this iteration has already taken. See [searchLines].
-            if (excludedRootMoveCount > 0 && excludedAtRoot(move)) continue
-
-            // A move the search never got to score is still better than no move at all, for an
-            // iteration cut short before the first one came back.
-            if (bestMove == Move.NONE) bestMove = move
-
-            // Where a move is scouted from: at the best so far, or just under it when the moves
-            // nearly as good are wanted. Not asked, this is the search it always was.
-            val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
-            val before = nodes
-
-            played[0] = contextOf(move)
-            position.make(move)
-            val score = searchChild(depth - 1, Ply(1), floor, beta, searched == 0, reduction = 0, cutNode = false)
-            position.unmake()
-
-            effort.credit(move, nodes - before)
-
-            if (stopped) break
-
-            searched++
-
-            // A score from inside the window is the move's own; one from outside only bounds it.
-            if (nearBest && score > floor && score < beta) {
-                exactMoves[exactCount] = move
-                exactScores[exactCount] = score
-                exactCount++
-            }
-
-            if (score > bestScore) {
-                bestScore = score
-                bestMove = move
-                if (score > alpha) alpha = score
-            }
-
-            // There is nothing left to learn from an iteration whose window has already been
-            // beaten: the rest of the moves would be measured against a mark that is about to be
-            // moved, and [aspirate] is going to run the whole thing again regardless.
-            if (bestScore >= beta) break
-        }
-
-        return SearchResult(bestMove, bestScore, depth, nodes, nearBest = nearlyAsGood(bestMove, bestScore))
-    }
-
-    /**
-     * The root moves scored exactly and within [nearBestDelta] of [bestScore], [bestMove] among them, or none: none
-     * where they were not asked for, where the iteration was cut short, where the best is a mate or a tablebase result
-     * rather than a score to be within a few centipawns of, and where the best move's own score is only a bound, since
-     * a list the best move is missing from would be a list of worse moves.
-     */
-    private fun nearlyAsGood(bestMove: Move, bestScore: Score): List<Move> {
-        if (!nearBest || stopped || bestScore.isDecisive) return emptyList()
-
-        val near = ArrayList<Move>(exactCount)
-        var bestIncluded = false
-
-        for (i in 0 ..< exactCount) {
-            if (exactScores[i] < bestScore - nearBestDelta) continue
-
-            near.add(exactMoves[i])
-            if (exactMoves[i] == bestMove) bestIncluded = true
-        }
-
-        return if (bestIncluded) near else emptyList()
-    }
-
     /**
      * Searches one child, giving the first move of a node the full window and the rest a null window that only has to
      * show they are no better, re-searching properly on the rare occasion one is.
@@ -795,7 +409,7 @@ class Search(
      * A [reduction] searches the move shallower still. It is a guess that a move this late in a well ordered list will
      * not turn out to be best, and it costs a re-search whenever the guess is wrong.
      */
-    private fun searchChild(
+    internal fun searchChild(
         depth: Depth,
         ply: Ply,
         alpha: Score,
@@ -1860,7 +1474,7 @@ class Search(
     }
 
     /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
-    private fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.landing)
+    internal fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.landing)
 
     /**
      * The move played [back] plies above the node at [ply.index], or [ContinuationHistory.NONE] where there is none,
@@ -1883,7 +1497,7 @@ class Search(
         return stopped
     }
 
-    private fun terminalScore(state: GameState, ply: Ply): Score =
+    internal fun terminalScore(state: GameState, ply: Ply): Score =
         if (state.endReason == GameEndReason.CHECKMATE) -MATE + ply else DRAW
 
     companion object {
