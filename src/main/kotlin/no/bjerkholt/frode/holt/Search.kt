@@ -632,16 +632,18 @@ class Search(
             if (!verifying) rememberTried(ply, move, quiet)
 
             val singularExtension =
-                if (verifying) 0 else extensionFor(move, entry, depth, ply, beta, principal, cutNode)
+                if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, principal, cutNode)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
             // which of them hardly matters. Nothing is written down, since the score came from a
             // shallow search and is a claim rather than a finding.
-            if (singularExtension == MULTI_CUT) return singularTarget(entry, depth, ply)
+            if (singularExtension.isMultiCut) return singularTarget(entry, depth, ply)
 
-            // The larger of the two rather than both: a move that stands alone and gives check is
-            // worth one more ply of looking, not two.
-            val extension = maxOf(singularExtension, checkExtensionFor(move, checking, ply))
+            // One or the other rather than both: a move that stands alone and gives check is worth
+            // one more ply of looking, not two, and one that has had a ply taken off for not
+            // standing alone keeps it off for its check.
+            val extension =
+                if (singularExtension == Extension.NONE) checkExtensionFor(move, checking, ply) else singularExtension
 
             val reduction =
                 reductionFor(
@@ -660,9 +662,10 @@ class Search(
 
             played[ply.index] = contextOf(move)
             position.make(move)
-            if (extension == DOUBLE) doublesOnPath++
-            val score = searchChild(depth - 1 + extension, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
-            if (extension == DOUBLE) doublesOnPath--
+            if (extension == Extension.DOUBLE) doublesOnPath++
+            val score =
+                searchChild(depth - 1 + extension.plies, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
+            if (extension == Extension.DOUBLE) doublesOnPath--
             position.unmake()
 
             if (stopped) return DRAW
@@ -883,6 +886,9 @@ class Search(
      *
      * It costs a search of its own at every node that tries it, which is why it is only asked where there is depth
      * enough left to pay for it and a table entry solid enough to be worth doubting.
+     *
+     * The answer is a ply or two for a move that stands alone, a ply taken off one that does not where the node is
+     * expected to be cut off anyway, or [Extension.MULTI_CUT] where the asking found the node a cutoff.
      */
     private fun extensionFor(
         move: Move,
@@ -892,14 +898,14 @@ class Search(
         beta: Score,
         principal: Boolean,
         cutNode: Boolean,
-    ): Int {
-        if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return 0
-        if (!entry.present || move != entry.move) return 0
-        if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return 0
+    ): Extension {
+        if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return Extension.NONE
+        if (!entry.present || move != entry.move) return Extension.NONE
+        if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return Extension.NONE
 
         // A mate or tablebase score is already as far from the rest as a score can be, so it would
         // call every move singular.
-        if (entry.score.fromTable(ply).isDecisive) return 0
+        if (entry.score.fromTable(ply).isDecisive) return Extension.NONE
 
         val target = singularTarget(entry, depth, ply)
 
@@ -916,7 +922,7 @@ class Search(
         excluded[ply.index] = Move.NONE.data
 
         // An answer from a search that gave up says nothing about anything.
-        if (stopped) return 0
+        if (stopped) return Extension.NONE
 
         // The further short of the target the rest fall, the more alone the move stands, and off
         // the principal variation one that stands far alone is worth two plies: deep in the tree,
@@ -931,20 +937,20 @@ class Search(
                     doublesOnPath < DOUBLE_LIMIT &&
                     best < target - SINGULAR_DOUBLE_MARGIN
 
-            return if (far) DOUBLE else SINGULAR
+            return if (far) Extension.DOUBLE else Extension.SINGULAR
         }
 
         // Something else reached the mark, so the move does not stand alone. If the mark is past
         // what this node was asked to beat, two separate moves beat it and the node is a cutoff
         // whichever is played. Only off the principal variation: the mark comes from a shallow
         // search of a shrunken window, and is too rough a thing to end a real line on.
-        if (multiCut && !principal && target >= beta) return MULTI_CUT
+        if (multiCut && !principal && target >= beta) return Extension.MULTI_CUT
 
         // Not alone, then, and not a cutoff either. Where a cutoff is expected all the same, the
         // table's move is not the only way to one and need not be searched in full.
-        if (negativeExtension && cutNode) return NEGATIVE_CUT
+        if (negativeExtension && cutNode) return Extension.NEGATIVE
 
-        return 0
+        return Extension.NONE
     }
 
     /**
@@ -959,10 +965,11 @@ class Search(
      * piece away for nothing, and never past twice the depth of the iteration, so that a line of checks going round in
      * circles still ends.
      */
-    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Ply): Int {
-        if (!checkExtension || !checking || ply.index >= 2 * rootDepth.plies) return 0
+    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Ply): Extension {
+        if (!checkExtension || !checking || ply.index >= 2 * rootDepth.plies) return Extension.NONE
 
-        return if ((if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, 0)) 1 else 0
+        return if ((if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, 0)) Extension.CHECK
+        else Extension.NONE
     }
 
     /**
@@ -1600,12 +1607,6 @@ class Search(
         /** The asking search is a rough one: it only has to fail, not to be right about by how much. */
         const val SINGULAR_DEPTH_DIVISOR = 2
 
-        /** The move stands alone and is worth a ply of its own. */
-        const val SINGULAR = 1
-
-        /** The move stands far alone and is worth two plies of its own. */
-        const val DOUBLE = 2
-
         /** How far short of the target the rest must fall for the move to be worth two plies rather than one. */
         const val SINGULAR_DOUBLE_MARGIN = 19
 
@@ -1617,12 +1618,6 @@ class Search(
 
         /** How many moves on one line may be given the second ply. */
         const val DOUBLE_LIMIT = 1
-
-        /** Plies taken off the table's move where it does not stand alone at a node expected to be cut off. */
-        const val NEGATIVE_CUT = -1
-
-        /** Nothing here is worth finding out: more than one move already beats what was asked for. */
-        const val MULTI_CUT = -1
 
         /** Depth below which a shallow look at the captures is not shallow enough to be worth taking. */
         val PROB_CUT_MIN_DEPTH = Depth(5)

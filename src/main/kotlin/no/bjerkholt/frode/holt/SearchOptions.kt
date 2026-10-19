@@ -67,8 +67,10 @@ data class SearchOptions(
     /**
      * Turning this on searches the table's move a ply shallower where it turns out not to stand alone at a node
      * expected to be cut off: another move already does as well, so this one is not the only way to the cutoff. Off by
-     * default, like razoring: on Win At Chess to depth 10 it adds eighteen percent to the nodes and loses three
-     * answers of three hundred. See [extensionFor].
+     * default until games have been played with it. On Win At Chess to depth 10 it takes eight percent off the nodes
+     * and finds three answers of three hundred more. The eighteen percent more nodes and three answers fewer measured
+     * before October 2026 were not of this: the ply taken off was written as the cutoff was, -1, and every move to be
+     * searched shallower ended its node instead. See [extensionFor] and [Extension].
      */
     val negativeExtension: Boolean = false,
     /**
