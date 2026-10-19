@@ -28,9 +28,15 @@ necessary big step; hand-written evaluation terms are interim.
 
 ## Code conventions
 
-- Every search technique has a constructor flag on `Search` and a RunSuite switch word (`norfp`, `nolmp`, `noiir`,
-  `notwofold`, `nocorr`, `noqtt`, ...) that gives the search before it back exactly. Check it: Win At Chess to a
-  fixed depth of 10 must visit the same node count with the word as the build before visited without the change.
+- Every search technique has a field on `SearchOptions`, which `Search` is given, and a RunSuite switch word (`norfp`,
+  `nolmp`, `noiir`, `notwofold`, `nocorr`, `noqtt`, ...) that gives the search before it back exactly. Check it: Win
+  At Chess to a fixed depth of 10 must visit the same node count with the word as the build before visited without
+  the change.
+- A change to the search is checked for speed as well as for nodes, which say nothing of it. Time Win At Chess to
+  depth 10 in CPU seconds, as alternating pairs of the build before and the build after on a machine with nothing
+  else running, and report the means and their standard error. A node takes about a microsecond, so a value read from
+  memory in place of an argument, or code moved to another class, can cost a percent or two in the nodes, and a
+  change slower than the spread is taken out and its patch kept.
 - Tests are kotest `FunSpec`s with sentence-like names. `mvn -o clean test` must pass before a change is offered
   for commit. Node-count tests over four positions are fragile: where a saving is thin, assert that turning the
   technique off changes the search, and record the numbers in a comment.
@@ -56,7 +62,7 @@ necessary big step; hand-written evaluation terms are interim.
 ## Tools in the repository
 
 - `Holt` (the UCI engine; options `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`,
-  `UCI_Chess960`, `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `Ponder`).
+  `UCI_Chess960`, `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `MoveOverhead`, `Ponder`, `MultiPV`).
   Chess960 is played: castling is held as the king's square and its rook's, and FENs carry the castling rooks as
   X-FEN or Shredder-FEN letters.
   `position chess960 N` and `position chess324 N` set numbered starting positions up (`FEN.chess960`,
