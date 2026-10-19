@@ -474,8 +474,7 @@ class Uci(
                         thread = index,
                         threads = threads,
                         tablebases = tablebases,
-                        nearBest = randomizeRootMoves,
-                        nearBestDelta = rootMoveDelta,
+                        options = SearchOptions(nearBest = randomizeRootMoves, nearBestDelta = rootMoveDelta),
                     )
                 }
                 .also { search = it }

@@ -114,7 +114,8 @@ class DataGen(
 
         // A search for the whole game, so that what one move learns about ordering the next can
         // use.
-        val search = Search(chess, evaluators, table, nearBest = vary > 0, nearBestDelta = vary)
+        val search =
+            Search(chess, evaluators, table, options = SearchOptions(nearBest = vary > 0, nearBestDelta = vary))
         val samples = ArrayList<Sample>()
         val adjudication = Adjudication()
 

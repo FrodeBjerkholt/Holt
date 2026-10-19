@@ -61,7 +61,7 @@ internal class SearchLimitsTest :
             val chess = chess(kiwipete)
             // Asked to throw an interrupted iteration away whole, as every search once did. The
             // search's own rule for keeping one is the next test's.
-            val search = Search(chess, partialIterations = false)
+            val search = Search(chess, options = SearchOptions(partialIterations = false))
             val reports = mutableListOf<Int>()
 
             val stopped =
