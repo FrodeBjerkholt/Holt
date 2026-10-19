@@ -1168,80 +1168,13 @@ class Search(
         val excludedMove = Move(excluded[ply.index])
         val verifying = excludedMove != Move.NONE
 
-        if (!verifying && entry.present && entry.depth >= wanted) {
-            val score = entry.score.fromTable(ply)
+        val tableScore = tableCutoff(entry, wanted, ply, alpha, beta, verifying)
+        if (tableScore != NO_CUT) return tableScore
 
-            when (entry.bound) {
-                Bound.EXACT -> return score
-                Bound.LOWER -> if (score >= beta) return score
-                Bound.UPPER -> if (score <= alpha) return score
-            }
-        }
+        val tablebaseScore = tablebaseCutoff(key, wanted, ply, alpha, beta, verifying)
+        if (tablebaseScore != NO_CUT) return tablebaseScore
 
-        // Straight after a capture or pawn move, with few enough pieces left, the tablebases know
-        // the result outright. Only then, since it is the one moment the fifty move rule cannot
-        // have eaten into what they say, and it is also when Stockfish asks.
-        if (
-            probeLimit > 0 &&
-                !verifying &&
-                position.halfMoveClock == 0 &&
-                position.castlingAbilities.isEmpty() &&
-                position.occupied.countOneBits() <= probeLimit
-        ) {
-            val probe = prober!!
-            val wdl = probe.probeWdl()
-
-            if (probe.succeeded) {
-                tablebaseHits++
-
-                val score =
-                    when {
-                        wdl < SyzygyProbe.BLESSED_LOSS -> -TABLEBASE_WIN + ply
-                        wdl > SyzygyProbe.CURSED_WIN -> TABLEBASE_WIN - ply
-                        else -> Score(2 * wdl)
-                    }
-
-                // A win is at least what the tables say, since the search could still find a mate,
-                // and a loss at most. A draw, cursed or blessed or neither, is simply the answer.
-                val bound =
-                    when {
-                        wdl < SyzygyProbe.BLESSED_LOSS -> Bound.UPPER
-                        wdl > SyzygyProbe.CURSED_WIN -> Bound.LOWER
-                        else -> Bound.EXACT
-                    }
-
-                if (
-                    bound == Bound.EXACT ||
-                        (bound == Bound.LOWER && score >= beta) ||
-                        (bound == Bound.UPPER && score <= alpha)
-                ) {
-                    table.store(
-                        key,
-                        Move.NONE,
-                        score.toTable(ply),
-                        (wanted + 6).coerceAtMost(Depth(MAX_PLY - 1)),
-                        bound,
-                    )
-                    return score
-                }
-            }
-        }
-
-        // A node the table has no move for is a node nothing has looked at before, or not deeply
-        // enough to be remembered for it. Its moves will come out in a poorer order than most, so
-        // it is searched a ply shallower than it was asked for: the ply is not lost, since the
-        // shallower search leaves a move in the table for the next visit to begin with. Internal
-        // iterative reductions, which took over from searching such a node twice.
-        val depth =
-            if (
-                pruning &&
-                    iterativeReductions &&
-                    !verifying &&
-                    wanted >= ITERATIVE_REDUCTION_MIN_DEPTH &&
-                    (!entry.present || entry.move == Move.NONE)
-            )
-                wanted - 1
-            else wanted
+        val depth = depthAfterIterativeReduction(wanted, entry, verifying)
 
         val inCheck = position.checkers.isNotEmpty()
 
@@ -1269,20 +1202,9 @@ class Search(
 
         if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
 
-        if (allowNull && nullMoveAllowed(depth, alpha, beta, inCheck, eval)) {
-            val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
-
-            played[ply.index] = ContinuationHistory.NONE
-            position.makeNull()
-            val score =
-                -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
-            position.unmakeNull()
-
-            if (stopped) return DRAW
-
-            // A mate or tablebase win that only exists because one side was allowed to pass has not
-            // been proved, so report the bound.
-            if (score >= beta) return if (score.isDecisive) beta else score
+        if (allowNull) {
+            val nullScore = nullMoveCutoff(depth, ply, alpha, beta, cutNode, inCheck, eval)
+            if (nullScore != NO_CUT) return nullScore
         }
 
         // Before the move list is built, since it borrows the same picker to run through the
@@ -1412,25 +1334,13 @@ class Search(
         // saying so keeps an invented score out of the answer above.
         if (verifying && searched == 0) return alpha
 
-        val bound =
-            when {
-                bestScore >= beta -> Bound.LOWER
-                bestScore > originalAlpha -> Bound.EXACT
-                else -> Bound.UPPER
-            }
+        val bound = boundOf(bestScore, originalAlpha, beta)
 
         // What the node came to is set against what it was taken for before a move was looked at,
         // wherever the two can be compared: not where the best move was a capture, since the
         // evaluation never claimed to see those, nor where the score is a bound lying on the side
         // of the evaluation that says nothing about it, nor where it is a mate.
-        if (
-            correctionHistory &&
-                evaluated &&
-                !bestScore.isDecisive &&
-                (bestMove == Move.NONE || !position.isTactical(bestMove)) &&
-                !(bound == Bound.LOWER && bestScore <= staticEval) &&
-                !(bound == Bound.UPPER && bestScore >= staticEval)
-        ) {
+        if (correctionHistory && evaluated && teachesTheEvaluation(bestScore, bestMove, bound, staticEval)) {
             correct(ply, depth, bestScore - staticEval)
         }
 
@@ -1438,6 +1348,165 @@ class Search(
 
         return bestScore
     }
+
+    /**
+     * The score the table can hand a node outright, or [NO_CUT] where it has none to give.
+     *
+     * An entry searched at least as deep as this node is asked for answers it where it is exact, and where it is a
+     * bound that already settles the window: a lower bound at or above beta, an upper bound at or below alpha. Never
+     * while a move's uniqueness is being checked, when what the table holds is an answer to another question.
+     */
+    private fun tableCutoff(
+        entry: TranspositionEntry,
+        wanted: Depth,
+        ply: Ply,
+        alpha: Score,
+        beta: Score,
+        verifying: Boolean,
+    ): Score {
+        if (verifying || !entry.present || entry.depth < wanted) return NO_CUT
+
+        val score = entry.score.fromTable(ply)
+
+        return when (entry.bound) {
+            Bound.EXACT -> score
+            Bound.LOWER -> if (score >= beta) score else NO_CUT
+            Bound.UPPER -> if (score <= alpha) score else NO_CUT
+            else -> NO_CUT
+        }
+    }
+
+    /**
+     * The score the endgame tables give a node outright, or [NO_CUT] where they give none.
+     *
+     * Straight after a capture or pawn move, with few enough pieces left, the tablebases know the result outright.
+     * Only then, since it is the one moment the fifty move rule cannot have eaten into what they say, and it is also
+     * when Stockfish asks. A win is at least what the tables say, since the search could still find a mate, and a loss
+     * at most; a draw, cursed or blessed or neither, is simply the answer. What settles the window is written into the
+     * table before it is returned.
+     */
+    private fun tablebaseCutoff(
+        key: Polyglot,
+        wanted: Depth,
+        ply: Ply,
+        alpha: Score,
+        beta: Score,
+        verifying: Boolean,
+    ): Score {
+        if (
+            probeLimit <= 0 ||
+                verifying ||
+                position.halfMoveClock != 0 ||
+                !position.castlingAbilities.isEmpty() ||
+                position.occupied.countOneBits() > probeLimit
+        ) {
+            return NO_CUT
+        }
+
+        val probe = prober!!
+        val wdl = probe.probeWdl()
+
+        if (!probe.succeeded) return NO_CUT
+
+        tablebaseHits++
+
+        val score =
+            when {
+                wdl < SyzygyProbe.BLESSED_LOSS -> -TABLEBASE_WIN + ply
+                wdl > SyzygyProbe.CURSED_WIN -> TABLEBASE_WIN - ply
+                else -> Score(2 * wdl)
+            }
+
+        val bound =
+            when {
+                wdl < SyzygyProbe.BLESSED_LOSS -> Bound.UPPER
+                wdl > SyzygyProbe.CURSED_WIN -> Bound.LOWER
+                else -> Bound.EXACT
+            }
+
+        if (
+            bound == Bound.EXACT || (bound == Bound.LOWER && score >= beta) || (bound == Bound.UPPER && score <= alpha)
+        ) {
+            table.store(key, Move.NONE, score.toTable(ply), (wanted + 6).coerceAtMost(Depth(MAX_PLY - 1)), bound)
+            return score
+        }
+
+        return NO_CUT
+    }
+
+    /**
+     * The depth a node is searched to: the one it was asked for, less a ply where the table has no move for it.
+     *
+     * A node the table has no move for is a node nothing has looked at before, or not deeply enough to be remembered
+     * for it. Its moves will come out in a poorer order than most, so it is searched a ply shallower than it was asked
+     * for: the ply is not lost, since the shallower search leaves a move in the table for the next visit to begin
+     * with. Internal iterative reductions, which took over from searching such a node twice.
+     */
+    private fun depthAfterIterativeReduction(wanted: Depth, entry: TranspositionEntry, verifying: Boolean): Depth =
+        if (
+            pruning &&
+                iterativeReductions &&
+                !verifying &&
+                wanted >= ITERATIVE_REDUCTION_MIN_DEPTH &&
+                (!entry.present || entry.move == Move.NONE)
+        )
+            wanted - 1
+        else wanted
+
+    /**
+     * The score a null move search gives a node outright, or [NO_CUT] where passing is not allowed or does not reach
+     * beta. See [nullMoveAllowed].
+     *
+     * A node stopped while it looked answers a draw, which the caller hands on and the search that stopped it throws
+     * away.
+     */
+    private fun nullMoveCutoff(
+        depth: Depth,
+        ply: Ply,
+        alpha: Score,
+        beta: Score,
+        cutNode: Boolean,
+        inCheck: Boolean,
+        eval: Score,
+    ): Score {
+        if (!nullMoveAllowed(depth, alpha, beta, inCheck, eval)) return NO_CUT
+
+        val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
+
+        played[ply.index] = ContinuationHistory.NONE
+        position.makeNull()
+        val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
+        position.unmakeNull()
+
+        if (stopped) return DRAW
+
+        if (score < beta) return NO_CUT
+
+        // A mate or tablebase win that only exists because one side was allowed to pass has not
+        // been proved, so report the bound.
+        return if (score.isDecisive) beta else score
+    }
+
+    /**
+     * What a node's best score says of the node: a bound from below at beta, exact above alpha, a bound from above.
+     */
+    private fun boundOf(bestScore: Score, originalAlpha: Score, beta: Score): Bound =
+        when {
+            bestScore >= beta -> Bound.LOWER
+            bestScore > originalAlpha -> Bound.EXACT
+            else -> Bound.UPPER
+        }
+
+    /**
+     * Whether a node's result is something the evaluation can be taught by: not where the best move was a capture,
+     * since the evaluation never claimed to see those, nor where the score is a bound lying on the side of the
+     * evaluation that says nothing about it, nor where it is a mate.
+     */
+    private fun teachesTheEvaluation(bestScore: Score, bestMove: Move, bound: Bound, staticEval: Score): Boolean =
+        !bestScore.isDecisive &&
+            (bestMove == Move.NONE || !position.isTactical(bestMove)) &&
+            !(bound == Bound.LOWER && bestScore <= staticEval) &&
+            !(bound == Bound.UPPER && bestScore >= staticEval)
 
     /**
      * Whether [move] is the only move this position has, and so deserves a ply to itself.
@@ -1939,16 +2008,16 @@ class Search(
     }
 
     /**
-     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, and after
-     * each of the two moves before it. The same sum the move picker orders the quiet moves by.
-     */
-    /**
      * What the capture history makes of a capture, which the move picker orders the captures by as well. Nought where
      * the search keeps no such table, since nothing is ever written to it then.
      */
     private fun captureHistoryOf(move: Move): Int =
         captures.score(position.getPiece(move.from), move.to, position.victimOf(move))
 
+    /**
+     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, and after
+     * each of the two moves before it. The same sum the move picker orders the quiet moves by.
+     */
     private fun quietHistory(move: Move, ply: Ply): Int {
         val piece = position.getPiece(move.from)
 
