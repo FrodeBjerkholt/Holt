@@ -1228,12 +1228,12 @@ internal class DeeperResearchTest :
 internal class EffortTimingTest :
     FunSpec({
         test("a move that took nearly all of the work is given less time, and one that took little of it more") {
-            Search.effortPercent(900) shouldBeLessThan 100
-            Search.effortPercent(400) shouldBeGreaterThan 100
-            Search.effortPercent(Search.UNKNOWN_SHARE) shouldEqual 100
+            TimePolicy.effortPercent(900) shouldBeLessThan 100
+            TimePolicy.effortPercent(400) shouldBeGreaterThan 100
+            TimePolicy.effortPercent(RootEffort.UNKNOWN_SHARE) shouldEqual 100
 
-            (0..Search.EFFORT_SCALE step 50).zipWithNext().forEach { (less, more) ->
-                Search.effortPercent(more) shouldBeLessThan Search.effortPercent(less)
+            (0..RootEffort.EFFORT_SCALE step 50).zipWithNext().forEach { (less, more) ->
+                TimePolicy.effortPercent(more) shouldBeLessThan TimePolicy.effortPercent(less)
             }
         }
 
@@ -1244,11 +1244,11 @@ internal class EffortTimingTest :
             val search = Search(chess)
             val result = search.search(Depth(8))
 
-            val shares = chess.legalMoves.map { search.shareOf(it) }.filter { it != Search.UNKNOWN_SHARE }
+            val shares = chess.legalMoves.map { search.shareOf(it) }.filter { it != RootEffort.UNKNOWN_SHARE }
 
             // Each share is rounded down, so the sum falls short by less than one part a move.
-            (Search.EFFORT_SCALE - shares.sum()) shouldBeInRange 0..shares.size
-            search.shareOf(result.bestMove) shouldBeInRange 1..Search.EFFORT_SCALE
+            (RootEffort.EFFORT_SCALE - shares.sum()) shouldBeInRange 0..shares.size
+            search.shareOf(result.bestMove) shouldBeInRange 1..RootEffort.EFFORT_SCALE
         }
 
         test("a move the iteration never reached has no share") {
@@ -1258,19 +1258,19 @@ internal class EffortTimingTest :
             val search = Search(chess)
             search.search(Depth(4))
 
-            search.shareOf(Move(Square.a1, Square.a8)) shouldEqual Search.UNKNOWN_SHARE
+            search.shareOf(Move(Square.a1, Square.a8)) shouldEqual RootEffort.UNKNOWN_SHARE
         }
     })
 
 internal class ScoreStabilityTest :
     FunSpec({
         test("a search whose score keeps moving is given more time, and one whose score has settled less") {
-            Search.scoreStabilityPercent(0) shouldBeGreaterThan 100
-            Search.scoreStabilityPercent(4) shouldBeLessThan 100
-            Search.scoreStabilityPercent(100) shouldEqual Search.scoreStabilityPercent(4)
+            TimePolicy.scoreStabilityPercent(0) shouldBeGreaterThan 100
+            TimePolicy.scoreStabilityPercent(4) shouldBeLessThan 100
+            TimePolicy.scoreStabilityPercent(100) shouldEqual TimePolicy.scoreStabilityPercent(4)
 
             (0..4).zipWithNext().forEach { (less, more) ->
-                Search.scoreStabilityPercent(more) shouldBeLessThan Search.scoreStabilityPercent(less)
+                TimePolicy.scoreStabilityPercent(more) shouldBeLessThan TimePolicy.scoreStabilityPercent(less)
             }
         }
     })
@@ -1282,18 +1282,18 @@ internal class PartialIterationTest :
         val before = SearchResult(e4, Score(30), Depth(8), 1000)
 
         test("an iteration that scored none of its moves is thrown away") {
-            Search.worthKeeping(SearchResult(e4, -Score.INFINITE, Depth(9), 2000), before) shouldEqual false
+            TimePolicy.worthKeeping(SearchResult(e4, -Score.INFINITE, Depth(9), 2000), before) shouldEqual false
         }
 
         test("an iteration that holds the move the search already had is kept, whatever it scored it") {
-            Search.worthKeeping(SearchResult(e4, Score(10), Depth(9), 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(e4, Score(50), Depth(9), 2000), before) shouldEqual true
+            TimePolicy.worthKeeping(SearchResult(e4, Score(10), Depth(9), 2000), before) shouldEqual true
+            TimePolicy.worthKeeping(SearchResult(e4, Score(50), Depth(9), 2000), before) shouldEqual true
         }
 
         test("an iteration that found another move is kept only where that move beat the old score") {
-            Search.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
-            Search.worthKeeping(SearchResult(d4, Score(30), Depth(9), 2000), before) shouldEqual false
-            Search.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual false
+            TimePolicy.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
+            TimePolicy.worthKeeping(SearchResult(d4, Score(30), Depth(9), 2000), before) shouldEqual false
+            TimePolicy.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual false
         }
     })
 

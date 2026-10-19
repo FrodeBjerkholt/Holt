@@ -22,7 +22,6 @@ package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
 import kotlin.math.ln
-import kotlin.math.sign
 import no.bjerkholt.frode.holt.Score.Companion.DRAW
 import no.bjerkholt.frode.holt.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
@@ -245,21 +244,14 @@ class Search(
 
     private var tablebaseHits = 0L
 
-    private val rootMoves = MoveList(MoveList.MAX_MOVES)
-    private val rootRanks = IntArray(MoveList.MAX_MOVES)
-
-    /** The root moves the tables leave worth searching, or none at all where the root is not in the tables. */
-    private val allowedRootMoves = MoveList(MoveList.MAX_MOVES)
-    private var allowedRootMoveCount = 0
+    /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
+    private val rootTablebases = RootTablebases(position, tablebases, prober)
 
     /**
      * The root moves the lines already found by the iteration under way have taken, which the next line leaves out.
      */
     private val excludedRootMoves = MoveList(MoveList.MAX_MOVES)
     private var excludedRootMoveCount = 0
-
-    /** What the tables say the root is worth, reported in place of a score that cannot improve on it. */
-    private var rootTablebaseScore: Score = NO_TABLEBASE_SCORE
 
     /** The root moves the iteration under way has scored exactly, with their scores. See [searchRoot]. */
     private val exactMoves = MoveList(MoveList.MAX_MOVES)
@@ -269,23 +261,12 @@ class Search(
     private var nodes = 0L
     private var nodeLimit = Long.MAX_VALUE
 
-    // The moves searched at the root in the iteration under way, what each has taken in nodes, and
-    // where the count stood when the iteration began. See [shareOf].
-    private val rootSearched = UShortArray(MoveList.MAX_MOVES)
-    private val rootSpent = LongArray(MoveList.MAX_MOVES)
-    private var rootSearchedCount = 0
-    private var iterationNodes = 0L
-    // Read on this thread every so often and written by [ponderHit] from another, which is why they
-    // are volatile.
-    // See [ponderHit].
-    @Volatile private var deadline = Long.MAX_VALUE
-    @Volatile private var clockStarted = 0L
-    @Volatile private var softLimit = Long.MAX_VALUE
+    /** What each root move has taken of the iteration under way, for the clock. See [TimePolicy]. */
+    private val effort = RootEffort()
 
-    /** The clock a [ponderHit] handed over, kept for a search that has not got as far as reading its own. */
-    @Volatile private var handed: HandedClock? = null
-
-    private class HandedClock(val started: Long, val softMillis: Long, val deadline: Long)
+    /** The clock the search is measured against, and the policy that says how much of it to spend. */
+    private val clock = SearchClock()
+    private val policy = TimePolicy(scoreStabilityTiming, effortTiming)
 
     private var stopped = false
 
@@ -332,33 +313,13 @@ class Search(
      * at, the iteration a mark falls in being the last one begun. Either may be [Long.MAX_VALUE] for no limit. Meant
      * to be called from another thread while [search] runs, and takes effect at its next check.
      */
-    fun ponderHit(maxMillis: Long, softMillis: Long) {
-        val now = System.nanoTime()
-        val deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
-        val clock = HandedClock(now, softMillis, deadline)
-
-        // Kept as well as used: the GUI sends `go ponder` and `ponderhit` close enough together
-        // that the one may
-        // arrive before the thread the search runs on has begun, and a search that sets its own
-        // clock as it begins
-        // would then throw this one away and ponder until it was stopped. See [search].
-        handed = clock
-        use(clock)
-    }
-
-    private fun use(clock: HandedClock) {
-        clockStarted = clock.started
-        softLimit = clock.softMillis
-        deadline = clock.deadline
-    }
+    fun ponderHit(maxMillis: Long, softMillis: Long) = clock.ponderHit(maxMillis, softMillis)
 
     /**
      * Forgets a clock [ponderHit] handed over, so that the next search does not begin with it. Call it, as
      * [clearStop], before the search is handed to the thread that will run it.
      */
-    fun clearPonderHit() {
-        handed = null
-    }
+    fun clearPonderHit() = clock.clearPonderHit()
 
     /**
      * Searches to [maxDepth], deepening one ply at a time so that each iteration can order its moves by what the last
@@ -383,7 +344,7 @@ class Search(
     ): SearchResult {
         nodes = 0
         nodeLimit = maxNodes
-        startClock(maxMillis, softMillis)
+        clock.start(maxMillis, softMillis)
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement
@@ -408,8 +369,7 @@ class Search(
         // do at all.
         for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
             val depth = Depth(iteration)
-            rootSearchedCount = 0
-            iterationNodes = nodes
+            effort.begin(nodes)
 
             // A stop given between two iterations ends the search here, with the last whole one as
             // the answer, rather than some way into the next: the clock and the flag are polled
@@ -423,9 +383,10 @@ class Search(
             val result = if (multiPv > 1) searchLines(depth, best) else aspirate(depth, best.bestMove, best.score)
 
             // An interrupted iteration has only looked at some of the moves, so the previous one is
-            // the honest answer, unless what it did look at is better. See [worthKeeping].
+            // the honest answer, unless what it did look at is better. See
+            // [TimePolicy.worthKeeping].
             if (stopped && best.bestMove != Move.NONE) {
-                if (partialIterations && worthKeeping(result, best)) {
+                if (partialIterations && TimePolicy.worthKeeping(result, best)) {
                     best = result
                     onIteration(reported(best))
                 }
@@ -434,7 +395,8 @@ class Search(
             }
 
             steady = if (result.bestMove == best.bestMove) steady + 1 else 0
-            scoreSteady = if (abs(result.score - best.score) <= SCORE_STABILITY_MARGIN) scoreSteady + 1 else 0
+            scoreSteady =
+                if (abs(result.score - best.score) <= TimePolicy.SCORE_STABILITY_MARGIN) scoreSteady + 1 else 0
 
             // An iteration cut short before it scored even one move knows nothing about the
             // position, and the empty window it opened with would read as a mate. It keeps the
@@ -446,23 +408,10 @@ class Search(
             // A mate on the first line leaves the other lines unsettled, and they are what was
             // asked for.
             if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
-            if (spent(clockStarted, softLimit, steady, scoreSteady, depth, best.bestMove)) break
+            if (spent(steady, scoreSteady, depth, best.bestMove)) break
         }
 
         return reported(best).copy(nodes = nodes)
-    }
-
-    /** Starts the clock the search is measured against: [maxMillis] to keep from, [softMillis] to aim at. */
-    private fun startClock(maxMillis: Long, softMillis: Long) {
-        val started = System.nanoTime()
-
-        clockStarted = started
-        softLimit = softMillis
-        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else started + maxMillis * 1_000_000
-
-        // Read after the clock above is set, so that a ponderhit that came first is not lost and
-        // one that comes later sets it again itself.
-        handed?.let { use(it) }
     }
 
     /**
@@ -473,64 +422,24 @@ class Search(
     private fun hasOnlyMoveToPlay(softMillis: Long): Boolean =
         oneMoveShortcut &&
             softMillis != Long.MAX_VALUE &&
-            (allowedRootMoveCount == 1 || (allowedRootMoveCount == 0 && position.legalMoves.size == 1))
+            (rootTablebases.allowedCount == 1 || (rootTablebases.allowedCount == 0 && position.legalMoves.size == 1))
+
+    /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
+    internal fun shareOf(move: Move): Int = effort.shareOf(move, nodes)
 
     /**
-     * Whether a search begun at [started] has used what it was meant to, given that its best move has held for
-     * [steady] iterations and its score for [scoreSteady], and what the iteration to [depth] that has just ended spent
-     * on [bestMove]. See [search].
+     * Whether the search has used what it was meant to, given that its best move has held for [steady] iterations and
+     * its score for [scoreSteady], and what the iteration to [depth] that has just ended spent on [bestMove]. See
+     * [TimePolicy.allowance].
      */
-    private fun spent(
-        started: Long,
-        softMillis: Long,
-        steady: Int,
-        scoreSteady: Int,
-        depth: Depth,
-        bestMove: Move,
-    ): Boolean {
+    private fun spent(steady: Int, scoreSteady: Int, depth: Depth, bestMove: Move): Boolean {
+        val softMillis = clock.softLimit
         if (softMillis == Long.MAX_VALUE) return false
 
-        val stability = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
-        val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(scoreSteady) else 100
-        // The shares are of the nodes of every line together, so they say nothing of the best move
-        // alone.
-        val effort =
-            if (effortTiming && multiPv == 1 && depth >= EFFORT_MIN_DEPTH) effortPercent(shareOf(bestMove)) else 100
+        val share = shareOf(bestMove)
+        val allowance = policy.allowance(softMillis, steady, scoreSteady, depth, multiPv == 1, share)
 
-        return (System.nanoTime() - started) / 1_000_000 >=
-            softMillis * stability / 100 * scoreStability / 100 * effort / 100
-    }
-
-    /**
-     * What [move] took of the nodes of the iteration last searched, in parts of [EFFORT_SCALE], with whatever was
-     * searched again after a window failed counted in. [UNKNOWN_SHARE] for a move that iteration never reached.
-     */
-    internal fun shareOf(move: Move): Int {
-        val total = nodes - iterationNodes
-        if (total <= 0) return UNKNOWN_SHARE
-
-        for (i in 0 ..< rootSearchedCount) {
-            if (rootSearched[i] == move.data) return (rootSpent[i] * EFFORT_SCALE / total).toInt()
-        }
-
-        return UNKNOWN_SHARE
-    }
-
-    /** Puts [spent] nodes down to [move], one of the root's. */
-    private fun credit(move: Move, spent: Long) {
-        for (i in 0 ..< rootSearchedCount) {
-            if (rootSearched[i] == move.data) {
-                rootSpent[i] += spent
-
-                return
-            }
-        }
-
-        if (rootSearchedCount == rootSearched.size) return
-
-        rootSearched[rootSearchedCount] = move.data
-        rootSpent[rootSearchedCount] = spent
-        rootSearchedCount++
+        return (System.nanoTime() - clock.started) / 1_000_000 >= allowance
     }
 
     /**
@@ -619,67 +528,11 @@ class Search(
 
     /**
      * Asks the tablebases about the root, if it is in them, and narrows the moves the search looks at to the best they
-     * allow.
-     *
-     * Ranked by distance to zeroing where the DTZ files are there, and by win, draw or loss where only the WDL files
-     * are. Every move keeping a win the fifty move rule cannot take away ranks the same, so the search chooses among
-     * them rather than the shortest count to the next capture choosing for it: the fastest way to zeroing is often not
-     * the move a player would call best, and the search is better placed to find that one.
-     *
-     * With the distances in hand nothing is probed below the root, as in Stockfish. The search already knows which
-     * moves keep the result, and a probe inside would give every winning line the same score and leave it nothing to
-     * choose with. Ranked by result alone, a winning root still probes below, since those ranks cannot tell a win that
-     * makes progress from one going round in circles.
+     * allow. See [RootTablebases.rank].
      */
     private fun rankRoot() {
-        allowedRootMoveCount = 0
-        rootTablebaseScore = NO_TABLEBASE_SCORE
         tablebaseHits = 0
-        probeLimit = tablebases?.largest ?: 0
-
-        val probe = prober ?: return
-        // Narrowing the root to the best the tables allow would leave nothing to fill the other
-        // lines with.
-        if (multiPv > 1) return
-        if (!position.castlingAbilities.isEmpty() || position.occupied.countOneBits() > probeLimit) return
-        if (position.gameState.finished) return
-
-        val moves = position.legalMoves
-        val count = moves.size
-        for (i in 0 ..< count) rootMoves[i] = moves[i]
-
-        val ranking = probe.rankRootMoves(rootMoves, count, rootRanks)
-        if (ranking == SyzygyProbe.NOT_RANKED) return
-
-        var best = Int.MIN_VALUE
-        for (i in 0 ..< count) best = maxOf(best, rootRanks[i])
-        for (i in 0 ..< count) if (rootRanks[i] == best) allowedRootMoves[allowedRootMoveCount++] = rootMoves[i]
-
-        rootTablebaseScore = rootScore(best, ranking == SyzygyProbe.RANKED_BY_DTZ)
-
-        if (ranking == SyzygyProbe.RANKED_BY_DTZ || rootTablebaseScore <= DRAW) probeLimit = 0
-    }
-
-    /**
-     * The score to report for a root move of this [rank]: a tablebase win or loss where the result is certain, a draw,
-     * and a few centipawns either side for a result the fifty move rule is about to take away.
-     */
-    private fun rootScore(rank: Int, byDistance: Boolean): Score {
-        if (!byDistance) {
-            return when (rank) {
-                SyzygyProbe.MAX_DTZ -> TABLEBASE_WIN
-                -SyzygyProbe.MAX_DTZ -> -TABLEBASE_WIN
-                else -> Score(2 * rank.sign)
-            }
-        }
-
-        return when {
-            rank >= SyzygyProbe.MAX_DTZ - 100 -> TABLEBASE_WIN
-            rank > 0 -> Score(maxOf(3, rank - (SyzygyProbe.MAX_DTZ - 200)) / 2)
-            rank == 0 -> DRAW
-            rank > -(SyzygyProbe.MAX_DTZ - 100) -> Score(minOf(-3, rank + (SyzygyProbe.MAX_DTZ - 200)) / 2)
-            else -> -TABLEBASE_WIN
-        }
+        probeLimit = rootTablebases.rank(multiPv)
     }
 
     /**
@@ -687,14 +540,9 @@ class Search(
      * them.
      */
     private fun reported(result: SearchResult): SearchResult =
-        if (rootTablebaseScore != NO_TABLEBASE_SCORE && !result.score.isMate)
-            result.copy(score = rootTablebaseScore, tablebaseHits = tablebaseHits)
+        if (rootTablebases.score != RootTablebases.NONE && !result.score.isMate)
+            result.copy(score = rootTablebases.score, tablebaseHits = tablebaseHits)
         else result.copy(tablebaseHits = tablebaseHits)
-
-    private fun allowedAtRoot(move: Move): Boolean {
-        for (i in 0 ..< allowedRootMoveCount) if (allowedRootMoves[i] == move) return true
-        return false
-    }
 
     private fun excludedAtRoot(move: Move): Boolean {
         for (i in 0 ..< excludedRootMoveCount) if (excludedRootMoves[i] == move) return true
@@ -871,7 +719,7 @@ class Search(
             if (move == Move.NONE) break
 
             // A root in the tables is searched only among the moves they allow. See [rankRoot].
-            if (allowedRootMoveCount > 0 && !allowedAtRoot(move)) continue
+            if (rootTablebases.allowedCount > 0 && !rootTablebases.allows(move)) continue
 
             // A move an earlier line of this iteration has already taken. See [searchLines].
             if (excludedRootMoveCount > 0 && excludedAtRoot(move)) continue
@@ -890,7 +738,7 @@ class Search(
             val score = searchChild(depth - 1, Ply(1), floor, beta, searched == 0, reduction = 0, cutNode = false)
             position.unmake()
 
-            credit(move, nodes - before)
+            effort.credit(move, nodes - before)
 
             if (stopped) break
 
@@ -2028,7 +1876,7 @@ class Search(
         // read than the node count does, and neither has to be answered to the node.
         if (nodes >= nodeLimit) {
             stopped = true
-        } else if ((nodes and TIME_CHECK_INTERVAL) == 0L && (aborted || System.nanoTime() >= deadline)) {
+        } else if ((nodes and TIME_CHECK_INTERVAL) == 0L && (aborted || clock.expired())) {
             stopped = true
         }
 
@@ -2305,72 +2153,6 @@ class Search(
         }
 
         private const val TIME_CHECK_INTERVAL = 2047L
-
-        /**
-         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
-         * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
-         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120. See [search].
-         */
-        private val STABILITY_PERCENT = intArrayOf(225, 123, 90, 80, 75)
-
-        /**
-         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its score has held
-         * within [SCORE_STABILITY_MARGIN] of the one before: more while the score is swinging, since a position whose
-         * worth keeps changing is one not yet understood, and less once it has settled. Calvin's figures, not yet
-         * tuned here. See [search].
-         */
-        private val SCORE_STABILITY_PERCENT = intArrayOf(125, 115, 100, 94, 88)
-
-        /** How far a score may move from one iteration to the next and still count as holding. */
-        const val SCORE_STABILITY_MARGIN = 17
-
-        fun scoreStabilityPercent(scoreSteady: Int): Int =
-            SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
-
-        /**
-         * Whether what an interrupted iteration found, [result], is a better answer than the iteration before it gave,
-         * [best].
-         *
-         * It is where the iteration scored at least its first move, and the move it then holds best is either the move
-         * the search already had, now with a fresher score, or one it found scoring above what the old best was worth:
-         * a move that has beaten the old best's mark at a greater depth is the better bet even though the rest of the
-         * moves were never looked at, since each of them had its chance to beat that mark at the depth before and did
-         * not. Without this the whole of the last iteration is thrown away, which on a clock is most of the time the
-         * move was given.
-         */
-        fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
-            result.score != -INFINITE && (result.bestMove == best.bestMove || result.score > best.score)
-
-        /** What a share of an iteration's nodes is counted in parts of. */
-        const val EFFORT_SCALE = 1000
-
-        /** The share of a move the iteration has no count for. */
-        const val UNKNOWN_SHARE = -1
-
-        /** Below this the iterations are too small for the shares of their nodes to say anything. */
-        private val EFFORT_MIN_DEPTH = Depth(7)
-
-        private const val EFFORT_BASE = 1500
-
-        private const val EFFORT_SLOPE = 129
-
-        /**
-         * How much of its soft limit a search uses, in hundredths, when [share] parts in [EFFORT_SCALE] of the last
-         * iteration's nodes went into its best move.
-         *
-         * A search that spent nearly everything on one move found nothing to set beside it, and another iteration is
-         * unlikely to: the move can be played early. One that kept spending on the others was being drawn to them,
-         * which is what a position looks like shortly before the best move changes, and is worth more time. The line
-         * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
-         * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
-         * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
-         * from 115 to 129, which gives a move about an eighth more time at the average share.
-         */
-        fun effortPercent(share: Int): Int =
-            if (share == UNKNOWN_SHARE) 100 else (EFFORT_BASE - share) * EFFORT_SLOPE / EFFORT_SCALE
-
-        /** No tablebase score for the root, the root not being in the tables. */
-        private val NO_TABLEBASE_SCORE = Score.NONE
     }
 }
 

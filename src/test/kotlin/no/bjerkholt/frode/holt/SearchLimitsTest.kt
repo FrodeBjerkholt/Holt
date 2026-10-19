@@ -99,7 +99,7 @@ internal class SearchLimitsTest :
             // The stop lands somewhere in the sixth iteration. Where it had scored its first move
             // by then, that move with its fresher score is the answer and the iteration is reported
             // like any other; where it had not, the fifth is. Either way nothing deeper is reported
-            // than the answer, and the answer is a legal move. See [Search.worthKeeping].
+            // than the answer, and the answer is a legal move. See [TimePolicy.worthKeeping].
             (stopped.depth.plies == 5 || stopped.depth.plies == 6) shouldEqual true
             reports shouldContainExactly (1..stopped.depth.plies).toList()
             chess.legalMoves.contains(stopped.bestMove) shouldEqual true

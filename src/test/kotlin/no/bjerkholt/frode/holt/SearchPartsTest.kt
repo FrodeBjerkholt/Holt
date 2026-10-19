@@ -1,0 +1,157 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.equals.shouldEqual
+
+internal class RootEffortTest :
+    FunSpec({
+        val e4 = Move(Square.e2, Square.e4)
+        val d4 = Move(Square.d2, Square.d4)
+
+        test("a move's share is the nodes put down to it, in parts of the iteration's nodes") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 1_000)
+            effort.credit(e4, 600)
+            effort.credit(d4, 200)
+
+            effort.shareOf(e4, nodes = 2_000) shouldEqual 600
+            effort.shareOf(d4, nodes = 2_000) shouldEqual 200
+        }
+
+        test("nodes put down to a move more than once are added, as after a window that failed") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.credit(e4, 300)
+            effort.credit(e4, 200)
+
+            effort.shareOf(e4, nodes = 1_000) shouldEqual 500
+        }
+
+        test("a move the iteration has not reached has no share, and nor has an iteration with no nodes") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 100)
+            effort.credit(e4, 50)
+
+            effort.shareOf(d4, nodes = 1_000) shouldEqual RootEffort.UNKNOWN_SHARE
+            effort.shareOf(e4, nodes = 100) shouldEqual RootEffort.UNKNOWN_SHARE
+        }
+
+        test("a new iteration starts the count over") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.credit(e4, 500)
+            effort.begin(nodes = 1_000)
+
+            effort.shareOf(e4, nodes = 2_000) shouldEqual RootEffort.UNKNOWN_SHARE
+        }
+    })
+
+internal class TimePolicyTest :
+    FunSpec({
+        val plain = TimePolicy(scoreStabilityTiming = false, effortTiming = false)
+
+        test("a best move that has just changed is given more of the soft limit, and one that has held less") {
+            val changed = plain.allowance(1_000, steady = 0, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+            val held = plain.allowance(1_000, steady = 4, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+
+            changed shouldBeGreaterThan 1_000L
+            held shouldBeLessThan 1_000L
+        }
+
+        test("a move that has held longer than the table goes on counts as the longest") {
+            val longest = plain.allowance(1_000, steady = 4, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+
+            plain.allowance(1_000, steady = 40, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE) shouldEqual
+                longest
+        }
+
+        test("the score's stability counts only where it is turned on") {
+            val timed = TimePolicy(scoreStabilityTiming = true, effortTiming = false)
+
+            val off = plain.allowance(1_000, steady = 2, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+            val on = timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+
+            on shouldBeGreaterThan off
+        }
+
+        test("the effort counts only where it is turned on, deep enough, and for a single line") {
+            val timed = TimePolicy(scoreStabilityTiming = false, effortTiming = true)
+            val share = 900
+            val off = plain.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), true, share)
+
+            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), true, share) shouldBeLessThan off
+            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(3), true, share) shouldEqual off
+            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), false, share) shouldEqual off
+        }
+    })
+
+internal class SearchClockTest :
+    FunSpec({
+        test("a clock started with a limit expires after it, and one with none never does") {
+            val limited = SearchClock()
+            limited.start(maxMillis = 20, softMillis = 10)
+
+            limited.softLimit shouldEqual 10L
+            limited.expired() shouldEqual false
+
+            Thread.sleep(40)
+
+            limited.expired() shouldEqual true
+
+            val free = SearchClock()
+            free.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
+
+            free.deadline shouldEqual Long.MAX_VALUE
+            free.expired() shouldEqual false
+        }
+
+        test("a ponderhit that comes before the search starts is the clock it starts with") {
+            val clock = SearchClock()
+            val before = System.nanoTime()
+
+            clock.ponderHit(maxMillis = 500, softMillis = 100)
+
+            val handed = clock.started
+
+            handed shouldBeGreaterThan before - 1
+            clock.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
+
+            clock.started shouldEqual handed
+            clock.softLimit shouldEqual 100L
+        }
+
+        test("a ponderhit that is cleared is not the clock the next search starts with") {
+            val clock = SearchClock()
+
+            clock.ponderHit(maxMillis = 500, softMillis = 100)
+            clock.clearPonderHit()
+            clock.start(maxMillis = Long.MAX_VALUE, softMillis = 7)
+
+            clock.softLimit shouldEqual 7L
+            clock.deadline shouldEqual Long.MAX_VALUE
+        }
+    })

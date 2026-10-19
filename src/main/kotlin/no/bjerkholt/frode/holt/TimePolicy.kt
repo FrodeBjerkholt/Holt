@@ -1,0 +1,117 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt
+
+import no.bjerkholt.frode.holt.Score.Companion.INFINITE
+
+/**
+ * How much of the time a search was given it spends: when it is allowed to begin another iteration, and whether the
+ * answer of one that was cut short is worth keeping.
+ *
+ * A search on a clock has a mark to aim at, its soft limit, and does not begin an iteration once it is past it. The
+ * mark is stretched and shortened by what the search has learnt of the position: a best move that keeps changing is a
+ * position not yet understood, and one that has stood for five iterations is unlikely to fall in the sixth; a score
+ * that swings is the same; and a best move that took nearly all of the last iteration's work has nothing beside it to
+ * find, where one that the work kept being drawn away from is worth more time. Each can be turned off, which is how
+ * its worth was measured.
+ */
+internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val effortTiming: Boolean) {
+
+    /**
+     * How long, in milliseconds, a search aiming at [softMillis] may go on for, given that its best move has held for
+     * [steady] iterations and its score for [scoreSteady], and that the iteration to [depth] that has just ended spent
+     * [share] parts in [RootEffort.EFFORT_SCALE] of its nodes on the best move. The shares are of the nodes of every
+     * line together, so they say nothing of the best move alone where more than one line was asked for, which is what
+     * [singleLine] says.
+     */
+    fun allowance(
+        softMillis: Long,
+        steady: Int,
+        scoreSteady: Int,
+        depth: Depth,
+        singleLine: Boolean,
+        share: Int,
+    ): Long {
+        val stability = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
+        val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(scoreSteady) else 100
+        val effort = if (effortTiming && singleLine && depth >= EFFORT_MIN_DEPTH) effortPercent(share) else 100
+
+        return softMillis * stability / 100 * scoreStability / 100 * effort / 100
+    }
+
+    companion object {
+        /**
+         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
+         * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
+         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120. See [allowance].
+         */
+        private val STABILITY_PERCENT = intArrayOf(225, 123, 90, 80, 75)
+
+        /**
+         * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its score has held
+         * within [SCORE_STABILITY_MARGIN] of the one before: more while the score is swinging, since a position whose
+         * worth keeps changing is one not yet understood, and less once it has settled. Calvin's figures, not yet
+         * tuned here. See [allowance].
+         */
+        private val SCORE_STABILITY_PERCENT = intArrayOf(125, 115, 100, 94, 88)
+
+        /** How far a score may move from one iteration to the next and still count as holding. */
+        const val SCORE_STABILITY_MARGIN = 17
+
+        internal fun scoreStabilityPercent(scoreSteady: Int): Int =
+            SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
+
+        /**
+         * Whether what an interrupted iteration found, [result], is a better answer than the iteration before it gave,
+         * [best].
+         *
+         * It is where the iteration scored at least its first move, and the move it then holds best is either the move
+         * the search already had, now with a fresher score, or one it found scoring above what the old best was worth:
+         * a move that has beaten the old best's mark at a greater depth is the better bet even though the rest of the
+         * moves were never looked at, since each of them had its chance to beat that mark at the depth before and did
+         * not. Without this the whole of the last iteration is thrown away, which on a clock is most of the time the
+         * move was given.
+         */
+        fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
+            result.score != -INFINITE && (result.bestMove == best.bestMove || result.score > best.score)
+
+        /** Below this the iterations are too small for the shares of their nodes to say anything. */
+        private val EFFORT_MIN_DEPTH = Depth(7)
+
+        private const val EFFORT_BASE = 1500
+
+        private const val EFFORT_SLOPE = 129
+
+        /**
+         * How much of its soft limit a search uses, in hundredths, when [share] parts in [RootEffort.EFFORT_SCALE] of
+         * the last iteration's nodes went into its best move.
+         *
+         * A search that spent nearly everything on one move found nothing to set beside it, and another iteration is
+         * unlikely to: the move can be played early. One that kept spending on the others was being drawn to them,
+         * which is what a position looks like shortly before the best move changes, and is worth more time. The line
+         * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
+         * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
+         * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
+         * from 115 to 129, which gives a move about an eighth more time at the average share.
+         */
+        internal fun effortPercent(share: Int): Int =
+            if (share == RootEffort.UNKNOWN_SHARE) 100
+            else (EFFORT_BASE - share) * EFFORT_SLOPE / RootEffort.EFFORT_SCALE
+    }
+}
