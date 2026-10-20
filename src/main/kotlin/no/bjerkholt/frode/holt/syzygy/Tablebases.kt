@@ -57,29 +57,29 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
 
     // Open addressing over a plain array, since a probe looks a table up every time and a map
     // keyed on a boxed long would make garbage of every one.
-    private fun slot(key: Long): Int = ((key * -0x61c8864680b583ebL) ushr (64 - SLOT_BITS)).toInt()
+    private fun slot(key: MaterialKey): Int = ((key.packed * -0x61c8864680b583ebL) ushr (64 - SLOT_BITS)).toInt()
 
-    private fun insert(key: Long, wdlFile: TablebaseFile, dtzFile: TablebaseFile?) {
+    private fun insert(key: MaterialKey, wdlFile: TablebaseFile, dtzFile: TablebaseFile?) {
         var slot = slot(key)
-        while (keys[slot] != 0L && keys[slot] != key) slot = (slot + 1) and (SLOTS - 1)
+        while (keys[slot] != 0L && keys[slot] != key.packed) slot = (slot + 1) and (SLOTS - 1)
 
-        keys[slot] = key
+        keys[slot] = key.packed
         wdl[slot] = wdlFile
         dtz[slot] = dtzFile
     }
 
-    private fun find(key: Long): Int {
+    private fun find(key: MaterialKey): Int {
         var slot = slot(key)
         while (keys[slot] != 0L) {
-            if (keys[slot] == key) return slot
+            if (keys[slot] == key.packed) return slot
             slot = (slot + 1) and (SLOTS - 1)
         }
         return -1
     }
 
-    internal fun wdl(key: Long): TablebaseFile? = find(key).let { if (it < 0) null else wdl[it] }
+    internal fun wdl(key: MaterialKey): TablebaseFile? = find(key).let { if (it < 0) null else wdl[it] }
 
-    internal fun dtz(key: Long): TablebaseFile? = find(key).let { if (it < 0) null else dtz[it] }
+    internal fun dtz(key: MaterialKey): TablebaseFile? = find(key).let { if (it < 0) null else dtz[it] }
 
     internal fun segment(file: TablebaseFile): MemorySegment? = file.segment(arena)
 
@@ -156,7 +156,7 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
                 (queens.toLong() shl 16)
 
         /** The material on [board], white's in the low twenty bits and black's above them. */
-        internal fun materialKey(board: Board): Long {
+        internal fun materialKey(board: Board): MaterialKey {
             val white =
                 pack(
                     board.whitePawns.countOneBits(),
@@ -174,7 +174,7 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
                     board.blackQueens.countOneBits(),
                 )
 
-            return white or (black shl 20)
+            return MaterialKey(white, black)
         }
     }
 }

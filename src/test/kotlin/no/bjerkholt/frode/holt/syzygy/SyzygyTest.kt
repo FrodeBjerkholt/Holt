@@ -399,8 +399,8 @@ internal class SyzygyFilesTest :
                 it.pieceCount shouldEqual 3
                 it.hasPawns shouldEqual false
                 it.key shouldNotEqual it.key2
-                it.key shouldEqual Tablebases.pack(intArrayOf(0, 0, 0, 0, 1))
-                it.key2 shouldEqual (Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)) shl 20)
+                it.key shouldEqual MaterialKey(white = Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)), black = 0)
+                it.key2 shouldEqual MaterialKey(white = 0, black = Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)))
             }
             table("KQvKQ").let { it.key shouldEqual it.key2 }
             table("KNNvK").hasUniquePieces shouldEqual false
@@ -418,7 +418,7 @@ internal class SyzygyFilesTest :
 
             chess.load(FEN.STARTING_POSITION)
             val side = Tablebases.pack(intArrayOf(8, 2, 2, 2, 1))
-            Tablebases.materialKey(chess) shouldEqual (side or (side shl 20))
+            Tablebases.materialKey(chess) shouldEqual MaterialKey(white = side, black = side)
         }
 
         test("a probe against an empty set fails rather than answers, and ranks nothing") {

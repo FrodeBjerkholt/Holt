@@ -273,7 +273,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * lead piece is in the part of the board the index covers, and each group of pieces is numbered as a combination
      * of the squares still free.
      */
-    private fun read(file: TablebaseFile, segment: MemorySegment, key: Long, wdl: Int): Int {
+    private fun read(file: TablebaseFile, segment: MemorySegment, key: MaterialKey, wdl: Int): Int {
         val blackToMove = position.isBlackToMove()
         val flipped = (file.key == file.key2 && blackToMove) || key != file.key
         val flipColor = if (flipped) 8 else 0

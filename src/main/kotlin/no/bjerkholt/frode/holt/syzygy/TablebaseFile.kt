@@ -80,10 +80,10 @@ internal class PairsData {
 internal class TablebaseFile(val name: String, private val path: Path, val dtz: Boolean) {
 
     /** The material of the table as written, its first side as white. See [Tablebases.materialKey]. */
-    val key: Long
+    val key: MaterialKey
 
     /** The same material with the colours swapped. Equal to [key] when both sides have the same pieces. */
-    val key2: Long
+    val key2: MaterialKey
 
     val pieceCount: Int
     val hasPawns: Boolean
@@ -108,8 +108,8 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         val white = counts(first)
         val black = counts(second)
 
-        key = Tablebases.pack(white) or (Tablebases.pack(black) shl 20)
-        key2 = Tablebases.pack(black) or (Tablebases.pack(white) shl 20)
+        key = MaterialKey(Tablebases.pack(white), Tablebases.pack(black))
+        key2 = MaterialKey(Tablebases.pack(black), Tablebases.pack(white))
         pieceCount = first.length + second.length
         hasPawns = white[0] + black[0] > 0
         hasUniquePieces = (0..4).any { white[it] == 1 || black[it] == 1 }
