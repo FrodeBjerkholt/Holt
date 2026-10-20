@@ -33,7 +33,6 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 
 internal class SearchScoreTest :
     FunSpec({
@@ -61,8 +60,7 @@ internal class SearchScoreTest :
 internal class SearchTest :
     FunSpec({
         fun search(fen: String, depth: Int, nodes: Long = Long.MAX_VALUE): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             return Search(chess).search(Depth(depth), nodes)
         }
 
@@ -141,8 +139,7 @@ internal class SearchTest :
         }
 
         test("a search leaves the position exactly as it found it") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
@@ -154,8 +151,7 @@ internal class SearchTest :
         }
 
         test("a null move passes the turn and takes it back cleanly") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
@@ -171,8 +167,7 @@ internal class SearchTest :
         }
 
         test("a null move gives the other side something to do") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val whiteMoves = chess.legalMoves.size
             chess.makeNull()
@@ -183,8 +178,7 @@ internal class SearchTest :
         }
 
         test("an en passant right does not survive a pass") {
-            val chess = DefaultChess()
-            chess.load(FEN("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6"))
+            val chess = DefaultChess(FEN("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6"))
 
             chess.enPassantSquare shouldEqual Square.f6
 
@@ -203,8 +197,7 @@ internal class SearchTest :
             ),
         ) { fen ->
             fun run(pruning: Boolean): SearchResult {
-                val chess = DefaultChess()
-                chess.load(FEN(fen))
+                val chess = DefaultChess(FEN(fen))
                 return Search(chess, options = SearchOptions(pruning = pruning)).search(Depth(5))
             }
 
@@ -229,8 +222,7 @@ internal class SearchTest :
             // here.
             val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
 
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             val legal = chess.legalMoves.map { it }
 
             val result = search(fen, 6)
@@ -241,8 +233,7 @@ internal class SearchTest :
         test("a search stopped before it scores anything still answers sensibly") {
             // A GUI that asks for a move and changes its mind at once used to be told the position
             // was a mate in one, since the window a root search opens with reads as a mate score.
-            val chess = DefaultChess()
-            chess.load(FEN.STARTING_POSITION)
+            val chess = DefaultChess(FEN.STARTING_POSITION)
 
             val search = Search(chess)
             search.stop()
@@ -257,8 +248,7 @@ internal class SearchTest :
             // The asking search runs at the ply that asked it rather than below, so it shares that
             // ply's move list and has to put back everything it touches. Nothing shallower than
             // seven ever asks.
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
@@ -273,8 +263,7 @@ internal class SearchTest :
             // It is a different question about the same board: what is left once one move is taken
             // away. Stored as that board's score, the next search through would read it back and
             // believe it.
-            val chess = DefaultChess()
-            chess.load(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
+            val chess = DefaultChess(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
 
             val search = Search(chess)
             val first = search.search(Depth(8))
@@ -289,8 +278,7 @@ internal class SearchTest :
             // position cannot play, or as no move at all.
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             val legal = chess.legalMoves.map { it.toString() }
 
             legal.contains(search(fen, depth).bestMove.toString()) shouldEqual true
@@ -300,8 +288,7 @@ internal class SearchTest :
             val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
 
             fun best(singular: Boolean): Move {
-                val chess = DefaultChess()
-                chess.load(FEN(fen))
+                val chess = DefaultChess(FEN(fen))
 
                 return Search(chess, options = SearchOptions(singular = singular)).search(Depth(8)).bestMove
             }
@@ -314,8 +301,7 @@ internal class SearchTest :
             // The shortcut returns from the middle of the move loop. It is placed before the move
             // it was looking at is played, and if it ever moved after, the board would come back
             // with one move too many on it.
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
@@ -330,8 +316,7 @@ internal class SearchTest :
             val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
 
             fun best(multiCut: Boolean): Move {
-                val chess = DefaultChess()
-                chess.load(FEN(fen))
+                val chess = DefaultChess(FEN(fen))
 
                 return Search(chess, options = SearchOptions(multiCut = multiCut)).search(Depth(8)).bestMove
             }
@@ -345,8 +330,7 @@ internal class SearchTest :
             // engine rather than about the machine that happened to ask. It is what makes a suite
             // run worth comparing with another.
             fun run(): SearchResult {
-                val chess = DefaultChess()
-                chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+                val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
                 return Search(chess).search(Search.MAX_DEPTH, maxNodes = 1_000_000)
             }
@@ -363,8 +347,7 @@ internal class SearchTest :
         test("the shallow look at the captures leaves the position as it found it") {
             // It plays captures out and returns from the middle of that, before the move list
             // proper is built, so it has to put every one of them back.
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
@@ -379,8 +362,7 @@ internal class SearchTest :
             val fen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
 
             fun best(probCut: Boolean): Move {
-                val chess = DefaultChess()
-                chess.load(FEN(fen))
+                val chess = DefaultChess(FEN(fen))
 
                 return Search(chess, options = SearchOptions(probCut = probCut)).search(Depth(8)).bestMove
             }
@@ -394,8 +376,7 @@ internal class SearchTest :
             // margin. Set that out of reach and it can never fire, so the search has to come back
             // node for node unchanged.
             fun run(probCut: Boolean): SearchResult {
-                val chess = DefaultChess()
-                chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+                val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
                 return Search(chess, options = SearchOptions(probCut = probCut, probCutMargin = 30_000))
                     .search(Search.MAX_DEPTH, maxNodes = 1_000_000)
@@ -407,8 +388,7 @@ internal class SearchTest :
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             val legal = chess.legalMoves.map { it }
 
             val shallow = search(fen, 2)
@@ -428,8 +408,7 @@ internal class SearchAspirationTest :
             aspiration: Boolean = true,
             delta: Int = RootSearch.ASPIRATION_DELTA,
         ): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(aspiration = aspiration, aspirationDelta = delta))
                 .search(Depth(depth))
@@ -568,8 +547,7 @@ internal class CheckExtensionTest :
         val ladder = "8/8/6k1/R7/1R6/8/8/2K5 w - - 0 1"
 
         fun search(depth: Int, checkExtension: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(ladder))
+            val chess = DefaultChess(FEN(ladder))
 
             return Search(chess, options = SearchOptions(checkExtension = checkExtension)).search(Depth(depth))
         }
@@ -627,8 +605,7 @@ private fun shortcutNodes(search: (fen: String, depth: Int) -> SearchResult): Lo
 internal class ReverseFutilityTest :
     FunSpec({
         fun search(fen: String, depth: Int, reverseFutility: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(reverseFutility = reverseFutility)).search(Depth(depth))
         }
@@ -650,8 +627,7 @@ internal class ReverseFutilityTest :
 internal class LateMovePruningTest :
     FunSpec({
         fun search(fen: String, depth: Int, lateMovePruning: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(lateMovePruning = lateMovePruning)).search(Depth(depth))
         }
@@ -681,8 +657,7 @@ internal class LateMovePruningTest :
 internal class FutilityPruningTest :
     FunSpec({
         fun search(fen: String, depth: Int, futilityPruning: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(futilityPruning = futilityPruning)).search(Depth(depth))
         }
@@ -772,8 +747,7 @@ internal class LateMoveReductionTest :
 internal class SeePruningTest :
     FunSpec({
         fun search(fen: String, depth: Int, seePruning: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(seePruning = seePruning)).search(Depth(depth))
         }
@@ -806,8 +780,7 @@ internal class SeePruningTest :
 internal class ImprovingTest :
     FunSpec({
         fun search(fen: String, depth: Int, trackImproving: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(trackImproving = trackImproving)).search(Depth(depth))
         }
@@ -850,8 +823,7 @@ internal class ImprovingTest :
 internal class ImprovingReductionTest :
     FunSpec({
         fun search(fen: String, depth: Int, improvingReductions: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(improvingReductions = improvingReductions))
                 .search(Depth(depth))
@@ -880,8 +852,7 @@ internal class ImprovingReductionTest :
 internal class SoftLimitTest :
     FunSpec({
         test("a search past its soft limit does not begin another iteration") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val started = System.nanoTime()
             val result = Search(chess).search(Search.MAX_DEPTH, maxMillis = 60_000, softMillis = 100)
@@ -894,8 +865,7 @@ internal class SoftLimitTest :
         }
 
         test("without one a search runs to the depth it was given") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             Search(chess).search(Depth(6)).depth shouldEqual Depth(6)
         }
@@ -904,8 +874,7 @@ internal class SoftLimitTest :
 internal class IterativeReductionTest :
     FunSpec({
         fun search(fen: String, depth: Int, iterativeReductions: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(iterativeReductions = iterativeReductions))
                 .search(Depth(depth))
@@ -940,8 +909,7 @@ internal class TwofoldDrawTest :
         val perpetual = "6k1/6p1/8/7Q/8/2q5/rr4PP/7K w - -"
 
         fun search(fen: String, depth: Int, twofoldDraws: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(twofoldDraws = twofoldDraws)).search(Depth(depth))
         }
@@ -981,8 +949,7 @@ internal class TwofoldDrawTest :
 internal class CorrectionHistorySearchTest :
     FunSpec({
         fun search(fen: String, depth: Int, correctionHistory: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(correctionHistory = correctionHistory)).search(Depth(depth))
         }
@@ -1013,8 +980,7 @@ internal class CorrectionHistorySearchTest :
 internal class QuiescenceTableTest :
     FunSpec({
         fun search(fen: String, depth: Int, quiescenceTable: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(quiescenceTable = quiescenceTable)).search(Depth(depth))
         }
@@ -1043,8 +1009,7 @@ internal class QuiescenceTableTest :
 internal class LinearHistoryTest :
     FunSpec({
         fun search(fen: String, depth: Int, linearHistory: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(linearHistory = linearHistory)).search(Depth(depth))
         }
@@ -1066,8 +1031,7 @@ internal class LinearHistoryTest :
 internal class CaptureHistorySearchTest :
     FunSpec({
         fun search(fen: String, depth: Int, captureHistory: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(captureHistory = captureHistory)).search(Depth(depth))
         }
@@ -1095,8 +1059,7 @@ internal class CaptureHistorySearchTest :
 internal class CaptureCutoffMalusTest :
     FunSpec({
         fun search(fen: String, depth: Int, captureCutoffMalus: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(captureCutoffMalus = captureCutoffMalus)).search(Depth(depth))
         }
@@ -1120,8 +1083,7 @@ internal class CaptureCutoffMalusTest :
 internal class NodeKindReductionTest :
     FunSpec({
         fun search(fen: String, depth: Int, nodeKindReductions: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(nodeKindReductions = nodeKindReductions)).search(Depth(depth))
         }
@@ -1159,8 +1121,7 @@ internal class NodeKindReductionTest :
 internal class CaptureReductionTest :
     FunSpec({
         fun search(fen: String, depth: Int, captureReductions: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(captureReductions = captureReductions)).search(Depth(depth))
         }
@@ -1190,8 +1151,7 @@ internal class CaptureReductionTest :
 internal class KillerReductionTest :
     FunSpec({
         fun search(fen: String, depth: Int, killerReductions: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(killerReductions = killerReductions)).search(Depth(depth))
         }
@@ -1213,8 +1173,7 @@ internal class KillerReductionTest :
 internal class DeeperResearchTest :
     FunSpec({
         fun search(fen: String, depth: Int, deeperResearch: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(deeperResearch = deeperResearch)).search(Depth(depth))
         }
@@ -1246,8 +1205,7 @@ internal class EffortTimingTest :
         }
 
         test("the nodes of an iteration are all put down to one root move or another") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val search = Search(chess)
             val result = search.search(Depth(8))
@@ -1260,8 +1218,7 @@ internal class EffortTimingTest :
         }
 
         test("a move the iteration never reached has no share") {
-            val chess = DefaultChess()
-            chess.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val search = Search(chess)
             search.search(Depth(4))
@@ -1314,8 +1271,7 @@ internal class OneMoveShortcutTest :
         val oneMove = "6rk/7p/8/8/8/8/1B4K1/8 b - -"
 
         fun search(oneMoveShortcut: Boolean, maxDepth: Int): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(oneMove))
+            val chess = DefaultChess(FEN(oneMove))
 
             return Search(chess, options = SearchOptions(oneMoveShortcut = oneMoveShortcut))
                 .search(Depth(maxDepth), softMillis = 10_000)
@@ -1333,8 +1289,7 @@ internal class OneMoveShortcutTest :
         }
 
         test("without a clock there is nothing to save, and the depth asked for is reached") {
-            val chess = DefaultChess()
-            chess.load(FEN(oneMove))
+            val chess = DefaultChess(FEN(oneMove))
 
             Search(chess).search(Depth(6)).depth shouldEqual Depth(6)
         }
@@ -1343,8 +1298,7 @@ internal class OneMoveShortcutTest :
 internal class TableEvalTest :
     FunSpec({
         fun search(fen: String, depth: Int, tableEval: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(tableEval = tableEval)).search(Depth(depth))
         }
@@ -1369,8 +1323,7 @@ internal class TableEvalTest :
 internal class TableScoreEvalTest :
     FunSpec({
         fun search(fen: String, depth: Int, tableScoreEval: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(tableScoreEval = tableScoreEval)).search(Depth(depth))
         }
@@ -1392,8 +1345,7 @@ internal class TableScoreEvalTest :
 internal class NonPawnCorrectionTest :
     FunSpec({
         fun search(fen: String, depth: Int, nonPawnCorrection: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(nonPawnCorrection = nonPawnCorrection)).search(Depth(depth))
         }
@@ -1417,8 +1369,7 @@ internal class NonPawnCorrectionTest :
 internal class ContinuationCorrectionTest :
     FunSpec({
         fun search(fen: String, depth: Int, continuationCorrection: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(continuationCorrection = continuationCorrection))
                 .search(Depth(depth))
@@ -1443,8 +1394,7 @@ internal class ContinuationCorrectionTest :
 internal class StagedPickerTest :
     FunSpec({
         fun search(fen: String, depth: Int, stagedPicker: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(stagedPicker = stagedPicker)).search(Depth(depth))
         }
@@ -1472,8 +1422,7 @@ internal class StagedPickerTest :
 internal class DoubleExtensionTest :
     FunSpec({
         fun search(fen: String, depth: Int, doubleExtension: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(doubleExtension = doubleExtension)).search(Depth(depth))
         }
@@ -1495,8 +1444,7 @@ internal class DoubleExtensionTest :
 internal class NegativeExtensionTest :
     FunSpec({
         fun search(fen: String, depth: Int, negativeExtension: Boolean): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(negativeExtension = negativeExtension)).search(Depth(depth))
         }

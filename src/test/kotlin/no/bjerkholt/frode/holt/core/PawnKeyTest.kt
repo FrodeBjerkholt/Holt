@@ -54,7 +54,7 @@ internal class PawnKeyTest :
             }
         }
 
-        fun board(fen: String): DefaultChess = DefaultChess().apply { load(FEN(fen)) }
+        fun board(fen: String): DefaultChess = DefaultChess(FEN(fen))
 
         test("the key is the pawns and nothing else") {
             // The same pawns with the pieces moved about. A key that noticed the pieces would make

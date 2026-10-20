@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.FEN
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.Search
 
@@ -37,7 +36,7 @@ internal class PonderHitTest :
     FunSpec({
         val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
-        fun chess(fen: String): DefaultChess = DefaultChess().apply { load(FEN(fen)) }
+        fun chess(fen: String): DefaultChess = DefaultChess(FEN(fen))
 
         test("a search with no clock runs on until it is given one, and ends within it") {
             val search = Search(chess(kiwipete))

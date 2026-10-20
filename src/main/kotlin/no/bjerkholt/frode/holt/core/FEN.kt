@@ -158,7 +158,7 @@ value class FEN(val string: String) : Comparable<FEN> {
             val rights = "${rightsOf(white, upper = true)}${rightsOf(black, upper = false)}".ifEmpty { "-" }
             val placement = "${black.lowercase()}/pppppppp/8/8/8/8/PPPPPPPP/$white w $rights - 0 1"
 
-            return DefaultChess().also { it.load(FEN(placement)) }.toFEN()
+            return DefaultChess(FEN(placement)).toFEN()
         }
 
         /** The castling letters of a back rank, the king's side's rook first, as Shredder-FEN writes them. */

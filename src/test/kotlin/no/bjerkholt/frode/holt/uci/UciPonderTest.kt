@@ -27,7 +27,6 @@ import io.kotest.matchers.string.shouldMatch
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
-import no.bjerkholt.frode.holt.core.load
 
 /** Waits up to [millis] for [condition], which another thread is expected to bring about. */
 private fun waitUntil(millis: Long = 10_000, condition: () -> Boolean): Boolean {
@@ -147,7 +146,7 @@ internal class UciPonderTest :
             val match = Regex("bestmove (\\S+) ponder (\\S+)").matchEntire(answer)
             match shouldNotEqual null
 
-            val game = DefaultChess().apply { load(FEN.STARTING_POSITION) }
+            val game = DefaultChess(FEN.STARTING_POSITION)
             val first = game.moveFor(match!!.groupValues[1])
 
             first shouldNotEqual Move.NONE

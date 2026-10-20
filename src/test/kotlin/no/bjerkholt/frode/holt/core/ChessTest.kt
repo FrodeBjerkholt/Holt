@@ -34,8 +34,7 @@ import no.bjerkholt.frode.holt.search.Search
 internal class ChessTest :
     FunSpec({
         fun chess(fen: String): DefaultChess {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return chess
         }

@@ -34,7 +34,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Accumulator
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
@@ -181,7 +180,7 @@ internal class TrainingSetTest :
                     (0 ..< 64)
                         .mapNotNull { index ->
                             val square = Square(index)
-                            val piece = DefaultChess().apply { load(FEN("$full w - - 0 1")) }.getPiece(square)
+                            val piece = DefaultChess(FEN("$full w - - 0 1")).getPiece(square)
 
                             if (piece == Piece.NONE) null
                             else if (white) Network.whiteFeature(piece, square)
@@ -350,8 +349,7 @@ internal class TrainingSetTest :
 internal class TrainerTest :
     FunSpec({
         fun evaluate(network: Network, fen: String): Int {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate().cp
         }
@@ -440,8 +438,7 @@ internal class TrainerTest :
             val other = IntArray(TrainingSet.MAX_PIECES)
 
             fens.forEachIndexed { index, fen ->
-                val chess = DefaultChess()
-                chess.load(FEN(fen))
+                val chess = DefaultChess(FEN(fen))
                 val accumulator = Accumulator(network).also { it.refresh(chess) }
                 val white = chess.isWhiteToMove()
 

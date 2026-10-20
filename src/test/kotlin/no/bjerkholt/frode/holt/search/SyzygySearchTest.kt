@@ -30,7 +30,6 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Score
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.toFEN
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
@@ -87,7 +86,7 @@ internal class SyzygySearchTest :
         test("a search capturing its way into the tables looks positions up in them").config(
             enabled = tablebasesPresent
         ) {
-            val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
+            val chess = DefaultChess(FEN(INTO_THE_TABLES))
 
             val result = ParallelSearch(chess, tablebases = tablebases, threads = 2).search(Depth(6))
 
@@ -96,7 +95,7 @@ internal class SyzygySearchTest :
         }
 
         test("a search given no tables looks nothing up") {
-            val chess = DefaultChess().apply { load(FEN(INTO_THE_TABLES)) }
+            val chess = DefaultChess(FEN(INTO_THE_TABLES))
 
             Search(chess).search(Depth(6)).tablebaseHits shouldEqual 0L
         }

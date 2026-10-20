@@ -31,7 +31,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 
 /**
  * The Polyglot book reader, exercised with books written here rather than with one downloaded from anywhere, so that
@@ -41,7 +40,7 @@ internal class BookTest :
     FunSpec({
         /** A board at [fen], or at the opening position when none is named. */
         fun board(fen: String = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"): DefaultChess =
-            DefaultChess().apply { load(FEN(fen)) }
+            DefaultChess(FEN(fen))
 
         /** The move [from]-[to] as Polyglot writes it: three bits a file and three a rank, the target first. */
         fun bits(from: String, to: String, promotion: Int = 0): Int {
@@ -278,7 +277,7 @@ internal class UciBookTest :
 /** The edges of a book: records of no weight, keys above the signed range, an empty file, and a seeded draw. */
 internal class BookEdgeTest :
     FunSpec({
-        fun board(): DefaultChess = DefaultChess().apply { load(FEN.STARTING_POSITION) }
+        fun board(): DefaultChess = DefaultChess(FEN.STARTING_POSITION)
 
         fun bits(from: Square, to: Square): Int =
             (from.rank.index shl 9) or (from.file.index shl 6) or (to.rank.index shl 3) or to.file.index

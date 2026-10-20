@@ -28,7 +28,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.search.Search
 
 /** A network of the second format with made-up weights: four king buckets and eight output buckets by default. */
@@ -64,8 +63,7 @@ internal class NetworkBucketTest :
         val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
         fun board(fen: String, network: Network): DefaultChess {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
 
             return chess
@@ -239,8 +237,7 @@ internal class NetworkBucketTest :
         }
 
         test("a search can be given a network of the second format to judge by") {
-            val chess = DefaultChess()
-            chess.load(FEN(kiwipete))
+            val chess = DefaultChess(FEN(kiwipete))
 
             Search(chess, Evaluators.of(randomBucketNetwork())).search(Depth(5)).bestMove shouldEqual
                 Search(chess, Evaluators.of(randomBucketNetwork())).search(Depth(5)).bestMove

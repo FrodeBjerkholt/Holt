@@ -24,17 +24,14 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Score
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.search.Bound
 import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
 
-private fun chessFrom(fen: FEN): DefaultChess = DefaultChess().also { it.load(fen) }
-
 internal class UciInfoTest :
     FunSpec({
-        val start = chessFrom(FEN.STARTING_POSITION)
+        val start = DefaultChess(FEN.STARTING_POSITION)
 
         fun result(score: Score, tablebaseHits: Long = 0, others: List<RootLine> = emptyList()) =
             SearchResult(start.moveFor("e2e4"), score, Depth(7), nodes = 5000, tablebaseHits, otherLines = others)
@@ -75,7 +72,7 @@ internal class UciInfoTest :
 
         test("the line goes on through the replies the table holds, and the board is left as it was") {
             val table = TranspositionTable(1)
-            val board = chessFrom(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
 
             board.make(board.moveFor("e2e4"))
             table.store(board.zobristKey, board.moveFor("e7e5"), Score(0), Depth(5), Bound.EXACT)
@@ -90,7 +87,7 @@ internal class UciInfoTest :
         }
 
         test("castling is written as the king's two squares, or as the king onto its rook in Chess960") {
-            val board = chessFrom(FEN("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"))
+            val board = DefaultChess(FEN("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"))
             val castling = board.moveFor("e1g1")
             val info = UciInfo(board, TranspositionTable(1))
 

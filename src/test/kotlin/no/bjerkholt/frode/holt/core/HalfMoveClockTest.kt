@@ -59,8 +59,7 @@ internal class HalfMoveClockTest :
 
         test("reaching a hundred halfmoves is a draw") {
             // A rook, so the game is not already drawn by insufficient material.
-            val chess = DefaultChess()
-            chess.load(FEN("4k3/8/8/8/8/8/4R3/4K3 w - - 99 60"))
+            val chess = DefaultChess(FEN("4k3/8/8/8/8/8/4R3/4K3 w - - 99 60"))
 
             chess.gameState.endReason shouldEqual null
 

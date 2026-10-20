@@ -31,7 +31,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.GameResult
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Score
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
@@ -117,8 +116,7 @@ class DataGen(
 
     /** Plays one game, or returns null where the opening drawn by [random] was over or lost before it began. */
     fun play(random: Random): SelfPlayGame? {
-        val chess = DefaultChess()
-        chess.load(startingPosition(random))
+        val chess = DefaultChess(startingPosition(random))
 
         if (!playRandomOpening(chess, random)) return null
 

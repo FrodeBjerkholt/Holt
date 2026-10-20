@@ -31,7 +31,6 @@ import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 
 internal class TranspositionEntryTest :
     FunSpec({
@@ -361,8 +360,7 @@ internal class TranspositionTableTest :
         }
 
         test("a position reached again is recognised by its Zobrist key") {
-            val chess = DefaultChess()
-            chess.load(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
+            val chess = DefaultChess(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
 
             val table = TranspositionTable(1)
             table.store(chess.zobristKey, chess.legalMoves.first(), Score(42), Depth(5), Bound.EXACT)

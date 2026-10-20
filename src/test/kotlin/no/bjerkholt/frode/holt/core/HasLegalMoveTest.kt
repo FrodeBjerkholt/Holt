@@ -35,7 +35,7 @@ import io.kotest.matchers.equals.shouldEqual
  */
 internal class HasLegalMoveTest :
     FunSpec({
-        fun board(fen: String): DefaultChess = DefaultChess().apply { load(FEN(fen)) }
+        fun board(fen: String): DefaultChess = DefaultChess(FEN(fen))
 
         /** The cheap answer first and the list afterwards, which is the only order that tests anything. */
         fun agreesOn(position: DefaultChess): Boolean {

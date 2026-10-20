@@ -54,8 +54,7 @@ internal class NetworkTest :
         val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
         fun board(fen: String, network: Network): DefaultChess {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
             Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
 
             return chess
@@ -256,8 +255,7 @@ internal class NetworkTest :
         }
 
         test("a search can be given a network to judge by") {
-            val chess = DefaultChess()
-            chess.load(FEN(kiwipete))
+            val chess = DefaultChess(FEN(kiwipete))
 
             val result = Search(chess, Evaluators.of(randomNetwork())).search(Depth(4))
 
@@ -375,8 +373,7 @@ internal class NetworkShapeTest :
         test("a board handed another network keeps sums for that one instead") {
             val first = randomNetwork(seed = 1)
             val second = randomNetwork(seed = 2)
-            val chess = DefaultChess()
-            chess.load(FEN.STARTING_POSITION)
+            val chess = DefaultChess(FEN.STARTING_POSITION)
 
             Evaluators.of(first).of(chess, chess.whiteSide, chess.blackSide)
             val kept = chess.accumulator

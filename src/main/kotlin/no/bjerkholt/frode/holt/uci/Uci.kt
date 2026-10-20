@@ -369,8 +369,7 @@ class Uci(
         val scratch = TranspositionTable(WARM_UP_MEGABYTES)
 
         WARM_UP_POSITIONS.forEach { fen ->
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             ParallelSearch(chess, evaluators, table = scratch, threads = 1)
                 .search(Search.MAX_DEPTH, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)

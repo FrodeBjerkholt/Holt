@@ -70,8 +70,7 @@ internal class SANCastlingTest :
         }
 
         test("the rook a castle moves is the one in the corner") {
-            val chess = DefaultChess()
-            chess.load(FEN("r4rk1/pp2qpp1/2pRb2p/4P3/2p5/2Q1PN2/PP3PPP/4K2R w K -"))
+            val chess = DefaultChess(FEN("r4rk1/pp2qpp1/2pRb2p/4P3/2p5/2Q1PN2/PP3PPP/4K2R w K -"))
 
             chess.make(chess.legalMoves.first { it.toString() == "e1g1" })
 

@@ -57,7 +57,7 @@ internal class StartingPositionsTest :
                 castling(fen).length shouldEqual 4
 
                 // And it sets up as a board that can castle both ways for both sides.
-                val chess = DefaultChess().also { it.load(fen) }
+                val chess = DefaultChess(fen)
                 chess.castlingAbilities shouldEqual CastlingAbilities.ALL
             }
 

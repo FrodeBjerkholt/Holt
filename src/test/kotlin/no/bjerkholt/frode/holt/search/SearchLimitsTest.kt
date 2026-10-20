@@ -30,7 +30,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
-import no.bjerkholt.frode.holt.core.load
 
 /**
  * The search's techniques each have their own tests. These are about the frame round them: how the iterations are
@@ -42,8 +41,7 @@ internal class SearchLimitsTest :
         val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
         fun chess(fen: String): DefaultChess {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return chess
         }

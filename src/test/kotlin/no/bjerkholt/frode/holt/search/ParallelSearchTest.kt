@@ -44,8 +44,7 @@ private fun DefaultChess.play(moves: List<String>) = moves.forEach { make(moveFo
 internal class ReplicaTest :
     FunSpec({
         test("a copy is the same position") {
-            val board = DefaultChess()
-            board.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val board = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val copy = board.replica()
 
@@ -55,8 +54,7 @@ internal class ReplicaTest :
         }
 
         test("a copy is the same game, and not merely the position the game arrived at") {
-            val board = DefaultChess()
-            board.load(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
 
             // Twice now: once at the start and once after the knights have been out and back.
             board.play(ROUND_TRIP)
@@ -73,8 +71,7 @@ internal class ReplicaTest :
         }
 
         test("taking a copy leaves the board exactly as it was found") {
-            val board = DefaultChess()
-            board.load(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
             board.play(ROUND_TRIP)
 
             val key = board.zobristKey
@@ -91,8 +88,7 @@ internal class ReplicaTest :
         }
 
         test("a board loaded again has forgotten the game it held") {
-            val board = DefaultChess()
-            board.load(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
 
             // Fool's mate: the game is over, and the board knows it.
             board.play(listOf("f2f3", "e7e5", "g2g4", "d8h4"))
@@ -109,12 +105,10 @@ internal class ReplicaTest :
         }
 
         test("a board can be made to follow another, whatever it held before") {
-            val board = DefaultChess()
-            board.load(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
             board.play(ROUND_TRIP)
 
-            val follower = DefaultChess()
-            follower.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val follower = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
             follower.play(listOf("e1g1", "e8g8"))
 
             follower.follow(board)
@@ -131,8 +125,7 @@ internal class ReplicaTest :
         }
 
         test("the two boards are no longer the same board") {
-            val board = DefaultChess()
-            board.load(FEN.STARTING_POSITION)
+            val board = DefaultChess(FEN.STARTING_POSITION)
 
             val copy = board.replica()
             copy.make(copy.moveFor("e2e4"))
@@ -148,8 +141,7 @@ internal class ReplicaTest :
 internal class ParallelSearchTest :
     FunSpec({
         fun board(fen: String): DefaultChess {
-            val board = DefaultChess()
-            board.load(FEN(fen))
+            val board = DefaultChess(FEN(fen))
             return board
         }
 

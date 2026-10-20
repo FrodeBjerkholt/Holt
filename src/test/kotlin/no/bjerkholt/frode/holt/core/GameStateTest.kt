@@ -37,8 +37,7 @@ internal class InsufficientMaterialTest :
                 FEN("8/8/4k3/8/8/3K1R2/8/8 w - -") to false, // a rook mates
             ),
         ) { (fen, insufficient) ->
-            val chess = DefaultChess()
-            chess.load(fen)
+            val chess = DefaultChess(fen)
 
             val expected = if (insufficient) GameEndReason.INSUFFICIENT_MATERIAL else null
             chess.gameState.endReason shouldEqual expected
@@ -48,8 +47,7 @@ internal class InsufficientMaterialTest :
 internal class RepetitionTest :
     FunSpec({
         test("a position repeated three times is a draw") {
-            val chess = DefaultChess()
-            chess.load(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
+            val chess = DefaultChess(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
 
             // Shuffling both knights out and back returns to the starting position.
             val cycle = listOf("g1f3", "g8f6", "f3g1", "f6g8")
@@ -62,8 +60,7 @@ internal class RepetitionTest :
         }
 
         test("taking the repetition back leaves the game ongoing") {
-            val chess = DefaultChess()
-            chess.load(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
+            val chess = DefaultChess(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
 
             val moves = listOf("g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8")
             moves.forEach { chess.make(Move.parse(it)) }
@@ -95,8 +92,7 @@ internal class SearchRepetitionTest :
         val back = listOf("f3g1", "f6g8")
 
         fun played(vararg moves: List<String>): DefaultChess {
-            val chess = DefaultChess()
-            chess.load(start)
+            val chess = DefaultChess(start)
             moves.forEach { part -> part.forEach { chess.make(Move.parse(it)) } }
 
             return chess
@@ -131,8 +127,7 @@ internal class SearchRepetitionTest :
         }
 
         test("a game taken up with its clock already running is looked through no further back than it goes") {
-            val chess = DefaultChess()
-            chess.load(FEN("8/8/4k3/8/8/3K1R2/8/8 w - - 60 80"))
+            val chess = DefaultChess(FEN("8/8/4k3/8/8/3K1R2/8/8 w - - 60 80"))
 
             chess.repeats(ply = Ply(0)) shouldEqual false
 

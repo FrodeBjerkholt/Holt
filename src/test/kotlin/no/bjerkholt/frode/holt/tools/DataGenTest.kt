@@ -28,7 +28,6 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.GameResult
 import no.bjerkholt.frode.holt.core.Score
-import no.bjerkholt.frode.holt.core.load
 
 internal class DataGenTest :
     FunSpec({
@@ -64,8 +63,7 @@ internal class DataGenTest :
             games(2)
                 .flatMap { it.samples }
                 .forEach { sample ->
-                    val chess = DefaultChess()
-                    chess.load(FEN(sample.fen))
+                    val chess = DefaultChess(FEN(sample.fen))
 
                     chess.checkers.isEmpty() shouldEqual true
                     Score(sample.score).isDecisive shouldEqual false
@@ -74,8 +72,7 @@ internal class DataGenTest :
 
         test("the random opening is over before the first position is kept") {
             games(3).forEach { game ->
-                val first = DefaultChess()
-                first.load(FEN(game.samples.first().fen))
+                val first = DefaultChess(FEN(game.samples.first().fen))
 
                 // Eight plies at the least, so white has made four moves and the fifth is the
                 // earliest to be written.

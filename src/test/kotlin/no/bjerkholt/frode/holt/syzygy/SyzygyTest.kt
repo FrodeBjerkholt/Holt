@@ -74,7 +74,7 @@ internal class SyzygyProbeTest :
         afterSpec { tablebases?.close() }
 
         fun probe(fen: String): Pair<Int, Int> {
-            val chess = DefaultChess().apply { load(FEN(fen)) }
+            val chess = DefaultChess(FEN(fen))
             val probe = SyzygyProbe(tablebases!!, chess)
 
             val wdl = probe.probeWdl()
@@ -310,10 +310,10 @@ internal fun randomPosition(material: String, random: Random): DefaultChess? {
     val notToMove = if (toMove == "w") "b" else "w"
 
     // The side that has just moved cannot have left its own king in check.
-    val other = DefaultChess().apply { load(FEN("$placement $notToMove - - 0 1")) }
+    val other = DefaultChess(FEN("$placement $notToMove - - 0 1"))
     if (other.checkers.isNotEmpty()) return null
 
-    return DefaultChess().apply { load(FEN("$placement $toMove - - 0 1")) }
+    return DefaultChess(FEN("$placement $toMove - - 0 1"))
 }
 
 /**
@@ -408,9 +408,7 @@ internal class SyzygyFilesTest :
         }
 
         test("the material key of a board is the key of the table that holds it") {
-            val chess = DefaultChess()
-
-            chess.load(FEN(rook))
+            val chess = DefaultChess(FEN(rook))
             Tablebases.materialKey(chess) shouldEqual table("KRvK").key
 
             chess.load(FEN("r3k3/8/8/8/8/8/8/4K3 w - -"))
@@ -423,7 +421,7 @@ internal class SyzygyFilesTest :
 
         test("a probe against an empty set fails rather than answers, and ranks nothing") {
             Tablebases.open(emptyDirectory().toString()).use { tables ->
-                val chess = DefaultChess().apply { load(FEN(rook)) }
+                val chess = DefaultChess(FEN(rook))
                 val probe = SyzygyProbe(tables, chess)
 
                 probe.probeWdl() shouldEqual SyzygyProbe.DRAW
@@ -457,10 +455,10 @@ internal class SyzygyFilesTest :
 
         test("a search with an empty set of tables is the search with none, node for node") {
             val fen = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
-            val without = Search(DefaultChess().apply { load(FEN(fen)) }).search(Depth(7))
+            val without = Search(DefaultChess(FEN(fen))).search(Depth(7))
 
             Tablebases.open(emptyDirectory().toString()).use { tables ->
-                val with = Search(DefaultChess().apply { load(FEN(fen)) }, tablebases = tables).search(Depth(7))
+                val with = Search(DefaultChess(FEN(fen)), tablebases = tables).search(Depth(7))
 
                 with.bestMove shouldEqual without.bestMove
                 with.nodes shouldEqual without.nodes

@@ -29,7 +29,7 @@ import no.bjerkholt.frode.holt.uci.moveFor
  */
 internal class Chess960Test :
     FunSpec({
-        fun board(fen: String): DefaultChess = DefaultChess().also { it.load(FEN(fen)) }
+        fun board(fen: String): DefaultChess = DefaultChess(FEN(fen))
 
         fun castlingMoves(chess: DefaultChess): List<Move> =
             chess.legalMoves.toList().filter { it.type == MoveType.CASTLING }

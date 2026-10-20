@@ -26,13 +26,12 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Square
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
 
 /** A move as the protocol writes it, read without a board, and written back the way a GUI wants it. */
 internal class UciMoveTest :
     FunSpec({
-        fun position(fen: String): DefaultChess = DefaultChess().apply { load(FEN(fen)) }
+        fun position(fen: String): DefaultChess = DefaultChess(FEN(fen))
 
         test("a move is read as the square it leaves, the square it goes to and what a pawn becomes") {
             val move = UciMove("e7e8q")

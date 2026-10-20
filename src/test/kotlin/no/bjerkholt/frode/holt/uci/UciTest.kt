@@ -401,8 +401,7 @@ internal class UciSearchTest :
 
             // Whatever it picks, it has to be something white can play in the position those moves
             // lead to.
-            val position = DefaultChess()
-            position.load(FEN("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"))
+            val position = DefaultChess(FEN("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"))
 
             position.legalMoves.map { it.toString() } shouldContain engine.bestMove
         }
@@ -417,8 +416,7 @@ internal class UciSearchTest :
             // A knight, not the queen a search would have picked, and the two leave the king
             // different squares to run to, so only the move as written explains what black can
             // answer with.
-            val position = DefaultChess()
-            position.load(FEN("4N2k/8/8/8/8/8/7P/4K3 b - - 0 1"))
+            val position = DefaultChess(FEN("4N2k/8/8/8/8/8/7P/4K3 b - - 0 1"))
 
             position.legalMoves.map { it.toString() } shouldContain engine.bestMove
         }
@@ -474,8 +472,7 @@ internal class UciSearchTest :
 
             engine.think("go depth 2")
 
-            val position = DefaultChess()
-            position.load(FEN.STARTING_POSITION)
+            val position = DefaultChess(FEN.STARTING_POSITION)
 
             position.legalMoves.map { it.toString() } shouldContain engine.bestMove
         }

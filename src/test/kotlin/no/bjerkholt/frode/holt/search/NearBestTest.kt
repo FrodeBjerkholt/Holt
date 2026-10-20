@@ -25,7 +25,6 @@ import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
-import no.bjerkholt.frode.holt.core.load
 
 /** The search asked which root moves are nearly as good as the best, so that the engine can vary its play. */
 internal class NearBestTest :
@@ -36,8 +35,7 @@ internal class NearBestTest :
             nearBest: Boolean = true,
             delta: Int = RootSearch.NEAR_BEST_DELTA,
         ): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
+            val chess = DefaultChess(FEN(fen))
 
             return Search(chess, options = SearchOptions(nearBest = nearBest, nearBestDelta = delta))
                 .search(Depth(depth))
@@ -63,7 +61,7 @@ internal class NearBestTest :
         test("given room for every move, every move is named") {
             // A delta no score can fall outside, at a depth too shallow for a window, so that every
             // root move is searched again to an exact score and none is left out.
-            val chess = DefaultChess().also { it.load(FEN(opening)) }
+            val chess = DefaultChess(FEN(opening))
             val result =
                 Search(chess, options = SearchOptions(nearBest = true, nearBestDelta = 10_000)).search(Depth(3))
 
@@ -82,7 +80,7 @@ internal class NearBestTest :
 
             result.nearBest shouldEqual emptyList()
 
-            val chess = DefaultChess().also { it.load(FEN(kiwipete)) }
+            val chess = DefaultChess(FEN(kiwipete))
             Search(chess).search(Depth(6)).nodes shouldEqual result.nodes
         }
 

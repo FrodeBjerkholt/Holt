@@ -93,7 +93,15 @@ interface Chess : Position {
     fun ending(ply: Ply, twofold: Boolean): Ending
 }
 
-open class DefaultChess : DefaultPosition(), Chess {
+open class DefaultChess() : DefaultPosition(), Chess {
+
+    /**
+     * A game set up at [fen], as though [load] had been called on a new one, which is how nearly every test and tool
+     * that wants a position begins.
+     */
+    constructor(fen: FEN) : this() {
+        load(fen)
+    }
 
     private var _gameState: GameState? = null
 
