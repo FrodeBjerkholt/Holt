@@ -83,19 +83,19 @@ internal class NetworkBucketTest :
             // White's king: the corner files of the back ranks are the first bucket, the middle
             // files the
             // second, and a king on the e to h files is mirrored onto the a to d files first.
-            Network.key(true, Square.a1, 4) shouldEqual 0
-            Network.key(true, Square.g1, 4) shouldEqual 1
-            Network.key(true, Square.c1, 4) shouldEqual 2
-            Network.key(true, Square.e1, 4) shouldEqual 3
-            Network.key(true, Square.d4, 4) shouldEqual 4
-            Network.key(true, Square.e4, 4) shouldEqual 5
-            Network.key(true, Square.a8, 4) shouldEqual 6
+            Network.key(true, Square.a1, 4) shouldEqual ViewKey(bucket = 0, mirrored = false)
+            Network.key(true, Square.g1, 4) shouldEqual ViewKey(bucket = 0, mirrored = true)
+            Network.key(true, Square.c1, 4) shouldEqual ViewKey(bucket = 1, mirrored = false)
+            Network.key(true, Square.e1, 4) shouldEqual ViewKey(bucket = 1, mirrored = true)
+            Network.key(true, Square.d4, 4) shouldEqual ViewKey(bucket = 2, mirrored = false)
+            Network.key(true, Square.e4, 4) shouldEqual ViewKey(bucket = 2, mirrored = true)
+            Network.key(true, Square.a8, 4) shouldEqual ViewKey(bucket = 3, mirrored = false)
             // Black's king sees its own back rank at the bottom: g8 is to black what g1 is to
             // white.
-            Network.key(false, Square.g8, 4) shouldEqual 1
-            Network.key(false, Square.e8, 4) shouldEqual 3
+            Network.key(false, Square.g8, 4) shouldEqual ViewKey(bucket = 0, mirrored = true)
+            Network.key(false, Square.e8, 4) shouldEqual ViewKey(bucket = 1, mirrored = true)
             // The first format has one bucket and no mirror.
-            Network.key(true, Square.e1, 1) shouldEqual 0
+            Network.key(true, Square.e1, 1) shouldEqual ViewKey(bucket = 0, mirrored = false)
         }
 
         test("eight king buckets cut each of the four in two and never mix them") {
@@ -115,18 +115,18 @@ internal class NetworkBucketTest :
             // The corner files of the back rank, then of the second, then the middle files of each,
             // and so on up.
             listOf(
-                    Square.a1 to 0,
-                    Square.g1 to 1,
-                    Square.c1 to 2,
-                    Square.e1 to 3,
-                    Square.a2 to 4,
-                    Square.e2 to 7,
-                    Square.e3 to 9,
-                    Square.d4 to 10,
-                    Square.a5 to 12,
-                    Square.a6 to 12,
-                    Square.a7 to 14,
-                    Square.a8 to 14,
+                    Square.a1 to ViewKey(bucket = 0, mirrored = false),
+                    Square.g1 to ViewKey(bucket = 0, mirrored = true),
+                    Square.c1 to ViewKey(bucket = 1, mirrored = false),
+                    Square.e1 to ViewKey(bucket = 1, mirrored = true),
+                    Square.a2 to ViewKey(bucket = 2, mirrored = false),
+                    Square.e2 to ViewKey(bucket = 3, mirrored = true),
+                    Square.e3 to ViewKey(bucket = 4, mirrored = true),
+                    Square.d4 to ViewKey(bucket = 5, mirrored = false),
+                    Square.a5 to ViewKey(bucket = 6, mirrored = false),
+                    Square.a6 to ViewKey(bucket = 6, mirrored = false),
+                    Square.a7 to ViewKey(bucket = 7, mirrored = false),
+                    Square.a8 to ViewKey(bucket = 7, mirrored = false),
                 )
                 .forEach { (square, key) -> Network.key(true, square, 8) shouldEqual key }
         }
@@ -143,19 +143,20 @@ internal class NetworkBucketTest :
         test("a switch in the first bucket without a mirror is the switch the first format always had") {
             for (piece in 0 ..< 12) {
                 for (square in 0 ..< 64) {
-                    Network.feature(true, 0, Piece(piece), Square(square)) shouldEqual
+                    Network.feature(true, ViewKey.PLAIN, Piece(piece), Square(square)) shouldEqual
                         Network.whiteFeature(Piece(piece), Square(square))
-                    Network.feature(false, 0, Piece(piece), Square(square)) shouldEqual
+                    Network.feature(false, ViewKey.PLAIN, Piece(piece), Square(square)) shouldEqual
                         Network.blackFeature(Piece(piece), Square(square))
                 }
             }
         }
 
         test("a mirrored point of view sees a pawn on a2 as a pawn on h2, and a bucket is a set of 768 further on") {
-            Network.feature(true, 1, Piece.WHITE_PAWN, Square.a2) shouldEqual
-                Network.feature(true, 0, Piece.WHITE_PAWN, Square.h2)
-            Network.feature(true, 2, Piece.WHITE_PAWN, Square.a2) shouldEqual
-                Network.feature(true, 0, Piece.WHITE_PAWN, Square.a2) + Network.FEATURES
+            Network.feature(true, ViewKey(bucket = 0, mirrored = true), Piece.WHITE_PAWN, Square.a2) shouldEqual
+                Network.feature(true, ViewKey(bucket = 0, mirrored = false), Piece.WHITE_PAWN, Square.h2)
+            Network.feature(true, ViewKey(bucket = 1, mirrored = false), Piece.WHITE_PAWN, Square.a2) shouldEqual
+                Network.feature(true, ViewKey(bucket = 0, mirrored = false), Piece.WHITE_PAWN, Square.a2) +
+                    Network.FEATURES
         }
 
         test("the output bucket goes up one for every four pieces, from five down to the first") {

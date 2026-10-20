@@ -311,16 +311,16 @@ class Network(
 
         /**
          * What a point of view with its king on [kingSquare] uses of a network of [buckets] king buckets: the bucket
-         * and whether it sees the board in a mirror, packed as bucket times two plus the mirror. The first format has
-         * one bucket and never mirrors, so its key is always nought.
+         * and whether it sees the board in a mirror. The first format has one bucket and never mirrors, so its key is
+         * always [ViewKey.PLAIN].
          */
-        fun key(white: Boolean, kingSquare: Square, buckets: Int): Int {
-            if (buckets == 1) return 0
+        fun key(white: Boolean, kingSquare: Square, buckets: Int): ViewKey {
+            if (buckets == 1) return ViewKey.PLAIN
 
             val view = if (white) kingSquare.index else kingSquare.index xor 56
             val mirror = (view and 7) >= 4
 
-            return kingBucket(if (mirror) view xor 7 else view, buckets) * 2 + (if (mirror) 1 else 0)
+            return ViewKey(kingBucket(if (mirror) view xor 7 else view, buckets), mirror)
         }
 
         // The switch of a piece on a square from each point of view, plain and mirrored, before the
@@ -344,12 +344,12 @@ class Network(
          * bucket's set of 768, and within it the piece and the square as that side sees them, in a mirror if the key
          * says so.
          */
-        fun feature(white: Boolean, key: Int, piece: Piece, square: Square): Int {
+        fun feature(white: Boolean, key: ViewKey, piece: Piece, square: Square): Int {
             val table =
-                if (key and 1 == 0) (if (white) WHITE_VIEW else BLACK_VIEW)
-                else (if (white) WHITE_MIRRORED else BLACK_MIRRORED)
+                if (key.mirrored) (if (white) WHITE_MIRRORED else BLACK_MIRRORED)
+                else (if (white) WHITE_VIEW else BLACK_VIEW)
 
-            return (key shr 1) * FEATURES + table[(piece.index shl 6) or square.index]
+            return key.bucket * FEATURES + table[(piece.index shl 6) or square.index]
         }
 
         /**

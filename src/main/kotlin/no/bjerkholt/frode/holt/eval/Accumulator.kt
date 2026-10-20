@@ -52,14 +52,15 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
     private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keys) }
     private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keys) }
 
-    // What each point of view is using of the network, see Network.key, or STALE where its king
-    // has moved somewhere that wants another set of switches and the sum is to be built again.
-    private var whiteKey = 0
-    private var blackKey = 0
+    // What each point of view is using of the network, see Network.key, or ViewKey.STALE where
+    // its king has moved somewhere that wants another set of switches and the sum is to be built
+    // again.
+    private var whiteKey = ViewKey.PLAIN
+    private var blackKey = ViewKey.PLAIN
 
     /** Whether either point of view's sum is waiting to be built again. See [freshen]. */
     val stale: Boolean
-        get() = whiteKey == STALE || blackKey == STALE
+        get() = whiteKey.isStale || blackKey.isStale
 
     fun add(piece: Piece, square: Square) = update(piece, square, adding = true)
 
@@ -78,16 +79,16 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
         if (adding && piece.type == PieceType.KING && network.mirrors) {
             val key = Network.key(piece.isWhite, square, network.kingBuckets)
 
-            if (piece.isWhite && key != whiteKey) whiteKey = STALE
-            if (!piece.isWhite && key != blackKey) blackKey = STALE
+            if (piece.isWhite && key != whiteKey) whiteKey = ViewKey.STALE
+            if (!piece.isWhite && key != blackKey) blackKey = ViewKey.STALE
         }
 
-        if (whiteKey != STALE) {
+        if (!whiteKey.isStale) {
             val row = Network.feature(true, whiteKey, piece, square) * hidden
             if (adding) addRow(white, weights, row, hidden) else subtractRow(white, weights, row, hidden)
         }
 
-        if (blackKey != STALE) {
+        if (!blackKey.isStale) {
             val row = Network.feature(false, blackKey, piece, square) * hidden
             if (adding) addRow(black, weights, row, hidden) else subtractRow(black, weights, row, hidden)
         }
@@ -100,9 +101,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
          * than sixty four turns of a loop.
          */
         val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
-
-        /** A key that says the sum is to be built again before it is read. */
-        const val STALE = -1
 
         /** Kinds of piece of both colours, as [Piece] numbers them. */
         const val PIECES = 12
@@ -152,15 +150,15 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
 
     /** Builds both sums again from [board], whatever they held. */
     fun refresh(board: Board) {
-        whiteKey = STALE
-        blackKey = STALE
+        whiteKey = ViewKey.STALE
+        blackKey = ViewKey.STALE
         freshen(board)
     }
 
     /** Builds again from [board] whichever sums are marked stale, before they are read. See [update]. */
     fun freshen(board: Board) {
-        if (whiteKey == STALE) rebuild(board, white = true)
-        if (blackKey == STALE) rebuild(board, white = false)
+        if (whiteKey.isStale) rebuild(board, white = true)
+        if (blackKey.isStale) rebuild(board, white = false)
     }
 
     private fun rebuild(board: Board, white: Boolean) {
@@ -173,7 +171,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
     }
 
     /** Adds every piece on [board] to the biases, as the point of view [white] sees it through [key]. */
-    private fun buildFromNothing(board: Board, white: Boolean, key: Int, sums: ShortArray) {
+    private fun buildFromNothing(board: Board, white: Boolean, key: ViewKey, sums: ShortArray) {
         val weights = network.featureWeights
         val hidden = network.hidden
 
@@ -192,12 +190,13 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
      * into [sums]. A key used for the first time starts from the biases and an empty board, which is building from
      * nothing.
      */
-    private fun refreshFromCache(board: Board, white: Boolean, key: Int, sums: ShortArray) {
+    private fun refreshFromCache(board: Board, white: Boolean, key: ViewKey, sums: ShortArray) {
         val side = if (white) 0 else 1
         val weights = network.featureWeights
         val hidden = network.hidden
-        val cached = cachedSums[side][key] ?: network.featureBiases.copyOf().also { cachedSums[side][key] = it }
-        val pieces = cachedPieces[side][key] ?: LongArray(PIECES).also { cachedPieces[side][key] = it }
+        val cached =
+            cachedSums[side][key.packed] ?: network.featureBiases.copyOf().also { cachedSums[side][key.packed] = it }
+        val pieces = cachedPieces[side][key.packed] ?: LongArray(PIECES).also { cachedPieces[side][key.packed] = it }
 
         for (index in 0 ..< PIECES) {
             val now = pieceBoard(board, index).data
