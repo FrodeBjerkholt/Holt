@@ -31,6 +31,9 @@ private val DIAGONALS_THROUGH = LongArray(64) { Square(it).bishopAttacks(Bitboar
 /** For every square, the squares a rook standing on it would reach across an empty board. */
 private val LINES_THROUGH = LongArray(64) { Square(it).rookAttacks(Bitboard.empty).toLong() }
 
+/** How many plies a board has room for when it is made, before it has to grow. See [DefaultPosition.history]. */
+internal const val PLIES_HELD = 1000
+
 interface Position : Board, MutableState {
 
     val ownSide: Side
@@ -257,8 +260,18 @@ open class DefaultPosition(
     final override var ownSide: Side = whiteSide
     final override var enemySide: Side = blackSide
 
-    final override val history: History = History(1000)
-    private val calculations: Array<Calculated> = Array(1000) { Calculated() }
+    /**
+     * What each move played on this board took with it, by ply from the start of the game, and below them the
+     * calculations of each position on the way.
+     *
+     * Room for [PLIES_HELD] plies to begin with, which a game and the search after it seldom need more of, and more
+     * when one does: see [makeRoom]. The room once had a fixed size, and a game long enough to reach it with a search
+     * on top ran off the end.
+     */
+    final override var history: History = History(PLIES_HELD)
+        private set
+
+    private var calculations: Array<Calculated> = Array(PLIES_HELD) { Calculated() }
 
     final override inline val checkers: Bitboard
         inline get() = calculated.checkers
@@ -322,8 +335,30 @@ open class DefaultPosition(
 
         toggleColorToMove()
 
+        makeRoom()
         history[depth++] = historyElement
         calculate()
+    }
+
+    /**
+     * Makes room for one more ply, where the arrays held by ply have none left.
+     *
+     * Asked at every move, so it is one comparison that is almost never true; the growing itself is kept out of line.
+     * Twice the room each time, so that a game of any length costs a handful of copies in all.
+     */
+    private fun makeRoom() {
+        if (depth + 1 >= calculations.size) grow(calculations.size * 2)
+    }
+
+    /**
+     * Gives every array held by ply room for [plies]. The calculations already made are kept, since [calculated] is
+     * one of them, and a subclass that holds its own array by ply grows it here too.
+     */
+    protected open fun grow(plies: Int) {
+        val kept = calculations
+
+        history = History(history.storage.copyOf(plies))
+        calculations = Array(plies) { if (it < kept.size) kept[it] else Calculated() }
     }
 
     override fun unmake() {
@@ -364,6 +399,7 @@ open class DefaultPosition(
 
         toggleColorToMove()
 
+        makeRoom()
         history[depth++] = historyElement
         calculate()
     }

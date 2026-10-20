@@ -22,6 +22,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
 
 /**
  * A game is a position that knows whether it is over and keeps a Zobrist key of itself. The key is built up move by
@@ -77,6 +78,28 @@ internal class ChessTest :
             chess("R5k1/5ppp/8/8/8/8/8/6K1 b - - 100 80").gameState shouldEqual DefaultGameState.WHITE_WIN
             chess("7k/5Q2/6K1/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.STALEMATE
             chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.MOVE_CLOCK_RULE
+        }
+
+        test("a game longer than the board first had room for is played on, searched from and taken back") {
+            val chess = chess(FEN.STARTING_POSITION.string)
+
+            // The knights out and back until three plies short of the room a board is made with,
+            // and then a pawn move, so that the fifty move rule has not ended the game and the
+            // search that follows has to make the board grow under it.
+            repeat((PLIES_HELD - 4) / 4) { chess.play("g1f3", "g8f6", "f3g1", "f6g8") }
+            chess.repeats(Ply(0)) shouldEqual true
+            chess.play("e2e4")
+
+            val played = chess.depth
+            played shouldEqual PLIES_HELD - 3
+
+            Search(chess).search(Depth(6)).bestMove shouldNotEqual Move.NONE
+            chess.history.size shouldEqual 2 * PLIES_HELD
+            chess.depth shouldEqual played
+
+            repeat(played) { chess.unmake() }
+
+            FEN(chess) shouldEqual FEN.STARTING_POSITION
         }
 
         test("a search is told only whether the game goes on, the side to move is mated, or it is drawn") {

@@ -103,7 +103,12 @@ open class DefaultChess : DefaultPosition(), Chess {
         get() = polyglot
 
     /** Zobrist key of the position at each ply, so repetitions can be detected. */
-    private val keyHistory = LongArray(1000)
+    private var keyHistory = LongArray(PLIES_HELD)
+
+    override fun grow(plies: Int) {
+        super.grow(plies)
+        keyHistory = keyHistory.copyOf(plies)
+    }
 
     /**
      * Neither side has enough material to force mate.
