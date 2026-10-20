@@ -18,7 +18,7 @@
 */
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import kotlin.math.sign
 import no.bjerkholt.frode.holt.core.Chess

@@ -18,7 +18,7 @@
 */
 @file:Suppress("NOTHING_TO_INLINE")
 
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move

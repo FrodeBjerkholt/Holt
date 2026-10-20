@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import kotlin.math.ln
 import no.bjerkholt.frode.holt.core.Chess
@@ -38,7 +38,6 @@ import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.ScoreArray
 import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.eval.Evaluators
-import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
 import no.bjerkholt.frode.holt.syzygy.Tablebases
 

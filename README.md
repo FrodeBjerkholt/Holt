@@ -298,14 +298,14 @@ itself under the GPL-3.0 or later, which each of them allows:
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
   root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
   Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0, too)
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The quiet moves tried
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)). The quiet moves tried
   before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
   practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
   margin it has to beat alpha by, follows Stockfish's search, as do keeping the static evaluation in the
   transposition table, letting the table's score stand in for it where its bound allows, searching the table's move
   shallower where it turns out not to stand alone, and giving a lone move its second ply at most once along a line
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
-  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). Building a king's new
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
+  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)). Building a king's new
   sums from a cache of the last ones for each region, rather than from nothing, follows the refresh table Stockfish's
   authors call Finny tables ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)). The search's constants
   were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
@@ -320,9 +320,9 @@ itself under the GPL-3.0 or later, which each of them allows:
   follow Calvin, whose search and time management were read for the comparison, and Stockfish's before it for the
   share; and the network's second shape, the king buckets with the mirror and the output buckets by material, is
   Calvin's too, in the line of Stockfish's king-relative inputs; no code was taken
-  ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/HistoryHeuristic.kt),
-  [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/CaptureHistory.kt),
-  [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+  ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/HistoryHeuristic.kt),
+  [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/CaptureHistory.kt),
+  [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 - **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's shape, its arithmetic in whole
   numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
   blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a
@@ -352,7 +352,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyProbe.kt).
 - **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
   technique, in the form modern engines use it
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 - **[Fabien Letouzey](https://www.chessprogramming.org/Fabien_Letouzey) and the
   [Polyglot](https://www.chessprogramming.org/PolyGlot) project** (Polyglot is GPL; its
   [book format](http://hgm.nubati.net/book_format.html) is published with the word that it may be freely

@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
@@ -35,6 +35,7 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.core.replica
 import no.bjerkholt.frode.holt.core.toFEN
+import no.bjerkholt.frode.holt.moveFor
 
 /** The four knight moves that put the board back where it started. */
 private val ROUND_TRIP = listOf("g1f3", "g8f6", "f3g1", "f6g8")

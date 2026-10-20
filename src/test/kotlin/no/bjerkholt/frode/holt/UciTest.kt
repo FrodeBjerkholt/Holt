@@ -38,6 +38,10 @@ import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.eval.randomNetwork
+import no.bjerkholt.frode.holt.search.INTO_THE_TABLES
+import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.RootSearch
+import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
 

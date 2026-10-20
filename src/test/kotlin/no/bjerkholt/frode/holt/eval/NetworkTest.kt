@@ -26,7 +26,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.random.Random
-import no.bjerkholt.frode.holt.Search
 import no.bjerkholt.frode.holt.core.DefaultBoard
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
@@ -35,6 +34,7 @@ import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.set
+import no.bjerkholt.frode.holt.search.Search
 
 /** A network of numbers drawn at random, which knows nothing about chess and is as good as any for these tests. */
 internal fun randomNetwork(hidden: Int = 16, seed: Long = 1): Network {

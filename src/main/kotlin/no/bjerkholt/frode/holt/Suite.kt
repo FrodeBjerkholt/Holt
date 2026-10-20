@@ -30,7 +30,12 @@ import no.bjerkholt.frode.holt.core.SAN
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.recordLines
 import no.bjerkholt.frode.holt.eval.Evaluators
-import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchOptions
+import no.bjerkholt.frode.holt.search.SearchResult
+import no.bjerkholt.frode.holt.search.TranspositionTable
+import no.bjerkholt.frode.holt.search.millisSince
 import no.bjerkholt.frode.holt.syzygy.Tablebases
 
 /** How one record went: what it asked for, what the search answered, and what the answer cost. */

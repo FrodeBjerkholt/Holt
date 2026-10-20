@@ -20,6 +20,8 @@ package no.bjerkholt.frode.holt
 
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.MAX_PLY
+import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.TimePolicy
 
 /**
  * What a `go` command asked the engine to do.

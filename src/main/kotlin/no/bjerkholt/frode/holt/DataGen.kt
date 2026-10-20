@@ -37,6 +37,11 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchOptions
+import no.bjerkholt.frode.holt.search.SearchResult
+import no.bjerkholt.frode.holt.search.TranspositionTable
+import no.bjerkholt.frode.holt.search.isTactical
 
 /** A position a game passed through, and what the search made of it in centipawns, as white sees it. */
 data class Sample(val fen: String, val score: Int)

@@ -24,7 +24,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import kotlin.random.Random
-import no.bjerkholt.frode.holt.Search
+import no.bjerkholt.frode.holt.search.Search
 
 /**
  * A game is a position that knows whether it is over and keeps a Zobrist key of itself. The key is built up move by

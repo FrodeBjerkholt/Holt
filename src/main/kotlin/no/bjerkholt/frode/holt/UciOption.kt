@@ -18,8 +18,6 @@
 */
 package no.bjerkholt.frode.holt
 
-import no.bjerkholt.frode.holt.core.matches
-
 /**
  * One option the engine offers a GUI: the line that announces it in answer to `uci`, and what a `setoption` naming it
  * does.

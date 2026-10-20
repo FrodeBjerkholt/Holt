@@ -18,11 +18,9 @@
 */
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import kotlin.math.abs
-import no.bjerkholt.frode.holt.Search.Companion.MAX_DEPTH
-import no.bjerkholt.frode.holt.Search.Companion.NO_STATIC_EVAL
 import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.GameState
@@ -32,6 +30,8 @@ import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.core.ScoreArray
+import no.bjerkholt.frode.holt.search.Search.Companion.MAX_DEPTH
+import no.bjerkholt.frode.holt.search.Search.Companion.NO_STATIC_EVAL
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
 import no.bjerkholt.frode.holt.syzygy.Tablebases
 

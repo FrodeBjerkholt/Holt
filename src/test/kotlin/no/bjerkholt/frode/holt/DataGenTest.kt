@@ -29,7 +29,6 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.GameResult
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.matches
 
 internal class DataGenTest :
     FunSpec({

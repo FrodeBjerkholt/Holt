@@ -18,7 +18,7 @@
 */
 @file:Suppress("NOTHING_TO_INLINE")
 
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 /**
  * What the search makes of a move before playing it: how many plies more or fewer it is worth than the depth it was

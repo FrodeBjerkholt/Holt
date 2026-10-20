@@ -22,7 +22,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
-import no.bjerkholt.frode.holt.Search
+import no.bjerkholt.frode.holt.search.Search
 
 /** A depth counts the plies left to look ahead, and is kept from being taken for the ply that counts the other way. */
 internal class DepthTest :

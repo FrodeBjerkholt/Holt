@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.search
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
@@ -34,6 +34,7 @@ import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
+import no.bjerkholt.frode.holt.moveFor
 
 internal class MovePickerTest :
     FunSpec({

@@ -26,6 +26,10 @@ import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
+import no.bjerkholt.frode.holt.search.Bound
+import no.bjerkholt.frode.holt.search.RootLine
+import no.bjerkholt.frode.holt.search.SearchResult
+import no.bjerkholt.frode.holt.search.TranspositionTable
 
 private fun chessFrom(fen: FEN): DefaultChess = DefaultChess().also { it.load(fen) }
 
