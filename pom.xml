@@ -184,6 +184,9 @@
                         <configuration>
                             <classifier>javadoc</classifier>
                             <classesDirectory>${project.build.directory}/dokka</classesDirectory>
+                            <!-- The documentation is only there after dokka:dokka has been run, which an ordinary
+                                 build does not do; without it there is nothing to pack, and no empty jar is made. -->
+                            <skipIfEmpty>true</skipIfEmpty>
                         </configuration>
                     </execution>
                 </executions>
@@ -218,6 +221,20 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <!-- The engine's own manifest is the one that names the class to run; the
+                                         Kotlin runtime's would only be dropped in its favour, with a warning. -->
+                                    <artifact>org.jetbrains.kotlin:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
+                                    <artifact>org.jetbrains:annotations</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

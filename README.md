@@ -241,7 +241,11 @@ which is how the engine's own strength gains have been measured.
 
 ## Building and running
 
-Holt is built with Maven and requires JDK 26.
+Holt is built with Maven and requires JDK 26, also for Maven itself: `.mvn/jvm.config` gives Maven's JVM an option
+(`--sun-misc-unsafe-memory-access=allow`) that older JDKs do not know. It lets the Kotlin compiler, which runs inside
+Maven, use `sun.misc.Unsafe` without JDK 26 warning about it on every build. The build is otherwise free of Maven and
+compiler warnings, and should be kept so; the one line left is the test JVM saying it uses the incubator module (see
+below), which the JDK has no way to turn off.
 
 ```bash
 mvn package

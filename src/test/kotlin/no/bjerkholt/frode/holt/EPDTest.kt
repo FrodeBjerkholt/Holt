@@ -231,7 +231,7 @@ internal class EPDWritingTest :
 internal class EPDFailureTest :
     FunSpec({
         withTests(
-            nameFn = { "a record missing its position fields is refused: $it" },
+            nameFn = { "a record missing its position fields is refused: \"$it\"" },
             listOf("", "   ", "8/8/8/8/8/8/8/K6k", "8/8/8/8/8/8/8/K6k w", "8/8/8/8/8/8/8/K6k w -", "bm Rd1;"),
         ) { record ->
             // Nothing is read until something is asked for, as with a FEN, so the record itself is

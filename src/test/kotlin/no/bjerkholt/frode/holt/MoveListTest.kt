@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:OptIn(ExperimentalUnsignedTypes::class)
+
 package no.bjerkholt.frode.holt
 
 import io.kotest.assertions.throwables.shouldThrow

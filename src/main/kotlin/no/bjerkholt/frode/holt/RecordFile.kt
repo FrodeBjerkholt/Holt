@@ -105,7 +105,7 @@ internal object RecordFile {
         val header = buffer(TrainingSet.HEADER.toInt())
 
         FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
-            while (header.hasRemaining() && channel.read(header) >= 0) Unit
+            while (header.hasRemaining()) if (channel.read(header) < 0) break
         }
 
         header.flip()

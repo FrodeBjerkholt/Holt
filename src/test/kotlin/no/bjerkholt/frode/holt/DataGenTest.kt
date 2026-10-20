@@ -84,7 +84,7 @@ internal class DataGenTest :
 
         test("a game drawn among the moves nearly as good is still the seed's game, and settled it is the best's") {
             fun game(vary: Int, seed: Long): List<String> =
-                generateSequence { DataGen(nodes = 300, vary = vary).play(Random(seed)) }.first()!!.lines()
+                generateSequence { DataGen(nodes = 300, vary = vary).play(Random(seed)) }.first().lines()
 
             // Reproducible either way: the draw comes from the same random as the opening, so a
             // seed names a game whether the moves are drawn or not.
