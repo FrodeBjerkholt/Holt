@@ -140,4 +140,11 @@ value class ScoreArray(val storage: IntArray) {
     operator fun set(index: Int, value: Score) {
         storage[index] = value.cp
     }
+
+    /** The score at [ply], for an array the search keeps a slot of for every ply of a line. */
+    operator fun get(ply: Ply): Score = Score(storage[ply.index])
+
+    operator fun set(ply: Ply, value: Score) {
+        storage[ply.index] = value.cp
+    }
 }

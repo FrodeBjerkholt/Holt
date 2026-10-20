@@ -459,7 +459,7 @@ internal class RootSearch(
 
         // For the nodes two plies down to measure themselves against. See [Search.isImproving].
         if (pruning && trackImproving) {
-            staticEvals[0] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
+            staticEvals[Ply.ROOT] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
         }
 
         var alpha = originalAlpha

@@ -25,6 +25,18 @@ import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
 import no.bjerkholt.frode.holt.Score.Companion.MATE
 import no.bjerkholt.frode.holt.Score.Companion.TABLEBASE_WIN
 
+// The search keeps a slot of several things for every ply of the line it is on, and these let
+// each be read by the ply itself rather than by its number. Plain functions rather than inline
+// ones, which the virtual machine inlines itself where they are hot without the call sites
+// growing; see MoveContext.isNone.
+private operator fun <T> Array<T>.get(ply: Ply): T = this[ply.index]
+
+private operator fun IntArray.get(ply: Ply): Int = this[ply.index]
+
+private operator fun IntArray.set(ply: Ply, value: Int) {
+    this[ply.index] = value
+}
+
 /** What a search settled on. */
 data class SearchResult(
     val bestMove: Move,
@@ -506,8 +518,7 @@ class Search(
         // the evaluation itself, since both measure the evaluation and not the table.
         val eval = if (evaluated) refined(entry, staticEval) else DRAW
 
-        if (pruning && trackImproving && !verifying)
-            staticEvals[ply.index] = if (inCheck) NO_STATIC_EVAL else staticEval
+        if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
 
         // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
@@ -576,11 +587,11 @@ class Search(
 
         var alpha = originalAlpha
 
-        val picker = if (verifying) verifyingPickers[ply.index] else pickers[ply.index]
+        val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
         picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
         if (!verifying) {
-            quietCounts[ply.index] = 0
-            captureCounts[ply.index] = 0
+            quietCounts[ply] = 0
+            captureCounts[ply] = 0
         }
 
         var bestScore = -INFINITE
@@ -1040,7 +1051,7 @@ class Search(
             if (bestScore > alpha) alpha = bestScore
         }
 
-        val picker = pickers[ply.index]
+        val picker = pickers[ply]
         if (inCheck) picker.reset(transpositionMove = entry.move)
         else picker.resetTactical(transpositionMove = entry.move)
 
@@ -1117,7 +1128,7 @@ class Search(
             return NO_CUT
         }
 
-        val picker = pickers[ply.index]
+        val picker = pickers[ply]
         picker.resetTactical(target - evaluate())
 
         while (true) {
@@ -1199,10 +1210,10 @@ class Search(
     private fun isImproving(ply: Ply, inCheck: Boolean): Boolean {
         if (!pruning || !trackImproving || inCheck) return false
 
-        val before = if (ply.index >= 2) staticEvals[ply.index - 2] else NO_STATIC_EVAL
-        val longBefore = if (ply.index >= 4) staticEvals[ply.index - 4] else NO_STATIC_EVAL
+        val before = if (ply.index >= 2) staticEvals[ply - 2] else NO_STATIC_EVAL
+        val longBefore = if (ply.index >= 4) staticEvals[ply - 4] else NO_STATIC_EVAL
 
-        return hasImproved(staticEvals[ply.index], before, longBefore)
+        return hasImproved(staticEvals[ply], before, longBefore)
     }
 
     /**
@@ -1399,12 +1410,12 @@ class Search(
      */
     private fun rememberTried(ply: Ply, move: Move, quiet: Boolean) {
         val counts = if (quiet) quietCounts else captureCounts
-        val tried = if (quiet) quietsTried[ply.index] else capturesTried[ply.index]
-        val count = counts[ply.index]
+        val tried = if (quiet) quietsTried[ply] else capturesTried[ply]
+        val count = counts[ply]
 
         if (count < MAX_QUIETS) {
             tried[count] = move
-            counts[ply.index] = count + 1
+            counts[ply] = count + 1
         }
     }
 
@@ -1448,9 +1459,9 @@ class Search(
         val color = position.colorToMove
         val previous = earlier(ply, 1)
         val beforeThat = earlier(ply, 2)
-        val tried = quietsTried[ply.index]
+        val tried = quietsTried[ply]
 
-        for (i in 0 ..< quietCounts[ply.index]) {
+        for (i in 0 ..< quietCounts[ply]) {
             val failed = tried[i]
             if (failed == move) continue
 
@@ -1464,9 +1475,9 @@ class Search(
 
     /** Holds every capture tried at [ply.index] but [move] against. */
     private fun penalizeCaptures(ply: Ply, move: Move, depth: Depth) {
-        val tried = capturesTried[ply.index]
+        val tried = capturesTried[ply]
 
-        for (i in 0 ..< captureCounts[ply.index]) {
+        for (i in 0 ..< captureCounts[ply]) {
             val failed = tried[i]
             if (failed == move) continue
 
