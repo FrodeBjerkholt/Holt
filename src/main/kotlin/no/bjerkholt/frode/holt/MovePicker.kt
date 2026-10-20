@@ -93,8 +93,8 @@ class MovePicker(
     private var secondKiller = Move.NONE
 
     // The moves played one and two plies before this position, as ContinuationHistory knows them.
-    private var previous = ContinuationHistory.NONE
-    private var beforeThat = ContinuationHistory.NONE
+    private var previous = MoveContext.NONE
+    private var beforeThat = MoveContext.NONE
 
     // What the list is to be generated from, when it is: the table's move and the threshold the
     // captures are classified against, and whether only the tactical moves are wanted.
@@ -133,8 +133,8 @@ class MovePicker(
     fun reset(
         threshold: Int = 0,
         transpositionMove: Move = Move.NONE,
-        previous: Int = ContinuationHistory.NONE,
-        beforeThat: Int = ContinuationHistory.NONE,
+        previous: MoveContext = MoveContext.NONE,
+        beforeThat: MoveContext = MoveContext.NONE,
     ) {
         this.previous = previous
         this.beforeThat = beforeThat

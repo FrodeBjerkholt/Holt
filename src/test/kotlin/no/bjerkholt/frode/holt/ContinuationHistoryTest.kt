@@ -28,8 +28,8 @@ internal class ContinuationHistoryTest :
     FunSpec({
         // Black's knight has just landed on f5, and white's knight and bishop moves are scored as
         // answers to it.
-        val knightToF5 = ContinuationHistory.contextOf(Piece.BLACK_KNIGHT, Square.f5)
-        val queenToF5 = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.f5)
+        val knightToF5 = MoveContext.of(Piece.BLACK_KNIGHT, Square.f5)
+        val queenToF5 = MoveContext.of(Piece.BLACK_QUEEN, Square.f5)
         val answer = Move(Square.g3, Square.e2)
         val other = Move(Square.c1, Square.d2)
 
@@ -78,9 +78,9 @@ internal class ContinuationHistoryTest :
         test("without a move before it there is nothing to learn or to know") {
             val continuation = ContinuationHistory()
 
-            continuation.reward(ContinuationHistory.NONE, Piece.WHITE_KNIGHT, answer, Depth(6))
+            continuation.reward(MoveContext.NONE, Piece.WHITE_KNIGHT, answer, Depth(6))
 
-            continuation.score(ContinuationHistory.NONE, Piece.WHITE_KNIGHT, answer) shouldEqual 0
+            continuation.score(MoveContext.NONE, Piece.WHITE_KNIGHT, answer) shouldEqual 0
             continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldEqual 0
         }
 

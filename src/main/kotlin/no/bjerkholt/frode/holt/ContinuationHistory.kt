@@ -21,6 +21,59 @@ package no.bjerkholt.frode.holt
 import kotlin.math.abs
 
 /**
+ * A move as the continuation tables know it: the piece that made it and the square it went to, one of twelve times
+ * sixty four, or [NONE] where there is no move to go on.
+ *
+ * A type of its own rather than a number, since the search hands these about beside other numbers: a move picker was
+ * once begun with a threshold for the exchanges and two of these in a row, all three of them Ints, and any two could
+ * have been swapped without a word.
+ */
+@JvmInline
+value class MoveContext(val index: Int) {
+
+    /**
+     * Whether there is no move here.
+     *
+     * Not inline, and against a constant rather than [NONE], on purpose. Inline, the test was spelt out with locals
+     * and a read of [NONE] at every place it was asked, which took [ContinuationHistory.score] from 22 bytes of
+     * bytecode to 42, past what the virtual machine inlines without counting calls, and the search measured a percent
+     * slower, if not for certain. As a small method of its own it keeps score at 24, and the search as fast as before.
+     */
+    val isNone: Boolean
+        get() = index == NONE_INDEX
+
+    override fun toString(): String = if (isNone) "none" else "$index"
+
+    companion object {
+        private const val NONE_INDEX = -1
+
+        /** No move to go on: the root has none before it, and a null move is not one. */
+        val NONE = MoveContext(NONE_INDEX)
+
+        /** Twelve pieces, each to any of sixty four squares. */
+        const val COUNT = 12 * 64
+
+        /** [piece] going to [to], which for castling is where the king lands. */
+        fun of(piece: Piece, to: Square): MoveContext = MoveContext(piece.index * 64 + to.index)
+    }
+}
+
+/**
+ * The move played at each ply of a line, as [MoveContext]s, held as numbers so that it is one array and no objects.
+ */
+@JvmInline
+value class MoveContextArray(val storage: IntArray) {
+
+    constructor(size: Int) : this(IntArray(size))
+
+    operator fun get(ply: Ply): MoveContext = MoveContext(storage[ply.index])
+
+    operator fun set(ply: Ply, context: MoveContext) {
+        storage[ply.index] = context.index
+    }
+}
+
+/**
  * Remembers which quiet moves have worked as answers to which moves, so that a move that answered a knight landing on
  * f5 somewhere in the search is tried early the next time a knight lands on f5.
  *
@@ -35,26 +88,26 @@ import kotlin.math.abs
  */
 class ContinuationHistory(private val linear: Boolean = true) {
 
-    private val entries = ShortArray(CONTEXTS * CONTEXTS)
+    private val entries = ShortArray(MoveContext.COUNT * MoveContext.COUNT)
 
     /**
      * How well [move], made by [piece], has done after the move [previous] describes. Nought where nothing is known.
      */
-    fun score(previous: Int, piece: Piece, move: Move): Int =
-        if (previous == NONE) 0 else entries[indexOf(previous, piece, move)].toInt()
+    fun score(previous: MoveContext, piece: Piece, move: Move): Int =
+        if (previous.isNone) 0 else entries[indexOf(previous, piece, move)].toInt()
 
     /** Records that [move] caused a cutoff at [depth] after [previous]. */
-    fun reward(previous: Int, piece: Piece, move: Move, depth: Depth) =
+    fun reward(previous: MoveContext, piece: Piece, move: Move, depth: Depth) =
         update(previous, piece, move, HistoryHeuristic.bonusFor(depth, linear))
 
     /** Records that [move] was searched at [depth] after [previous] without causing a cutoff. */
-    fun penalize(previous: Int, piece: Piece, move: Move, depth: Depth) =
+    fun penalize(previous: MoveContext, piece: Piece, move: Move, depth: Depth) =
         update(previous, piece, move, -HistoryHeuristic.bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)
 
-    private fun update(previous: Int, piece: Piece, move: Move, bonus: Int) {
-        if (previous == NONE) return
+    private fun update(previous: MoveContext, piece: Piece, move: Move, bonus: Int) {
+        if (previous.isNone) return
 
         val index = indexOf(previous, piece, move)
         val entry = entries[index].toInt()
@@ -62,20 +115,11 @@ class ContinuationHistory(private val linear: Boolean = true) {
         entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
     }
 
-    private fun indexOf(previous: Int, piece: Piece, move: Move): Int =
-        previous * CONTEXTS + contextOf(piece, move.landing)
+    private fun indexOf(previous: MoveContext, piece: Piece, move: Move): Int =
+        previous.index * MoveContext.COUNT + MoveContext.of(piece, move.landing).index
 
     companion object {
-        /** A move as this table knows it: the piece that made it and the square it went to. */
-        fun contextOf(piece: Piece, to: Square): Int = piece.index * 64 + to.index
-
-        /** No move to go on: the root has none before it, and a null move is not one. */
-        const val NONE = -1
-
         /** The same limit as [HistoryHeuristic.MAX_SCORE], which also keeps every score inside a [Short]. */
         const val MAX_SCORE = HistoryHeuristic.MAX_SCORE
-
-        /** Twelve pieces, each to any of sixty four squares. */
-        private const val CONTEXTS = 12 * 64
     }
 }

@@ -41,6 +41,8 @@ internal class ValueClassSignatureTest :
                 NonPawnKey::class.java,
                 Extension::class.java,
                 Ending::class.java,
+                MoveContext::class.java,
+                MoveContextArray::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
@@ -70,13 +72,13 @@ internal class ValueClassSignatureTest :
                     TranspositionTable::class.java,
                     PawnTable::class.java,
                     HistoryHeuristic::class.java,
+                    ContinuationHistory::class.java,
                     CorrectionHistory::class.java,
                 )
                 .flatMap { it.declaredMethods.toList() }
                 .filter { method ->
-                    listOf("store", "update", "reward", "probe", "slotFor", "holds", "correction").any {
-                        method.name.startsWith(it)
-                    }
+                    listOf("store", "update", "reward", "penalize", "score", "probe", "slotFor", "holds", "correction")
+                        .any { method.name.startsWith(it) }
                 }
                 .also { it.shouldNotBeEmpty() }
                 .forEach { boxedIn(it) shouldEqual emptyList() }

@@ -210,9 +210,9 @@ class Search(
 
     /**
      * The move each ply played on the way down to the node being searched, as [ContinuationHistory] knows a move, or
-     * [ContinuationHistory.NONE] for a null move.
+     * [MoveContext.NONE] for a null move.
      */
-    internal val played = IntArray(MAX_PLY + 1)
+    internal val played = MoveContextArray(MAX_PLY + 1)
 
     /**
      * The static evaluation of each node on the way down to the one being searched, from the point of view of the side
@@ -359,8 +359,7 @@ class Search(
 
         if (continuationCorrection) {
             val previous = earlier(ply, 1)
-            if (previous != ContinuationHistory.NONE)
-                total += continuationCorrections.correction(color, previous.toLong())
+            if (!previous.isNone) total += continuationCorrections.correction(color, previous.index.toLong())
         }
 
         return total
@@ -378,8 +377,7 @@ class Search(
 
         if (continuationCorrection) {
             val previous = earlier(ply, 1)
-            if (previous != ContinuationHistory.NONE)
-                continuationCorrections.update(color, previous.toLong(), depth, difference)
+            if (!previous.isNone) continuationCorrections.update(color, previous.index.toLong(), depth, difference)
         }
     }
 
@@ -659,7 +657,7 @@ class Search(
                     cutNode,
                 )
 
-            played[ply.index] = contextOf(move)
+            played[ply] = contextOf(move)
             position.make(move)
             if (extension == Extension.DOUBLE) doublesOnPath++
             val score =
@@ -841,7 +839,7 @@ class Search(
 
         val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
 
-        played[ply.index] = ContinuationHistory.NONE
+        played[ply] = MoveContext.NONE
         position.makeNull()
         val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
         position.unmakeNull()
@@ -1128,7 +1126,7 @@ class Search(
             val move = picker.next()
             if (move == Move.NONE) break
 
-            played[ply.index] = contextOf(move)
+            played[ply] = contextOf(move)
             position.make(move)
 
             var score = -quiescence(ply + 1, -target, -target + 1)
@@ -1479,14 +1477,14 @@ class Search(
     }
 
     /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
-    internal fun contextOf(move: Move): Int = ContinuationHistory.contextOf(position.getPiece(move.from), move.landing)
+    internal fun contextOf(move: Move): MoveContext = MoveContext.of(position.getPiece(move.from), move.landing)
 
     /**
-     * The move played [back] plies above the node at [ply.index], or [ContinuationHistory.NONE] where there is none,
-     * or where the moves before a node are not to be taken into account at all.
+     * The move played [back] plies above the node at [ply.index], or [MoveContext.NONE] where there is none, or where
+     * the moves before a node are not to be taken into account at all.
      */
-    private fun earlier(ply: Ply, back: Int): Int =
-        if (!continuationHistory || ply.index < back) ContinuationHistory.NONE else played[ply.index - back]
+    private fun earlier(ply: Ply, back: Int): MoveContext =
+        if (!continuationHistory || ply.index < back) MoveContext.NONE else played[ply - back]
 
     private fun checkStopped(): Boolean {
         if (stopped) return true

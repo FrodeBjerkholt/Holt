@@ -309,7 +309,7 @@ internal class MovePickerTest :
             val position = DefaultPosition()
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
 
-            val queenToE7 = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.e7)
+            val queenToE7 = MoveContext.of(Piece.BLACK_QUEEN, Square.e7)
             val continuation = ContinuationHistory()
             continuation.reward(queenToE7, Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
 
@@ -324,7 +324,7 @@ internal class MovePickerTest :
             val position = DefaultPosition()
             position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
 
-            val rookToE4 = ContinuationHistory.contextOf(Piece.WHITE_ROOK, Square.e4)
+            val rookToE4 = MoveContext.of(Piece.WHITE_ROOK, Square.e4)
             val continuation = ContinuationHistory()
             continuation.reward(rookToE4, Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
 
@@ -343,14 +343,14 @@ internal class MovePickerTest :
 
             val continuation = ContinuationHistory()
             continuation.reward(
-                ContinuationHistory.contextOf(Piece.BLACK_KING, Square.d8),
+                MoveContext.of(Piece.BLACK_KING, Square.d8),
                 Piece.WHITE_ROOK,
                 position.moveFor("e4h4"),
                 Depth(8),
             )
 
             val picker = MovePicker(position, HistoryHeuristic(), continuation)
-            picker.reset(previous = ContinuationHistory.contextOf(Piece.BLACK_QUEEN, Square.e7))
+            picker.reset(previous = MoveContext.of(Piece.BLACK_QUEEN, Square.e7))
 
             generateSequence { picker.next().takeIf { move -> move != Move.NONE } }
                 .map { it.toString() }

@@ -142,7 +142,7 @@ internal class RootSearch(
 
     private fun terminalScore(state: GameState, ply: Ply): Score = search.terminalScore(state, ply)
 
-    private fun contextOf(move: Move): Int = search.contextOf(move)
+    private fun contextOf(move: Move): MoveContext = search.contextOf(move)
 
     private fun searchChild(
         depth: Depth,
@@ -487,7 +487,7 @@ internal class RootSearch(
             val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
             val before = nodes
 
-            played[0] = contextOf(move)
+            played[Ply.ROOT] = contextOf(move)
             position.make(move)
             val score = searchChild(depth - 1, Ply(1), floor, beta, searched == 0, reduction = 0, cutNode = false)
             position.unmake()
