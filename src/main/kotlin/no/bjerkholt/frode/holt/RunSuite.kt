@@ -26,6 +26,7 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.syzygy.Tablebases
 
 /**
  * One of the words `RunSuite` takes beside its positional arguments, each of which gives the search the way it was

@@ -38,6 +38,9 @@ import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.ScoreArray
 import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
+import no.bjerkholt.frode.holt.syzygy.Tablebases
 
 // The search keeps a slot of several things for every ply of the line it is on, and these let
 // each be read by the ply itself rather than by its number. Plain functions rather than inline

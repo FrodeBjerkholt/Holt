@@ -32,6 +32,11 @@ import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.toFEN
+import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
+import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
+import no.bjerkholt.frode.holt.syzygy.Tablebases
+import no.bjerkholt.frode.holt.syzygy.randomPosition
+import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
 
 /**
  * Six pieces, one capture from five: the king takes the loose rook, and every position after that is in the tables.

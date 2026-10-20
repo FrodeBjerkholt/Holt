@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.syzygy
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
@@ -31,6 +31,7 @@ import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.Search
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN

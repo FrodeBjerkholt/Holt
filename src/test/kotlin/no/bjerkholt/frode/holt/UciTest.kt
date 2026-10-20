@@ -38,6 +38,8 @@ import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.eval.randomNetwork
+import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
+import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
 
 /** An engine fed commands one at a time, with everything it says back collected. */
 internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {

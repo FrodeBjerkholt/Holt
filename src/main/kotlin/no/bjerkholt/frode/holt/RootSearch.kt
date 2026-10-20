@@ -32,6 +32,8 @@ import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.core.ScoreArray
+import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
+import no.bjerkholt.frode.holt.syzygy.Tablebases
 
 /**
  * The root of a search: the iterations that deepen it one ply at a time, the window each is searched in, the lines of

@@ -27,6 +27,9 @@ import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Score.Companion.DRAW
 import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
+import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
+import no.bjerkholt.frode.holt.syzygy.TableRanking
+import no.bjerkholt.frode.holt.syzygy.Tablebases
 
 /**
  * What the endgame tables say of the root: whether it is in them, which of its moves are worth searching, and what the

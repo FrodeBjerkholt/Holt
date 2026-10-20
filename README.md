@@ -346,10 +346,10 @@ itself under the GPL-3.0 or later, which each of them allows:
 - **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing follows the Syzygy tablebase file
   format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp` (GPL-3.0; his own generator is
   GPL-2.0 and none of it is used): the index in
-  [`SyzygyIndex.kt`](src/main/kotlin/no/bjerkholt/frode/holt/SyzygyIndex.kt), the file format in
-  [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TablebaseFile.kt), the set of tables in
-  [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tablebases.kt) and the probing in
-  [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/SyzygyProbe.kt).
+  [`SyzygyIndex.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyIndex.kt), the file format in
+  [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/TablebaseFile.kt), the set of tables in
+  [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/Tablebases.kt) and the probing in
+  [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyProbe.kt).
 - **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
   technique, in the form modern engines use it
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
