@@ -36,6 +36,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.eval.Network
 
 /**
  * Teaches a [Network] from a [TrainingSet].

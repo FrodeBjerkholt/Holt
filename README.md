@@ -307,7 +307,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). Building a king's new
   sums from a cache of the last ones for each region, rather than from nothing, follows the refresh table Stockfish's
-  authors call Finny tables ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Accumulator.kt)). The search's constants
+  authors call Finny tables ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)). The search's constants
   were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
   schedule for the steps and the gains; the driver is Holt's own, kept outside the repository, and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
@@ -327,7 +327,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
   blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a
   network trained with bullet can be read as it is
-  ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt),
+  ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Network.kt),
   [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Trainer.kt)).
 - **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence is stated for the list) — the Chess960 perft
   positions the move generator is checked against are the first eight of the set he made for Ethereal by playing

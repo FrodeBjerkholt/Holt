@@ -19,6 +19,7 @@
 package no.bjerkholt.frode.holt
 
 import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.eval.Evaluators
 
 /**
  * The search techniques that can each be turned off, and the numbers some of them run on, held together so that they

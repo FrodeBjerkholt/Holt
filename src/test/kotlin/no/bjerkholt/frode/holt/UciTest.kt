@@ -37,6 +37,7 @@ import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
+import no.bjerkholt.frode.holt.eval.randomNetwork
 
 /** An engine fed commands one at a time, with everything it says back collected. */
 internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {

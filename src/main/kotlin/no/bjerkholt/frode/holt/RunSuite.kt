@@ -23,6 +23,9 @@ package no.bjerkholt.frode.holt
 import java.io.File
 import java.util.Locale
 import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.of
 
 /**
  * One of the words `RunSuite` takes beside its positional arguments, each of which gives the search the way it was

@@ -32,7 +32,11 @@ import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.WHITESPACE
 import no.bjerkholt.frode.holt.core.follow
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.matches
 import no.bjerkholt.frode.holt.core.moveFor
+import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.of
 
 /**
  * The protocol loop, reading commands from a GUI and writing the engine's replies back.

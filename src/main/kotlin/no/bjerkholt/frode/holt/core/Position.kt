@@ -21,7 +21,6 @@
 
 package no.bjerkholt.frode.holt.core
 
-import no.bjerkholt.frode.holt.Accumulator
 import no.bjerkholt.frode.holt.core.Bitboard.Companion.notLeftFile
 import no.bjerkholt.frode.holt.core.Bitboard.Companion.notRightFile
 import no.bjerkholt.frode.holt.core.piece.bishopAttacks
@@ -30,6 +29,7 @@ import no.bjerkholt.frode.holt.core.piece.knightMoves
 import no.bjerkholt.frode.holt.core.piece.pinBetween
 import no.bjerkholt.frode.holt.core.piece.rookAttacks
 import no.bjerkholt.frode.holt.core.piece.rookMoves
+import no.bjerkholt.frode.holt.eval.Accumulator
 
 /** For every square, the squares a bishop standing on it would reach across an empty board. See [givesCheck]. */
 private val DIAGONALS_THROUGH = LongArray(64) { Square(it).bishopAttacks(Bitboard.empty).toLong() }

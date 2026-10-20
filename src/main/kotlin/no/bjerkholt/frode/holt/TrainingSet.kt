@@ -28,6 +28,7 @@ import java.nio.file.StandardOpenOption
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.eval.Network
 
 /**
  * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.

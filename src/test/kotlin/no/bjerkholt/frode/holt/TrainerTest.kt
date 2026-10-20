@@ -35,6 +35,11 @@ import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.eval.Accumulator
+import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.eval.randomBucketNetwork
 
 /**
  * Positions with the kings at home and whatever else the dice put on the middle six ranks, scored by counting the

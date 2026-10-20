@@ -29,6 +29,7 @@ import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.SAN
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.recordLines
+import no.bjerkholt.frode.holt.eval.Evaluators
 
 /** How one record went: what it asked for, what the search answered, and what the answer cost. */
 data class SuiteEntry(

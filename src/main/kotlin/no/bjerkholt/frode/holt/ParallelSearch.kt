@@ -25,6 +25,7 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.follow
 import no.bjerkholt.frode.holt.core.replica
+import no.bjerkholt.frode.holt.eval.Evaluators
 
 /**
  * One position searched by several threads at once, which share a transposition table and nothing else.

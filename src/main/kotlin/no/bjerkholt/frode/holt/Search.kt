@@ -37,6 +37,7 @@ import no.bjerkholt.frode.holt.core.Score.Companion.MATE
 import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.ScoreArray
 import no.bjerkholt.frode.holt.core.See
+import no.bjerkholt.frode.holt.eval.Evaluators
 
 // The search keeps a slot of several things for every ply of the line it is on, and these let
 // each be read by the ply itself rather than by its number. Plain functions rather than inline

@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt
 import java.nio.ByteBuffer
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.eval.Network
 
 /**
  * A line of positions as [DataGen] writes it, `board side castling en-passant clock move | score | result`, and how it

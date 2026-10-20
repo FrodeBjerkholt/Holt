@@ -20,13 +20,13 @@
 
 package no.bjerkholt.frode.holt.core
 
-import no.bjerkholt.frode.holt.Accumulator
 import no.bjerkholt.frode.holt.core.piece.bishopAttacks
 import no.bjerkholt.frode.holt.core.piece.blackPawnAttacks
 import no.bjerkholt.frode.holt.core.piece.kingMoves
 import no.bjerkholt.frode.holt.core.piece.knightMoves
 import no.bjerkholt.frode.holt.core.piece.rookAttacks
 import no.bjerkholt.frode.holt.core.piece.whitePawnAttacks
+import no.bjerkholt.frode.holt.eval.Accumulator
 
 interface Board {
 
