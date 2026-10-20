@@ -33,16 +33,6 @@ value class Square(val index: Int) : Comparable<Square> {
     inline val rank: Rank
         inline get() = Rank[index / 8]
 
-    /**
-     * How many moves a king needs to walk from here to [other], which is the larger of the two distances and not their
-     * sum, since a king crosses a file and a rank in the one move.
-     *
-     * It is the distance worth measuring almost everywhere on a board: whether a king can reach a pawn, whether it can
-     * be caught, whether it arrives first.
-     */
-    inline fun distanceTo(other: Square): Int =
-        maxOf((index % 8 - other.index % 8).absoluteValue, (index / 8 - other.index / 8).absoluteValue)
-
     inline val blackPawnForward: Square
         inline get() = Square(index - 8)
 

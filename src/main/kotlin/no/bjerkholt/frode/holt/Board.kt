@@ -84,15 +84,7 @@ interface Board {
     val whiteSliders: Bitboard
     val blackSliders: Bitboard
 
-    /**
-     * The piece square tables and the phase, summed over the board and kept up to date as it changes.
-     *
-     * A board maintains this for the same reason it maintains a Zobrist key: both are sums over the pieces, and both
-     * are wanted far more often than the board changes. See [PieceSquares].
-     */
-    val pieceSquares: PieceSquares
-
-    /** A key for the pawns alone, kept up to date the same way and for the same kind of reason. See [PawnKey]. */
+    /** A key for the pawns alone, kept up to date as the board changes, as the Zobrist key is. See [PawnKey]. */
     val pawnKey: PawnKey
 
     /** A key for white's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
@@ -169,8 +161,6 @@ open class DefaultBoard : Board {
     val colors: BitboardArray = BitboardArray(2)
     val pieceBoards: BitboardArray = BitboardArray(12)
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
-
-    final override val pieceSquares: PieceSquares = PieceSquares()
 
     /**
      * The running sums of an evaluation network, for a board that has been given one to keep. They are sums over the
@@ -272,7 +262,6 @@ open class DefaultBoard : Board {
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
         pieces[square.index] = piece
-        pieceSquares.add(piece, square)
         pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
         accumulator?.add(piece, square)
@@ -285,7 +274,6 @@ open class DefaultBoard : Board {
         val pieceIndex = piece.index
         pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
         pieces[square.index] = Piece.NONE
-        pieceSquares.remove(piece, square)
         pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
         accumulator?.remove(piece, square)
@@ -313,8 +301,6 @@ open class DefaultBoard : Board {
             (square.kingMoves() and king)) and occupied
 
     override fun afterSetup() {
-        // Added up from scratch here and carried along from here on. See PieceSquares.reset.
-        pieceSquares.reset(this)
         accumulator?.refresh(this)
 
         whiteKingStartingSquare = whiteKing.square

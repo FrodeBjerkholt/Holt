@@ -25,10 +25,6 @@ value class PieceType(val index: Int) : Comparable<PieceType> {
 
     inline fun toPiece(color: Color) = Piece[index * 2 + color.index]
 
-    inline fun toWhitePiece(): Piece = Piece[index * 2 + 1]
-
-    inline fun toBlackPiece(): Piece = Piece[index * 2]
-
     inline infix fun color(color: Color): Piece = Piece[index * 2 + color.index]
 
     override inline fun compareTo(other: PieceType): Int = index.compareTo(other.index)

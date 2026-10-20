@@ -51,22 +51,11 @@ fun interface Evaluators {
         /**
          * The evaluation the engine plays with: the network carried in the jar, [Network.EMBEDDED].
          *
-         * It took this place from [WRITTEN] on 2026-09-18, having beaten it by 121 Elo over 221 games at 8+0.08, and
-         * the network carried in the jar has been trained again since on a second generation of games it played
-         * itself, which is worth another 136 Elo over 174 games.
+         * It took this place on 2026-09-18 from an evaluation written down by hand, material, piece squares, pawn
+         * structure, king safety and mobility tuned on quiet positions, having beaten it by 121 Elo over 221 games at
+         * 8+0.08. The network has been trained again on every generation of games since, and the written evaluation
+         * was taken out in October 2026, along with the material and piece squares it was measured against.
          */
         val DEFAULT = Evaluators { position, own, enemy -> of(Network.EMBEDDED).of(position, own, enemy) }
-
-        /**
-         * The evaluation that was written down by hand: material, piece squares, pawn structure, king safety, mobility
-         * and the rest, tuned on quiet positions.
-         *
-         * Kept after the network took its place, because it is what the written terms are still measured by and what a
-         * run that wants no network asks for.
-         */
-        val WRITTEN = Evaluators { position, own, enemy -> DefaultEvaluator(position, own, enemy) }
-
-        /** Material and piece squares alone, which is what the added terms are measured against. */
-        val PESTO = Evaluators { position, own, enemy -> PestoEvaluator(position, own, enemy) }
     }
 }

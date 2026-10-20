@@ -85,8 +85,8 @@ class Search(
      * How this search's two evaluators are made, one for each colour of [position].
      *
      * An evaluator is built for a board and a side and cannot be lent to another board, so a search is handed the way
-     * to make one rather than one already made. That is also what lets a suite measure against the piece square tables
-     * alone: it passes [Evaluators.PESTO] and nothing else changes.
+     * to make one rather than one already made. That is also what lets a suite search with another network: it passes
+     * the evaluators of that network and nothing else changes.
      */
     evaluators: Evaluators = Evaluators.DEFAULT,
     private val table: TranspositionTable = TranspositionTable(),

@@ -104,12 +104,6 @@ private val SWITCHES =
         SwitchWord("noonemove", "one legal move searched like any position") { it.copy(oneMoveShortcut = false) },
     )
 
-/** Searches with material and piece squares alone, which is what the added terms are worth measuring against. */
-private const val PESTO = "pesto"
-
-/** Judges positions with the evaluation that was written down by hand rather than with the network in the jar. */
-private const val WRITTEN = "written"
-
 /** Builds a king's new bucket from nothing instead of from the cache of the last one. See [Evaluators.of]. */
 private const val NO_REFRESH_CACHE = "nofinny"
 
@@ -139,8 +133,6 @@ private fun printUsage() {
             "${DELTA}N" to "the aspiration window opened N either side, ${RootSearch.ASPIRATION_DELTA} unless given",
             "${NETWORK}FILE" to "positions judged by the network in FILE rather than the one in the jar",
             "${SYZYGY}PATH" to "the Syzygy tables in PATH probed, several separated as the platform does paths",
-            PESTO to "positions judged by material and piece squares alone",
-            WRITTEN to "positions judged by the evaluation written down by hand",
         ) + SWITCHES.map { it.word to it.description }
 
     println("RunSuite [file] [nodes] [hash] [threads] [words and settings, anywhere among them]")
@@ -166,7 +158,7 @@ fun main(args: Array<String>) {
         CommandLine(
             args,
             prefixes = listOf(DELTA, DEPTH, SYZYGY, NETWORK),
-            words = SWITCHES.map { it.word }.toSet() + PESTO + WRITTEN + HELP,
+            words = SWITCHES.map { it.word }.toSet() + HELP,
         )
 
     if (line.has(HELP)) return printUsage()
@@ -188,14 +180,13 @@ fun main(args: Array<String>) {
     val hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES)
     val threads = line.int(3, "threads", Suite.DEFAULT_THREADS)
     require(threads >= 1) { "threads must be at least one: $threads" }
-    // A network named after the flag judges the positions in place of the evaluation that was
-    // written down.
+    // A network named after the flag judges the positions in place of the one carried in the jar.
     val network = line.value(NETWORK)?.let { Network.read(File(it)) }
 
     // The refresh cache changes how fast the sums are built again, never what they come to, so
     // turning it off must leave every node count as it was.
     val refreshCache = !line.has(NO_REFRESH_CACHE)
-    val (evaluators, judge) = judgeOf(line, network, refreshCache)
+    val (evaluators, judge) = judgeOf(network, refreshCache)
 
     val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
     val options = switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch -> switch.change(options) }
@@ -239,11 +230,9 @@ fun main(args: Array<String>) {
 }
 
 /** The evaluators the words ask for, and how the first line of a run names them. */
-private fun judgeOf(line: CommandLine, network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
+private fun judgeOf(network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
     when {
         network != null -> Evaluators.of(network, refreshCache) to "a ${network.shape} network"
-        line.has(PESTO) -> Evaluators.PESTO to "PestoEvaluator"
-        line.has(WRITTEN) -> Evaluators.WRITTEN to "DefaultEvaluator"
         !refreshCache ->
             Evaluators.of(Network.EMBEDDED, refreshCache = false) to "the ${Network.EMBEDDED.shape} network in the jar"
         else -> Evaluators.DEFAULT to "the ${Network.EMBEDDED.shape} network in the jar"

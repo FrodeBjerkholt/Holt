@@ -21,25 +21,7 @@
 package no.bjerkholt.frode.holt.piece
 
 import no.bjerkholt.frode.holt.Bitboard
-import no.bjerkholt.frode.holt.BitboardArray
 import no.bjerkholt.frode.holt.Square
-
-object Queen {
-    val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
-
-    private fun createMoveMask(square: Square): Bitboard {
-        return square.trace(Square::up) or
-            square.trace(Square::rightUp) or
-            square.trace(Square::right) or
-            square.trace(Square::rightDown) or
-            square.trace(Square::down) or
-            square.trace(Square::leftDown) or
-            square.trace(Square::left) or
-            square.trace(Square::leftUp)
-    }
-}
-
-inline fun Square.queenMoves() = Queen.moves[index]
 
 inline fun Bitboard.queenAttacks(blockers: Bitboard): Bitboard = rookAttacks(blockers) or bishopAttacks(blockers)
 

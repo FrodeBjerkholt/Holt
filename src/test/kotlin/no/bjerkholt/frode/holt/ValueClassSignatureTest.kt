@@ -71,7 +71,6 @@ internal class ValueClassSignatureTest :
         test("the tables take depths, scores and keys as numbers too") {
             listOf(
                     TranspositionTable::class.java,
-                    PawnTable::class.java,
                     HistoryHeuristic::class.java,
                     ContinuationHistory::class.java,
                     CorrectionHistory::class.java,

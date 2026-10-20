@@ -10,7 +10,7 @@ Make Holt the strongest chess engine running on the JVM, which means beating
 [Calvin](https://github.com/kelseyde/calvin-chess-engine) (6.1.1 is about 3620 Elo: NNUE, modern search, MIT).
 Games decide what is an improvement. The test suites (ERET, STS, WAC) are sanity checks only. Prefer work that
 carries over to a network engine: search, time management, speed, test tooling. The evaluation network is the
-necessary big step; hand-written evaluation terms are interim.
+necessary big step, and the only evaluation: the one written by hand was taken out in October 2026.
 
 ## How the work goes
 
@@ -69,7 +69,6 @@ necessary big step; hand-written evaluation terms are interim.
   `FEN.chess324`), Holt's own words beside the protocol's.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the
   switch words.
-- `RunTuner`: the Texel-style tuner for the written evaluation's weights.
 - `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`:
   self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
   each move is drawn among those within `vary` centipawns of the best, 30 unless given, and `vary=0` plays the best
@@ -87,7 +86,8 @@ necessary big step; hand-written evaluation terms are interim.
   random order, by scattering them over files at random and shuffling each, without a random read; the last `keep`
   positions, the fiftieth the trainer holds back unless given, stay where they are. `RunTrainer` takes the output
   in place of positions.
-- `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records.
+- `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records, outside the build; it served
+  the tuner that went with the written evaluation.
 
 Training data is kept outside the repository. Measure every network by match against the evaluation it would
 replace, not by training error alone.

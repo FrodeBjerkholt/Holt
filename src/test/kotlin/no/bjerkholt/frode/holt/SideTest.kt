@@ -127,51 +127,6 @@ internal class SideTest :
             black.pawnAttacks(Square.h7) shouldEqual bits(listOf(Square.g6))
         }
 
-        test("how far a pawn has come is counted from the side it belongs to, from one on its first rank") {
-            val position = position(bothWays)
-
-            position.whiteSide.pawnAdvance(Square.a2) shouldEqual 1
-            position.whiteSide.pawnAdvance(Square.a7) shouldEqual 6
-            position.blackSide.pawnAdvance(Square.a7) shouldEqual 1
-            position.blackSide.pawnAdvance(Square.a2) shouldEqual 6
-        }
-
-        test("the squares ahead of a pawn on its own file are above it for white and below it for black") {
-            val position = position(bothWays)
-
-            position.whiteSide.aheadMask(Square.d4) shouldEqual
-                bits(listOf(Square.d5, Square.d6, Square.d7, Square.d8))
-            position.blackSide.aheadMask(Square.d5) shouldEqual
-                bits(listOf(Square.d4, Square.d3, Square.d2, Square.d1))
-            position.whiteSide.aheadMask(Square.d8) shouldEqual Bitboard.empty
-            position.blackSide.aheadMask(Square.d1) shouldEqual Bitboard.empty
-        }
-
-        test("the squares a friend could defend a pawn from are beside it and level or behind it") {
-            val position = position(bothWays)
-
-            position.whiteSide.supportMask(Square.d3) shouldEqual
-                bits(listOf(Square.c1, Square.c2, Square.c3, Square.e1, Square.e2, Square.e3))
-            position.blackSide.supportMask(Square.d6) shouldEqual
-                bits(listOf(Square.c6, Square.c7, Square.c8, Square.e6, Square.e7, Square.e8))
-            position.whiteSide.supportMask(Square.a2) shouldEqual bits(listOf(Square.b1, Square.b2))
-        }
-
-        test("a pawn is passed when none of the squares in its mask holds an enemy pawn, which is two sides' masks") {
-            val position = position(bothWays)
-
-            position.whiteSide.passedMask(Square.d4) shouldEqual
-                bits(
-                    listOf(Square.c5, Square.c6, Square.c7, Square.c8, Square.d5, Square.d6, Square.d7, Square.d8) +
-                        listOf(Square.e5, Square.e6, Square.e7, Square.e8)
-                )
-            position.blackSide.passedMask(Square.d4) shouldEqual
-                bits(
-                    listOf(Square.c3, Square.c2, Square.c1, Square.d3, Square.d2, Square.d1, Square.e3, Square.e2) +
-                        listOf(Square.e1)
-                )
-        }
-
         test("a pawn's steps are up the board for white and down it for black") {
             val position = position(bothWays)
             val white = position.whiteSide

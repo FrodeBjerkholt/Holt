@@ -91,7 +91,7 @@ which is how the engine's own strength gains have been measured.
   before a quiet move are
 - Losing captures last
 - What the search has learned is kept from one move of a game to the next, not only the transposition table but
-  the history tables, the killers and the pawn hash table as well, and cleared by `ucinewgame`
+  the history tables and the killers as well, and cleared by `ucinewgame`
 
 ### Evaluation
 
@@ -134,14 +134,10 @@ which is how the engine's own strength gains have been measured.
   network wins by 37 over 602 at a fifth fewer nodes a second: each width stops being able to use what it is given,
   which is what more positions paying less and less has meant both times. The held back error favoured the wider
   network on every pile, including the one where 128 wide lost, so it is the games that decide this and not the fit
-- A tapered, material-and-piece-square evaluation built on
-  [PeSTO](https://www.chessprogramming.org/PeSTO)'s tables, selectable on its own via the `pesto` flag
-- A fuller evaluation written by hand, adding mobility, king safety, king activity, pawn structure (passed,
-  candidate passed, isolated, doubled, backward, connected pawns), rooks on open and semi-open files, the bishop
-  pair, outside pawn majorities, and threats (pieces attacked by pawns or by lesser pieces, and pieces left
-  hanging), selectable via the `written` flag
-- Weights fitted to game outcomes by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method)
-  rather than hand-picked
+- The evaluation written by hand that the network replaced, material and piece squares from
+  [PeSTO](https://www.chessprogramming.org/PeSTO) with pawn structure, king safety, mobility and threats added and
+  their weights fitted by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method), was
+  taken out in October 2026 with the tuner, a month after the network had taken its place
 
 ### Board representation
 
@@ -151,7 +147,8 @@ which is how the engine's own strength gains have been measured.
   and filtering them
 - Incrementally updated [Zobrist hashing](https://www.chessprogramming.org/Zobrist_Hashing), compatible with the
   [Polyglot](http://hgm.nubati.net/book_format.html) key format
-- Incrementally updated piece-square and pawn-structure scores
+- Incrementally updated keys for the pawns and for each side's other pieces, which the correction history files its
+  corrections by
 
 ### UCI protocol and tooling
 
@@ -208,13 +205,9 @@ which is how the engine's own strength gains have been measured.
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
   `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nodoubleext`, `nonegext`, `nosingular`,
-  `nomulticut`, `probcut`, `nopruning`, `nofinny`, `pesto`, `written`, `wide`, `nearbest`, and more; `RunSuite help`
+  `nomulticut`, `probcut`, `nopruning`, `nofinny`, `wide`, `nearbest`, and more; `RunSuite help`
   lists every one with what it does, and a word it does not know stops the run rather than being passed over),
   used to measure what each one is worth
-- A [Texel-style](https://www.chessprogramming.org/Texel%27s_Tuning_Method) evaluation tuner that fits the weights
-  in `Weights.kt` by coordinate descent, either to how the games its positions came from finished or, with `evals`,
-  to the expected scores a stronger engine gave the same positions, which is a far less noisy answer to what each
-  one is worth
 - A self-play data generator (`RunDataGen`) that plays the engine against itself at a few thousand nodes a move from
   random openings, out of the ordinary starting position or, with `start=chess324` or `start=chess960`, out of a
   starting position of the variant drawn for each game, drawing among the moves the search found nearly as good as
@@ -236,8 +229,9 @@ which is how the engine's own strength gains have been measured.
   keeps the held back fiftieth where it is. On one pile a network taught from the shuffled records ended its ten
   passes at a held back error of 0.024429 against 0.024422 for a shuffle of everything, and was level with it at every
   pass between, where the blocks of the pile as it lay stayed 0.0007 behind for five passes
-- [`tools/nnue`](tools/nnue), the labeller behind those expected scores: a single Java file that reads the network
-  embedded in a Stockfish 17.1 executable and writes Stockfish's expected score onto every record of an EPD file
+- [`tools/nnue`](tools/nnue), a labeller: a single Java file that reads the network embedded in a Stockfish 17.1
+  executable and writes Stockfish's expected score onto every record of an EPD file. It served the evaluation tuner,
+  which is gone, and is not part of the build
 
 ## Building and running
 
@@ -298,24 +292,13 @@ spirit of the GPL's requirement to credit and preserve notices on work you build
 Where code or a file format was taken from a source rather than a technique, the source's licence is named; Holt is
 itself under the GPL-3.0 or later, which each of them allows:
 
-- **[Ronald Friederich](https://www.chessprogramming.org/PeSTO)** — the piece-square tables used by `PestoEvaluator`
-  are [PeSTO](https://www.chessprogramming.org/PeSTO)'s, arrived at by tuning rather than by hand
-  ([`PestoEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/PestoEvaluator.kt)).
-- **[Peter Österlund](https://www.chessprogramming.org/Texel%27s_Tuning_Method)** — the evaluation tuner
-  (`Tuner.kt`) implements the tuning method from his engine Texel: fit weights by minimizing the mean-square error
-  between a sigmoid of the static evaluation and each position's game result
-  ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)).
 - **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** (GPL-3.0) — `Move`'s compact 16-bit
   encoding is based on [Stockfish's](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
   ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale reverse
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
   root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
   Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0, too)
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The threat terms, pieces attacked by pawns or
-  by lesser pieces and pieces left hanging, are a reduced form of those in Stockfish's classical evaluation
-  ([`DefaultEvaluator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/DefaultEvaluator.kt)). The expected scores the
-  tuner can be pointed at are Stockfish 17.1's NNUE evaluation of each tuning position, passed through Stockfish's
-  own win-rate model ([`Tuner.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tuner.kt)). The quiet moves tried
+  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)). The quiet moves tried
   before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
   practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
   margin it has to beat alpha by, follows Stockfish's search, as do keeping the static evaluation in the
@@ -324,7 +307,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TranspositionTable.kt)). Building a king's new
   sums from a cache of the last ones for each region, rather than from nothing, follows the refresh table Stockfish's
-  authors call Finny tables ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Network.kt)). The search's constants
+  authors call Finny tables ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Accumulator.kt)). The search's constants
   were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
   schedule for the steps and the gains; the driver is Holt's own, kept outside the repository, and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,

@@ -60,8 +60,6 @@ internal class PieceTest :
         }
 
         test("a type is coloured into a piece either way round") {
-            PieceType.KNIGHT.toWhitePiece() shouldEqual Piece.WHITE_KNIGHT
-            PieceType.KNIGHT.toBlackPiece() shouldEqual Piece.BLACK_KNIGHT
             (PieceType.QUEEN color Color.WHITE) shouldEqual Piece.WHITE_QUEEN
             (PieceType.QUEEN color Color.BLACK) shouldEqual Piece.BLACK_QUEEN
             Piece.WHITE_ROOK.type shouldEqual PieceType.ROOK

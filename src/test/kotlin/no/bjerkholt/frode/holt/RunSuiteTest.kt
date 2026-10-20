@@ -61,8 +61,9 @@ internal class RunSuiteTest :
 
             val usage = printed.toString(Charsets.UTF_8)
 
-            listOf("depth=N", "net=FILE", "pesto", "written", "wide", "nonegext", "nopruning", "nofinny", "noonemove")
-                .forEach { usage shouldContain it }
+            listOf("depth=N", "net=FILE", "wide", "nonegext", "nopruning", "nofinny", "noonemove").forEach {
+                usage shouldContain it
+            }
             usage shouldContain "every iteration searched in the widest window there is"
         }
     })

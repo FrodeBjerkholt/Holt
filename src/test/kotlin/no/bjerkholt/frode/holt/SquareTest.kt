@@ -74,15 +74,6 @@ internal class SquareTest :
             NONE.toString() shouldEqual "-"
         }
 
-        test("the distance between squares is the king's move count") {
-            a1.distanceTo(h8) shouldEqual 7
-            e4.distanceTo(e4) shouldEqual 0
-            e4.distanceTo(f5) shouldEqual 1
-            e4.distanceTo(e8) shouldEqual 4
-            e4.distanceTo(a4) shouldEqual 4
-            h1.distanceTo(a1) shouldEqual 7
-        }
-
         test("the pawn offsets are a rank and a capture apart") {
             e4.whitePawnForward shouldEqual e5
             e4.blackPawnForward shouldEqual e3
