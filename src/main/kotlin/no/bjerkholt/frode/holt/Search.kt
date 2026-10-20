@@ -16,8 +16,6 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:OptIn(ExperimentalUnsignedTypes::class)
-
 package no.bjerkholt.frode.holt
 
 import kotlin.math.ln
@@ -200,12 +198,12 @@ class Search(
         Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
-    private val excluded = UShortArray(MAX_PLY + 1)
+    private val excluded = MoveArray(MAX_PLY + 1)
 
-    private val quietsTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
+    private val quietsTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
     private val quietCounts = IntArray(MAX_PLY + 1)
 
-    private val capturesTried = Array(MAX_PLY + 1) { UShortArray(MAX_QUIETS) }
+    private val capturesTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
     private val captureCounts = IntArray(MAX_PLY + 1)
 
     /**
@@ -479,7 +477,7 @@ class Search(
         // A node working out whether one of its moves stands alone is asking a different question
         // of the same board, so what the table holds is neither an answer to take nor a place to
         // put one.
-        val excludedMove = Move(excluded[ply.index])
+        val excludedMove = excluded[ply]
         val verifying = excludedMove != Move.NONE
 
         val tableScore = tableCutoff(entry, wanted, ply, originalAlpha, beta, verifying)
@@ -906,7 +904,7 @@ class Search(
 
         val target = singularTarget(entry, depth, ply)
 
-        excluded[ply.index] = move.data
+        excluded[ply] = move
         val best =
             alphaBeta(
                 Depth((depth.plies - 1) / singularDepthDivisor),
@@ -916,7 +914,7 @@ class Search(
                 allowNull = false,
                 cutNode = cutNode,
             )
-        excluded[ply.index] = Move.NONE.data
+        excluded[ply] = Move.NONE
 
         // An answer from a search that gave up says nothing about anything.
         if (stopped) return Extension.NONE
@@ -1405,7 +1403,7 @@ class Search(
         val count = counts[ply.index]
 
         if (count < MAX_QUIETS) {
-            tried[count] = move.data
+            tried[count] = move
             counts[ply.index] = count + 1
         }
     }
@@ -1453,7 +1451,7 @@ class Search(
         val tried = quietsTried[ply.index]
 
         for (i in 0 ..< quietCounts[ply.index]) {
-            val failed = Move(tried[i])
+            val failed = tried[i]
             if (failed == move) continue
 
             val piece = position.getPiece(failed.from)
@@ -1469,7 +1467,7 @@ class Search(
         val tried = capturesTried[ply.index]
 
         for (i in 0 ..< captureCounts[ply.index]) {
-            val failed = Move(tried[i])
+            val failed = tried[i]
             if (failed == move) continue
 
             captures.penalize(position.getPiece(failed.from), failed.to, position.victimOf(failed), depth)

@@ -93,3 +93,40 @@ class MoveList(maxSize: Int = MAX_MOVES, val storage: UShortArray = UShortArray(
         override fun next() = Move(storage[index++])
     }
 }
+
+/**
+ * Moves held in a plain array, a slot to a ply or to a place in a list, for the search's own bookkeeping: what a node
+ * has excluded, what it has tried, what a picker is handing out.
+ *
+ * As [ScoreArray] is to scores: the numbers are held, and a [Move] goes in and comes out, so that no part of the
+ * search has to know what a move is made of to keep one. The members are plain rather than inline, which keeps the
+ * code that calls them as small as it was when it read the numbers itself.
+ */
+@OptIn(ExperimentalUnsignedTypes::class)
+@JvmInline
+value class MoveArray(val storage: UShortArray) {
+
+    constructor(size: Int) : this(UShortArray(size))
+
+    val size: Int
+        get() = storage.size
+
+    operator fun get(index: Int): Move = Move(storage[index])
+
+    operator fun set(index: Int, move: Move) {
+        storage[index] = move.data
+    }
+
+    operator fun get(ply: Ply): Move = Move(storage[ply.index])
+
+    operator fun set(ply: Ply, move: Move) {
+        storage[ply.index] = move.data
+    }
+
+    /** Swaps the moves at [i] and [j]. */
+    fun swap(i: Int, j: Int) {
+        val move = storage[i]
+        storage[i] = storage[j]
+        storage[j] = move
+    }
+}

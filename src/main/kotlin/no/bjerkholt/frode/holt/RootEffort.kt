@@ -16,8 +16,6 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:OptIn(ExperimentalUnsignedTypes::class)
-
 package no.bjerkholt.frode.holt
 
 /**
@@ -28,7 +26,7 @@ package no.bjerkholt.frode.holt
  * window failed, and the count starts over with every iteration.
  */
 internal class RootEffort {
-    private val searched = UShortArray(MoveList.MAX_MOVES)
+    private val searched = MoveArray(MoveList.MAX_MOVES)
     private val spent = LongArray(MoveList.MAX_MOVES)
     private var count = 0
 
@@ -44,7 +42,7 @@ internal class RootEffort {
     /** Puts [nodes] nodes down to [move], one of the root's. */
     fun credit(move: Move, nodes: Long) {
         for (i in 0 ..< count) {
-            if (searched[i] == move.data) {
+            if (searched[i] == move) {
                 spent[i] += nodes
 
                 return
@@ -53,7 +51,7 @@ internal class RootEffort {
 
         if (count == searched.size) return
 
-        searched[count] = move.data
+        searched[count] = move
         spent[count] = nodes
         count++
     }
@@ -68,7 +66,7 @@ internal class RootEffort {
         if (total <= 0) return UNKNOWN_SHARE
 
         for (i in 0 ..< count) {
-            if (searched[i] == move.data) return (spent[i] * EFFORT_SCALE / total).toInt()
+            if (searched[i] == move) return (spent[i] * EFFORT_SCALE / total).toInt()
         }
 
         return UNKNOWN_SHARE

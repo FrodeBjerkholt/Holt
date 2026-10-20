@@ -43,6 +43,7 @@ internal class ValueClassSignatureTest :
                 Ending::class.java,
                 MoveContext::class.java,
                 MoveContextArray::class.java,
+                MoveArray::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =

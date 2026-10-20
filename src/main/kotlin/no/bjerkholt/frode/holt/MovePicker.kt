@@ -16,8 +16,6 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:OptIn(ExperimentalUnsignedTypes::class)
-
 package no.bjerkholt.frode.holt
 
 /**
@@ -74,7 +72,7 @@ class MovePicker(
     private val staged: Boolean = true,
 ) {
 
-    private val moves = UShortArray(MoveList.MAX_MOVES)
+    private val moves = MoveArray(MoveList.MAX_MOVES)
     private val scores = IntArray(MoveList.MAX_MOVES)
 
     /**
@@ -192,10 +190,10 @@ class MovePicker(
                 if (!position.isTactical(move)) continue
                 if (!see(move, threshold)) continue
 
-                moves[count] = move.data
+                moves[count] = move
                 scores[count] = if (move == transpositionMove) TRANSPOSITION else materialSwing(move)
             } else {
-                moves[count] = move.data
+                moves[count] = move
                 scores[count] = score(move, threshold, transpositionMove, color)
             }
 
@@ -213,17 +211,9 @@ class MovePicker(
      */
     private fun putAsideTransposition() {
         for (i in 0 ..< count) {
-            if (moves[i] != transpositionMove.data) continue
+            if (moves[i] != transpositionMove) continue
 
-            if (i != 0) {
-                val move = moves[i]
-                moves[i] = moves[0]
-                moves[0] = move
-
-                val score = scores[i]
-                scores[i] = scores[0]
-                scores[0] = score
-            }
+            if (i != 0) swap(i, 0)
 
             index = 1
             return
@@ -268,17 +258,18 @@ class MovePicker(
             if (scores[i] > scores[best]) best = i
         }
 
-        if (best != index) {
-            val move = moves[best]
-            moves[best] = moves[index]
-            moves[index] = move
+        if (best != index) swap(best, index)
 
-            val score = scores[best]
-            scores[best] = scores[index]
-            scores[index] = score
-        }
+        return moves[index++]
+    }
 
-        return Move(moves[index++])
+    /** Swaps the moves at [i] and [j], with their scores. */
+    private fun swap(i: Int, j: Int) {
+        moves.swap(i, j)
+
+        val score = scores[i]
+        scores[i] = scores[j]
+        scores[j] = score
     }
 
     private fun score(move: Move, threshold: Int, transpositionMove: Move, color: Color): Int {
