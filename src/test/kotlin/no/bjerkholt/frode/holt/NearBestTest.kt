@@ -30,7 +30,7 @@ internal class NearBestTest :
             fen: String,
             depth: Int,
             nearBest: Boolean = true,
-            delta: Int = Search.NEAR_BEST_DELTA,
+            delta: Int = RootSearch.NEAR_BEST_DELTA,
         ): SearchResult {
             val chess = DefaultChess()
             chess.load(FEN(fen))

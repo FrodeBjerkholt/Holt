@@ -96,8 +96,8 @@ data class SearchOptions(
     val probCutMargin: Int = Search.PROB_CUT_MARGIN,
     /** Turning this off gives every iteration the widest window there is. See [RootSearch.aspirate]. */
     val aspiration: Boolean = true,
-    /** How far either side of the last iteration's score the window opens. See [Search.ASPIRATION_DELTA]. */
-    val aspirationDelta: Int = Search.ASPIRATION_DELTA,
+    /** How far either side of the last iteration's score the window opens. See [RootSearch.ASPIRATION_DELTA]. */
+    val aspirationDelta: Int = RootSearch.ASPIRATION_DELTA,
     /**
      * Whether to find out which root moves are nearly as good as the best one, so that whoever asked can play one of
      * them instead. It may be turned on and off between searches, for an engine that varies its opening and then
@@ -112,8 +112,8 @@ data class SearchOptions(
      * [RootSearch.searchLines].
      */
     val multiPv: Int = 1,
-    /** How far below the best a root move may score and still be nearly as good. See [Search.NEAR_BEST_DELTA]. */
-    val nearBestDelta: Int = Search.NEAR_BEST_DELTA,
+    /** How far below the best a root move may score and still be nearly as good. See [RootSearch.NEAR_BEST_DELTA]. */
+    val nearBestDelta: Int = RootSearch.NEAR_BEST_DELTA,
     /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
     val checkExtension: Boolean = true,
     /** Turning this off stops a node being given up on from its evaluation alone. See [Search.reverseFutilityCut]. */

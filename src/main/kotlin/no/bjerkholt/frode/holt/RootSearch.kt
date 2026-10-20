@@ -22,8 +22,6 @@ package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
 import no.bjerkholt.frode.holt.Score.Companion.INFINITE
-import no.bjerkholt.frode.holt.Search.Companion.ASPIRATION_MAX_DELTA
-import no.bjerkholt.frode.holt.Search.Companion.ASPIRATION_MIN_DEPTH
 import no.bjerkholt.frode.holt.Search.Companion.MAX_DEPTH
 import no.bjerkholt.frode.holt.Search.Companion.NO_STATIC_EVAL
 
@@ -492,5 +490,73 @@ internal class RootSearch(
         }
 
         return if (bestIncluded) near else emptyList()
+    }
+
+    companion object {
+        /**
+         * Depth below which the last iteration's score is not worth searching around.
+         *
+         * The first iterations are so cheap that a window saves nothing measurable on them, and so unsteady that a
+         * window drawn round them would be wrong often enough to cost more in re-searches than it saved.
+         */
+        val ASPIRATION_MIN_DEPTH = Depth(4)
+
+        /**
+         * How far either side of the last iteration's score the window opens.
+         *
+         * A quarter of a pawn, and the number matters far less than having one at all. A window of any sensible width
+         * saves between a seventh and a fifth of the search; between about five and forty the widths cannot be told
+         * apart by anything measured here.
+         *
+         * What can be measured is the window against no window, by fixing the depth rather than the budget. A node
+         * budget holds the cost still and lets the depth vary, so it can only say what a technique is worth through
+         * the blunt instrument of how many puzzles came out; fixing the depth has every setting arrive at the same
+         * place and asks what it cost to get there. Over the three hundred positions of Win At Chess, as a percentage
+         * of the nodes the widest window needs:
+         * ```
+         *              wide     10    25
+         *   depth  8   100%   79.3% 82.7%
+         *   depth  9   100%   80.2% 81.6%
+         *   depth 10   100%   79.5% 81.1%
+         *   depth 11   100%   84.9% 85.0%
+         *   depth 12   100%   87.6% 87.1%
+         * ```
+         *
+         * So it pays, and it pays less the deeper the search goes, which is what one would expect of a guess drawn
+         * round a score that has further to travel each iteration.
+         *
+         * The interesting column is the gap between the two widths, which narrows with depth and changes sign between
+         * eleven and twelve. Ten is three and a half points ahead at eight plies and half a point behind at twelve. A
+         * measurement stopped at ten plies says to use ten; the same measurement carried two plies further says the
+         * opposite, and twelve is nearer to where the engine really searches: ten and a bit on Win At Chess at a
+         * million nodes, fifteen on ERET at ten million.
+         *
+         * Nothing run under a budget can see the difference either, which is the other half of the same fact. Over the
+         * fifteen hundred positions of the Strategic Test Suite, paired position by position, ten scores 84 points
+         * fewer than twenty five out of fifteen thousand, against a standard error of 123: t is 0.68 and the sign is
+         * not established. The widths in between do not line up at all — fifteen scores 9958, ten 10022, forty 10065,
+         * twenty five 10106 — and on Win At Chess at a million nodes the count wanders between 279 and 288 with a
+         * window of a hundred beating a window of ten. Those counts are deterministic, so the scatter is not run to
+         * run noise; it is the search returning a different move for a different window and the suite scoring the
+         * difference, which is a coin toss dressed as a measurement.
+         *
+         * Twenty five stands, then, for the negative reason that five plies of Win At Chess, fifteen hundred positions
+         * of the Strategic Test Suite and a hundred and eleven of ERET could not displace it. Worth asking again if
+         * the evaluation moves, and worth asking at the depth the engine plays at rather than the depth that is quick
+         * to measure.
+         *
+         * Games asked it in October 2026: an SPSA run over forty two thousand games moved it to twenty four, inside
+         * the noise of that run, and it is kept at that with the run's other values, since they were played together.
+         */
+        const val ASPIRATION_DELTA = 24
+
+        /**
+         * How far below the best a root move may score and still be played in its place, when the engine is asked to
+         * vary its play: a tenth of a pawn, which is less than a search's own score moves from one depth to the next.
+         */
+        const val NEAR_BEST_DELTA = 10
+
+        /** Wider than this and the guess has plainly failed, so the window is opened all the way instead. */
+        const val ASPIRATION_MAX_DELTA = 1000
     }
 }

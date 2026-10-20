@@ -79,7 +79,7 @@ internal class UciCommandTest :
             engine.lines shouldContain
                 "option name RandomizeUntilMove type spin default ${Uci.RANDOMIZE_UNTIL_MOVE} min 0 max ${Uci.MAX_RANDOMIZE_UNTIL_MOVE}"
             engine.lines shouldContain
-                "option name RootMoveDelta type spin default ${Search.NEAR_BEST_DELTA} min 0 max ${Uci.MAX_ROOT_MOVE_DELTA}"
+                "option name RootMoveDelta type spin default ${RootSearch.NEAR_BEST_DELTA} min 0 max ${Uci.MAX_ROOT_MOVE_DELTA}"
             engine.lines shouldContain
                 "option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max ${Uci.MAX_MOVE_OVERHEAD}"
         }

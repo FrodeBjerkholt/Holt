@@ -136,7 +136,7 @@ private fun printUsage() {
             "hash" to "megabytes of table, ${Suite.DEFAULT_HASH_MEGABYTES} unless given",
             "threads" to "threads to search on, ${Suite.DEFAULT_THREADS} unless given",
             "${DEPTH}N" to "every position searched to depth N, however many nodes it takes",
-            "${DELTA}N" to "the aspiration window opened N either side, ${Search.ASPIRATION_DELTA} unless given",
+            "${DELTA}N" to "the aspiration window opened N either side, ${RootSearch.ASPIRATION_DELTA} unless given",
             "${NETWORK}FILE" to "positions judged by the network in FILE rather than the one in the jar",
             "${SYZYGY}PATH" to "the Syzygy tables in PATH probed, several separated as the platform does paths",
             PESTO to "positions judged by material and piece squares alone",
@@ -197,7 +197,7 @@ fun main(args: Array<String>) {
     val refreshCache = !line.has(NO_REFRESH_CACHE)
     val (evaluators, judge) = judgeOf(line, network, refreshCache)
 
-    val delta = line.int(DELTA) ?: Search.ASPIRATION_DELTA
+    val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
     val options = switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch -> switch.change(options) }
 
     // A depth given instead of a node count turns the run round: every position is searched to

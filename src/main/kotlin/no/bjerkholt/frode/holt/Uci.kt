@@ -100,7 +100,7 @@ class Uci(
 
     /** What the GUI asked to be held back from every move, in milliseconds. See [Limits.overheadMillis]. */
     private var moveOverhead = Limits.OVERHEAD_MILLIS
-    private var rootMoveDelta = Search.NEAR_BEST_DELTA
+    private var rootMoveDelta = RootSearch.NEAR_BEST_DELTA
 
     /**
      * The last move of the game, by the position's own count, on which a move may be drawn: after it the search's best
@@ -174,7 +174,7 @@ class Uci(
                 // built again.
                 search = null
             },
-            UciOption.spin("RootMoveDelta", Search.NEAR_BEST_DELTA, 0, MAX_ROOT_MOVE_DELTA) { delta ->
+            UciOption.spin("RootMoveDelta", RootSearch.NEAR_BEST_DELTA, 0, MAX_ROOT_MOVE_DELTA) { delta ->
                 stopSearch()
                 rootMoveDelta = delta
                 search = null

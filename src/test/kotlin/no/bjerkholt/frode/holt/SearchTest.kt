@@ -418,7 +418,7 @@ internal class SearchAspirationTest :
             fen: String,
             depth: Int,
             aspiration: Boolean = true,
-            delta: Int = Search.ASPIRATION_DELTA,
+            delta: Int = RootSearch.ASPIRATION_DELTA,
         ): SearchResult {
             val chess = DefaultChess()
             chess.load(FEN(fen))
