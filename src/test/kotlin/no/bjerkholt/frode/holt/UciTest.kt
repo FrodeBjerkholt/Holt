@@ -279,6 +279,12 @@ internal class UciCommandTest :
             engine.lines shouldEqual listOf("info string unknown move a1a8")
         }
 
+        test("text that is not a move at all is reported the same way, rather than failing the whole command") {
+            val engine = TestEngine().send("position startpos moves e2e4 zzzz g1f3")
+
+            engine.lines shouldEqual listOf("info string unknown move zzzz")
+        }
+
         test("a position that makes no sense does not bring the engine down") {
             val engine = TestEngine().send("position fen not a fen at all", "isready")
 
@@ -456,65 +462,6 @@ internal class UciSearchTest :
             position.load(FEN.STARTING_POSITION)
 
             position.legalMoves.map { it.toString() } shouldContain engine.bestMove
-        }
-    })
-
-internal class UciMoveTest :
-    FunSpec({
-        fun position(fen: String): Position {
-            val position = DefaultPosition()
-            position.load(FEN(fen))
-
-            return position
-        }
-
-        test("a move is found by the squares it names") {
-            val move = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -").moveFor("e2e4")
-
-            move.from shouldEqual Square.e2
-            move.to shouldEqual Square.e4
-            move.type shouldEqual MoveType.NORMAL
-        }
-
-        test("castling is named by the two squares the king uses, and held as the king and its rook") {
-            val move = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq -").moveFor("e1c1")
-
-            move.type shouldEqual MoveType.CASTLING
-            move.to shouldEqual Square.a1
-            move.castlingKingDestination shouldEqual Square.c1
-            move.toString() shouldEqual "e1c1"
-        }
-
-        test("an en passant capture is named like any other") {
-            val move = position("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6").moveFor("e5f6")
-
-            move.type shouldEqual MoveType.EN_PASSANT
-        }
-
-        test("a promotion names its piece in lower case") {
-            val position = position("7k/4P3/8/8/8/8/8/4K3 w - -")
-
-            position.moveFor("e7e8q").promoteTo shouldEqual PieceType.QUEEN
-            position.moveFor("e7e8n").promoteTo shouldEqual PieceType.KNIGHT
-            position.moveFor("e7e8r").promoteTo shouldEqual PieceType.ROOK
-            position.moveFor("e7e8b").promoteTo shouldEqual PieceType.BISHOP
-        }
-
-        test("a move writes itself the way it is read") {
-            val position = position("r3k2r/pPpppppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq -")
-
-            listOf("e1g1", "e1c1", "b7b8q", "b7a8n", "a1b1").forEach { uci ->
-                position.moveFor(uci).toString() shouldEqual uci
-            }
-        }
-
-        test("a move the position cannot play is not a move") {
-            val position = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -")
-
-            position.moveFor("e2e5") shouldEqual Move.NONE
-            position.moveFor("e7e5") shouldEqual Move.NONE
-            position.moveFor("e2") shouldEqual Move.NONE
-            position.moveFor("") shouldEqual Move.NONE
         }
     })
 

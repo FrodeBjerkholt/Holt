@@ -73,6 +73,38 @@ interface Position : Board, MutableState {
     fun givesCheck(move: Move): Boolean
 }
 
+/**
+ * The legal move from [from] to [to] in this position, promoting to [promoteTo] where that is a piece, or [Move.NONE]
+ * where there is no such move.
+ *
+ * Castling answers to both of the squares its move can be named by, the king's own destination as in `e1g1` and its
+ * rook's square as in `e1h1`, which is how Chess960 writes it. A plain move of the king is taken before either: in
+ * Chess960 a king may have both a step to a square and a castling that lands there, which is the reason the rook's
+ * square is the name used when Chess960 is being played. See [UciMove].
+ */
+fun Position.moveFor(from: Square, to: Square, promoteTo: PieceType = PieceType.NONE): Move {
+    var castling = Move.NONE
+
+    for (move in legalMoves) {
+        if (move.from != from) continue
+
+        if (move.type == MoveType.CASTLING) {
+            if (move.to == to || move.castlingKingDestination == to) castling = move
+            continue
+        }
+
+        if (move.to != to) continue
+
+        // Only a promotion is asked what it promotes to: every other move type leaves those bits
+        // unset and would answer with a knight.
+        if (promoteTo != PieceType.NONE && move.promoteTo != promoteTo) continue
+
+        return move
+    }
+
+    return castling
+}
+
 class Calculated {
     var checkers: Bitboard = Bitboard()
     var checkMask: Bitboard = Bitboard()

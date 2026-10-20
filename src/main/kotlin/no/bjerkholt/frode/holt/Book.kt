@@ -107,17 +107,16 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
      * The move of record [index] as a move legal in [chess], or [Move.NONE] where it is not one.
      *
      * The record holds the squares in three bits each and what a pawn promotes to in three more. Castling is written
-     * as the king moving to its own rook's square, which is one of the two names [moveFor] knows castling by, so it is
-     * passed on as it stands.
+     * as the king moving to its own rook's square, which is one of the two squares [moveFor] knows castling by, so it
+     * is passed on as it stands.
      */
     private fun moveAt(chess: Chess, index: Int): Move {
         val bits = entries.getShort(index * ENTRY_BYTES + 8).toInt() and 0xFFFF
 
         val to = Square(((bits shr 3) and 7) * 8 + (bits and 7))
         val from = Square(((bits shr 9) and 7) * 8 + ((bits shr 6) and 7))
-        val promotion = PROMOTIONS[(bits shr 12) and 7]
 
-        return chess.moveFor("$from$to${if (promotion == PieceType.NONE) "" else promotion.toString().lowercase()}")
+        return chess.moveFor(from, to, PROMOTIONS[(bits shr 12) and 7])
     }
 
     companion object {

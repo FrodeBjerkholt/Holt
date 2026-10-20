@@ -27,43 +27,6 @@ import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /**
- * The legal move [uci] names in long algebraic notation, or [Move.NONE] if this position has no such move.
- *
- * Castling answers to both of its names, the king's two squares as in `e1g1` and the king onto its own rook as in
- * `e1h1`, which is how Chess960 writes it. A plain move of the king is taken before either: in Chess960 a king may
- * have both a step to a square and a castling that lands there, which is the reason the rook's square is the name used
- * when Chess960 is being played.
- */
-fun Position.moveFor(uci: String): Move {
-    if (uci.length < 4) return Move.NONE
-
-    val from = Square[uci.substring(0, 2)]
-    val to = Square[uci.substring(2, 4)]
-    val promoteTo = if (uci.length > 4) PieceType.fromLetter(uci[4]) else PieceType.NONE
-
-    var castling = Move.NONE
-
-    for (move in legalMoves) {
-        if (move.from != from) continue
-
-        if (move.type == MoveType.CASTLING) {
-            if (move.to == to || move.castlingKingDestination == to) castling = move
-            continue
-        }
-
-        if (move.to != to) continue
-
-        // Only a promotion is asked what it promotes to: every other move type leaves those bits
-        // unset and would answer with a knight.
-        if (promoteTo != PieceType.NONE && move.promoteTo != promoteTo) continue
-
-        return move
-    }
-
-    return castling
-}
-
-/**
  * The protocol loop, reading commands from a GUI and writing the engine's replies back.
  *
  * Commands are read on the thread that called [run] while a search runs on its own, which is what lets `stop` and
@@ -419,7 +382,7 @@ class Uci(
         if (movesAt < 0) return
 
         for (uci in arguments.subList(movesAt + 1, arguments.size)) {
-            val move = position.moveFor(uci)
+            val move = position.moveFor(UciMove(uci))
 
             // Everything after a move that cannot be played describes a game this position never
             // had, so there is nothing sensible left to do with the line.

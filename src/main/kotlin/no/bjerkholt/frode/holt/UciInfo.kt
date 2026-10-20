@@ -31,13 +31,12 @@ class UciInfo(private val position: Chess, private val table: TranspositionTable
     /**
      * Whether the GUI is playing Chess960, which changes one thing on the wire: castling is written as the king onto
      * its own rook, `e1h1`, since with the king and rooks anywhere on the back rank the king's two squares can name a
-     * plain step as well. Moves are read either way whatever this says; see [moveFor].
+     * plain step as well. Moves are read either way whatever this says; see [UciMove].
      */
     var chess960 = false
 
     /** [move] as the GUI wants it written: castling as the king onto its rook when it is playing Chess960. */
-    fun notation(move: Move): String =
-        if (chess960 && move.type == MoveType.CASTLING) "${move.from}${move.to}" else move.toString()
+    fun notation(move: Move): String = UciMove.of(move, chess960).text
 
     /**
      * The `info` lines that report [result], reached after [millis] of searching: one, or one for each of the
