@@ -306,12 +306,10 @@ internal class RootSearch(
 
         val lines = ordered(found)
 
-        return first!!.copy(
-            bestMove = lines[0].move,
-            score = lines[0].score,
-            otherLines = lines.drop(1),
-            nodes = nodes,
-        )
+        // Never null: lines are searched only where the root has two moves or more, and the first
+        // line, asked with nothing left out, always finds one of them.
+        return checkNotNull(first) { "a search for several lines found not even the first" }
+            .copy(bestMove = lines[0].move, score = lines[0].score, otherLines = lines.drop(1), nodes = nodes)
     }
 
     /**

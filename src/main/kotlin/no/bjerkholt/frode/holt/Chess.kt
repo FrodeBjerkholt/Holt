@@ -244,13 +244,7 @@ open class DefaultChess : DefaultPosition(), Chess {
     }
 
     override val gameState: GameState
-        get() {
-            if (_gameState == null) {
-                _gameState = checkGameState()
-            }
-
-            return _gameState!!
-        }
+        get() = _gameState ?: checkGameState().also { _gameState = it }
 
     private fun checkGameState(): GameState {
         // Asked rather than counted. Whether the game is over turns on there being no move at all,

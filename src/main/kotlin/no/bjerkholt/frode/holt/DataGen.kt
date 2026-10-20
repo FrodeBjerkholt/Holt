@@ -123,7 +123,12 @@ class DataGen(
 
         while (true) {
             val state = chess.gameState
-            if (state.finished) return SelfPlayGame(samples, state.result!!, chess.pliesPlayed)
+            if (state.finished)
+                return SelfPlayGame(
+                    samples,
+                    checkNotNull(state.result) { "a finished game has a result" },
+                    chess.pliesPlayed,
+                )
             if (chess.pliesPlayed >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed)
 
             val found = search.search(Search.MAX_DEPTH, maxNodes = nodes)
