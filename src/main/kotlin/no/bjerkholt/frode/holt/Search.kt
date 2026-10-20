@@ -26,8 +26,6 @@ import no.bjerkholt.frode.holt.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
 import no.bjerkholt.frode.holt.Score.Companion.MATE
 import no.bjerkholt.frode.holt.Score.Companion.TABLEBASE_WIN
-import no.bjerkholt.frode.holt.Search.Companion.REDUCTIONS
-import no.bjerkholt.frode.holt.Search.Companion.REDUCTION_SCALE
 
 /** What a search settled on. */
 data class SearchResult(

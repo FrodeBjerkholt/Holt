@@ -251,11 +251,20 @@ data class SuiteResult(
         const val RATING_INTERCEPT = -242.85
     }
 
-    /** Every record, then how each theme went where there is more than one of them, and then the summary. */
-    fun report(): String {
+    /**
+     * How each theme went, where the records are grouped by the idea they test: the half of the answer a single rate
+     * cannot give. Nothing where there is only one theme, or where every record is a theme of its own and the themes
+     * would only say the records over again.
+     */
+    fun breakdown(): List<String> {
         val themes = themes()
-        val breakdown =
-            if (themes.size < 2 || themes.size == total) listOf() else listOf("") + themes.map { it.toString() }
+
+        return if (themes.size < 2 || themes.size == total) listOf() else themes.map { it.toString() }
+    }
+
+    /** Every record, then how each theme went where that says anything, and then the summary. */
+    fun report(): String {
+        val breakdown = breakdown().let { if (it.isEmpty()) it else listOf("") + it }
 
         return (entries.map { it.toString() } + breakdown + listOf("", summary())).joinToString(System.lineSeparator())
     }

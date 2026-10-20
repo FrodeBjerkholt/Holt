@@ -253,13 +253,11 @@ private fun judgeOf(line: CommandLine, network: Network?, refreshCache: Boolean)
 
 /** What a run says once it is over: how each theme went, the totals, and what the tables were asked. */
 private fun printSummary(result: SuiteResult, tablebases: Tablebases?) {
-    // Where the records are grouped by the idea they test, how each group went is the half of the
-    // answer a single rate cannot give.
-    val themes = result.themes()
+    val breakdown = result.breakdown()
 
-    if (themes.size > 1 && themes.size < result.total) {
+    if (breakdown.isNotEmpty()) {
         println()
-        themes.forEach { println(it) }
+        breakdown.forEach { println(it) }
     }
 
     println()
