@@ -28,6 +28,15 @@ import io.kotest.matchers.string.shouldMatch
 import java.io.File
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.DefaultPosition
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 /** An engine fed commands one at a time, with everything it says back collected. */
 internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {

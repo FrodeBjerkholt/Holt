@@ -22,6 +22,7 @@ package no.bjerkholt.frode.holt
 
 import java.io.File
 import java.util.Locale
+import no.bjerkholt.frode.holt.core.Depth
 
 /**
  * One of the words `RunSuite` takes beside its positional arguments, each of which gives the search the way it was

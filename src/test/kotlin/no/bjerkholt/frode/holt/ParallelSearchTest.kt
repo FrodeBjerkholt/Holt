@@ -23,6 +23,18 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.concurrent.thread
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.GameEndReason
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.follow
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
+import no.bjerkholt.frode.holt.core.replica
+import no.bjerkholt.frode.holt.core.toFEN
 
 /** The four knight moves that put the board back where it started. */
 private val ROUND_TRIP = listOf("g1f3", "g8f6", "f3g1", "f6g8")

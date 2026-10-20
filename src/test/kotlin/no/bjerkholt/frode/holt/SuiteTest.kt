@@ -25,6 +25,15 @@ import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.string.shouldContain
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.EPD
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.File
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.SAN
+import no.bjerkholt.frode.holt.core.load
 
 /** The Eigenmann Rapid Engine Test as published, read off the classpath. */
 private fun eret(): Suite =

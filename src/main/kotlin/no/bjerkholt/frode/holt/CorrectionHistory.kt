@@ -18,6 +18,9 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.Depth
+
 /**
  * What the search has learnt about how far out the evaluation is, by pawn structure.
  *

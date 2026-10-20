@@ -24,6 +24,13 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.MAX_PLY
+import no.bjerkholt.frode.holt.core.Ply
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.load
 
 /**
  * The search's techniques each have their own tests. These are about the frame round them: how the iterations are
@@ -151,7 +158,7 @@ internal class SearchLimitsTest :
 
             val result = Search(chess).search(Depth(10_000), maxNodes = 3_000)
 
-            result.depth.plies shouldBeLessThanOrEqual Search.MAX_PLY
+            result.depth.plies shouldBeLessThanOrEqual MAX_PLY
             chess.legalMoves.contains(result.bestMove) shouldEqual true
             result.nodes shouldBeLessThanOrEqual 4_000L
         }

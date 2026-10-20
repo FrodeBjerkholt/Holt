@@ -29,6 +29,12 @@ import java.io.File
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Position
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
 
 /**
  * Positions with the kings at home and whatever else the dice put on the middle six ranks, scored by counting the

@@ -26,6 +26,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 /**
  * The Polyglot book reader, exercised with books written here rather than with one downloaded from anywhere, so that

@@ -21,6 +21,14 @@ package no.bjerkholt.frode.holt
 import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.EPD
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Position
+import no.bjerkholt.frode.holt.core.SAN
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.recordLines
 
 /** How one record went: what it asked for, what the search answered, and what the answer cost. */
 data class SuiteEntry(

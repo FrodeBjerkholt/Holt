@@ -19,6 +19,11 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Ply
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * A move as the continuation tables know it: the piece that made it and the square it went to, one of twelve times

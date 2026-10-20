@@ -25,6 +25,9 @@ import java.lang.foreign.ValueLayout
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Position
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.

@@ -18,6 +18,10 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveArray
+import no.bjerkholt.frode.holt.core.MoveList
+
 /**
  * What each root move has taken of an iteration's nodes, kept for the search's clock: a best move that took nearly all
  * of the work has nothing beside it to find, and the share it took says so. See [TimePolicy.allowance].

@@ -19,6 +19,9 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Move
 
 /**
  * Remembers which quiet moves have been working, so that a move that cut the search off elsewhere is tried early here

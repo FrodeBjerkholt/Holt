@@ -19,6 +19,10 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * Remembers which captures have been working, so that one that cut the search off elsewhere is tried before another

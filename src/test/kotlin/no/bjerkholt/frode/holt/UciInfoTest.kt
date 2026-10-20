@@ -20,6 +20,12 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 private fun chessFrom(fen: FEN): DefaultChess = DefaultChess().also { it.load(fen) }
 

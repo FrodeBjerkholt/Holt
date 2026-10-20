@@ -18,6 +18,10 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Position
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Side
+
 /**
  * Scores a position on what is on the board, without searching.
  *

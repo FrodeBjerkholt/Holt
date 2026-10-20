@@ -22,6 +22,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
 
 /** A network of the second format with made-up weights: four king buckets and eight output buckets by default. */
 internal fun randomBucketNetwork(

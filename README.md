@@ -179,7 +179,7 @@ which is how the engine's own strength gains have been measured.
   ranks a side, 324 positions, chess in every rule. `position chess324 N` sets number N up, and `position chess960
   N` its Chess960 counterpart, both Holt's own words beside the protocol's; Chess960 is numbered as Reinhard
   Scharnagl numbered it, 518 being the ordinary game, and Chess324, which has no published numbering, as
-  [`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/FEN.kt) says, white's back rank times eighteen plus black's,
+  [`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt) says, white's back rank times eighteen plus black's,
   247 being the ordinary game
 - An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
   `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
@@ -294,7 +294,7 @@ itself under the GPL-3.0 or later, which each of them allows:
 
 - **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** (GPL-3.0) — `Move`'s compact 16-bit
   encoding is based on [Stockfish's](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
-  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Move.kt)). The "improving" heuristic used to scale reverse
+  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Move.kt)). The "improving" heuristic used to scale reverse
   futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
   root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
   Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0, too)
@@ -333,10 +333,10 @@ itself under the GPL-3.0 or later, which each of them allows:
   positions the move generator is checked against are the first eight of the set he made for Ethereal by playing
   eight moves at random from every starting position, as the
   [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them, with their counts
-  ([`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/Chess960Test.kt)).
+  ([`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/core/Chess960Test.kt)).
 - **[Reinhard Scharnagl](https://www.chessprogramming.org/Reinhard_Scharnagl)** — the numbering of the Chess960
   starting positions, unpacked bishop by bishop, queen, knights and then rooks and king, is his
-  ([`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/FEN.kt)).
+  ([`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt)).
 - **[Larry Kaufman](https://www.chessprogramming.org/Larry_Kaufman)** — Chess324 is his variant, followed as the
   [Chess Programming Wiki](https://www.chessprogramming.org/Chess324) describes it; the numbering of its positions
   is Holt's own, since none is published.
@@ -361,7 +361,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible, and the book reader reads
   Polyglot's own record layout, which is how a book published for any other engine can be played here. The random
   numbers the keys are built from are the ones Polyglot publishes; no Polyglot code is used
-  ([`Zobrist.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Zobrist.kt),
+  ([`Polyglot.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Polyglot.kt),
   [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Book.kt)).
 - **[Walter Eigenmann](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test)** (no licence is stated) — the
   Eigenmann Rapid Engine Test (`eret.epd`) is bundled and used as the default test suite for benchmarking search

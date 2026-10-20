@@ -20,6 +20,14 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 /** A move as the protocol writes it, read without a board, and written back the way a GUI wants it. */
 internal class UciMoveTest :

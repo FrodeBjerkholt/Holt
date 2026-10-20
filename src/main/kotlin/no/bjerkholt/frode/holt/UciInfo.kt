@@ -18,6 +18,11 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Score
+
 /**
  * How the engine writes what it has found for a GUI: the moves, the scores and the `info` lines of a search that is
  * under way.

@@ -22,6 +22,18 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.DefaultPosition
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.See
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 internal class MovePickerTest :
     FunSpec({

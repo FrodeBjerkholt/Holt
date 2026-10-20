@@ -20,6 +20,14 @@ package no.bjerkholt.frode.holt
 
 import java.lang.foreign.MemorySegment
 import kotlin.math.sign
+import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.GameResult
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveList
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * Looks positions up in a set of [Tablebases], on behalf of one search and its board.

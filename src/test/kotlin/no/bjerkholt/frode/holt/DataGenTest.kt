@@ -24,6 +24,11 @@ import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.GameResult
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.load
 
 internal class DataGenTest :
     FunSpec({

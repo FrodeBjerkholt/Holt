@@ -25,6 +25,14 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveList
+import no.bjerkholt.frode.holt.core.WHITESPACE
+import no.bjerkholt.frode.holt.core.follow
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 /**
  * The protocol loop, reading commands from a GUI and writing the engine's replies back.

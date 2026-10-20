@@ -23,6 +23,9 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.load
 
 /**
  * A search begun with no clock, which is how one ponders, runs on until it is handed one, and the clock it is handed

@@ -22,6 +22,17 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.concurrent.thread
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 internal class TranspositionEntryTest :
     FunSpec({

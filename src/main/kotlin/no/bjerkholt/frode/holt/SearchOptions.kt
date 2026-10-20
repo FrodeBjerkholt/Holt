@@ -18,6 +18,8 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Chess
+
 /**
  * The search techniques that can each be turned off, and the numbers some of them run on, held together so that they
  * can be handed round as one thing.

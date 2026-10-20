@@ -23,6 +23,10 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeInRange
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
 
 internal class CaptureHistoryTest :
     FunSpec({

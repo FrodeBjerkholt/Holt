@@ -18,6 +18,9 @@
 */
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.MAX_PLY
+
 /**
  * What a `go` command asked the engine to do.
  *
@@ -132,8 +135,7 @@ data class Limits(
 
                 limits =
                     when (token) {
-                        "depth" ->
-                            limits.copy(depth = Depth(value.asInt(limits.depth.plies).coerceIn(1, Search.MAX_PLY)))
+                        "depth" -> limits.copy(depth = Depth(value.asInt(limits.depth.plies).coerceIn(1, MAX_PLY)))
                         "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
                         "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
                         // A clock that has run out, or run past nought as some GUIs let it, is

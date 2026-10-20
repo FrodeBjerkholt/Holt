@@ -19,6 +19,12 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.concurrent.thread
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.follow
+import no.bjerkholt.frode.holt.core.replica
 
 /**
  * One position searched by several threads at once, which share a transposition table and nothing else.

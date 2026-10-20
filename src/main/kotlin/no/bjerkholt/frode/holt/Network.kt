@@ -30,6 +30,12 @@ import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorOperators
 import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Board
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.DefaultPosition
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * An evaluation that was learnt from games rather than written down: a small neural network, of the kind chess engines

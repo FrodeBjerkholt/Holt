@@ -28,6 +28,12 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.GameResult
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.load
 
 /** A position a game passed through, and what the search made of it in centipawns, as white sees it. */
 data class Sample(val fen: String, val score: Int)

@@ -21,8 +21,12 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.sign
-import no.bjerkholt.frode.holt.Score.Companion.DRAW
-import no.bjerkholt.frode.holt.Score.Companion.TABLEBASE_WIN
+import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveList
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Score.Companion.DRAW
+import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 
 /**
  * What the endgame tables say of the root: whether it is in them, which of its moves are worth searching, and what the

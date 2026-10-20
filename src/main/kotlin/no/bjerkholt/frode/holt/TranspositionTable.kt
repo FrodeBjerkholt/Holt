@@ -20,6 +20,11 @@
 
 package no.bjerkholt.frode.holt
 
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Score
+
 /**
  * What a stored score says about the true score of a position.
  *

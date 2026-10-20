@@ -21,6 +21,16 @@ package no.bjerkholt.frode.holt
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Ending
+import no.bjerkholt.frode.holt.core.MoveArray
+import no.bjerkholt.frode.holt.core.NonPawnKey
+import no.bjerkholt.frode.holt.core.PawnKey
+import no.bjerkholt.frode.holt.core.Ply
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.ScoreArray
 
 /**
  * The search makes a score, a ply or a depth a few times a node, and each of them is an object the moment it is passed

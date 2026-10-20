@@ -25,6 +25,13 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.math.sign
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.MAX_PLY
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.toFEN
 
 /**
  * Six pieces, one capture from five: the king takes the loose rook, and every position after that is in the tables.
@@ -91,7 +98,7 @@ internal class SyzygySearchTest :
 
         test("a win found in the tables scores below every mate and is not itself a mate") {
             Score.TABLEBASE_WIN.isMate shouldEqual false
-            (Score.TABLEBASE_WIN - Search.MAX_PLY + 1).isDecisive shouldEqual true
+            (Score.TABLEBASE_WIN - MAX_PLY + 1).isDecisive shouldEqual true
             // The slowest mate the search reports still outranks the fastest tablebase win.
             Score.LONGEST_MATE shouldBeGreaterThan Score.TABLEBASE_WIN
         }

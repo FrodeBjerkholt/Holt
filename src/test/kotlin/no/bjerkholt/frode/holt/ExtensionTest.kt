@@ -20,6 +20,7 @@ package no.bjerkholt.frode.holt
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.Depth
 
 /** What the search makes of a move before playing it, and the cutoff that is not a number of plies at all. */
 internal class ExtensionTest :

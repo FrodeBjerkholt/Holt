@@ -18,7 +18,8 @@
 */
 package no.bjerkholt.frode.holt
 
-import no.bjerkholt.frode.holt.Score.Companion.INFINITE
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
 
 /**
  * How much of the time a search was given it spends: when it is allowed to begin another iteration, and whether the

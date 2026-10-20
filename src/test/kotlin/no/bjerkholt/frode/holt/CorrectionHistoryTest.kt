@@ -23,6 +23,8 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeInRange
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.Depth
 
 internal class CorrectionHistoryTest :
     FunSpec({

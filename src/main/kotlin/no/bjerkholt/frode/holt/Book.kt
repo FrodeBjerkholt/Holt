@@ -22,6 +22,12 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.moveFor
 
 /**
  * An opening book in the Polyglot format, which is what nearly every book published for chess engines is written in.

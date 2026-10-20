@@ -19,11 +19,24 @@
 package no.bjerkholt.frode.holt
 
 import kotlin.math.ln
-import no.bjerkholt.frode.holt.Score.Companion.DRAW
-import no.bjerkholt.frode.holt.Score.Companion.INFINITE
-import no.bjerkholt.frode.holt.Score.Companion.LONGEST_TABLEBASE_WIN
-import no.bjerkholt.frode.holt.Score.Companion.MATE
-import no.bjerkholt.frode.holt.Score.Companion.TABLEBASE_WIN
+import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Ending
+import no.bjerkholt.frode.holt.core.GameEndReason
+import no.bjerkholt.frode.holt.core.GameState
+import no.bjerkholt.frode.holt.core.MAX_PLY
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveArray
+import no.bjerkholt.frode.holt.core.Ply
+import no.bjerkholt.frode.holt.core.Polyglot
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Score.Companion.DRAW
+import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
+import no.bjerkholt.frode.holt.core.Score.Companion.LONGEST_TABLEBASE_WIN
+import no.bjerkholt.frode.holt.core.Score.Companion.MATE
+import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
+import no.bjerkholt.frode.holt.core.ScoreArray
+import no.bjerkholt.frode.holt.core.See
 
 // The search keeps a slot of several things for every ply of the line it is on, and these let
 // each be read by the ply itself rather than by its number. Plain functions rather than inline
@@ -1506,7 +1519,6 @@ class Search(
         if (state.endReason == GameEndReason.CHECKMATE) -MATE + ply else DRAW
 
     companion object {
-        const val MAX_PLY = 128
         val MAX_DEPTH = Depth(MAX_PLY)
         const val MAX_QUIETS = 64
 

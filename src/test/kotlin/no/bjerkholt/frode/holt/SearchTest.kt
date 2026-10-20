@@ -26,6 +26,14 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Ply
+import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
 
 internal class SearchScoreTest :
     FunSpec({

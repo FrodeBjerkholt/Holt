@@ -20,6 +20,11 @@ package no.bjerkholt.frode.holt
 
 import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorSpecies
+import no.bjerkholt.frode.holt.core.Bitboard
+import no.bjerkholt.frode.holt.core.Board
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
 
 /**
  * The running sums of a [Network] for one board, as each side sees it, kept up to date as pieces come and go.

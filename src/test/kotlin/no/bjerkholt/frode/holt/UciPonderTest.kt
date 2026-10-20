@@ -24,6 +24,11 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.string.shouldMatch
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.moveFor
 
 /** Waits up to [millis] for [condition], which another thread is expected to bring about. */
 private fun waitUntil(millis: Long = 10_000, condition: () -> Boolean): Boolean {

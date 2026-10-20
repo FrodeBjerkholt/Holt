@@ -31,6 +31,16 @@ import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.random.Random
+import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.MoveList
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.PieceType
+import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.toFEN
 
 /** Where the tests expect the 3-4-5 piece tables. Tests needing them are skipped where they are not. */
 internal val SYZYGY_PATH: String = System.getenv("SYZYGY_PATH") ?: (System.getProperty("user.home") + "/syzygy")

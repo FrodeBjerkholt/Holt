@@ -22,6 +22,8 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.nio.file.Files
 import java.nio.file.Path
+import no.bjerkholt.frode.holt.core.Board
+import no.bjerkholt.frode.holt.core.File
 
 /**
  * The Syzygy tablebases found in one or more directories, ready to probe.
