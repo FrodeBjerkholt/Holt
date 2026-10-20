@@ -67,14 +67,14 @@ internal class ReplicaTest :
 
             val key = board.zobristKey
             val fen = board.toFEN()
-            val depth = board.depth
+            val depth = board.pliesPlayed
             val moves = board.legalMoves.map { it.toString() }
 
             board.replica()
 
             board.zobristKey shouldEqual key
             board.toFEN() shouldEqual fen
-            board.depth shouldEqual depth
+            board.pliesPlayed shouldEqual depth
             board.legalMoves.map { it.toString() } shouldEqual moves
         }
 
@@ -88,7 +88,7 @@ internal class ReplicaTest :
 
             board.load(FEN.STARTING_POSITION)
 
-            board.depth shouldEqual 0
+            board.pliesPlayed shouldEqual 0
             board.gameState.finished shouldEqual false
 
             // And the four plies it had played count towards no repetition of the new game.
@@ -109,7 +109,7 @@ internal class ReplicaTest :
 
             follower.zobristKey shouldEqual board.zobristKey
             follower.toFEN() shouldEqual board.toFEN()
-            follower.depth shouldEqual board.depth
+            follower.pliesPlayed shouldEqual board.pliesPlayed
 
             // The same game and not merely the same position: both see the third repetition.
             board.play(ROUND_TRIP)

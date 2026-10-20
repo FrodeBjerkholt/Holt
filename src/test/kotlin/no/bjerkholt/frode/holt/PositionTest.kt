@@ -78,7 +78,7 @@ internal class PositionTest :
                 occupied,
                 pawnKey,
                 toStateValue(),
-                depth,
+                pliesPlayed,
                 checkers,
                 checkMask,
                 straightPins,
@@ -320,14 +320,14 @@ internal class PositionTest :
             position.enPassantSquare shouldEqual Square.NONE
             position.halfMoveClock shouldEqual 6
             position.fullMoveCount shouldEqual 12
-            position.depth shouldEqual 1
+            position.pliesPlayed shouldEqual 1
 
             position.makeNull()
 
             position.colorToMove shouldEqual Color.WHITE
             position.halfMoveClock shouldEqual 7
             position.fullMoveCount shouldEqual 13
-            position.depth shouldEqual 2
+            position.pliesPlayed shouldEqual 2
 
             position.unmakeNull()
             position.unmakeNull()
@@ -353,11 +353,11 @@ internal class PositionTest :
             val position = position(FEN.STARTING_POSITION.string)
             position.play("e2e4", "e7e5")
 
-            position.depth shouldEqual 2
+            position.pliesPlayed shouldEqual 2
 
             position.load(FEN("4k3/8/8/8/8/8/8/4K3 w - -"))
 
-            position.depth shouldEqual 0
+            position.pliesPlayed shouldEqual 0
             position.legalMoves.size shouldEqual 5
         }
 
@@ -392,7 +392,7 @@ internal class PositionTest :
                 position.play(move)
             }
 
-            position.depth shouldEqual line.size
+            position.pliesPlayed shouldEqual line.size
             position.getPiece(e5) shouldEqual Piece.BLACK_QUEEN
             position.getPiece(f1) shouldEqual Piece.WHITE_KING
             position.castlingAbilities shouldEqual CastlingAbilities.NONE

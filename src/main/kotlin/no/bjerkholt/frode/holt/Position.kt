@@ -240,7 +240,13 @@ open class DefaultPosition(
     private val board: DefaultBoard = DefaultBoard(),
 ) : Board by board, MutableState by state, Position {
 
-    var depth: Int = 0
+    /**
+     * How many plies have been played on this board since its position was set up, null moves among them: how far into
+     * [history] the board has got. Not a [Depth], which counts the other way, down to where a search stops, nor
+     * [plies], which counts the game's plies by its move number, the moves before the position was set up among them.
+     */
+    var pliesPlayed: Int = 0
+        private set
 
     /** The running sums of an evaluation network, which the board keeps where it has been given any. */
     var accumulator: Accumulator?
@@ -255,7 +261,9 @@ open class DefaultPosition(
     final override val whiteSide: Side = WhiteSide(this)
     final override val blackSide: Side = BlackSide(this)
 
+    /** What has been worked out of the position on the board: its checkers, its pins, its moves once asked for. */
     var calculated: Calculated = Calculated()
+        private set
 
     final override var ownSide: Side = whiteSide
     final override var enemySide: Side = blackSide
@@ -336,7 +344,7 @@ open class DefaultPosition(
         toggleColorToMove()
 
         makeRoom()
-        history[depth++] = historyElement
+        history[pliesPlayed++] = historyElement
         calculate()
     }
 
@@ -347,7 +355,7 @@ open class DefaultPosition(
      * Twice the room each time, so that a game of any length costs a handful of copies in all.
      */
     private fun makeRoom() {
-        if (depth + 1 >= calculations.size) grow(calculations.size * 2)
+        if (pliesPlayed + 1 >= calculations.size) grow(calculations.size * 2)
     }
 
     /**
@@ -362,7 +370,7 @@ open class DefaultPosition(
     }
 
     override fun unmake() {
-        val historyElement = history[--depth]
+        val historyElement = history[--pliesPlayed]
         fromStateValue(historyElement.stateValue)
 
         val move = historyElement.move
@@ -374,7 +382,7 @@ open class DefaultPosition(
             MoveType.CASTLING -> unmakeCastling(move)
         }
 
-        calculated = calculations[depth]
+        calculated = calculations[pliesPlayed]
         board.calculate()
     }
 
@@ -393,15 +401,15 @@ open class DefaultPosition(
         toggleColorToMove()
 
         makeRoom()
-        history[depth++] = historyElement
+        history[pliesPlayed++] = historyElement
         calculate()
     }
 
     override fun unmakeNull() {
-        val historyElement = history[--depth]
+        val historyElement = history[--pliesPlayed]
         fromStateValue(historyElement.stateValue)
 
-        calculated = calculations[depth]
+        calculated = calculations[pliesPlayed]
         board.calculate()
     }
 
@@ -541,7 +549,7 @@ open class DefaultPosition(
     override fun afterSetup() {
         // A position that has just been set up has no moves behind it, whatever the board was
         // holding before.
-        depth = 0
+        pliesPlayed = 0
 
         board.afterSetup()
         calculate()
@@ -549,7 +557,7 @@ open class DefaultPosition(
 
     override fun calculate() {
         board.calculate()
-        calculated = calculations[depth]
+        calculated = calculations[pliesPlayed]
 
         // The list is not cleared here. It is cleared by whoever fills it, so that a position
         // nobody asks the moves of costs nothing at all rather than costing an emptying.

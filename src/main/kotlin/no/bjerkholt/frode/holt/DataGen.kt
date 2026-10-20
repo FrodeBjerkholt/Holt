@@ -123,8 +123,8 @@ class DataGen(
 
         while (true) {
             val state = chess.gameState
-            if (state.finished) return SelfPlayGame(samples, state.result!!, chess.depth)
-            if (chess.depth >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.depth)
+            if (state.finished) return SelfPlayGame(samples, state.result!!, chess.pliesPlayed)
+            if (chess.pliesPlayed >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed)
 
             val found = search.search(Search.MAX_DEPTH, maxNodes = nodes)
             val move = chosen(found, random)
@@ -134,7 +134,7 @@ class DataGen(
             opening = false
 
             adjudication.verdict(score, chess.fullMoveCount)?.let {
-                return SelfPlayGame(samples, it, chess.depth)
+                return SelfPlayGame(samples, it, chess.pliesPlayed)
             }
 
             // Judged by the move the search wanted, whatever is played: it is that move's score

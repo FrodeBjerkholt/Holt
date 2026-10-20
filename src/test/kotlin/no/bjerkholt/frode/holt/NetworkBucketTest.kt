@@ -197,7 +197,7 @@ internal class NetworkBucketTest :
                 check()
 
                 repeat(400) {
-                    if (chess.gameState.finished || (chess.depth > 0 && random.nextInt(4) == 0)) {
+                    if (chess.gameState.finished || (chess.pliesPlayed > 0 && random.nextInt(4) == 0)) {
                         chess.unmake()
                     } else {
                         val moves = chess.legalMoves

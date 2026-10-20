@@ -97,7 +97,8 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     private var _gameState: GameState? = null
 
-    var polyglot = Polyglot()
+    /** The key, kept up to date a change at a time as the board changes. See [zobristKey]. */
+    private var polyglot = Polyglot()
 
     override val zobristKey: Polyglot
         get() = polyglot
@@ -142,7 +143,7 @@ open class DefaultChess : DefaultPosition(), Chess {
         val key = polyglot.key
         val oldest = oldestReversible()
         var seen = 1
-        var ply = depth - REPETITION_DISTANCE
+        var ply = pliesPlayed - REPETITION_DISTANCE
 
         while (ply >= oldest) {
             if (keyHistory[ply] == key && ++seen >= times) {
@@ -165,10 +166,10 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     override fun repeats(ply: Ply): Boolean {
         val key = polyglot.key
-        val root = depth - ply.index
+        val root = pliesPlayed - ply.index
         val oldest = oldestReversible()
         var seenBefore = 0
-        var at = depth - REPETITION_DISTANCE
+        var at = pliesPlayed - REPETITION_DISTANCE
 
         while (at >= oldest) {
             if (keyHistory[at] == key && (at > root || ++seenBefore >= 2)) return true
@@ -183,11 +184,11 @@ open class DefaultChess : DefaultPosition(), Chess {
      * The earliest ply whose position the current one could still be a repetition of: the one the last capture or pawn
      * move led to, or the first there is a record of where the game was taken up with its clock already running.
      */
-    private fun oldestReversible(): Int = (depth - halfMoveClock).coerceAtLeast(0)
+    private fun oldestReversible(): Int = (pliesPlayed - halfMoveClock).coerceAtLeast(0)
 
     override fun afterSetup() {
         super.afterSetup()
-        keyHistory[depth] = polyglot.key
+        keyHistory[pliesPlayed] = polyglot.key
 
         // Whatever was worked out about the game the board held before says nothing about this one.
         this._gameState = null
@@ -195,7 +196,7 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     override fun make(move: Move) {
         super.make(move)
-        keyHistory[depth] = polyglot.key
+        keyHistory[pliesPlayed] = polyglot.key
         this._gameState = null
     }
 
@@ -206,7 +207,7 @@ open class DefaultChess : DefaultPosition(), Chess {
 
     override fun makeNull() {
         super.makeNull()
-        keyHistory[depth] = polyglot.key
+        keyHistory[pliesPlayed] = polyglot.key
         this._gameState = null
     }
 
@@ -321,7 +322,7 @@ fun DefaultChess.replica(): DefaultChess = DefaultChess().also { it.follow(this)
  * board while this runs.
  */
 fun DefaultChess.follow(other: DefaultChess) {
-    val played = (0 ..< other.depth).map { other.history[it].move }
+    val played = (0 ..< other.pliesPlayed).map { other.history[it].move }
 
     repeat(played.size) { other.unmake() }
     val opening = other.toFEN()

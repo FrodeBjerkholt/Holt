@@ -91,12 +91,12 @@ internal class ChessTest :
             chess.repeats(Ply(0)) shouldEqual true
             chess.play("e2e4")
 
-            val played = chess.depth
+            val played = chess.pliesPlayed
             played shouldEqual PLIES_HELD - 3
 
             Search(chess).search(Depth(6)).bestMove shouldNotEqual Move.NONE
             chess.history.size shouldEqual 2 * PLIES_HELD
-            chess.depth shouldEqual played
+            chess.pliesPlayed shouldEqual played
 
             repeat(played) { chess.unmake() }
 
@@ -243,16 +243,16 @@ internal class ChessTest :
 
             replica.toFEN() shouldEqual original.toFEN()
             replica.zobristKey shouldEqual original.zobristKey
-            replica.depth shouldEqual 3
+            replica.pliesPlayed shouldEqual 3
             (0 ..< 3).map { replica.history[it].move } shouldContainExactly (0 ..< 3).map { original.history[it].move }
             // Making the replica did not disturb what the original had played.
-            original.depth shouldEqual 3
+            original.pliesPlayed shouldEqual 3
             original.legalMoves.map { it.toString() } shouldContainExactly replica.legalMoves.map { it.toString() }
 
             replica.play("d7e6")
 
-            replica.depth shouldEqual 4
-            original.depth shouldEqual 3
+            replica.pliesPlayed shouldEqual 4
+            original.pliesPlayed shouldEqual 3
             (replica.zobristKey == original.zobristKey) shouldEqual false
 
             // Taken all the way back, the replica is at the original's opening, not at its own old

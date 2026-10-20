@@ -150,7 +150,7 @@ internal class NetworkTest :
             // Captures, castling, promotions and en passant all come up in a few hundred random
             // moves from here.
             repeat(300) {
-                if (chess.gameState.finished || (chess.depth > 0 && random.nextInt(4) == 0)) {
+                if (chess.gameState.finished || (chess.pliesPlayed > 0 && random.nextInt(4) == 0)) {
                     chess.unmake()
                 } else {
                     val moves = chess.legalMoves

@@ -134,13 +134,13 @@ class Search(
      * Whether the search scores the root moves nearly as good as the best exactly, which a group of threads changes
      * between searches. See [SearchOptions.nearBest].
      */
-    var nearBest = options.nearBest
+    internal var nearBest = options.nearBest
 
     /**
      * How many lines the search is asked for, which a group of threads changes between searches. See
      * [SearchOptions.multiPv].
      */
-    var multiPv = options.multiPv
+    internal var multiPv = options.multiPv
 
     private val checkExtension = options.checkExtension
     private val reverseFutility = options.reverseFutility
