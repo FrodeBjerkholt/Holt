@@ -27,22 +27,26 @@ value class FEN(val string: String) : Comparable<FEN> {
         "${piecePlacement(position)} ${position.colorToMove.fen} ${castlingAbility(position)} ${position.enPassantSquare} ${position.halfMoveClock} ${position.fullMoveCount}"
     )
 
+    /**
+     * Sets [position] up as this FEN describes it.
+     *
+     * The placement, the side to move, the castling and the en passant square have to be there and make sense, and a
+     * FEN that is not so is refused with a message saying what is wrong with it, rather than failing somewhere inside
+     * the reading with a message about an index. The two clocks may be left out, as an EPD record leaves them, and are
+     * then nought and one.
+     */
     fun fill(position: Position) {
-        val scanner = Scanner(string)
-        piecePlacement(scanner.next(), position)
-        position.colorToMove = Color.fromFen(scanner.next().lowercase())
-        castling(scanner.next(), position)
-        position.enPassantSquare = toEnPassantSquare(scanner.next())
-        position.halfMoveClock = 0
-        position.fullMoveCount = 1
+        val fields = string.trim().split(WHITESPACE)
 
-        if (scanner.hasNextInt()) {
-            position.halfMoveClock = scanner.nextInt()
+        require(fields.size >= 4) { "a FEN needs the placement, the side to move, castling and en passant: $string" }
+        require(fields[1].lowercase() in setOf("w", "b")) { "the side to move is w or b, not ${fields[1]}: $string" }
 
-            if (scanner.hasNextInt()) {
-                position.fullMoveCount = scanner.nextInt()
-            }
-        }
+        piecePlacement(fields[0], position)
+        position.colorToMove = Color.fromFen(fields[1].lowercase())
+        castling(fields[2], position)
+        position.enPassantSquare = toEnPassantSquare(fields[3])
+        position.halfMoveClock = fields.getOrNull(4)?.toIntOrNull() ?: 0
+        position.fullMoveCount = fields.getOrNull(4)?.toIntOrNull()?.let { fields.getOrNull(5)?.toIntOrNull() } ?: 1
 
         position.afterSetup()
     }
@@ -345,6 +349,14 @@ value class FEN(val string: String) : Comparable<FEN> {
 
             for (r in 7 downTo 0) {
                 val fenRank = fenRanks[7 - r]
+
+                // Counted before anything is placed: a rank of more than eight squares would
+                // otherwise run on into the next one without a word.
+                val width = fenRank.sumOf { if (it.isDigit()) it.digitToInt() else 1 }
+                require(width == 8 && '0' !in fenRank) {
+                    "rank ${r + 1} of the FEN is $width squares, not eight: $squares"
+                }
+
                 var file = File.A
                 val rank = Rank[r]
                 for (c in fenRank.toCharArray()) {

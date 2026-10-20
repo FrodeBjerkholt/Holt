@@ -169,9 +169,10 @@ fun main(args: Array<String>) {
     }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
-    val nodes = positional.getOrNull(1)?.toLongOrNull() ?: Suite.DEFAULT_NODES
-    val hash = positional.getOrNull(2)?.toIntOrNull() ?: Suite.DEFAULT_HASH_MEGABYTES
-    val threads = positional.getOrNull(3)?.toIntOrNull() ?: Suite.DEFAULT_THREADS
+    val nodes = line.long(1, "nodes", Suite.DEFAULT_NODES)
+    val hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES)
+    val threads = line.int(3, "threads", Suite.DEFAULT_THREADS)
+    require(threads >= 1) { "threads must be at least one: $threads" }
     // A network named after the flag judges the positions in place of the evaluation that was
     // written down.
     val network = line.value(NETWORK)?.let { Network.read(File(it)) }

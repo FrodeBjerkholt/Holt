@@ -238,7 +238,8 @@ class Uci(
         } catch (e: Exception) {
             // A GUI sending something the engine cannot make sense of should not be able to take
             // the engine down with it.
-            output("info string $command failed: ${e.message}")
+            // The exception itself where it has no message to give, as a null pointer may not.
+            output("info string $command failed: ${e.message ?: e}")
         }
 
         return true
@@ -560,7 +561,7 @@ class Uci(
                     }
                 )
             } catch (e: Exception) {
-                output("info string search failed: ${e.message}")
+                output("info string search failed: ${e.message ?: e}")
                 Move.NONE
             }
 
@@ -704,8 +705,6 @@ class Uci(
 
         /** What the protocol asks for when there is no move to make, because the game is already over. */
         const val NO_MOVE = "(none)"
-
-        private val WHITESPACE = Regex("\\s+")
 
         private val COMMANDS =
             setOf("uci", "debug", "isready", "setoption", "ucinewgame", "position", "go", "stop", "ponderhit", "quit")

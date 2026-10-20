@@ -22,6 +22,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.string.shouldContain
 
 internal class FENTest :
     FunSpec({
@@ -141,6 +142,24 @@ internal class FENFieldsTest :
             shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/4K3 w - -") }
             shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/8/4K3 w - -") }
             shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4X3 w - -") }
+        }
+
+        test(
+            "a rank of more or fewer than eight squares is refused, saying which, rather than running into the next"
+        ) {
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K4 w - -") }.message shouldContain
+                "rank 1 of the FEN is 9 squares"
+            shouldThrow<IllegalArgumentException> { position("4k2/8/8/8/8/8/8/4K3 w - -") }.message shouldContain
+                "rank 8 of the FEN is 7 squares"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/08/4K3 w - -") }
+        }
+
+        test("a FEN short of its fields, or with no side to move, is refused, saying what it lacks") {
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w") }.message shouldContain
+                "a FEN needs the placement, the side to move, castling and en passant"
+            shouldThrow<IllegalArgumentException> { position("") }
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 x - -") }.message shouldContain
+                "the side to move is w or b, not x"
         }
 
         test(

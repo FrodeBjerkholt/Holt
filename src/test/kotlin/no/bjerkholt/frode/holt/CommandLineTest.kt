@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 
@@ -39,12 +40,22 @@ internal class CommandLineTest :
             line.value("net=") shouldEqual null
         }
 
-        test("a value read as a number is null where it is not one or is not there") {
+        test("a value read as a number is null where it is not there, and stops the command where it is not one") {
             val line = CommandLine(arrayOf("vary=12", "net=a.nn"), prefixes)
 
             line.int("vary=") shouldEqual 12
-            line.int("net=") shouldEqual null
             line.int("start=") shouldEqual null
+            shouldThrow<IllegalArgumentException> { line.int("net=") }.message shouldEqual "net= is not a number: a.nn"
+        }
+
+        test("a positional number is its default where it was not given, and stops the command where it is mistyped") {
+            val line = CommandLine(arrayOf("out.txt", "1000", "4O", "0.25"))
+
+            line.long(1, "positions", 5) shouldEqual 1000L
+            line.float(3, "result share", 0.5f) shouldEqual 0.25f
+            line.int(4, "seed", 7) shouldEqual 7
+            shouldThrow<IllegalArgumentException> { line.int(2, "threads", 1) }.message shouldEqual
+                "threads is not a number: 4O"
         }
 
         test("a word is there if it was given, wherever among the arguments") {

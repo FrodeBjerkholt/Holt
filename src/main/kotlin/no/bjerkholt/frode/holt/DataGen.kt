@@ -280,10 +280,12 @@ fun main(arguments: Array<String>) {
     }
 
     val output = File(args[0])
-    val wanted = args[1].toLong()
-    val nodes = args.getOrNull(2)?.toLongOrNull() ?: DataGen.DEFAULT_NODES
-    val threads = args.getOrNull(3)?.toIntOrNull() ?: 1
-    val seed = args.getOrNull(4)?.toLongOrNull() ?: System.nanoTime()
+    val wanted = line.long(1, "positions", 0)
+    val nodes = line.long(2, "nodes", DataGen.DEFAULT_NODES)
+    val threads = line.int(3, "threads", 1)
+    val seed = line.long(4, "seed", System.nanoTime())
+
+    require(threads >= 1) { "threads must be at least one: $threads" }
 
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +

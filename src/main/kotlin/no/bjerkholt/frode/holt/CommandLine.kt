@@ -53,6 +53,27 @@ internal class CommandLine(
     /** What follows [prefix] in the first argument that begins with it, or null where none does. */
     fun value(prefix: String): String? = arguments.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
 
-    /** The same as a whole number, or null where there is no such argument or it is not one. */
-    fun int(prefix: String): Int? = value(prefix)?.toIntOrNull()
+    /**
+     * The same as a whole number, or null where there is no such argument. One that is there and is not a number stops
+     * the command: taken for absent, a mistyped `depth=1O` would run at the default and say nothing.
+     */
+    fun int(prefix: String): Int? = value(prefix)?.let { number(it, prefix, String::toIntOrNull) }
+
+    /**
+     * The positional argument at [index] as a whole number, or [default] where fewer were given. One that is there and
+     * is not a number stops the command with a message naming it as [what], for the reason [int] gives.
+     */
+    fun int(index: Int, what: String, default: Int): Int =
+        positional.getOrNull(index)?.let { number(it, what, String::toIntOrNull) } ?: default
+
+    /** The same for a number too large for an Int, such as a count of nodes or positions. */
+    fun long(index: Int, what: String, default: Long): Long =
+        positional.getOrNull(index)?.let { number(it, what, String::toLongOrNull) } ?: default
+
+    /** The same for a fraction. */
+    fun float(index: Int, what: String, default: Float): Float =
+        positional.getOrNull(index)?.let { number(it, what, String::toFloatOrNull) } ?: default
+
+    private fun <T : Number> number(text: String, what: String, read: (String) -> T?): T =
+        requireNotNull(read(text)) { "$what is not a number: $text" }
 }

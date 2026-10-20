@@ -241,7 +241,7 @@ class Positions(private val records: List<String>, private val results: DoubleAr
 fun main(args: Array<String>) {
     val line = CommandLine(args, prefixes = listOf(HOLD), words = setOf(EVALS))
     val path = line.positional.getOrNull(0) ?: "quiet-labeled.epd"
-    val every = line.positional.getOrNull(1)?.toIntOrNull() ?: 2
+    val every = line.int(1, "every", 2)
     val from = if (line.positional.getOrNull(2) == "default") Weights.DEFAULT else Weights.HAND_SET
     val target = if (line.has(EVALS)) Positions.EXPECTED else Positions.RESULT
 

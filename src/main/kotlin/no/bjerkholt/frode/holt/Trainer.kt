@@ -561,10 +561,16 @@ fun main(args: Array<String>) {
     }
 
     val output = File(plain[1])
-    val hidden = plain.getOrNull(2)?.toIntOrNull() ?: 128
-    val epochs = plain.getOrNull(3)?.toIntOrNull() ?: 30
-    val threads = plain.getOrNull(4)?.toIntOrNull() ?: (Runtime.getRuntime().availableProcessors() / 2)
-    val resultShare = plain.getOrNull(5)?.toFloatOrNull() ?: Trainer.RESULT_SHARE
+    val hidden = line.int(2, "hidden", 128)
+    val epochs = line.int(3, "epochs", 30)
+    // Half the processors unless told, which on a machine of one is none; one is the fewest.
+    val threads = line.int(4, "threads", (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1))
+    val resultShare = line.float(5, "result share", Trainer.RESULT_SHARE)
+
+    require(hidden >= 1) { "hidden must be at least one: $hidden" }
+    require(epochs >= 1) { "epochs must be at least one: $epochs" }
+    require(threads >= 1) { "threads must be at least one: $threads" }
+    require(resultShare in 0f..1f) { "the result share is a fraction from 0 to 1: $resultShare" }
 
     val started = System.nanoTime()
     val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }

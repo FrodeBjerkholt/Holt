@@ -149,7 +149,8 @@ fun Position.toEPD(): EPD = EPD(this)
  */
 fun FEN.toEPD(): EPD = EPD(recordOf(this))
 
-private val WHITESPACE = Regex("\\s+")
+/** Any run of spaces and tabs, which is what separates the fields of a FEN, an EPD record and a UCI command. */
+internal val WHITESPACE = Regex("\\s+")
 
 /**
  * What a clock operation says, or [fallback] where the record leaves it out or writes something that is not a number.

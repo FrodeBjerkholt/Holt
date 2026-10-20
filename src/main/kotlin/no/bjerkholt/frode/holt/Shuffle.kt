@@ -293,8 +293,9 @@ object Shuffle {
  * holds back, stay where they are; see [Shuffle].
  */
 fun main(args: Array<String>) {
-    val keep = args.firstOrNull { it.startsWith(KEEP) }?.removePrefix(KEEP)?.toIntOrNull()
-    val plain = args.filterNot { it.startsWith(KEEP) }
+    val line = CommandLine(args, prefixes = listOf(KEEP))
+    val keep = line.int(KEEP)
+    val plain = line.positional
 
     if (plain.size < 2) {
         println("usage: RunShuffle <positions> <output.records> [seed] [keep=N]")
@@ -304,7 +305,7 @@ fun main(args: Array<String>) {
     val started = System.nanoTime()
     val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
     val kept = keep ?: (set.size / HELD_BACK)
-    val seed = plain.getOrNull(2)?.toLongOrNull() ?: 1L
+    val seed = line.long(2, "seed", 1L)
 
     println(
         "%,d positions read in %.0f s, the last %,d kept as they are"
