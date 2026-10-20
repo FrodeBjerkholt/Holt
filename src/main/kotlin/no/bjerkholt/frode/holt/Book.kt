@@ -101,7 +101,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
 
     private fun keyAt(index: Int): Long = entries.getLong(index * ENTRY_BYTES)
 
-    private fun weightAt(index: Int): Int = entries.getShort(index * ENTRY_BYTES + 10).toInt() and 0xFFFF
+    private fun weightAt(index: Int): Int = entries.getShort(index * ENTRY_BYTES + WEIGHT_OFFSET).toInt() and 0xFFFF
 
     /**
      * The move of record [index] as a move legal in [chess], or [Move.NONE] where it is not one.
@@ -111,7 +111,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
      * is passed on as it stands.
      */
     private fun moveAt(chess: Chess, index: Int): Move {
-        val bits = entries.getShort(index * ENTRY_BYTES + 8).toInt() and 0xFFFF
+        val bits = entries.getShort(index * ENTRY_BYTES + MOVE_OFFSET).toInt() and 0xFFFF
 
         val to = Square(((bits shr 3) and 7) * 8 + (bits and 7))
         val from = Square(((bits shr 9) and 7) * 8 + ((bits shr 6) and 7))
@@ -122,6 +122,12 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
     companion object {
         /** Key, move, weight and a field for learning: eight bytes and three pairs. */
         const val ENTRY_BYTES = 16
+
+        /** Where an entry's move is, after the eight bytes of its key. */
+        private const val MOVE_OFFSET = 8
+
+        /** Where an entry's weight is, after its move. */
+        private const val WEIGHT_OFFSET = 10
 
         /** What the three bits for a promotion mean, nought being no promotion at all. */
         private val PROMOTIONS =

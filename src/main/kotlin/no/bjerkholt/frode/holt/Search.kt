@@ -795,7 +795,13 @@ class Search(
         if (
             bound == Bound.EXACT || (bound == Bound.LOWER && score >= beta) || (bound == Bound.UPPER && score <= alpha)
         ) {
-            table.store(key, Move.NONE, score.toTable(ply), (wanted + 6).coerceAtMost(Depth(MAX_PLY - 1)), bound)
+            table.store(
+                key,
+                Move.NONE,
+                score.toTable(ply),
+                (wanted + TABLEBASE_DEPTH_BONUS).coerceAtMost(Depth(MAX_PLY - 1)),
+                bound,
+            )
             return score
         }
 
@@ -1625,6 +1631,13 @@ class Search(
          * nothing to end the node on. No real score can be this, so it cannot be mistaken for one.
          */
         val NO_CUT = Score.NONE
+
+        /**
+         * How many plies deeper than asked a score from the endgame tables is written into the table: it is the result
+         * itself, as good as a search of any depth, so a search of the same position a little deeper than this one is
+         * still to take it rather than search again. Six, as Stockfish writes it.
+         */
+        const val TABLEBASE_DEPTH_BONUS = 6
 
         private const val MAX_REDUCTION_INDEX = 63
 
