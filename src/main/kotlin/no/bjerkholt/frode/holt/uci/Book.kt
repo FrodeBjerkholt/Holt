@@ -55,7 +55,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
      * different position of the same key, and a move that cannot be played would otherwise be handed to the GUI.
      */
     fun moveFor(chess: Chess, random: Random = Random.Default): Move {
-        val key = chess.zobristKey.key
+        val key = chess.zobristKey
         var at = firstEntryFor(key)
         if (at < 0) return Move.NONE
 
@@ -65,7 +65,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
         // One pass, keeping each candidate with a probability of its share of the weight seen so
         // far, which draws
         // by weight without first gathering the moves into a list.
-        while (at < size && keyAt(at) == key) {
+        while (at < size && keyAt(at) == key.key) {
             val move = moveAt(chess, at)
             val weight = weightAt(at)
 
@@ -81,7 +81,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
     }
 
     /** Where the records for [key] begin, or −1 where the book has none, found by halving the list. */
-    private fun firstEntryFor(key: Long): Int {
+    private fun firstEntryFor(key: Polyglot): Int {
         var low = 0
         var high = size - 1
         var found = -1
@@ -90,7 +90,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
             val middle = (low + high) / 2
             // Keys are unsigned, and comparing them as signed longs would put half of them in the
             // wrong order.
-            val order = keyAt(middle).toULong().compareTo(key.toULong())
+            val order = keyAt(middle).toULong().compareTo(key.key.toULong())
 
             when {
                 order < 0 -> low = middle + 1

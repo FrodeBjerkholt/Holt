@@ -527,9 +527,8 @@ class Uci(
     }
 
     private fun startSearch(limits: Limits, latch: CountDownLatch?, started: Long) {
-        val whiteToMove = position.isWhiteToMove()
-        val allowed = limits.millisFor(whiteToMove)
-        val soft = limits.softMillisFor(whiteToMove)
+        val allowed = limits.millisFor(position.colorToMove)
+        val soft = limits.softMillisFor(position.colorToMove)
 
         // What the search is given: no limit while it ponders, and what the clock allows from the
         // moment of `ponderhit` is kept for then.

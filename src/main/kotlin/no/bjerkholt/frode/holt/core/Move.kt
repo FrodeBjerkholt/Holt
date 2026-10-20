@@ -112,7 +112,7 @@ value class Move(val data: UShort) : Comparable<Move> {
 
     inline fun isOk(): Boolean = this != NULL && this != NONE
 
-    inline fun withTo(to: Int): Move = Move((data.toInt() + to).toUShort())
+    inline fun withTo(to: Square): Move = Move((data.toInt() + to.index).toUShort())
 
     inline fun withPromoteToKnight(): Move = Move((data + 0b1000000_00000000U).toUShort())
 

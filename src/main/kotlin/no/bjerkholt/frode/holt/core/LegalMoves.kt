@@ -257,7 +257,7 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
 
     private inline fun normalMoves(from: Square, to: Bitboard) {
         val template = Move.from(from)
-        to.forEachBit { moveList.add(template.withTo(it.index)) }
+        to.forEachBit { moveList.add(template.withTo(it.square)) }
     }
 
     private inline fun enPassantMove(from: Square, to: Square) {

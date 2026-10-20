@@ -281,14 +281,15 @@ value class FEN(val string: String) : Comparable<FEN> {
 
             for (letter in field) {
                 val white = letter.isUpperCase()
+                val color = Color(white)
                 val king = if (white) position.whiteKing.square else position.blackKing.square
                 if (king == Square.NONE) continue
 
                 val rook =
                     when (val lower = letter.lowercaseChar()) {
-                        'k' -> rookFor(position, white, king, kingSide = true)
-                        'q' -> rookFor(position, white, king, kingSide = false)
-                        in 'a'..'h' -> rookOn(position, white, Square((king.index and 56) + (lower - 'a')))
+                        'k' -> rookFor(position, color, king, kingSide = true)
+                        'q' -> rookFor(position, color, king, kingSide = false)
+                        in 'a'..'h' -> rookOn(position, color, Square((king.index and 56) + (lower - 'a')))
                         else -> Square.NONE
                     }
                 if (rook == Square.NONE) continue
@@ -319,22 +320,21 @@ value class FEN(val string: String) : Comparable<FEN> {
             position.castlingAbilities = abilities
         }
 
-        /** [square] if a rook of the side stands on it, else [Square.NONE]. */
-        private fun rookOn(position: Position, white: Boolean, square: Square): Square =
-            if (position.getPiece(square) == (if (white) Piece.WHITE_ROOK else Piece.BLACK_ROOK)) square
-            else Square.NONE
+        /** [square] if a rook of [color] stands on it, else [Square.NONE]. */
+        private fun rookOn(position: Position, color: Color, square: Square): Square =
+            if (position.getPiece(square) == (PieceType.ROOK color color)) square else Square.NONE
 
         /**
-         * The rook a side castles with on one side of its king on [king]: the one in that corner if a rook of the
-         * side's stands there, else the outermost rook of the side's between the corner and the king.
+         * The rook [color] castles with on one side of its king on [king]: the one in that corner if a rook of that
+         * colour stands there, else the outermost rook of that colour between the corner and the king.
          */
-        private fun rookFor(position: Position, white: Boolean, king: Square, kingSide: Boolean): Square {
+        private fun rookFor(position: Position, color: Color, king: Square, kingSide: Boolean): Square {
             val corner = (king.index and 56) + (if (kingSide) 7 else 0)
             val step = if (kingSide) -1 else 1
             var index = corner
 
             while (index != king.index) {
-                val found = rookOn(position, white, Square(index))
+                val found = rookOn(position, color, Square(index))
                 if (found != Square.NONE) return found
                 index += step
             }

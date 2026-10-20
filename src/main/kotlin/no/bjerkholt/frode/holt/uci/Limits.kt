@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt.uci
 
+import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.search.Search
@@ -51,7 +52,7 @@ data class Limits(
 ) {
 
     /**
-     * The most the side to move may spend, or [Long.MAX_VALUE] when nothing is pressing.
+     * The most [color], the side to move, may spend, or [Long.MAX_VALUE] when nothing is pressing.
      *
      * A `movetime` is an instruction and is obeyed. A clock is a budget, and a move's share of it is worked out by
      * [shareFor]. What a move is meant to take is a part of that share, see [softMillisFor], and what it may take is
@@ -59,46 +60,47 @@ data class Limits(
      * best move that keeps changing. It is held to half the clock whatever the share says, so that one bad guess at
      * how long a move would take cannot lose the game on time.
      */
-    fun millisFor(whiteToMove: Boolean): Long {
+    fun millisFor(color: Color): Long {
         if (infinite) return Long.MAX_VALUE
         if (moveMillis > 0) return (moveMillis - overheadMillis).coerceAtLeast(1)
 
-        val share = shareFor(whiteToMove)
+        val share = shareFor(color)
         if (share == NO_CLOCK) return Long.MAX_VALUE
 
-        val remaining = if (whiteToMove) whiteMillis else blackMillis
+        val remaining = if (color == Color.WHITE) whiteMillis else blackMillis
 
         return ((share * HARD_SHARES).coerceAtMost(remaining / 2) - overheadMillis).coerceAtLeast(1)
     }
 
     /**
-     * What the side to move is meant to spend: once a search has used this much it does not begin another iteration.
-     * [Long.MAX_VALUE] where there is no clock to budget, a `movetime` included, which is to be spent and not saved.
+     * What [color], the side to move, is meant to spend: once a search has used this much it does not begin another
+     * iteration. [Long.MAX_VALUE] where there is no clock to budget, a `movetime` included, which is to be spent and
+     * not saved.
      *
      * [SOFT_PERCENT] of the move's share rather than the whole of it, for two reasons. An iteration takes two or three
      * times as long as the one before it, so a search that stops at the first iteration to end past the mark has on
      * average spent a good deal more than the mark. And the search stretches the mark itself where the best move has
      * only just changed, see [TimePolicy], which has to be paid for out of the moves where it has not.
      */
-    fun softMillisFor(whiteToMove: Boolean): Long {
+    fun softMillisFor(color: Color): Long {
         if (infinite || moveMillis > 0) return Long.MAX_VALUE
 
-        val share = shareFor(whiteToMove)
+        val share = shareFor(color)
         if (share == NO_CLOCK) return Long.MAX_VALUE
 
-        return (share * SOFT_PERCENT / 100).coerceAtMost(millisFor(whiteToMove)).coerceAtLeast(1)
+        return (share * SOFT_PERCENT / 100).coerceAtMost(millisFor(color)).coerceAtLeast(1)
     }
 
     /**
-     * The side to move's share of its clock for this move, or [NO_CLOCK] where it has none: an even part of what is
-     * left over the moves the engine expects to still have to play, plus most of the increment, since the increment
-     * comes back after the move.
+     * The share of its clock [color], the side to move, has for this move, or [NO_CLOCK] where it has none: an even
+     * part of what is left over the moves the engine expects to still have to play, plus most of the increment, since
+     * the increment comes back after the move.
      */
-    private fun shareFor(whiteToMove: Boolean): Long {
-        val remaining = if (whiteToMove) whiteMillis else blackMillis
+    private fun shareFor(color: Color): Long {
+        val remaining = if (color == Color.WHITE) whiteMillis else blackMillis
         if (remaining <= 0) return NO_CLOCK
 
-        val increment = if (whiteToMove) whiteIncrement else blackIncrement
+        val increment = if (color == Color.WHITE) whiteIncrement else blackIncrement
         val moves = if (movesToGo > 0) movesToGo else EXPECTED_MOVES
 
         return remaining / moves + increment * 3 / 4

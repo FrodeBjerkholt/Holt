@@ -28,6 +28,7 @@ import io.kotest.matchers.string.shouldMatch
 import java.io.File
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
+import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.DefaultPosition
 import no.bjerkholt.frode.holt.core.Depth
@@ -487,8 +488,8 @@ internal class UciLimitsTest :
 
             limits.depth shouldEqual Search.MAX_DEPTH
             limits.nodes shouldEqual Long.MAX_VALUE
-            limits.millisFor(true) shouldEqual Long.MAX_VALUE
-            limits.softMillisFor(true) shouldEqual Long.MAX_VALUE
+            limits.millisFor(Color.WHITE) shouldEqual Long.MAX_VALUE
+            limits.softMillisFor(Color.WHITE) shouldEqual Long.MAX_VALUE
         }
 
         test("what the go asked for is read back") {
@@ -510,14 +511,14 @@ internal class UciLimitsTest :
         }
 
         test("an infinite search has no deadline") {
-            Limits.parse(listOf("infinite")).millisFor(true) shouldEqual Long.MAX_VALUE
+            Limits.parse(listOf("infinite")).millisFor(Color.WHITE) shouldEqual Long.MAX_VALUE
         }
 
         test("a move time is spent, less what it costs to answer, and nothing ends it sooner") {
             val limits = Limits.parse("movetime 1000".split(" "))
 
-            limits.millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
-            limits.softMillisFor(true) shouldEqual Long.MAX_VALUE
+            limits.millisFor(Color.WHITE) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+            limits.softMillisFor(Color.WHITE) shouldEqual Long.MAX_VALUE
         }
 
         test("a clock is shared out over the moves that are left") {
@@ -525,9 +526,9 @@ internal class UciLimitsTest :
 
             // A twentieth of a minute is the share. Part of it is what a move is meant to take, and
             // several of them the most it may, the same for either side here.
-            limits.softMillisFor(true) shouldEqual 60_000L / 20 * Limits.SOFT_PERCENT / 100
-            limits.millisFor(true) shouldEqual 60_000 / 20 * Limits.HARD_SHARES - Limits.OVERHEAD_MILLIS
-            limits.millisFor(false) shouldEqual limits.millisFor(true)
+            limits.softMillisFor(Color.WHITE) shouldEqual 60_000L / 20 * Limits.SOFT_PERCENT / 100
+            limits.millisFor(Color.WHITE) shouldEqual 60_000 / 20 * Limits.HARD_SHARES - Limits.OVERHEAD_MILLIS
+            limits.millisFor(Color.BLACK) shouldEqual limits.millisFor(Color.WHITE)
         }
 
         test("what a move is meant to take is never more than it may take") {
@@ -535,19 +536,19 @@ internal class UciLimitsTest :
                 .forEach {
                     val limits = Limits.parse(it.split(" "))
 
-                    (limits.softMillisFor(true) <= limits.millisFor(true)) shouldEqual true
+                    (limits.softMillisFor(Color.WHITE) <= limits.millisFor(Color.WHITE)) shouldEqual true
                 }
         }
 
         test("each side is given its own clock") {
             val limits = Limits.parse("wtime 600000 btime 6000".split(" "))
 
-            limits.millisFor(true) shouldBeGreaterThan limits.millisFor(false)
+            limits.millisFor(Color.WHITE) shouldBeGreaterThan limits.millisFor(Color.BLACK)
         }
 
         test("an increment is mostly spent, since it comes back") {
-            val without = Limits.parse("wtime 60000 movestogo 30".split(" ")).softMillisFor(true)
-            val with = Limits.parse("wtime 60000 winc 4000 movestogo 30".split(" ")).softMillisFor(true)
+            val without = Limits.parse("wtime 60000 movestogo 30".split(" ")).softMillisFor(Color.WHITE)
+            val with = Limits.parse("wtime 60000 winc 4000 movestogo 30".split(" ")).softMillisFor(Color.WHITE)
 
             with shouldBeGreaterThan without
             with shouldBeLessThan without + 4_000
@@ -557,22 +558,22 @@ internal class UciLimitsTest :
             // An increment larger than the time left would otherwise hand over everything there is.
             val limits = Limits.parse("wtime 1000 winc 30000".split(" "))
 
-            limits.millisFor(true) shouldBeLessThan 1_000
+            limits.millisFor(Color.WHITE) shouldBeLessThan 1_000
         }
 
         test("a clock that has run out is still a clock, and the move is made at once") {
             listOf("wtime 0 btime 5000 winc 80 binc 80", "wtime -350 btime 5000").forEach { go ->
                 val limits = Limits.parse(go.split(" "))
 
-                limits.millisFor(true) shouldBeLessThan 100L
-                limits.softMillisFor(true) shouldBeLessThan 100L
+                limits.millisFor(Color.WHITE) shouldBeLessThan 100L
+                limits.softMillisFor(Color.WHITE) shouldBeLessThan 100L
             }
         }
 
         test("a clock nearly run out still leaves time to move with") {
             listOf("wtime 1", "wtime 10 winc 0 movestogo 1", "wtime 40").forEach { go ->
-                Limits.parse(go.split(" ")).millisFor(true) shouldBeGreaterThan 0
-                Limits.parse(go.split(" ")).softMillisFor(true) shouldBeGreaterThan 0
+                Limits.parse(go.split(" ")).millisFor(Color.WHITE) shouldBeGreaterThan 0
+                Limits.parse(go.split(" ")).softMillisFor(Color.WHITE) shouldBeGreaterThan 0
             }
         }
     })
@@ -743,9 +744,9 @@ internal class UciParsingTest :
 internal class MoveOverheadTest :
     FunSpec({
         test("what is held back from a move is what the GUI asked, or thirty milliseconds unasked") {
-            Limits.parse("movetime 1000".split(" ")).millisFor(true) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
-            Limits.parse("movetime 1000".split(" "), overheadMillis = 100).millisFor(true) shouldEqual 900L
-            Limits.parse("wtime 60000 movestogo 20".split(" "), overheadMillis = 100).millisFor(true) shouldEqual
-                60_000 / 20 * Limits.HARD_SHARES - 100L
+            Limits.parse("movetime 1000".split(" ")).millisFor(Color.WHITE) shouldEqual 1000 - Limits.OVERHEAD_MILLIS
+            Limits.parse("movetime 1000".split(" "), overheadMillis = 100).millisFor(Color.WHITE) shouldEqual 900L
+            Limits.parse("wtime 60000 movestogo 20".split(" "), overheadMillis = 100)
+                .millisFor(Color.WHITE) shouldEqual 60_000 / 20 * Limits.HARD_SHARES - 100L
         }
     })
