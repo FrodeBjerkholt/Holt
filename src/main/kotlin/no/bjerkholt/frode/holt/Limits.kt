@@ -73,7 +73,7 @@ data class Limits(
      * [SOFT_PERCENT] of the move's share rather than the whole of it, for two reasons. An iteration takes two or three
      * times as long as the one before it, so a search that stops at the first iteration to end past the mark has on
      * average spent a good deal more than the mark. And the search stretches the mark itself where the best move has
-     * only just changed, see [Search.search], which has to be paid for out of the moves where it has not.
+     * only just changed, see [TimePolicy], which has to be paid for out of the moves where it has not.
      */
     fun softMillisFor(whiteToMove: Boolean): Long {
         if (infinite || moveMillis > 0) return Long.MAX_VALUE
@@ -137,9 +137,8 @@ data class Limits(
                         "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
                         "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
                         // A clock that has run out, or run past nought as some GUIs let it, is
-                        // still
-                        // a clock. Read as it stands it would look like no clock at all, and the
-                        // engine would think until it was told to stop.
+                        // still a clock. Read as it stands it would look like no clock at all,
+                        // and the engine would think until it was told to stop.
                         "wtime" -> limits.copy(whiteMillis = value.asLong(limits.whiteMillis).coerceAtLeast(1))
                         "btime" -> limits.copy(blackMillis = value.asLong(limits.blackMillis).coerceAtLeast(1))
                         "winc" -> limits.copy(whiteIncrement = value.asLong(limits.whiteIncrement))

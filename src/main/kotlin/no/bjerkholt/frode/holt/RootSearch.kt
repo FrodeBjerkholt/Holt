@@ -311,8 +311,8 @@ internal class RootSearch(
      * The lines come out in the order of their scores, the best as the answer and the rest in
      * [SearchResult.otherLines]. See [ordered]. Where the search is stopped part of the way through, the lines that
      * were not finished cannot be trusted and neither can the order they stand in, so the iteration is given up whole:
-     * the answer then holds nothing worth keeping, as [worthKeeping] reads it, and the iteration before stands. Only a
-     * search with nothing yet to fall back on keeps what it has.
+     * the answer then holds nothing worth keeping, as [TimePolicy.worthKeeping] reads it, and the iteration before
+     * stands. Only a search with nothing yet to fall back on keeps what it has.
      */
     private fun searchLines(depth: Depth, previous: SearchResult): SearchResult {
         val wanted = minOf(multiPv, position.legalMoves.size)
@@ -382,8 +382,8 @@ internal class RootSearch(
      * A search is cheaper the narrower the window it is given, since a narrow one lets a node be dismissed sooner. The
      * root has always been given the widest window there is, on the grounds that nothing is known about the position
      * yet, and that is no longer true after the first iteration: a search one ply deeper nearly always lands close to
-     * where the one before it did. So the window is opened just [ASPIRATION_DELTA] either side of that score, and the
-     * whole iteration is run inside it.
+     * where the one before it did. So the window is opened just [SearchOptions.aspirationDelta] either side of that
+     * score, and the whole iteration is run inside it.
      *
      * The bet is paid for when it is lost. A score landing outside the window has not been found, only bounded, and
      * the iteration has to be run again with the window opened towards wherever it went. Each failure widens by half
@@ -457,7 +457,7 @@ internal class RootSearch(
         rootDepth = depth
         doublesOnPath = 0
 
-        // For the nodes two plies down to measure themselves against. See [isImproving].
+        // For the nodes two plies down to measure themselves against. See [Search.isImproving].
         if (pruning && trackImproving) {
             staticEvals[0] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
         }

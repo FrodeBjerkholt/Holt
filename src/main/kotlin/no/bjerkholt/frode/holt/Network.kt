@@ -269,10 +269,6 @@ class Network(
         /** The file is filled out to a multiple of this many bytes, as the bullet trainer leaves it. */
         private const val ALIGNMENT = 64
 
-        /**
-         * Where the row of [piece] on [square] starts in a network's rows, as white sees the board and as black does:
-         * a side's own pieces come first, and its own back rank is the first rank.
-         */
         /** The header a file of the second format begins with: the letters H, N and 2. */
         val MAGIC: ShortArray = shortArrayOf('H'.code.toShort(), 'N'.code.toShort(), '2'.code.toShort())
 
@@ -357,7 +353,10 @@ class Network(
         fun outputBucket(pieces: Int, buckets: Int): Int =
             if (buckets == 1) 0 else ((pieces - 2) / 4).coerceIn(0, buckets - 1)
 
-        /** The switch [piece] on [square] turns on as white sees the board, counted from nought. */
+        /**
+         * The switch [piece] on [square] turns on as white sees the board, counted from nought, which is also the row
+         * it adds in the network's rows: a side's own pieces come first, and its own back rank is the first rank.
+         */
         fun whiteFeature(piece: Piece, square: Square): Int = WHITE_VIEW[(piece.index shl 6) or square.index]
 
         /** The switch [piece] on [square] turns on as black sees the board. */
@@ -375,13 +374,11 @@ class Network(
          */
         private val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
 
-        /** The same width in ints, which is half as many lanes, so a vector of shorts widens into [PARTS] of them. */
+        /** The same width in ints, which is half as many lanes, so a vector of shorts widens into two of them. */
         private val INT_LANES: VectorSpecies<Int> = IntVector.SPECIES_PREFERRED
 
         /** And half as many again in longs, for adding the lanes of the totals together. */
         private val LONG_LANES: VectorSpecies<Long> = LongVector.SPECIES_PREFERRED
-
-        private val PARTS: Int = LANES.length() / INT_LANES.length()
 
         /** The clamp's bounds as vectors, made once. */
         private val FLOOR: ShortVector = ShortVector.zero(LANES)
@@ -524,9 +521,8 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
     val black = ShortArray(network.hidden)
 
     // The refresh cache: by point of view, white first, and by key (see Network.key), the sum last
-    // built for that
-    // set of switches, and the pieces it was built for as a bitboard for each piece. Null until a
-    // key is first used.
+    // built for that set of switches, and the pieces it was built for as a bitboard for each
+    // piece. Null until a key is first used.
     private val keys = if (network.mirrors) network.kingBuckets * 2 else 1
     private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keys) }
     private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keys) }
@@ -580,6 +576,12 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
          */
         val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
 
+        /** A key that says the sum is to be built again before it is read. */
+        const val STALE = -1
+
+        /** Kinds of piece of both colours, as [Piece] numbers them. */
+        const val PIECES = 12
+
         /**
          * Adds the row beginning at [row] of [weights] into [sums], a vector at a time.
          *
@@ -587,12 +589,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
          * arithmetic one at a time. Both wrap at sixteen bits the same way, so this answers exactly what the plain
          * loop answered and the search it feeds does not change.
          */
-        /** A key that says the sum is to be built again before it is read. */
-        const val STALE = -1
-
-        /** Kinds of piece of both colours, as [Piece] numbers them. */
-        const val PIECES = 12
-
         fun addRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
             val bound = LANES.loopBound(hidden)
             var i = 0
@@ -629,7 +625,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
         }
     }
 
-    /** Works the sums out from nothing for what stands on [board]. */
     /** Builds both sums again from [board], whatever they held. */
     fun refresh(board: Board) {
         whiteKey = STALE

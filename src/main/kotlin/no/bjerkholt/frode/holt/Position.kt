@@ -378,13 +378,6 @@ open class DefaultPosition(
         board.calculate()
     }
 
-    /**
-     * Whether [move] leaves the enemy king attacked, without playing it.
-     *
-     * Works by rebuilding just the occupancy and our own attacking pieces as they would be after the move, then asking
-     * which of them reach the enemy king. That covers discovered checks, promotions, en passant and the rook of a
-     * castling move as a side effect of using the resulting position rather than special casing each one.
-     */
     override fun makeNull() {
         // A pass forfeits any en passant right, and it can never capture, so the halfmove clock
         // keeps running.
@@ -412,6 +405,13 @@ open class DefaultPosition(
         board.calculate()
     }
 
+    /**
+     * Whether [move] leaves the enemy king attacked, without playing it.
+     *
+     * Asked of every move the search plays, so it looks only where a check can come from: the square the piece arrives
+     * on, and the lines through the king that the square it left was on, for a check it uncovers. En passant and
+     * castling move a second piece, and are rare enough to be worked out in full; see [givesCheckInFull].
+     */
     override fun givesCheck(move: Move): Boolean {
         val moveType = move.type
 

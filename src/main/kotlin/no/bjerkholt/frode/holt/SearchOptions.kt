@@ -61,7 +61,8 @@ data class SearchOptions(
     /**
      * Turning this off extends a move that stands alone by one ply however far alone it stands, where with it one that
      * the rest fall short of by [Search.SINGULAR_DOUBLE_MARGIN] as well is given two: off the principal variation,
-     * from [Search.DOUBLE_MIN_DEPTH], and at most [Search.DOUBLE_LIMIT] times on any one line. See [extensionFor].
+     * from [Search.DOUBLE_MIN_DEPTH], and at most [Search.DOUBLE_LIMIT] times on any one line. See
+     * [Search.extensionFor].
      */
     val doubleExtension: Boolean = true,
     /**
@@ -73,25 +74,27 @@ data class SearchOptions(
      * over 1,662 games. On Win At Chess to depth 10 it takes eight percent off the nodes and finds three answers of
      * three hundred more. The eighteen percent more nodes and three answers fewer measured before then were not of
      * this: the ply taken off was written as the cutoff was, -1, and every move to be searched shallower ended its
-     * node instead. See [extensionFor] and [Extension].
+     * node instead. See [Search.extensionFor] and [Extension].
      */
     val negativeExtension: Boolean = true,
     /**
-     * Whether to take the shallow look at the captures described on [probCut].
+     * Whether to take the shallow look at the captures described on [Search.probCut].
      *
-     * Off, and not because it does not work but because it does not pay here. Tried as a replacement for [multiCut]
-     * and measured the same way, over node budgets, it came to 367 of the 545 positions in the three suites where the
+     * Off, and not because it does not work but because it did not pay. Tried as a replacement for [multiCut] and
+     * measured the same way, over node budgets, it came to 367 of the 545 positions in the three suites where the
      * shortcut it was to replace comes to 382 and neither of them comes to 380. Raising the margin only walks it back
      * towards doing nothing: at 300 it reaches 372, and at 400 it stops firing.
      *
-     * The likeliest reason is the evaluation rather than the technique. ProbCut rests on a shallow score predicting a
-     * deep one to within a margin, and an evaluation built on piece squares with a little mobility over the top is not
-     * a steady enough predictor for that bet. Worth trying again after the tables are tuned jointly.
+     * That was with the evaluation written by hand, built on piece squares with a little mobility, which the likeliest
+     * reason was taken to be: ProbCut rests on a shallow score predicting a deep one to within a margin. The engine
+     * judges by a network now. Beside multi-cut rather than in its place, on Win At Chess to depth 10 in October 2026,
+     * it took seven percent off the nodes and found six answers of three hundred fewer; it has not been played in
+     * games with the network.
      */
     val probCut: Boolean = false,
     /** How far above beta that look has to land. See [Search.PROB_CUT_MARGIN]. */
     val probCutMargin: Int = Search.PROB_CUT_MARGIN,
-    /** Turning this off gives every iteration the widest window there is. See [aspirate]. */
+    /** Turning this off gives every iteration the widest window there is. See [RootSearch.aspirate]. */
     val aspiration: Boolean = true,
     /** How far either side of the last iteration's score the window opens. See [Search.ASPIRATION_DELTA]. */
     val aspirationDelta: Int = Search.ASPIRATION_DELTA,
@@ -99,23 +102,24 @@ data class SearchOptions(
      * Whether to find out which root moves are nearly as good as the best one, so that whoever asked can play one of
      * them instead. It may be turned on and off between searches, for an engine that varies its opening and then
      * settles, since the finding costs a twentieth more nodes and is not worth paying for where no move will be drawn.
-     * See [SearchResult.nearBest] and [searchRoot].
+     * See [SearchResult.nearBest] and [RootSearch.searchRoot].
      */
     val nearBest: Boolean = false,
     /**
      * How many lines to search for, the best move and the best of the rest in turn. One is the search as it has always
      * been. It may be changed between searches. A search for several lines does not look for the near best moves,
-     * which the caller leaves off, and has no use for the tablebases' narrowing of the root. See [searchLines].
+     * which the caller leaves off, and has no use for the tablebases' narrowing of the root. See
+     * [RootSearch.searchLines].
      */
     val multiPv: Int = 1,
     /** How far below the best a root move may score and still be nearly as good. See [Search.NEAR_BEST_DELTA]. */
     val nearBestDelta: Int = Search.NEAR_BEST_DELTA,
     /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
     val checkExtension: Boolean = true,
-    /** Turning this off stops a node being given up on from its evaluation alone. See [reverseFutilityCut]. */
+    /** Turning this off stops a node being given up on from its evaluation alone. See [Search.reverseFutilityCut]. */
     val reverseFutility: Boolean = true,
     /**
-     * Whether to leave out the late quiet moves described on [lateMoveLimit].
+     * Whether to leave out the late quiet moves described on [Search.lateMoveLimit].
      *
      * On, the second time of asking. The first time, on a search that ordered its quiet moves by their history alone,
      * it cost ERET more than it gave anything else: on one thread at thirty million nodes, 15 of 111 went to 11 and
@@ -134,7 +138,7 @@ data class SearchOptions(
     val lateMovePruning: Boolean = true,
     /**
      * Turning this off searches every quiet move, however far short of alpha the evaluation leaves it. See
-     * [futilityValue].
+     * [Search.futilityValue].
      */
     val futilityPruning: Boolean = true,
     /**
@@ -144,7 +148,7 @@ data class SearchOptions(
     val continuationHistory: Boolean = true,
     /**
      * Turning this off reduces a late quiet move by how deep the node is and how late the move comes, and not also by
-     * what the history tables make of it. See [lateMoveReduction].
+     * what the history tables make of it. See [Search.lateMoveReduction].
      */
     val historyReductions: Boolean = true,
     /**
@@ -159,36 +163,42 @@ data class SearchOptions(
     val captureHistory: Boolean = true,
     /**
      * Turning this off lets the quiet moves tried before a capture cut the node off go unremarked, where before a
-     * quiet move did they are held against. See [rewardCutoff].
+     * quiet move did they are held against. See [Search.rewardCutoff].
      */
     val captureCutoffMalus: Boolean = true,
-    /** Turning this off searches every move however much its exchange gives away. See [givesTooMuchAway]. */
+    /** Turning this off searches every move however much its exchange gives away. See [Search.givesTooMuchAway]. */
     val seePruning: Boolean = true,
     /**
      * Turning this off prunes and reduces the same whether or not the side to move is doing better than at its
-     * previous move. See [isImproving].
+     * previous move. See [Search.isImproving].
      */
     val trackImproving: Boolean = true,
     /**
      * Turning this off reduces a quiet move the same whether or not the side to move is improving, while the pruning
-     * still asks. See [lateMoveReduction].
+     * still asks. See [Search.lateMoveReduction].
      */
     val improvingReductions: Boolean = true,
     /**
      * Turning this off aims at the same time for a move whether the search put nearly all of its work into it or kept
-     * being drawn to the others. See [effortPercent].
+     * being drawn to the others. See [TimePolicy.effortPercent].
      */
     val effortTiming: Boolean = true,
     /**
      * Turning this off aims at the same time for a move whether its score has been holding still from one iteration to
-     * the next or swinging about. See [spent].
+     * the next or swinging about. See [RootSearch.spent].
      */
     val scoreStabilityTiming: Boolean = true,
-    /** Turning this off throws an interrupted iteration away whole, whatever it had found. See [worthKeeping]. */
+    /**
+     * Turning this off throws an interrupted iteration away whole, whatever it had found. See
+     * [TimePolicy.worthKeeping].
+     */
     val partialIterations: Boolean = true,
-    /** Turning this off searches a position with one legal move for as long as any other. See [search]. */
+    /**
+     * Turning this off searches a position with one legal move for as long as any other. See
+     * [RootSearch.hasOnlyMoveToPlay].
+     */
     val oneMoveShortcut: Boolean = true,
-    /** Turning this off leaves the transposition table to the main search alone. See [quiescence]. */
+    /** Turning this off leaves the transposition table to the main search alone. See [Search.quiescence]. */
     val quiescenceTable: Boolean = true,
     /**
      * Turning this off takes the evaluation as it comes, without what the search has learnt about the pawn structure
@@ -198,12 +208,13 @@ data class SearchOptions(
     /**
      * Turning this off has every node work its evaluation out afresh, where with it a node whose position the table
      * holds reads the evaluation written there instead. The search is the same search either way; what it saves is the
-     * asking of the network. See [rawEvaluation].
+     * asking of the network. See [Search.rawEvaluation].
      */
     val tableEval: Boolean = true,
     /**
      * Turning this off has the pruning judge a node by its evaluation alone, where with it the score the table holds
-     * for the position stands in for the evaluation wherever its bound says it is the better guess. See [refined].
+     * for the position stands in for the evaluation wherever its bound says it is the better guess. See
+     * [Search.refined].
      */
     val tableScoreEval: Boolean = true,
     /**
@@ -234,24 +245,25 @@ data class SearchOptions(
     val twofoldDraws: Boolean = true,
     /**
      * Turning this off reduces a late move by the same amount whatever kind of node it is played from. See
-     * [searchChild] and [reductionFor].
+     * [Search.searchChild] and [Search.reductionFor].
      */
     val nodeKindReductions: Boolean = true,
     /**
      * Turning this off searches every capture to the depth its node was asked for, however late it comes, where with
-     * it a late capture is reduced as a late quiet move is, a ply less. See [reductionFor].
+     * it a late capture is reduced as a late quiet move is, a ply less. See [Search.reductionFor].
      */
     val captureReductions: Boolean = true,
     /**
-     * Turning this off reduces a killer like any other late quiet move, rather than a ply less. See [reductionFor].
+     * Turning this off reduces a killer like any other late quiet move, rather than a ply less. See
+     * [Search.reductionFor].
      */
     val killerReductions: Boolean = true,
     /**
      * Turning this off searches a reduced move that beat alpha again at its full depth and no further, where with it
-     * one that beat alpha by a clear margin is searched a ply deeper. See [searchChild].
+     * one that beat alpha by a clear margin is searched a ply deeper. See [Search.searchChild].
      */
     val deeperResearch: Boolean = true,
-    /** Turning this off searches a node the table has no move for as deep as any other. See [alphaBeta]. */
+    /** Turning this off searches a node the table has no move for as deep as any other. See [Search.alphaBeta]. */
     val iterativeReductions: Boolean = true,
 ) {
 

@@ -216,8 +216,8 @@ class ParallelSearch(
         }
 
         // Lines are the first thread's alone: another thread's answer is only the best of its own
-        // lines, and swapping in
-        // its first would leave the others standing under a move they were found without.
+        // lines, and swapping in its first would leave the others standing under a move they were
+        // found without.
         val answer = if (searches[0].multiPv > 1) answers[0] ?: best(answers) else best(answers)
 
         return answer.copy(nodes = visited(), tablebaseHits = probed())

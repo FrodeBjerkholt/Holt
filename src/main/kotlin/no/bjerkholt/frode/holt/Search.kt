@@ -38,9 +38,10 @@ data class SearchResult(
     /** Positions looked up in the tablebases along the way. */
     val tablebaseHits: Long = 0,
     /**
-     * The root moves found to be within [Search.nearBestDelta] of the best, the best among them, for an engine that
-     * would rather not play the same game twice. Empty unless the search was asked to find them, and empty too where
-     * it could not say for certain, which is what keeps a worse move from ever being chosen. See [Search.searchRoot].
+     * The root moves found to be within [SearchOptions.nearBestDelta] of the best, the best among them, for an engine
+     * that would rather not play the same game twice. Empty unless the search was asked to find them, and empty too
+     * where it could not say for certain, which is what keeps a worse move from ever being chosen. See
+     * [RootSearch.searchRoot].
      */
     val nearBest: List<Move> = emptyList(),
     /**
@@ -107,7 +108,7 @@ class Search(
     threads: Int = 1,
     /**
      * Syzygy endgame tables to look positions up in, shared by every search given them, or null to search without. See
-     * [rankRoot] for what is done with them at the root, and [alphaBeta] for below it.
+     * [RootSearch.rankRoot] for what is done with them at the root, and [alphaBeta] for below it.
      */
     tablebases: Tablebases? = null,
 ) {
@@ -230,7 +231,7 @@ class Search(
      * The most pieces a position may have and still be looked up during the search, or nought for none.
      *
      * Set afresh by every search from the tables it was given, and taken back down to nought where the root is in the
-     * tables already. See [rankRoot].
+     * tables already. See [RootSearch.rankRoot].
      */
     internal var probeLimit = 0
 
@@ -927,8 +928,7 @@ class Search(
         // The further short of the target the rest fall, the more alone the move stands, and off
         // the principal variation one that stands far alone is worth two plies: deep in the tree,
         // and once on a line. Given freely, the second ply added half as much again to a search's
-        // nodes,
-        // since each one lets the next be given too.
+        // nodes, since each one lets the next be given too.
         if (best < target) {
             val far =
                 doubleExtension &&
@@ -1628,7 +1628,10 @@ class Search(
         /** How much shallower that look is. */
         const val PROB_CUT_REDUCTION = 4
 
-        /** [probCut] found nothing to say. No real score can be this, so it cannot be mistaken for one. */
+        /**
+         * No cutoff: what [probCut], [tableCutoff], [tablebaseCutoff] and [nullMoveCutoff] answer where they found
+         * nothing to end the node on. No real score can be this, so it cannot be mistaken for one.
+         */
         val NO_CUT = Score.NONE
 
         /**
