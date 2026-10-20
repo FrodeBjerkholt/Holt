@@ -21,7 +21,7 @@ package no.bjerkholt.frode.holt.core
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
-import no.bjerkholt.frode.holt.moveFor
+import no.bjerkholt.frode.holt.uci.moveFor
 
 /**
  * Chess960: the king and the rooks start anywhere on the back rank, and castling still puts the king on g or c with

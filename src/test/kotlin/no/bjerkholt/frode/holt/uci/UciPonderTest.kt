@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.uci
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContain
@@ -28,7 +28,6 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.moveFor
 
 /** Waits up to [millis] for [condition], which another thread is expected to bring about. */
 private fun waitUntil(millis: Long = 10_000, condition: () -> Boolean): Boolean {

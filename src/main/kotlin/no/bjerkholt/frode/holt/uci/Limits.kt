@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.uci
 
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.MAX_PLY

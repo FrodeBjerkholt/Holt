@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.uci
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -32,7 +32,6 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.moveFor
 
 /**
  * The Polyglot book reader, exercised with books written here rather than with one downloaded from anywhere, so that

@@ -34,7 +34,7 @@ import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
-import no.bjerkholt.frode.holt.moveFor
+import no.bjerkholt.frode.holt.uci.moveFor
 
 internal class MovePickerTest :
     FunSpec({

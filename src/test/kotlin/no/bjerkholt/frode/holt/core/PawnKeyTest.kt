@@ -23,7 +23,7 @@ import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.Square.Companion.d4
 import no.bjerkholt.frode.holt.core.Square.Companion.e4
 import no.bjerkholt.frode.holt.core.Square.Companion.e5
-import no.bjerkholt.frode.holt.moveFor
+import no.bjerkholt.frode.holt.uci.moveFor
 
 /**
  * The pawn key is what the correction history files a position's pawns under, so it must move with the pawns and with

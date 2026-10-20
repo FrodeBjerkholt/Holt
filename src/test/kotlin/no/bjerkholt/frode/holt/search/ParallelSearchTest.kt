@@ -35,7 +35,7 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.core.replica
 import no.bjerkholt.frode.holt.core.toFEN
-import no.bjerkholt.frode.holt.moveFor
+import no.bjerkholt.frode.holt.uci.moveFor
 
 /** The four knight moves that put the board back where it started. */
 private val ROUND_TRIP = listOf("g1f3", "g8f6", "f3g1", "f6g8")

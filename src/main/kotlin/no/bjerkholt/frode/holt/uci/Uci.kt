@@ -16,9 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("Holt")
-
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.uci
 
 import java.io.BufferedReader
 import java.io.File
@@ -31,7 +29,6 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.WHITESPACE
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
@@ -729,7 +726,8 @@ class Uci(
     }
 }
 
-fun main() {
+/** Plays as a UCI engine on standard input and output until told to quit. The jar's main class, `Holt`, starts it. */
+fun runEngine() {
     Network.requireVectorApi()
 
     val out = System.out

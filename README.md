@@ -362,7 +362,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   Polyglot's own record layout, which is how a book published for any other engine can be played here. The random
   numbers the keys are built from are the ones Polyglot publishes; no Polyglot code is used
   ([`Polyglot.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Polyglot.kt),
-  [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Book.kt)).
+  [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/uci/Book.kt)).
 - **[Walter Eigenmann](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test)** (no licence is stated) — the
   Eigenmann Rapid Engine Test (`eret.epd`) is bundled and used as the default test suite for benchmarking search
   changes, as he published it in
