@@ -410,55 +410,9 @@ class Trainer(
          * the network no edge to be taught to.
          */
         fun shuffleSliding(order: IntArray, active: Int, block: Int, random: Random) {
-            val blocks = (order.size + block - 1) / block
-            val sequence = IntArray(blocks) { it }
-            sequence.shuffle(random)
+            val blocks = SlidingBlocks(order.size, active, block, random)
 
-            val slots = minOf(active, blocks)
-            val open = Array(slots) { IntArray(block) }
-            val length = IntArray(slots)
-            val taken = IntArray(slots)
-            var next = 0
-
-            fun load(slot: Int) {
-                val from = sequence[next++] * block
-                val to = minOf(from + block, order.size)
-                val positions = open[slot]
-
-                for (i in 0 ..< to - from) positions[i] = from + i
-
-                positions.shuffleFirst(to - from) { random.nextInt(it) }
-
-                length[slot] = to - from
-                taken[slot] = 0
-            }
-
-            for (slot in 0 ..< slots) load(slot)
-
-            var live = slots
-
-            for (at in order.indices) {
-                val slot = random.nextInt(live)
-
-                order[at] = open[slot][taken[slot]++]
-
-                if (taken[slot] == length[slot]) {
-                    if (next < blocks) {
-                        load(slot)
-                    } else {
-                        // Nothing left to open: the last slot in play takes this one's place.
-                        live--
-                        if (slot != live) {
-                            val kept = open[slot]
-
-                            open[slot] = open[live]
-                            open[live] = kept
-                            length[slot] = length[live]
-                            taken[slot] = taken[live]
-                        }
-                    }
-                }
-            }
+            for (at in order.indices) order[at] = blocks.next()
         }
 
         /** How much of what is taught is how the game ended, the rest being what the search said. */
@@ -628,6 +582,68 @@ private class Teaching(
                     seconds(started),
                 )
         )
+    }
+}
+
+/**
+ * The positions of a pile of [size], [block] at a time, in the order [Trainer.shuffleSliding] describes: the blocks in
+ * a shuffled order, [active] of them open at once, each of those shuffled, and every position the next of an open
+ * block drawn at random, a block that is used up giving its place to the next one.
+ *
+ * A class of its own for the state that walk keeps between one position and the next, which is what the blocks are,
+ * which are open, and how far each has got.
+ */
+private class SlidingBlocks(private val size: Int, active: Int, private val block: Int, private val random: Random) {
+    private val blocks = (size + block - 1) / block
+    private val sequence = IntArray(blocks) { it }.also { it.shuffle(random) }
+    private val slots = minOf(active, blocks)
+    private val open = Array(slots) { IntArray(block) }
+    private val length = IntArray(slots)
+    private val taken = IntArray(slots)
+    private var nextBlock = 0
+    private var live = slots
+
+    init {
+        for (slot in 0 ..< slots) load(slot)
+    }
+
+    /** The next position, which there must be. */
+    fun next(): Int {
+        val slot = random.nextInt(live)
+        val position = open[slot][taken[slot]++]
+
+        if (taken[slot] == length[slot]) {
+            if (nextBlock < blocks) {
+                load(slot)
+            } else {
+                // Nothing left to open: the last slot in play takes this one's place.
+                live--
+                if (slot != live) {
+                    val kept = open[slot]
+
+                    open[slot] = open[live]
+                    open[live] = kept
+                    length[slot] = length[live]
+                    taken[slot] = taken[live]
+                }
+            }
+        }
+
+        return position
+    }
+
+    /** Opens the next of the shuffled blocks in [slot], its positions shuffled. */
+    private fun load(slot: Int) {
+        val from = sequence[nextBlock++] * block
+        val to = minOf(from + block, size)
+        val positions = open[slot]
+
+        for (i in 0 ..< to - from) positions[i] = from + i
+
+        positions.shuffleFirst(to - from) { random.nextInt(it) }
+
+        length[slot] = to - from
+        taken[slot] = 0
     }
 }
 

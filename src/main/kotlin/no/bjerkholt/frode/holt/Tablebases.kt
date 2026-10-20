@@ -100,18 +100,7 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
             val wdlPaths = LinkedHashMap<String, Path>()
             val dtzPaths = HashMap<String, Path>()
 
-            for (entry in paths.split(java.io.File.pathSeparator)) {
-                val trimmed = entry.trim()
-                if (trimmed.isEmpty()) continue
-
-                val expanded =
-                    if (trimmed == "~" || trimmed.startsWith("~/") || trimmed.startsWith("~\\"))
-                        System.getProperty("user.home") + trimmed.substring(1)
-                    else trimmed
-
-                val directory = Path.of(expanded)
-                if (!Files.isDirectory(directory)) continue
-
+            for (directory in directoriesIn(paths)) {
                 Files.list(directory).use { listing ->
                     listing.forEach { path ->
                         val match = NAME.matchEntire(path.fileName.toString()) ?: return@forEach
@@ -132,6 +121,23 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
 
             return Tablebases(Arena.ofShared(), files)
         }
+
+        /**
+         * The directories [paths] names, separated as the platform separates paths, a leading `~` being the home
+         * directory, and those that do not exist left out.
+         */
+        private fun directoriesIn(paths: String): List<Path> =
+            paths
+                .split(java.io.File.pathSeparator)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { entry ->
+                    if (entry == "~" || entry.startsWith("~/") || entry.startsWith("~\\"))
+                        System.getProperty("user.home") + entry.substring(1)
+                    else entry
+                }
+                .map { Path.of(it) }
+                .filter { Files.isDirectory(it) }
 
         /** Pawns, knights, bishops, rooks and queens of one side, four bits each, from a table's name. */
         internal fun pack(counts: IntArray): Long = pack(counts[0], counts[1], counts[2], counts[3], counts[4])

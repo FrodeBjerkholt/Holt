@@ -165,68 +165,112 @@ fun main(args: Array<String>) {
 
     Network.requireVectorApi()
 
-    val switches = SWITCHES.filter { line.has(it.word) }
-    val positional = line.positional
+    val settings = RunSettings.of(line)
+    val suite = Suite.of(File(settings.path).readText())
 
-    // Past the four positional arguments anything left is a word the run does not know, most
-    // likely a switch word mistyped or never added, and a run that went on without it would
-    // measure the search as it is while seeming to measure it without something.
-    require(positional.size <= POSITIONAL_ARGUMENTS) {
-        "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}; RunSuite help lists them"
-    }
-
-    val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
-    val nodes = line.long(1, "nodes", Suite.DEFAULT_NODES)
-    val hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES)
-    val threads = line.int(3, "threads", Suite.DEFAULT_THREADS)
-    require(threads >= 1) { "threads must be at least one: $threads" }
-    // A network named after the flag judges the positions in place of the one carried in the jar.
-    val network = line.value(NETWORK)?.let { Network.read(File(it)) }
-
-    // The refresh cache changes how fast the sums are built again, never what they come to, so
-    // turning it off must leave every node count as it was.
-    val refreshCache = !line.has(NO_REFRESH_CACHE)
-    val (evaluators, judge) = judgeOf(network, refreshCache)
-
-    val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
-    val options = switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch -> switch.change(options) }
-
-    // A depth given instead of a node count turns the run round: every position is searched to
-    // the same depth and what is measured is what that cost. It is the one way to ask what a
-    // search technique is worth, since a budget in nodes fixes the cost and lets the depth vary.
-    val depth = line.int(DEPTH)?.let { Depth(it) } ?: Search.MAX_DEPTH
-
-    // Tables to probe, found in the directories named after the flag. See Tablebases.open.
-    val tablebases = line.value(SYZYGY)?.let { Tablebases.open(it) }
-
-    val suite = Suite.of(File(path).readText())
-    val table = TranspositionTable(hash)
-
-    println(
-        "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
-            "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
-            if (options.aspiration) "aspiration window of $delta" else "widest window"
-    )
-    tablebases?.let { println("probing $it") }
-    switches.filterNot { it.saidAbove }.forEach { println(it.description) }
-    println()
+    printHeader(settings, suite)
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
     val result =
         suite.run(
             millisPerPosition = Long.MAX_VALUE,
-            depth = depth,
-            nodes = nodes,
-            table = table,
-            evaluators = evaluators,
-            options = options,
-            threads = threads,
-            tablebases = tablebases,
+            depth = settings.depth,
+            nodes = settings.nodes,
+            table = TranspositionTable(settings.hash),
+            evaluators = settings.evaluators,
+            options = settings.options,
+            threads = settings.threads,
+            tablebases = settings.tablebases,
         ) {
             println(it)
         }
 
-    printSummary(result, tablebases)
+    printSummary(result, settings.tablebases)
+}
+
+/** What a run was asked for, read off its command line and checked. See [main]. */
+private class RunSettings(
+    val path: String,
+    val nodes: Long,
+    val hash: Int,
+    val threads: Int,
+    /** Every position searched to this depth, or [Search.MAX_DEPTH] where the run is held to [nodes] instead. */
+    val depth: Depth,
+    val delta: Int,
+    val options: SearchOptions,
+    val switches: List<SwitchWord>,
+    val evaluators: Evaluators,
+    /** How the first line of the run names [evaluators]. */
+    val judge: String,
+    val tablebases: Tablebases?,
+) {
+    companion object {
+        fun of(line: CommandLine): RunSettings {
+            val positional = line.positional
+
+            // Past the four positional arguments anything left is a word the run does not know,
+            // most
+            // likely a switch word mistyped or never added, and a run that went on without it would
+            // measure the search as it is while seeming to measure it without something.
+            require(positional.size <= POSITIONAL_ARGUMENTS) {
+                "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}; RunSuite help lists them"
+            }
+
+            val threads = line.int(3, "threads", Suite.DEFAULT_THREADS)
+            require(threads >= 1) { "threads must be at least one: $threads" }
+
+            // A network named after the flag judges the positions in place of the one carried in
+            // the jar.
+            val network = line.value(NETWORK)?.let { Network.read(File(it)) }
+
+            // The refresh cache changes how fast the sums are built again, never what they come to,
+            // so
+            // turning it off must leave every node count as it was.
+            val (evaluators, judge) = judgeOf(network, refreshCache = !line.has(NO_REFRESH_CACHE))
+
+            val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
+            val switches = SWITCHES.filter { line.has(it.word) }
+
+            return RunSettings(
+                path = positional.getOrNull(0) ?: "src/test/resources/eret.epd",
+                nodes = line.long(1, "nodes", Suite.DEFAULT_NODES),
+                hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES),
+                threads = threads,
+                // A depth given instead of a node count turns the run round: every position is
+                // searched to
+                // the same depth and what is measured is what that cost. It is the one way to ask
+                // what a
+                // search technique is worth, since a budget in nodes fixes the cost and lets the
+                // depth vary.
+                depth = line.int(DEPTH)?.let { Depth(it) } ?: Search.MAX_DEPTH,
+                delta = delta,
+                options =
+                    switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch ->
+                        switch.change(options)
+                    },
+                switches = switches,
+                evaluators = evaluators,
+                judge = judge,
+                // Tables to probe, found in the directories named after the flag. See
+                // Tablebases.open.
+                tablebases = line.value(SYZYGY)?.let { Tablebases.open(it) },
+            )
+        }
+    }
+}
+
+/** What a run says of itself before it starts: the suite, the budget, the evaluation and every switch it was given. */
+private fun printHeader(settings: RunSettings, suite: Suite) {
+    with(settings) {
+        println(
+            "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
+                "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
+                if (options.aspiration) "aspiration window of $delta" else "widest window"
+        )
+        tablebases?.let { println("probing $it") }
+        switches.filterNot { it.saidAbove }.forEach { println(it.description) }
+        println()
+    }
 }
 
 /** The evaluators the words ask for, and how the first line of a run names them. */
