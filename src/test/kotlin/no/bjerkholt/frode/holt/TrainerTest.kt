@@ -275,6 +275,29 @@ internal class TrainingSetTest :
             }
         }
 
+        test("a line that is not one of positions is passed over and counted, and the lines around it kept") {
+            // A longer line first, so that a broken one after it would find a bar in what is
+            // left of it in the array if the reading looked past its own end.
+            val lines = materialLines(60, seed = 11)
+            val broken =
+                listOf(
+                    "no positions here at all",
+                    "${lines[0].substringBefore(" |")} 12 0.5",
+                    "4X3/8/8/8/8/8/8/8 w - - 0 1 | 0 | 0.5",
+                )
+            val file = positionsFile()
+            file.writeText(
+                (lines.take(20) + broken[0] + lines.slice(20 ..< 40) + broken[1] + broken[2] + lines.drop(40))
+                    .joinToString("\n", postfix = "\n")
+            )
+
+            val (read, said) = reading(file)
+
+            read shouldEqual kept(lines)
+            said.single() shouldContain "60 positions, 60 of them new"
+            said.single() shouldContain "3 lines passed over as not positions"
+        }
+
         test("a last line is kept without a new line after it, where it is all there") {
             val lines = materialLines(30, seed = 8)
             val file = positionsFile()

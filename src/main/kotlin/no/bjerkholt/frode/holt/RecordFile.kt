@@ -37,9 +37,10 @@ internal object RecordFile {
 
     /**
      * How far a file of records has got: how many records it holds, and how many bytes of the positions they came
-     * from.
+     * from. And, for what one reading added, how many lines it passed over for not being lines of positions, which no
+     * header keeps.
      */
-    private class Progress(val positions: Long, val through: Long)
+    private class Progress(val positions: Long, val through: Long, val skipped: Long = 0)
 
     /** Records that are not there yet: none, and none of the positions read. */
     private val NOTHING = Progress(0, 0)
@@ -77,7 +78,9 @@ internal object RecordFile {
 
         said(
             "%s: %,d positions, %,d of them new to %s"
-                .format(Locale.ROOT, file.name, now.positions, now.positions - before.positions, records.name)
+                .format(Locale.ROOT, file.name, now.positions, now.positions - before.positions, records.name) +
+                if (now.skipped > 0) ", %,d lines passed over as not positions".format(Locale.ROOT, now.skipped)
+                else ""
         )
 
         return now.positions
@@ -144,6 +147,7 @@ internal object RecordFile {
      */
     private fun append(file: File, records: File, before: Progress, length: Long, compressed: Boolean): Progress {
         var positions = before.positions
+        var skipped = 0L
 
         RandomAccessFile(records, "rw").use { output ->
             val channel = output.channel
@@ -171,8 +175,23 @@ internal object RecordFile {
                         if (kept) {
                             if (!out.hasRemaining()) flush(out, channel)
 
-                            PositionLine.parse(line, out)
-                            positions++
+                            // A line that is not one of positions is passed over and counted, with
+                            // whatever of a record it got as far as taken back, rather than ending
+                            // the reading of the billions around it.
+                            val at = out.position()
+
+                            try {
+                                PositionLine.parse(line, out)
+                                positions++
+                            } catch (notPositions: IllegalArgumentException) {
+                                out.position(at)
+                                skipped++
+                            } catch (unended: IndexOutOfBoundsException) {
+                                // A bar or a space looked for and not there; see
+                                // PositionLine.indexOf.
+                                out.position(at)
+                                skipped++
+                            }
                         }
 
                         kept
@@ -185,7 +204,7 @@ internal object RecordFile {
 
             writeHeader(channel, positions, through)
 
-            return Progress(positions, through)
+            return Progress(positions, through, skipped)
         }
     }
 
@@ -224,12 +243,14 @@ internal object RecordFile {
     /**
      * Hands [each] every line of [stream] that has anything on it, with its length and whether it ended in a new line,
      * which the last may not, and returns how many bytes of the stream the lines it kept came to: everything up to the
-     * last new line, and the rest as well where [each] kept a last line that had none. The array is reused, and the
-     * line in it ends in a nought.
+     * last new line, and the rest as well where [each] kept a last line that had none. The array is reused, and is
+     * nought from the end of the line on, whatever a longer line before it left there, so that reading a line cannot
+     * run on into another.
      */
     private inline fun scan(stream: InputStream, each: (ByteArray, Int, Boolean) -> Boolean): Long {
         val line = ByteArray(PositionLine.MAX_LINE)
         var length = 0
+        var previous = 0
         var read = 0L
         var through = 0L
 
@@ -237,7 +258,7 @@ internal object RecordFile {
             val byte = stream.read()
 
             if (byte < 0) {
-                line[length] = 0
+                line.fill(0, length, maxOf(previous, length) + 1)
                 if (length > 0 && each(line, length, false)) through = read
 
                 return through
@@ -246,10 +267,11 @@ internal object RecordFile {
             read++
 
             if (byte == '\n'.code) {
-                line[length] = 0
+                line.fill(0, length, maxOf(previous, length) + 1)
                 if (length > 0) each(line, length, true)
 
                 through = read
+                previous = length
                 length = 0
             } else if (byte != '\r'.code && length < PositionLine.MAX_LINE - 1) {
                 line[length++] = byte.toByte()

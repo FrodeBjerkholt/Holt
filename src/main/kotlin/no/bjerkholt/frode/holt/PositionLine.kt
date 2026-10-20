@@ -57,7 +57,9 @@ internal object PositionLine {
     /**
      * Reads one [line], which ends in a nought, and writes its record at [into]'s place.
      *
-     * The record has everything as the side to move sees it, so the score and the point are turned round for black.
+     * The record has everything as the side to move sees it, so the score and the point are turned round for black. A
+     * line that is not one of positions, with no board, a letter that is no piece or a bar missing, is refused, and
+     * may leave part of a record behind it; see [RecordFile].
      */
     fun parse(line: ByteArray, into: ByteBuffer) {
         // The side to move stands after the board, and decides how the board is to be seen.
@@ -100,6 +102,7 @@ internal object PositionLine {
                         else Network.blackFeature(piece, Square(square))
 
                     require(count < TrainingSet.MAX_PIECES) { "more than ${TrainingSet.MAX_PIECES} pieces on a board" }
+                    require(square in 0..63) { "a piece off the board" }
 
                     // What stands there is the switch without its square, which the bit says.
                     val kind = (feature ushr 6).toLong()
@@ -119,7 +122,13 @@ internal object PositionLine {
         into.putLong(high)
     }
 
-    /** The place of the first [byte] of [line] from [from] on. */
+    /**
+     * The place of the first [byte] of [line] from [from] on.
+     *
+     * Not stopped at the nought that ends the line, since a test at every byte cost the reading three percent. The
+     * array is nought past the end of the line instead, see [RecordFile], so a line without the byte runs off the end
+     * of the array and is refused there, rather than finding it in what a longer line before had left.
+     */
     private fun indexOf(line: ByteArray, byte: Byte, from: Int): Int {
         var at = from
 
