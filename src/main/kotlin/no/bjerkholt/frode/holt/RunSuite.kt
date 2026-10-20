@@ -33,18 +33,26 @@ import java.util.Locale
  */
 private class SwitchWord(
     val word: String,
-    /**
-     * What the run says of itself when the word is given, or null where the line above the results says it already.
-     */
-    val description: String?,
+    /** What the run is doing with the word given, which it says of itself and `help` says of the word. */
+    val description: String,
+    /** Whether the line above the results says it already, so that the run need not say it twice. */
+    val saidAbove: Boolean = false,
     val change: (SearchOptions) -> SearchOptions,
 )
 
-/** The switch words, in the order a run tells of the ones it was given. */
+/**
+ * The switch words, in the order a run tells of the ones it was given, and `RunSuite help` lists them.
+ *
+ * Four of them bear on the clock alone, and so change nothing in a run to a depth or a node count: `noeffort`,
+ * `noscorestab`, `nopartial` and `noonemove`. `nomerged` and `nofinny` change how fast the search goes, never what it
+ * finds.
+ */
 private val SWITCHES =
     listOf(
         SwitchWord("nearbest", "root moves nearly as good as the best scored exactly") { it.copy(nearBest = true) },
-        SwitchWord("wide", null) { it.copy(aspiration = false) },
+        SwitchWord("wide", "every iteration searched in the widest window there is", saidAbove = true) {
+            it.copy(aspiration = false)
+        },
         SwitchWord("nocheckext", "checks not extended") { it.copy(checkExtension = false) },
         SwitchWord("norfp", "no reverse futility pruning") { it.copy(reverseFutility = false) },
         SwitchWord("nolmp", "no late move pruning") { it.copy(lateMovePruning = false) },
@@ -118,46 +126,55 @@ private const val NETWORK = "net="
 /** The file, the nodes, the megabytes of table and the threads. See [main]. */
 private const val POSITIONAL_ARGUMENTS = 4
 
+/** Lists the arguments and words a run takes, and runs nothing. */
+private const val HELP = "help"
+
+/** What `RunSuite help` prints: the arguments in order, the settings, and every word with what it does. */
+private fun printUsage() {
+    val arguments =
+        listOf(
+            "file" to "the suite to run, ERET unless given",
+            "nodes" to "nodes each position may have on each thread, ${Suite.DEFAULT_NODES} unless given",
+            "hash" to "megabytes of table, ${Suite.DEFAULT_HASH_MEGABYTES} unless given",
+            "threads" to "threads to search on, ${Suite.DEFAULT_THREADS} unless given",
+            "${DEPTH}N" to "every position searched to depth N, however many nodes it takes",
+            "${DELTA}N" to "the aspiration window opened N either side, ${Search.ASPIRATION_DELTA} unless given",
+            "${NETWORK}FILE" to "positions judged by the network in FILE rather than the one in the jar",
+            "${SYZYGY}PATH" to "the Syzygy tables in PATH probed, several separated as the platform does paths",
+            PESTO to "positions judged by material and piece squares alone",
+            WRITTEN to "positions judged by the evaluation written down by hand",
+        ) + SWITCHES.map { it.word to it.description }
+
+    println("RunSuite [file] [nodes] [hash] [threads] [words and settings, anywhere among them]")
+    arguments.forEach { (name, meaning) -> println("  %-14s %s".format(Locale.ROOT, name, meaning)) }
+}
+
 /**
  * Runs a suite from the command line, giving every position the same number of nodes so that the answer is the
  * engine's and not the machine's.
  *
  * The first argument is the file to read, the second how many nodes each position may have, the third how many
  * megabytes of table to give it and the fourth how many threads to search on. Left out, they run ERET the way it is
- * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Three words may appear anywhere among
- * them: `pesto` searches with material and piece squares alone, which is what the added terms are worth measuring
- * against, `written` judges positions with the evaluation that was written down by hand rather than with the network
- * in the jar, and `wide` gives every iteration the widest window there is, which is what the aspiration window is
- * worth measuring against. `nearbest` scouts every root move after the first a tenth of a pawn below the best, so that
- * the moves nearly as good as it are scored exactly, as the engine does when it is asked to vary its play; the suite
- * still answers with the best move, so the word measures only what the finding costs.
- *
- * `net=FILE` judges positions with the network in that file instead of the one carried in the jar. `syzygy=PATH`
- * probes the Syzygy tables found in that directory, or in several, separated as the platform separates paths.
- * `nocheckext` searches checks no deeper than any other move, `norfp` turns reverse futility pruning off, `nolmp`
- * turns late move pruning off, `nofp` turns futility pruning off, `nocont` orders quiet moves without asking what was
- * played before them, `nohistred` reduces them without asking their history, `nosee` searches moves however much they
- * give away, `noimp` prunes and reduces the same whether or not a side is improving, `noimpred` only reduces the same,
- * `noiir` searches a node the table has no move for as deep as any other, `notwofold` calls a line that repeats a
- * position a draw the third time rather than the first, `nocorr` takes the evaluation as it comes, without what the
- * search has learnt about the pawn structure added, and `noqtt` leaves the transposition table to the main search
- * alone, and `nokindred` reduces a late move the same whether the node it is played from is expected to be cut off, is
- * on the principal variation, or is neither, `nocapred` never reduces a capture, `nokillred` reduces a killer like any
- * other quiet move, and `nodeeper` never searches a reduced move that beat alpha deeper than asked.
+ * measured: [Suite.DEFAULT_NODES] on each of [Suite.DEFAULT_THREADS] threads. Words and `name=value` settings may
+ * appear anywhere among them; `RunSuite help` lists every one, the switch words from [SWITCHES] itself, so that the
+ * list cannot fall behind them as one written out here did.
  *
  * The node count is what each thread is given rather than what they share, so that a run on four threads is the same
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
 fun main(args: Array<String>) {
-    Network.requireVectorApi()
-
     val line =
         CommandLine(
             args,
             prefixes = listOf(DELTA, DEPTH, SYZYGY, NETWORK),
-            words = SWITCHES.map { it.word }.toSet() + PESTO + WRITTEN,
+            words = SWITCHES.map { it.word }.toSet() + PESTO + WRITTEN + HELP,
         )
+
+    if (line.has(HELP)) return printUsage()
+
+    Network.requireVectorApi()
+
     val switches = SWITCHES.filter { line.has(it.word) }
     val positional = line.positional
 
@@ -165,7 +182,7 @@ fun main(args: Array<String>) {
     // likely a switch word mistyped or never added, and a run that went on without it would
     // measure the search as it is while seeming to measure it without something.
     require(positional.size <= POSITIONAL_ARGUMENTS) {
-        "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}"
+        "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}; RunSuite help lists them"
     }
 
     val path = positional.getOrNull(0) ?: "src/test/resources/eret.epd"
@@ -202,7 +219,7 @@ fun main(args: Array<String>) {
             if (options.aspiration) "aspiration window of $delta" else "widest window"
     )
     tablebases?.let { println("probing $it") }
-    switches.forEach { switch -> switch.description?.let { println(it) } }
+    switches.filterNot { it.saidAbove }.forEach { println(it.description) }
     println()
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.

@@ -378,18 +378,7 @@ class Suite(val records: List<EPD>) {
          * Twelve million, from the run that measured the king's shelter read file by file: four threads at ten million
          * took 10.4 seconds a position, which is 12.5 at twelve. Four threads each given the count take as long as the
          * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
-         * alone. Four words bear on the clock alone and so change nothing in a run to a depth or a node count:
-         * `noeffort` aims at the same time whatever share of the work the best move took, `noscorestab` whatever the
-         * score has been doing, `nopartial` throws an interrupted iteration away whole, and `noonemove` searches a
-         * position with one legal move for as long as any other. `notteval` works the evaluation out afresh at every
-         * node rather than reading the table's copy, `nottscore` has the pruning judge by the evaluation alone rather
-         * than the table's score, and `nonpcorr` and `nocontcorr` leave out the correction tables filed by the pieces
-         * besides the pawns and by the move just played. `nostaged` generates every move of a node before the first is
-         * tried, and so scores the quiet moves before the table's move has been searched. `nomerged` asks a node
-         * whether the game is over and whether the line repeats as two questions rather than one, which is the same
-         * search and only slower. `nodoubleext` extends a move that stands alone one ply at most, and `negext`
-         * searches the table's move a ply shallower at a node expected to be cut off where it does not stand alone,
-         * which is off by default.
+         * alone.
          *
          * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
          * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the

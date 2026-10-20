@@ -22,7 +22,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.string.shouldContain
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 import java.lang.reflect.InvocationTargetException
 
 /**
@@ -43,5 +45,24 @@ internal class RunSuiteTest :
 
             thrown.message shouldContain "nomultcut"
             File("no-such-suite.epd").exists() shouldEqual false
+        }
+
+        test("help lists every word with what it does, and runs nothing") {
+            val main = Class.forName("no.bjerkholt.frode.holt.RunSuite").getMethod("main", Array<String>::class.java)
+            val printed = ByteArrayOutputStream()
+            val out = System.out
+
+            System.setOut(PrintStream(printed, true, Charsets.UTF_8))
+            try {
+                main.invoke(null, arrayOf("help"))
+            } finally {
+                System.setOut(out)
+            }
+
+            val usage = printed.toString(Charsets.UTF_8)
+
+            listOf("depth=N", "net=FILE", "pesto", "written", "wide", "nonegext", "nopruning", "nofinny", "noonemove")
+                .forEach { usage shouldContain it }
+            usage shouldContain "every iteration searched in the widest window there is"
         }
     })
