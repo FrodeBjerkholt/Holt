@@ -360,10 +360,13 @@ itself under the GPL-3.0 or later, which each of them allows:
 - **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence is stated) — the legal move generator
   (`LegalMoves.kt`) is mostly based on Gigantua's approach: generating only fully legal moves directly, using pin and
   check masks, rather than generating pseudo-legal moves and filtering them; no code was taken.
-- **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing (`Syzygy.kt`) follows the Syzygy
-  tablebase file format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp` (GPL-3.0; his
-  own generator is GPL-2.0 and none of it is used)
-  ([`Syzygy.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Syzygy.kt)).
+- **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing follows the Syzygy tablebase file
+  format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp` (GPL-3.0; his own generator is
+  GPL-2.0 and none of it is used): the index in
+  [`SyzygyIndex.kt`](src/main/kotlin/no/bjerkholt/frode/holt/SyzygyIndex.kt), the file format in
+  [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/TablebaseFile.kt), the set of tables in
+  [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Tablebases.kt) and the probing in
+  [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/SyzygyProbe.kt).
 - **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
   technique, in the form modern engines use it
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Search.kt)).
