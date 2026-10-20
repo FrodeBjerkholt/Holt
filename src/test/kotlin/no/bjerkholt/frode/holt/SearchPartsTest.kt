@@ -115,7 +115,7 @@ internal class SearchClockTest :
             val limited = SearchClock()
             limited.start(maxMillis = 20, softMillis = 10)
 
-            limited.softLimit shouldEqual 10L
+            limited.softMillis shouldEqual 10L
             limited.expired() shouldEqual false
 
             Thread.sleep(40)
@@ -125,7 +125,7 @@ internal class SearchClockTest :
             val free = SearchClock()
             free.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
 
-            free.deadline shouldEqual Long.MAX_VALUE
+            free.deadlineNanos shouldEqual Long.MAX_VALUE
             free.expired() shouldEqual false
         }
 
@@ -135,13 +135,13 @@ internal class SearchClockTest :
 
             clock.ponderHit(maxMillis = 500, softMillis = 100)
 
-            val handed = clock.started
+            val handed = clock.startedNanos
 
             handed shouldBeGreaterThan before - 1
             clock.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
 
-            clock.started shouldEqual handed
-            clock.softLimit shouldEqual 100L
+            clock.startedNanos shouldEqual handed
+            clock.softMillis shouldEqual 100L
         }
 
         test("a ponderhit that is cleared is not the clock the next search starts with") {
@@ -151,7 +151,7 @@ internal class SearchClockTest :
             clock.clearPonderHit()
             clock.start(maxMillis = Long.MAX_VALUE, softMillis = 7)
 
-            clock.softLimit shouldEqual 7L
-            clock.deadline shouldEqual Long.MAX_VALUE
+            clock.softMillis shouldEqual 7L
+            clock.deadlineNanos shouldEqual Long.MAX_VALUE
         }
     })

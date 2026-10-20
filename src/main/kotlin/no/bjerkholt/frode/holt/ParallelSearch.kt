@@ -133,7 +133,7 @@ class ParallelSearch(
      */
     fun ponderHit(maxMillis: Long, softMillis: Long) {
         searches.forEachIndexed { index, search ->
-            search.ponderHit(maxMillis, if (index == 0) softMillis else Long.MAX_VALUE)
+            search.ponderHit(maxMillis = maxMillis, softMillis = if (index == 0) softMillis else Long.MAX_VALUE)
         }
     }
 
@@ -177,7 +177,14 @@ class ParallelSearch(
 
         // On one thread there is no group to co-ordinate, and running it here rather than somewhere
         // else keeps a single threaded search exactly the search it was.
-        if (searches.size == 1) return searches[0].search(maxDepth, maxNodes, maxMillis, softMillis, onIteration)
+        if (searches.size == 1)
+            return searches[0].search(
+                maxDepth,
+                maxNodes = maxNodes,
+                maxMillis = maxMillis,
+                softMillis = softMillis,
+                onIteration = onIteration,
+            )
 
         // Before any of them start, since a thread that began writing while the table still
         // counted the last search as the current one would have its entries taken for stale.
@@ -194,7 +201,7 @@ class ParallelSearch(
             (1 ..< searches.size).map { index ->
                 thread(name = "$HELPER_NAME $index", isDaemon = true) {
                     try {
-                        answers[index] = searches[index].search(maxDepth, maxNodes, maxMillis)
+                        answers[index] = searches[index].search(maxDepth, maxNodes = maxNodes, maxMillis = maxMillis)
                     } catch (e: Exception) {
                         failure = e
                     } finally {
@@ -205,7 +212,7 @@ class ParallelSearch(
 
         try {
             answers[0] =
-                searches[0].search(maxDepth, maxNodes, maxMillis, softMillis) {
+                searches[0].search(maxDepth, maxNodes = maxNodes, maxMillis = maxMillis, softMillis = softMillis) {
                     onIteration(it.copy(nodes = visited(), tablebaseHits = probed()))
                 }
         } finally {

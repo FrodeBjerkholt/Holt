@@ -350,7 +350,7 @@ class Suite(val records: List<EPD>) {
                 if (!question.solves(iteration.bestMove)) solvedSince = 0L
                 else if (solvedSince == 0L) solvedSince = iteration.nodes.coerceAtLeast(1)
             }
-        val elapsed = (System.nanoTime() - started) / 1_000_000
+        val elapsed = millisSince(started)
 
         val solved = question.solves(result.bestMove)
 
@@ -533,5 +533,5 @@ private class PositionSearch(
         ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
                 options.searchOn(board, evaluators, table, index, threads, tablebases)
             }
-            .search(depth, nodes, millis, onIteration = onIteration)
+            .search(depth, maxNodes = nodes, maxMillis = millis, onIteration = onIteration)
 }

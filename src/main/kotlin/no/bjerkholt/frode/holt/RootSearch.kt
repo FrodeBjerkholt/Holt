@@ -177,7 +177,7 @@ internal class RootSearch(
     ): SearchResult {
         nodes = 0
         nodeLimit = maxNodes
-        clock.start(maxMillis, softMillis)
+        clock.start(maxMillis = maxMillis, softMillis = softMillis)
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement
@@ -266,13 +266,13 @@ internal class RootSearch(
      * [TimePolicy.allowance].
      */
     private fun spent(steady: Int, scoreSteady: Int, depth: Depth, bestMove: Move): Boolean {
-        val softMillis = clock.softLimit
+        val softMillis = clock.softMillis
         if (softMillis == Long.MAX_VALUE) return false
 
         val share = shareOf(bestMove)
         val allowance = policy.allowance(softMillis, steady, scoreSteady, depth, multiPv == 1, share)
 
-        return (System.nanoTime() - clock.started) / 1_000_000 >= allowance
+        return clock.millisSoFar() >= allowance
     }
 
     private fun terminalOrEvaluated(): Score {

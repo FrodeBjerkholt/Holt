@@ -548,14 +548,14 @@ class Uci(
         // coming, so one is sent whatever happens in here.
         val best =
             try {
-                val late = (System.nanoTime() - request.started) / 1_000_000
+                val late = millisSince(request.started)
 
                 chosen(
                     searching.search(
                         request.limits.depth,
-                        request.limits.nodes,
-                        less(request.millis, late),
-                        less(request.softMillis, late),
+                        maxNodes = request.limits.nodes,
+                        maxMillis = less(request.millis, late),
+                        softMillis = less(request.softMillis, late),
                     ) {
                         report(it, request.started)
                     }
@@ -590,7 +590,7 @@ class Uci(
     private fun ponderHit() {
         val latch = ponderLatch ?: return
 
-        search?.ponderHit(ponderMillis, ponderSoftMillis)
+        search?.ponderHit(maxMillis = ponderMillis, softMillis = ponderSoftMillis)
 
         ponderLatch = null
         latch.countDown()
@@ -657,7 +657,7 @@ class Uci(
     }
 
     private fun report(result: SearchResult, started: Long) {
-        val millis = (System.nanoTime() - started) / 1_000_000
+        val millis = millisSince(started)
 
         info.lines(result, millis, multiPv, tablebases != null).forEach(::output)
     }

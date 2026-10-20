@@ -28,33 +28,35 @@ package no.bjerkholt.frode.holt
  */
 internal class SearchClock {
 
-    /** When the clock began, by [System.nanoTime]. */
+    /** When the clock began, by [System.nanoTime], in nanoseconds. */
     @Volatile
-    var started = 0L
+    var startedNanos = 0L
         private set
 
     /** How long the search is meant to take, in milliseconds, or [Long.MAX_VALUE] for no mark to aim at. */
     @Volatile
-    var softLimit = Long.MAX_VALUE
+    var softMillis = Long.MAX_VALUE
         private set
 
-    /** The time, by [System.nanoTime], that the search may not go past, or [Long.MAX_VALUE] for none. */
+    /**
+     * The time, by [System.nanoTime] in nanoseconds, that the search may not go past, or [Long.MAX_VALUE] for none.
+     */
     @Volatile
-    var deadline = Long.MAX_VALUE
+    var deadlineNanos = Long.MAX_VALUE
         private set
 
     /** The clock a [ponderHit] handed over, kept for a search that has not got as far as reading its own. */
     @Volatile private var handed: HandedClock? = null
 
-    private class HandedClock(val started: Long, val softMillis: Long, val deadline: Long)
+    private class HandedClock(val startedNanos: Long, val softMillis: Long, val deadlineNanos: Long)
 
     /** Starts the clock now: [maxMillis] is the most the search may take, [softMillis] the mark to aim at. */
     fun start(maxMillis: Long, softMillis: Long) {
         val now = System.nanoTime()
 
-        started = now
-        softLimit = softMillis
-        deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
+        startedNanos = now
+        this.softMillis = softMillis
+        deadlineNanos = deadlineFrom(now, maxMillis)
 
         // Read after the clock above is set, so that a ponderhit that came first is not lost and
         // one that comes later sets it again itself.
@@ -71,8 +73,7 @@ internal class SearchClock {
      */
     fun ponderHit(maxMillis: Long, softMillis: Long) {
         val now = System.nanoTime()
-        val deadline = if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * 1_000_000
-        val clock = HandedClock(now, softMillis, deadline)
+        val clock = HandedClock(now, softMillis, deadlineFrom(now, maxMillis))
 
         // Kept as well as used: the GUI sends `go ponder` and `ponderhit` close enough together
         // that the one may arrive before the thread the search runs on has begun, and a search
@@ -91,11 +92,26 @@ internal class SearchClock {
     }
 
     /** Whether the time the search may take has gone. */
-    fun expired(): Boolean = System.nanoTime() >= deadline
+    fun expired(): Boolean = System.nanoTime() >= deadlineNanos
+
+    /** The milliseconds since the clock began. */
+    fun millisSoFar(): Long = millisSince(startedNanos)
 
     private fun use(clock: HandedClock) {
-        started = clock.started
-        softLimit = clock.softMillis
-        deadline = clock.deadline
+        startedNanos = clock.startedNanos
+        softMillis = clock.softMillis
+        deadlineNanos = clock.deadlineNanos
     }
+
+    /** [maxMillis] on from [now], in nanoseconds, or [Long.MAX_VALUE] for no deadline at all. */
+    private fun deadlineFrom(now: Long, maxMillis: Long): Long =
+        if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * NANOS_PER_MILLI
 }
+
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/**
+ * The milliseconds gone since [startedNanos], a reading of [System.nanoTime]: how long a search or a command has
+ * taken, worked out the one way wherever it is asked.
+ */
+internal fun millisSince(startedNanos: Long): Long = (System.nanoTime() - startedNanos) / NANOS_PER_MILLI
