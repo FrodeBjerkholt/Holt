@@ -196,12 +196,8 @@ class Positions(private val records: List<String>, private val results: DoubleAr
             val results = mutableListOf<Double>()
             var seen = 0
 
-            text.lineSequence().forEach { line ->
-                val trimmed = line.trim()
-
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
-
-                val epd = EPD(trimmed)
+            recordLines(text).forEach { line ->
+                val epd = EPD(line)
                 val result = targetOf(epd, target) ?: return@forEach
 
                 if (seen++ % every != offset) return@forEach
@@ -283,7 +279,7 @@ fun main(args: Array<String>) {
     println()
     println(
         "error after ${fixed(after, 6)}, down ${fixed(100.0 * (before - after) / before, 2)}%, " +
-            "${(System.nanoTime() - started) / 1_000_000_000} s"
+            "${seconds(started).toLong()} s"
     )
     println("held back  ${fixed(afterHeld, 6)}, down ${fixed(100.0 * (beforeHeld - afterHeld) / beforeHeld, 2)}%")
 

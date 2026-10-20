@@ -153,6 +153,20 @@ fun FEN.toEPD(): EPD = EPD(recordOf(this))
 internal val WHITESPACE = Regex("\\s+")
 
 /**
+ * The records of a file of them, one to a line, as a suite and the tuner both read them.
+ *
+ * Blank lines are passed over, and so are lines commented out with a hash, which is not part of the format but is how
+ * published files carry their headings. Published files carry the odd control character too, one in circulation ending
+ * every line with a nul; none of them mean anything in a record, and a tab does, so they are taken out and the blanks
+ * left where they are.
+ */
+internal fun recordLines(text: String): Sequence<String> =
+    text
+        .lineSequence()
+        .map { line -> line.filterNot { it.isISOControl() && !it.isWhitespace() }.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+
+/**
  * What a clock operation says, or [fallback] where the record leaves it out or writes something that is not a number.
  */
 private fun clock(operations: List<EPD.Operation>, opcode: String, fallback: Int): Int =

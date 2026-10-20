@@ -33,6 +33,13 @@ import java.util.zip.GZIPInputStream
  * The file of records that sits beside a file of positions, and how it is kept up to date with it. See [TrainingSet]
  * for what a record holds and [PositionLine] for how a line of positions becomes one.
  */
+/**
+ * Whether this file of positions is compressed, which its name says: [DataGen] writes one so when asked for a name
+ * ending in `.gz`, and the records are read from one so when they find it.
+ */
+internal val File.isCompressed: Boolean
+    get() = name.endsWith(".gz")
+
 internal object RecordFile {
 
     /**
@@ -68,7 +75,7 @@ internal object RecordFile {
         if (records == file) return holds(file)
 
         val length = file.length()
-        val compressed = file.name.endsWith(".gz")
+        val compressed = file.isCompressed
 
         val before = progressOf(records, length, compressed)
 
@@ -215,7 +222,12 @@ internal object RecordFile {
         out.clear()
     }
 
-    private fun writeHeader(channel: FileChannel, positions: Long, through: Long) {
+    /**
+     * Writes the header that says [positions] records came from the first [through] bytes of their positions at the
+     * start of [channel], and makes sure it is on the disk. Written last, by this file's reading and by the shuffle
+     * alike, since a file without one is not read.
+     */
+    fun writeHeader(channel: FileChannel, positions: Long, through: Long) {
         val header = header(positions, through)
 
         channel.position(0)

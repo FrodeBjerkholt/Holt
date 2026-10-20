@@ -635,28 +635,38 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
             return Tablebases(Arena.ofShared(), files)
         }
 
-        /** Pawns, knights, bishops, rooks and queens of one side, four bits each. */
-        internal fun pack(counts: IntArray): Long =
-            counts[0].toLong() or
-                (counts[1].toLong() shl 4) or
-                (counts[2].toLong() shl 8) or
-                (counts[3].toLong() shl 12) or
-                (counts[4].toLong() shl 16)
+        /** Pawns, knights, bishops, rooks and queens of one side, four bits each, from a table's name. */
+        internal fun pack(counts: IntArray): Long = pack(counts[0], counts[1], counts[2], counts[3], counts[4])
+
+        /**
+         * The same from the counts themselves, which is how a probe has them: written once for both, so that the key a
+         * table is filed under and the key a position is looked up by cannot be packed two ways.
+         */
+        private fun pack(pawns: Int, knights: Int, bishops: Int, rooks: Int, queens: Int): Long =
+            pawns.toLong() or
+                (knights.toLong() shl 4) or
+                (bishops.toLong() shl 8) or
+                (rooks.toLong() shl 12) or
+                (queens.toLong() shl 16)
 
         /** The material on [board], white's in the low twenty bits and black's above them. */
         internal fun materialKey(board: Board): Long {
             val white =
-                board.whitePawns.countOneBits().toLong() or
-                    (board.whiteKnights.countOneBits().toLong() shl 4) or
-                    (board.whiteBishops.countOneBits().toLong() shl 8) or
-                    (board.whiteRooks.countOneBits().toLong() shl 12) or
-                    (board.whiteQueens.countOneBits().toLong() shl 16)
+                pack(
+                    board.whitePawns.countOneBits(),
+                    board.whiteKnights.countOneBits(),
+                    board.whiteBishops.countOneBits(),
+                    board.whiteRooks.countOneBits(),
+                    board.whiteQueens.countOneBits(),
+                )
             val black =
-                board.blackPawns.countOneBits().toLong() or
-                    (board.blackKnights.countOneBits().toLong() shl 4) or
-                    (board.blackBishops.countOneBits().toLong() shl 8) or
-                    (board.blackRooks.countOneBits().toLong() shl 12) or
-                    (board.blackQueens.countOneBits().toLong() shl 16)
+                pack(
+                    board.blackPawns.countOneBits(),
+                    board.blackKnights.countOneBits(),
+                    board.blackBishops.countOneBits(),
+                    board.blackRooks.countOneBits(),
+                    board.blackQueens.countOneBits(),
+                )
 
             return white or (black shl 20)
         }

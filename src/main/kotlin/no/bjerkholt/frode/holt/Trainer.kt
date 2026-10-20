@@ -427,13 +427,7 @@ class Trainer(
 
                 for (i in 0 ..< to - from) positions[i] = from + i
 
-                for (i in to - from - 1 downTo 1) {
-                    val j = random.nextInt(i + 1)
-                    val kept = positions[i]
-
-                    positions[i] = positions[j]
-                    positions[j] = kept
-                }
+                positions.shuffleFirst(to - from) { random.nextInt(it) }
 
                 length[slot] = to - from
                 taken[slot] = 0
@@ -636,8 +630,6 @@ private class Teaching(
         )
     }
 }
-
-internal fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
 
 internal const val HELD_BACK = 50
 

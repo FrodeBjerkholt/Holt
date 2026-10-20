@@ -31,6 +31,24 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
+ * Puts the first [count] numbers of this array in an order drawn by [below], which answers a number from nought up to
+ * the one it is given, every order being as likely as every other: Fisher and Yates' shuffle, from the end.
+ *
+ * Written once for the trainer's blocks and the shuffle's files, which draw from different generators. Inline, so that
+ * [below] is the generator called in place rather than an object made for it, and the generator is asked the same
+ * numbers in the same order as by the loops this took the place of, which leaves every shuffle as it was.
+ */
+internal inline fun IntArray.shuffleFirst(count: Int, below: (Int) -> Int) {
+    for (i in count - 1 downTo 1) {
+        val j = below(i + 1)
+        val kept = this[i]
+
+        this[i] = this[j]
+        this[j] = kept
+    }
+}
+
+/**
  * Writes the positions of a [TrainingSet] to a file of records in an order that is a shuffle of all of them, except
  * for the last few, which are left where they are.
  *
@@ -112,11 +130,7 @@ object Shuffle {
 
             // The header last, as for the records written from text: a file without one is not
             // read.
-            val header = TrainingSet.header(set.size.toLong(), 0)
-
-            channel.position(0)
-            while (header.hasRemaining()) channel.write(header)
-            channel.force(true)
+            RecordFile.writeHeader(channel, set.size.toLong(), 0)
         }
 
         folder.delete()
@@ -231,13 +245,7 @@ object Shuffle {
         val record = TrainingSet.RECORD.toInt()
         val order = IntArray(count) { it }
 
-        for (i in count - 1 downTo 1) {
-            val j = chance.nextInt(i + 1)
-            val swapped = order[i]
-
-            order[i] = order[j]
-            order[j] = swapped
-        }
+        order.shuffleFirst(count) { chance.nextInt(it) }
 
         val shuffled = ByteArray(count * record)
 

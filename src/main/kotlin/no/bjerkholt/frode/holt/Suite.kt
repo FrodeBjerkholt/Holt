@@ -405,24 +405,8 @@ class Suite(val records: List<EPD>) {
         /** A table big enough that a run of this length is not measuring how often it had to throw something away. */
         const val DEFAULT_HASH_MEGABYTES = 1024
 
-        /**
-         * Reads a suite, one record to a line.
-         *
-         * Blank lines are passed over, and so are lines commented out with a hash, which is not part of the format but
-         * is how published files carry their headings.
-         */
-        fun of(text: String): Suite =
-            Suite(
-                text
-                    .lineSequence()
-                    // Published files carry the odd control character, one in circulation ending
-                    // every line with a nul. None of them mean anything in a record, and a tab
-                    // does, so the ones that are blanks stay where they are.
-                    .map { line -> line.filterNot { it.isISOControl() && !it.isWhitespace() }.trim() }
-                    .filter { it.isNotEmpty() && !it.startsWith("#") }
-                    .map { EPD(it) }
-                    .toList()
-            )
+        /** Reads a suite, one record to a line, as [recordLines] reads them. */
+        fun of(text: String): Suite = Suite(recordLines(text).map { EPD(it) }.toList())
 
         /** What the record asked for, as it wrote it, for a report to show beside what the search answered. */
         private fun written(record: EPD): String {
@@ -486,11 +470,7 @@ private class Question(val wanted: List<Move>, val avoided: List<Move>, val scor
          * rather than scoring them working exactly as they did.
          */
         private fun scoresFor(record: EPD, position: Position): Map<Move, Int> =
-            record
-                .operands(EPD.SCORED_MOVES)
-                .flatMap { it.split(',') }
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
+            entriesOf(record, EPD.SCORED_MOVES)
                 .mapNotNull { entry ->
                     val at = entry.lastIndexOf('=')
                     if (at <= 0) return@mapNotNull null
@@ -498,11 +478,7 @@ private class Question(val wanted: List<Move>, val avoided: List<Move>, val scor
                     val points = entry.substring(at + 1).trim().toIntOrNull() ?: return@mapNotNull null
                     val move = entry.substring(0, at).trim()
 
-                    try {
-                        position.legalMoves.get(SAN(move), position) to points
-                    } catch (e: IllegalArgumentException) {
-                        throw IllegalArgumentException("${record.operand(EPD.ID)} scores $move: ${e.message}")
-                    }
+                    moveOf(record, move, position, "scores $move") to points
                 }
                 // A record naming the same move twice keeps the better of the two, which is the
                 // reading that cannot quietly lose a position points it was offered.
@@ -515,20 +491,26 @@ private class Question(val wanted: List<Move>, val avoided: List<Move>, val scor
          * Several moves may be written apart or with commas between them, which published suites do both of.
          */
         private fun movesFor(record: EPD, opcode: String, position: Position): List<Move> =
-            record
-                .operands(opcode)
-                .flatMap { it.split(',') }
-                .map { it.trim() }
+            entriesOf(record, opcode)
                 // A check or mate marker standing on its own, as two published records write
                 // "Re8 +" with the space left in. It describes the move before it, and is not one.
-                .filter { it.isNotEmpty() && !it.all { mark -> mark == '+' || mark == '#' } }
-                .map {
-                    try {
-                        position.legalMoves.get(SAN(it), position)
-                    } catch (e: IllegalArgumentException) {
-                        throw IllegalArgumentException("${record.operand(EPD.ID)} names $opcode $it: ${e.message}")
-                    }
-                }
+                .filterNot { it.all { mark -> mark == '+' || mark == '#' } }
+                .map { moveOf(record, it, position, "names $opcode $it") }
+
+        /** What [opcode] holds, written apart or with commas between, each trimmed, and the empty ones left out. */
+        private fun entriesOf(record: EPD, opcode: String): List<String> =
+            record.operands(opcode).flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }
+
+        /**
+         * The legal move [san] names in [position], or a failure that says which record named it and how, as [what],
+         * since a suite of hundreds is no help that only says a move was not found.
+         */
+        private fun moveOf(record: EPD, san: String, position: Position, what: String): Move =
+            try {
+                position.legalMoves.get(SAN(san), position)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("${record.operand(EPD.ID)} $what: ${e.message}")
+            }
     }
 }
 

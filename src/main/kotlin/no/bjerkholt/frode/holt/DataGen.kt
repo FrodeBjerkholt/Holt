@@ -312,7 +312,7 @@ private class Generation(
 ) {
     private val writer: Writer =
         FileOutputStream(output, true)
-            .let { if (output.name.endsWith(".gz")) GZIPOutputStream(it, true) else it }
+            .let { if (output.isCompressed) GZIPOutputStream(it, true) else it }
             .bufferedWriter()
 
     private val written = AtomicLong()
@@ -362,7 +362,7 @@ private class Generation(
     }
 
     private fun report() {
-        val seconds = (System.nanoTime() - started) / 1_000_000_000.0
+        val seconds = seconds(started)
         val tally = GameResult.entries.joinToString(", ") { "${it.name.lowercase()} ${results[it.ordinal].get()}" }
 
         println(

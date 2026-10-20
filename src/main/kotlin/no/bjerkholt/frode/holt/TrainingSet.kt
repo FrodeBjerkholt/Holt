@@ -22,7 +22,6 @@ import java.io.File
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
@@ -241,9 +240,6 @@ private constructor(
 
         /** The file [file]'s records are kept in; a file that is itself records, as [Shuffle] writes, is its own. */
         fun recordsOf(file: File): File = if (file.name.endsWith(SUFFIX)) file else File(file.path + SUFFIX)
-
-        /** The start of a file of records that hold [positions], made from [through] bytes of positions. */
-        fun header(positions: Long, through: Long): ByteBuffer = RecordFile.header(positions, through)
 
         /**
          * Maps [files], any of which may be compressed, one after another, first bringing the records of each up to

@@ -77,3 +77,6 @@ internal class CommandLine(
     private fun <T : Number> number(text: String, what: String, read: (String) -> T?): T =
         requireNotNull(read(text)) { "$what is not a number: $text" }
 }
+
+/** The seconds gone since [since], a reading of [System.nanoTime], for a tool to say how long it has taken. */
+internal fun seconds(since: Long): Double = (System.nanoTime() - since) / 1_000_000_000.0
