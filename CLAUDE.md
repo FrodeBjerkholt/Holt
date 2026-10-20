@@ -28,6 +28,10 @@ necessary big step, and the only evaluation: the one written by hand was taken o
 
 ## Code conventions
 
+- The code is in packages under `no.bjerkholt.frode.holt`: `core` (with `core.piece`), `eval`, `syzygy`, `search`,
+  `uci` and `tools`, each using only those before it, apart from `core` and `eval` knowing each other through the
+  accumulator a board keeps. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle`
+  and `RunTrainer`, whose class names the jar and the scripts start, so they stay where they are.
 - Every search technique has a field on `SearchOptions`, which `Search` is given, and a RunSuite switch word (`norfp`,
   `nolmp`, `noiir`, `notwofold`, `nocorr`, `noqtt`, ...) that gives the search before it back exactly. Check it: Win
   At Chess to a fixed depth of 10 must visit the same node count with the word as the build before visited without
