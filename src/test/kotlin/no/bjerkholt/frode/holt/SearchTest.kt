@@ -1461,43 +1461,6 @@ internal class StagedPickerTest :
         }
     })
 
-internal class MergedEndingsTest :
-    FunSpec({
-        fun search(fen: String, depth: Int, mergedEndings: Boolean, twofoldDraws: Boolean = true): SearchResult {
-            val chess = DefaultChess()
-            chess.load(FEN(fen))
-
-            return Search(chess, options = SearchOptions(mergedEndings = mergedEndings, twofoldDraws = twofoldDraws))
-                .search(Depth(depth))
-        }
-
-        test("asking whether the game is over and whether the line repeats in one scan is the same search") {
-            fun nodes(mergedEndings: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, mergedEndings) }
-
-            nodes(mergedEndings = true) shouldEqual nodes(mergedEndings = false)
-        }
-
-        test("and the same search on the perpetual check, with and without the twofold rule") {
-            val perpetual = "6k1/6p1/8/7Q/8/2q5/rr4PP/7K w - -"
-
-            listOf(true, false).forEach { twofold ->
-                (2..6).sumOf { depth ->
-                    search(perpetual, depth, mergedEndings = true, twofoldDraws = twofold).nodes
-                } shouldEqual
-                    (2..6).sumOf { depth ->
-                        search(perpetual, depth, mergedEndings = false, twofoldDraws = twofold).nodes
-                    }
-            }
-        }
-
-        test("a mate is still found through it") {
-            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, mergedEndings = true)
-
-            result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Score.MATE - 1
-        }
-    })
-
 internal class DoubleExtensionTest :
     FunSpec({
         fun search(fen: String, depth: Int, doubleExtension: Boolean): SearchResult {

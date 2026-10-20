@@ -23,6 +23,7 @@ import io.kotest.datatest.withTests
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
+import kotlin.random.Random
 
 /**
  * A game is a position that knows whether it is over and keeps a Zobrist key of itself. The key is built up move by
@@ -108,6 +109,49 @@ internal class ChessTest :
             chess("7k/5Q2/6K1/8/8/8/8/8 b - -").ending(Ply(0), twofold = true) shouldEqual Ending.DRAWN
             chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").ending(Ply(0), twofold = false) shouldEqual Ending.DRAWN
             chess("7k/8/6K1/8/8/8/8/8 b - -").ending(Ply(0), twofold = false) shouldEqual Ending.DRAWN
+        }
+
+        test("the one question a search asks of the ending answers as the state and the repetition asked apart do") {
+            // What the search asked before ending did both in one scan: the rules' state first,
+            // then the twofold repetition. Asked here at every position of lines that repeat and of
+            // games played at random, where the search once measured the two ways the same.
+            fun DefaultChess.answersAsBefore(ply: Ply) {
+                for (twofold in listOf(true, false)) {
+                    val state = gameState
+                    val before =
+                        when {
+                            state.finished && state.result != GameResult.DRAW -> Ending.MATED
+                            state.finished -> Ending.DRAWN
+                            twofold && repeats(ply) -> Ending.DRAWN
+                            else -> Ending.ONGOING
+                        }
+
+                    ending(ply, twofold) shouldEqual before
+                }
+            }
+
+            val shuffling = chess(FEN.STARTING_POSITION.string)
+            repeat(12) { ply ->
+                shuffling.answersAsBefore(Ply(ply))
+                shuffling.play(listOf("g1f3", "g8f6", "f3g1", "f6g8")[ply % 4])
+            }
+
+            val random = Random(5)
+            for (fen in
+                listOf(
+                    FEN.STARTING_POSITION.string,
+                    "6k1/6p1/8/7Q/8/2q5/rr4PP/7K w - -",
+                    "8/8/4k3/8/8/4K3/8/R7 w - -",
+                )) {
+                val game = chess(fen)
+
+                for (ply in 0 ..< 300) {
+                    game.answersAsBefore(Ply(ply))
+                    if (game.gameState.finished) break
+
+                    game.make(game.legalMoves[random.nextInt(game.legalMoves.size)])
+                }
+            }
         }
 
         test("the state is worked out once and forgotten when the game moves on") {

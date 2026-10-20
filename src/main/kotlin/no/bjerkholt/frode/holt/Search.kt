@@ -160,7 +160,6 @@ class Search(
     private val tableScoreEval = options.tableScoreEval
     private val nonPawnCorrection = options.nonPawnCorrection
     private val continuationCorrection = options.continuationCorrection
-    private val mergedEndings = options.mergedEndings
     private val stagedPicker = options.stagedPicker
     private val twofoldDraws = options.twofoldDraws
     private val nodeKindReductions = options.nodeKindReductions
@@ -467,15 +466,9 @@ class Search(
         // Whether the game is over here, and whether the line has come back to where it has been,
         // which is called a draw the first time rather than the third. See [Chess.ending] and
         // [Chess.repeats].
-        if (mergedEndings) {
-            when (position.ending(ply, twofoldDraws)) {
-                Ending.MATED -> return -MATE + ply
-                Ending.DRAWN -> return DRAW
-            }
-        } else {
-            val state = position.gameState
-            if (state.finished) return terminalScore(state, ply)
-            if (twofoldDraws && position.repeats(ply)) return DRAW
+        when (position.ending(ply, twofoldDraws)) {
+            Ending.MATED -> return -MATE + ply
+            Ending.DRAWN -> return DRAW
         }
 
         if (wanted <= Depth.ZERO) return quiescence(ply, originalAlpha, beta)
@@ -997,15 +990,9 @@ class Search(
 
         // Only the first node of a quiescence search, or one answering a check, can be a position
         // seen before, since a capture cannot be taken back. See [Chess.ending].
-        if (mergedEndings) {
-            when (position.ending(ply, twofoldDraws)) {
-                Ending.MATED -> return -MATE + ply
-                Ending.DRAWN -> return DRAW
-            }
-        } else {
-            val state = position.gameState
-            if (state.finished) return terminalScore(state, ply)
-            if (twofoldDraws && position.repeats(ply)) return DRAW
+        when (position.ending(ply, twofoldDraws)) {
+            Ending.MATED -> return -MATE + ply
+            Ending.DRAWN -> return DRAW
         }
 
         if (ply.index >= MAX_PLY) return evaluate()

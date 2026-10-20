@@ -44,8 +44,7 @@ private class SwitchWord(
  * The switch words, in the order a run tells of the ones it was given, and `RunSuite help` lists them.
  *
  * Four of them bear on the clock alone, and so change nothing in a run to a depth or a node count: `noeffort`,
- * `noscorestab`, `nopartial` and `noonemove`. `nomerged` and `nofinny` change how fast the search goes, never what it
- * finds.
+ * `noscorestab`, `nopartial` and `noonemove`. `nofinny` changes how fast the search goes, never what it finds.
  */
 private val SWITCHES =
     listOf(
@@ -81,7 +80,6 @@ private val SWITCHES =
         SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
         SwitchWord("noqtt", "no table in the quiescence search") { it.copy(quiescenceTable = false) },
         SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
-        SwitchWord("nomerged", "the game's end and the repetition asked apart") { it.copy(mergedEndings = false) },
         SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
         // Changes how fast a king's new sums are built, never what they come to: see [refreshCache]
         // in main.

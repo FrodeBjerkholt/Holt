@@ -207,7 +207,7 @@ which is how the engine's own strength gains have been measured.
 - The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
   `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
   `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nomerged`, `nodoubleext`, `nonegext`, `nosingular`,
+  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nodoubleext`, `nonegext`, `nosingular`,
   `nomulticut`, `probcut`, `nopruning`, `nofinny`, `pesto`, `written`, `wide`, `nearbest`, and more; `RunSuite help`
   lists every one with what it does, and a word it does not know stops the run rather than being passed over),
   used to measure what each one is worth

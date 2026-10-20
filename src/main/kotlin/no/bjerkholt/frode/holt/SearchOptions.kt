@@ -228,11 +228,6 @@ data class SearchOptions(
      */
     val continuationCorrection: Boolean = true,
     /**
-     * Turning this off asks a node first whether the game is over and then whether the line repeats, two scans of the
-     * key history where one does; the same search either way. See [Chess.ending].
-     */
-    val mergedEndings: Boolean = true,
-    /**
      * Turning this off generates and scores every move of a node before the first is tried, where with it the table's
      * move goes out first and the list is generated only if a second move is wanted. Nearly the same search: the quiet
      * moves are then scored by the history as it stood before the table's move was searched. See [MovePicker].
