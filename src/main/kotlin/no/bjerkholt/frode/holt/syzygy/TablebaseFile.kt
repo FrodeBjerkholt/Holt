@@ -160,12 +160,45 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     }
 
     private fun setUp(file: MemorySegment) {
-        // After the magic comes a byte of flags saying whether the table has pawns and whether it
-        // is split by side to move, both of which the name has already said.
-        var at = 5L
-
         val sides = if (!dtz && key != key2) 2 else 1
         val lastFile = if (hasPawns) 3 else 0
+
+        // After the magic comes a byte of flags saying whether the table has pawns and whether it
+        // is split by side to move, both of which the name has already said.
+        var at = readPieces(file, 5L, sides, lastFile)
+
+        at += at and 1
+
+        forEachTable(sides, lastFile) { at = setSizes(file, it, at) }
+
+        if (dtz) at = setMap(file, at, lastFile)
+
+        // Then what each table reads its values from, one kind for all the tables before the next:
+        // the sparse index, six bytes an entry, the block lengths, two bytes each, and the blocks
+        // themselves, each table's starting on a boundary of 64 bytes.
+        forEachTable(sides, lastFile) {
+            it.sparseIndex = at
+            at += it.sparseIndexSize * 6
+        }
+
+        forEachTable(sides, lastFile) {
+            it.blockLength = at
+            at += it.blockLengthSize * 2
+        }
+
+        forEachTable(sides, lastFile) {
+            at = (at + 0x3F) and 0x3FL.inv()
+            it.data = at
+            at += it.blocks * it.blockSize
+        }
+    }
+
+    /**
+     * Reads from [start], for each file of the lead pawn, the order the groups of pieces are indexed in and which
+     * pieces each table holds in which order, and answers where that ends.
+     */
+    private fun readPieces(file: MemorySegment, start: Long, sides: Int, lastFile: Int): Long {
+        var at = start
         val bothHavePawns = hasPawns && pawnCount[1] != 0
 
         for (f in 0..lastFile) {
@@ -186,36 +219,12 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
             for (side in 0 ..< sides) setGroups(get(side, f), order[side], f)
         }
 
-        at += at and 1
+        return at
+    }
 
-        for (f in 0..lastFile) for (side in 0 ..< sides) at = setSizes(file, get(side, f), at)
-
-        if (dtz) at = setMap(file, at, lastFile)
-
-        for (f in 0..lastFile) {
-            for (side in 0 ..< sides) {
-                val d = get(side, f)
-                d.sparseIndex = at
-                at += d.sparseIndexSize * 6
-            }
-        }
-
-        for (f in 0..lastFile) {
-            for (side in 0 ..< sides) {
-                val d = get(side, f)
-                d.blockLength = at
-                at += d.blockLengthSize * 2
-            }
-        }
-
-        for (f in 0..lastFile) {
-            for (side in 0 ..< sides) {
-                at = (at + 0x3F) and 0x3FL.inv()
-                val d = get(side, f)
-                d.data = at
-                at += d.blocks * d.blockSize
-            }
-        }
+    /** Hands [action] every table in this file, by the lead pawn's file and within that by the side to move. */
+    private inline fun forEachTable(sides: Int, lastFile: Int, action: (PairsData) -> Unit) {
+        for (f in 0..lastFile) for (side in 0 ..< sides) action(get(side, f))
     }
 
     /**

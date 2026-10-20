@@ -163,19 +163,8 @@ internal object RecordFile {
             output.setLength(TrainingSet.HEADER + positions * TrainingSet.RECORD)
             channel.position(TrainingSet.HEADER + positions * TrainingSet.RECORD)
 
-            val start = if (compressed) 0L else before.through
-            val input = file.inputStream()
-            input.channel.position(start)
-
-            // No further than the file reached when it was looked at, so that what is written
-            // to it meanwhile is left for the next time whole.
-            val bounded = Bounded(input, length - start)
-            val stream =
-                if (compressed) BufferedInputStream(GZIPInputStream(bounded, GZIP_BUFFER), INPUT_BUFFER)
-                else BufferedInputStream(bounded, INPUT_BUFFER)
-
             val read =
-                stream.use {
+                openFrom(file, if (compressed) 0L else before.through, length, compressed).use {
                     scan(it) { line, size, ended ->
                         val kept = ended || PositionLine.isWhole(line, size)
 
@@ -213,6 +202,20 @@ internal object RecordFile {
 
             return Progress(positions, through, skipped)
         }
+    }
+
+    /**
+     * [file] read from [start] up to [length], unpacked where it is [compressed]. No further than the file reached
+     * when it was looked at, so that what is written to it meanwhile is left for the next time whole.
+     */
+    private fun openFrom(file: File, start: Long, length: Long, compressed: Boolean): BufferedInputStream {
+        val input = file.inputStream()
+        input.channel.position(start)
+
+        val bounded = Bounded(input, length - start)
+
+        return if (compressed) BufferedInputStream(GZIPInputStream(bounded, GZIP_BUFFER), INPUT_BUFFER)
+        else BufferedInputStream(bounded, INPUT_BUFFER)
     }
 
     /** Writes what [out] holds to [channel] and empties it. */
