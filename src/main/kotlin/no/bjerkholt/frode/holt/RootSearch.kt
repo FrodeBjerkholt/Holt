@@ -74,69 +74,21 @@ internal class RootSearch(
     private val exactScores = ScoreArray(MoveList.MAX_MOVES)
     private var exactCount = 0
 
-    // What the root reads and sets of the search below it.
-    private var nodes: Long
-        get() = search.nodes
-        set(value) {
-            search.nodes = value
-        }
-
-    private var nodeLimit: Long
-        get() = search.nodeLimit
-        set(value) {
-            search.nodeLimit = value
-        }
-
-    private var stopped: Boolean
-        get() = search.stopped
-        set(value) {
-            search.stopped = value
-        }
-
-    private val aborted: Boolean
-        get() = search.aborted
-
-    private val clock: SearchClock
-        get() = search.clock
-
-    private var tablebaseHits: Long
-        get() = search.tablebaseHits
-        set(value) {
-            search.tablebaseHits = value
-        }
-
-    private var probeLimit: Int
-        get() = search.probeLimit
-        set(value) {
-            search.probeLimit = value
-        }
-
-    private var rootDepth: Depth
-        get() = search.rootDepth
-        set(value) {
-            search.rootDepth = value
-        }
-
-    private var doublesOnPath: Int
-        get() = search.doublesOnPath
-        set(value) {
-            search.doublesOnPath = value
-        }
-
-    private val multiPv: Int
-        get() = search.multiPv
-
-    private val nearBest: Boolean
-        get() = search.nearBest
-
-    private val pickers
-        get() = search.pickers
-
-    private val played
-        get() = search.played
-
-    private val staticEvals
-        get() = search.staticEvals
+    // What the root reads and sets of the search below it, by the names the search has them.
+    private var nodes by search::nodes
+    private var nodeLimit by search::nodeLimit
+    private var stopped by search::stopped
+    private val aborted by search::aborted
+    private val clock by search::clock
+    private var tablebaseHits by search::tablebaseHits
+    private var probeLimit by search::probeLimit
+    private var rootDepth by search::rootDepth
+    private var doublesOnPath by search::doublesOnPath
+    private val multiPv by search::multiPv
+    private val nearBest by search::nearBest
+    private val pickers by search::pickers
+    private val played by search::played
+    private val staticEvals by search::staticEvals
 
     private fun evaluate(): Score = search.evaluate()
 
