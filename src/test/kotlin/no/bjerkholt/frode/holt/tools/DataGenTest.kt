@@ -16,7 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.tools
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan

@@ -16,9 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunDataGen")
-
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.tools
 
 import java.io.File
 import java.io.FileOutputStream
@@ -272,7 +270,7 @@ private class Adjudication {
  * that is stopped by hand leaves a file that can be used and added to later. The seed is printed; a run without one
  * takes the clock's, so that two runs never play the same games.
  */
-fun main(arguments: Array<String>) {
+fun runDataGen(arguments: Array<String>) {
     Network.requireVectorApi()
 
     val line = CommandLine(arguments, prefixes = listOf(NETWORK, START, VARY))

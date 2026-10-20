@@ -32,8 +32,6 @@ import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.moveFor
-import no.bjerkholt.frode.holt.uci.moveFor
 
 internal class TranspositionEntryTest :
     FunSpec({

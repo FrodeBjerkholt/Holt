@@ -16,9 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunShuffle")
-
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.tools
 
 import java.io.File
 import java.io.RandomAccessFile
@@ -308,7 +306,7 @@ object Shuffle {
  * `RunTrainer` takes in place of positions. The last `keep` positions, by default the last fiftieth, which the trainer
  * holds back, stay where they are; see [Shuffle].
  */
-fun main(args: Array<String>) {
+fun runShuffle(args: Array<String>) {
     val line = CommandLine(args, prefixes = listOf(KEEP))
     val keep = line.int(KEEP)
     val plain = line.positional

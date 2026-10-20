@@ -21,7 +21,6 @@ package no.bjerkholt.frode.holt.core
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
-import no.bjerkholt.frode.holt.uci.moveFor
 
 /** The halfmove clock resets on pawn moves and captures, and counts up on everything else. */
 internal class HalfMoveClockTest :

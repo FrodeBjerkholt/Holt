@@ -16,9 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunTrainer")
-
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.tools
 
 import java.io.File
 import java.util.Locale
@@ -495,7 +493,7 @@ class Trainer(
  * pass beside the error over the rest, so that a network learning its examples by heart shows. The network is written
  * after every pass, so a run can be stopped once the held back error has stopped falling.
  */
-fun main(args: Array<String>) {
+fun runTrainer(args: Array<String>) {
     Network.requireVectorApi()
 
     val line = CommandLine(args, prefixes = listOf(KINGS, OUTPUTS, WINDOW))

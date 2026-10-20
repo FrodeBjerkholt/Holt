@@ -258,6 +258,14 @@ leaves such a module alone unless it is asked for it. A jar cannot ask on its ow
 every command that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and
 `RunTrainer` tools. Started without it, Holt says so and stops rather than failing later with the clock running.
 
+The code is in six packages under `no.bjerkholt.frode.holt`, each using only the ones listed before it: `core`, the
+board, the moves and the rules with FEN, EPD and SAN, and the piece attacks in `core.piece`; `eval`, the network and
+its accumulators; `syzygy`, the tablebase reader; `search`; `uci`, the protocol and the opening book; and `tools`, the
+suite runner, the data generator, the shuffler and the trainer. The one exception is that a board keeps the network's
+accumulators up to date as moves are made and unmade, so `core` and `eval` know each other there. The root package
+holds only the five launchers, `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle` and `RunTrainer`, whose names are the
+classes the jar and the tools are started by.
+
 ## How Holt is developed
 
 Much of Holt's code, tests, tools and documentation has been written with [Claude Code](https://claude.com/claude-code),
@@ -328,7 +336,7 @@ itself under the GPL-3.0 or later, which each of them allows:
   blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a
   network trained with bullet can be read as it is
   ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Network.kt),
-  [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/Trainer.kt)).
+  [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/tools/Trainer.kt)).
 - **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence is stated for the list) — the Chess960 perft
   positions the move generator is checked against are the first eight of the set he made for Ethereal by playing
   eight moves at random from every starting position, as the

@@ -16,9 +16,7 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunSuite")
-
-package no.bjerkholt.frode.holt
+package no.bjerkholt.frode.holt.tools
 
 import java.io.File
 import java.util.Locale
@@ -91,7 +89,7 @@ private val SWITCHES =
         SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
         SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
         // Changes how fast a king's new sums are built, never what they come to: see [refreshCache]
-        // in main.
+        // in runSuite.
         SwitchWord(NO_REFRESH_CACHE, "a king's new bucket summed from nothing") { it },
         SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
@@ -124,7 +122,7 @@ private const val SYZYGY = "syzygy="
 
 private const val NETWORK = "net="
 
-/** The file, the nodes, the megabytes of table and the threads. See [main]. */
+/** The file, the nodes, the megabytes of table and the threads. See [runSuite]. */
 private const val POSITIONAL_ARGUMENTS = 4
 
 /** Lists the arguments and words a run takes, and runs nothing. */
@@ -162,7 +160,7 @@ private fun printUsage() {
  * search four times over with a table between them and can be read against a run on one. Only a run on one thread is
  * reproducible.
  */
-fun main(args: Array<String>) {
+fun runSuite(args: Array<String>) {
     val line =
         CommandLine(
             args,
@@ -197,7 +195,7 @@ fun main(args: Array<String>) {
     printSummary(result, settings.tablebases)
 }
 
-/** What a run was asked for, read off its command line and checked. See [main]. */
+/** What a run was asked for, read off its command line and checked. See [runSuite]. */
 private class RunSettings(
     val path: String,
     val nodes: Long,

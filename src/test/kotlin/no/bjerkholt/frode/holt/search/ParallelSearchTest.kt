@@ -32,7 +32,6 @@ import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.follow
 import no.bjerkholt.frode.holt.core.load
-import no.bjerkholt.frode.holt.core.moveFor
 import no.bjerkholt.frode.holt.core.replica
 import no.bjerkholt.frode.holt.core.toFEN
 import no.bjerkholt.frode.holt.uci.moveFor
