@@ -1,395 +1,278 @@
 # Holt
 
 Holt is a [UCI](https://en.wikipedia.org/wiki/Universal_Chess_Interface) chess engine written in Kotlin by
-[Frode Bjerkholt](https://github.com/FrodeBjerkholt).
+[Frode Bjerkholt](https://github.com/FrodeBjerkholt). It evaluates positions with an
+[NNUE](https://www.chessprogramming.org/NNUE) network trained on its own games, and plays standard chess,
+[Chess960](https://en.wikipedia.org/wiki/Chess960) and [Chess324](https://www.chessprogramming.org/Chess324).
 
-It has no GUI of its own: point a UCI-compatible chess GUI (e.g. [Arena](http://www.playwitharena.de/),
-[CuteChess](https://cutechess.com/), [Banksia](https://banksiagui.com/)) at the built jar, or run it directly from a
-terminal and talk UCI to it by hand.
-
-## Features
-
-### Search
-
-- Iterative deepening with [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows)
-- A choice among the moves nearly as good as the best, so that Holt does not play the same game twice: every root
-  move after the first is scouted a tenth of a pawn below the best so far, so that one within that of it is scored
-  exactly rather than merely dismissed, and `RandomizeRootMoves` then plays one of them drawn at random, for the
-  first eight moves of a game and no further. The score and the line reported are the best move's, and a move the
-  search could not vouch for is never chosen. Drawn through the whole game it lost 32.5 Elo, give or take 22, over
-  493 games, one move in eight being a second choice; it is the opening that has to differ for the game to, and
-  drawn for the first eight moves only it played level with the search's own choice, 245-216-539 over 1,000 games
-- Negamax alpha-beta search with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search)
-- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) at the leaves, which reads and writes the
-  transposition table as the main search does: what a run of captures came to is kept for the next visit, and the
-  capture that was best is tried first
-- A shared [transposition table](https://www.chessprogramming.org/Transposition_Table) with lockless synchronization
-  for safe concurrent access, clustered slots, and depth/age-based replacement that protects principal-variation
-  entries. An entry carries the position's static evaluation as well, so a node the table knows is spared asking the
-  network, and where the entry's bound says its score is the better guess, the score stands in for the evaluation in
-  the pruning decisions
-- [Null-move pruning](https://www.chessprogramming.org/Null_Move_Pruning)
-- [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions): a node the
-  transposition table has no move for is searched a ply shallower, and leaves one there for the next visit
-- [Reverse futility (static null move) pruning](https://www.chessprogramming.org/Reverse_Futility_Pruning), trusting
-  a side that is "improving" (its static evaluation higher than at its previous move) with a ply less of margin
-- [Futility pruning](https://www.chessprogramming.org/Futility_Pruning)
-- [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History): what the search
-  has found the evaluation to be out by, in positions with the same pawns and the same side to move, is added to
-  it before anything is pruned on its word; three more tables file the same by what white has besides its pawns, by
-  what black has, and by the move just played
-- [Late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), stopping after half
-  as many quiet moves for a side that is not improving
-- [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions), worked out in fractions of a ply:
-  less for a quiet move with a good history, and a ply more for a side that is not improving; a ply more at a node
-  expected to be cut off and a ply less on the principal variation; a late capture and a killer reduced a ply less
-  than the quiet moves around them; and a reduced move that beat alpha by a clear margin searched a ply deeper than
-  asked rather than only at its full depth
-- Pruning of captures and quiet moves that lose material, judged by
-  [static exchange evaluation (SEE)](https://www.chessprogramming.org/Static_Exchange_Evaluation), near the horizon
-  and in the quiescence search
-- Check extensions and singular extensions with multi-cut: a move that stands far alone is given two plies off the
-  principal variation, deep in the tree and once on a line, and the table's move is searched a ply shallower where it
-  turns out not to stand alone at a node expected to be cut off (+13.6 Elo over 1,662 games)
-- A line that comes back to a position it has passed through below the root is called a draw at once, without
-  waiting for the third occurrence the rules ask for; a position from the game itself still has to come twice
-- [ProbCut](https://www.chessprogramming.org/ProbCut), implemented but off by default
-- [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) multi-threaded search sharing one transposition table
-- [Time management](https://www.chessprogramming.org/Time_Management) with two limits: a soft one, past which no
-  further iteration is begun, stretched while the best move or the score keeps changing and shortened once they have
-  settled, and again by how much of the last iteration's work went into the best move, and a hard one several times
-  as long that is only there to be safe. An iteration the clock interrupts is kept where it had scored a move above
-  the one before it, a position with one legal move is played at once, and `MoveOverhead` says what to hold back
-  for the GUI
-- Pondering: with the `Ponder` option on, the engine names the reply it expects after its move, `bestmove e2e4
-  ponder e7e5`, and a `go ponder` searches the position the GUI sends with no clock running, holds its answer back
-  until the GUI says `ponderhit` or `stop` however soon the search has run out of depth or found a mate, and on
-  `ponderhit` goes on with the very search it has, the time for the move counted from that moment
-- [Syzygy endgame tablebase](https://www.chessprogramming.org/Syzygy_Bases) probing, both during search and to rank
-  and choose the best move at the root
-- Twenty four of the search's constants (the pruning margins and depths, the reduction table, the null move
-  reduction, the history bonuses, the extension depths, the aspiration window and the time management factors)
-  tuned together by [SPSA](https://www.chessprogramming.org/SPSA) in the way the Stockfish project's fishtest does
-  it: 1,500 iterations of 28 games at 8+0.08 between two engines nudged opposite ways. The null move reduction
-  moved furthest, from a ply for every six of depth to one for every three; late moves are reduced about a seventh
-  less, and a move that stands far alone is given its second ply from six plies left rather than eight. Against the
-  hand-set values they scored 129-79-283, 35.5 Elo, give or take 20, over 491 games
-
-Most of these can be switched off individually from the command line (see [`Suite`](#test-suites--tuning) below),
-which is how the engine's own strength gains have been measured.
-
-### Move ordering
-
-- Transposition table move first, and before the rest of the moves are so much as generated: the position vouches
-  for it from the piece and the pin and check masks alone, and the list is built only if a second move is wanted
-- Winning captures ordered by victim then attacker value, gated by SEE, and among captures of one kind of piece by a
-  capture history: which of them have been cutting off, and which were tried and found wanting
-- Two killer moves per ply
-- [History heuristic](https://www.chessprogramming.org/History_Heuristic) and continuation ("counter-move") history
-  for ordering the remaining quiet moves; a cutoff moves a score by a fixed amount a ply, capped, so that a table
-  fills in a few dozen cutoffs, and the quiet moves tried before a capture cut off are held against as those tried
-  before a quiet move are
-- Losing captures last
-- What the search has learned is kept from one move of a game to the next, not only the transposition table but
-  the history tables and the killers as well, and cleared by `ucinewgame`
-
-### Evaluation
-
-- **A learnt evaluation, which is what the engine plays with**: a `(768x4 -> 256)x2 -> 1x8` neural network of the
-  [NNUE](https://www.chessprogramming.org/NNUE) kind, in whole numbers throughout, whose running sums the board keeps
-  up to date as pieces come and go. It is carried in the jar and needs no file; the `EvalFile` option names another
-  one to play with instead. It is 256 wide with four king buckets and eight output buckets, and was trained on 850.2
-  million positions of Holt's own play in nine generations, the first played by the written evaluation and each
-  later one by the network taught from everything before it. Generation after generation added strength until the
-  shape was full: at 128 wide the fifth
-  generation's network played 35 Elo above the one taught from the first 230.4 million positions, and at 64 wide
-  that pile played 41 above the same shape taught from the first 110.4 million, which played 24 above 97.9 million,
-  which played 136 above the first 37.9 million, which in turn beat the written evaluation below by 121 Elo; the
-  sixth generation, a third more positions at 128 wide, was worth 4 Elo over 2,000 games, which no match can see,
-  the seventh, a quarter more at 256 wide and the first played with drawn moves, 8 over 1,000, and the eighth, a
-  fifth more, 10 over 1,000. What paid next was the shape: on the nine generations' 850.2 million positions the
-  network with king buckets and output buckets beat a plain 256-wide one taught from the same positions by 31 Elo
-  over 664 games, at a seventh fewer nodes a second, and the eighth generation's plain network, which it replaced in
-  the jar, by 38 over 541.
-  Both halves of the data matter: at the same number of positions, games the network played teach a network 32 Elo
-  more than games the written evaluation played, and keeping the older and weaker positions rather than starting
-  afresh is worth another 45
-- That shape, `(768x4 -> n)x2 -> 1x8`, is the second of two the engine reads: the 768 switches come in four sets
-  chosen by where each side's own king stands, a side whose king is on the e to h files sees the board in a mirror
-  so that both halves teach the same weights, and the last step has eight sets of weights chosen by how many pieces
-  are left. A king move into another region marks that side's sums to be built again from the board before they are
-  next read, which makes a move taken back free. They are built again from a cache rather than from nothing: each
-  side keeps the sums it last had for each region and the pieces it had them for, and only the pieces that have come
-  and gone since are added and taken away, which gives the same sums to the last bit. It saves about four percent of
-  the time in endgames, where kings move, and nothing measurable in the middlegame, and against the engine without it
-  it scored 170-118-409, 26 Elo, give or take 16.5, over 697 games, more than so small a saving can account for. The
-  king buckets may also be eight, each of the four cut in two (the
-  back rank from the second, the third from the fourth, the fifth and sixth from the seventh and eighth), which the
-  trainer teaches with `kings=8`; the shipped network has four. A file of the first shape, `(768 -> n)x2 -> 1`, is
-  still read and summed exactly as before, to the node; the second announces itself with an eight-short header
-- How wide to make it is a question about the data and not about the shape, and the answer has changed twice as the
-  pile grew. On the first generation's 37.9 million positions a 128-wide network fit them by a fraction more and
-  cost more to ask at every node; it lost by 40 Elo over 663 games, and still by 16 over 800 once the Vector API had
-  paid most of that cost back. On 230.4 million it won by 66 Elo over 334 games, and on 477.5 million a 256-wide
-  network wins by 37 over 602 at a fifth fewer nodes a second: each width stops being able to use what it is given,
-  which is what more positions paying less and less has meant both times. The held back error favoured the wider
-  network on every pile, including the one where 128 wide lost, so it is the games that decide this and not the fit
-- The evaluation written by hand that the network replaced, material and piece squares from
-  [PeSTO](https://www.chessprogramming.org/PeSTO) with pawn structure, king safety, mobility and threats added and
-  their weights fitted by a [Texel-style tuner](https://www.chessprogramming.org/Texel%27s_Tuning_Method), was
-  taken out in October 2026 with the tuner, a month after the network had taken its place
-
-### Board representation
-
-- [Bitboards](https://www.chessprogramming.org/Bitboards) with [magic bitboard](https://www.chessprogramming.org/Magic_Bitboards)
-  move generation for sliding pieces, with magic numbers found at startup
-- A fully legal move generator built directly from pin and check masks, rather than generating pseudo-legal moves
-  and filtering them
-- Incrementally updated [Zobrist hashing](https://www.chessprogramming.org/Zobrist_Hashing), compatible with the
-  [Polyglot](http://hgm.nubati.net/book_format.html) key format
-- Incrementally updated keys for the pawns and for each side's other pieces, which the correction history files its
-  corrections by
-
-### UCI protocol and tooling
-
-- `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`, `OwnBook`, `BookFile`, `UCI_Chess960`,
-  `RandomizeRootMoves`, `RootMoveDelta`, `RandomizeUntilMove`, `MoveOverhead`, `Ponder` and `MultiPV` UCI options;
-  `MultiPV` asks for that many lines, each reported as `info ... multipv N` with its own score and line: the best
-  move is searched for as ever, then the best of the moves left, and so on down, each line inside a window around
-  what it scored the iteration before, put in the order of their scores once all are in so that line one is the best,
-  with every thread of a group searching them and the first thread's answer
-  the one reported. Left at one the search and its reports are what they were, to the node. A search for several
-  lines plays the first line's move, draws nothing among the near best, and does not stop at a mate on the first
-  line, since the others are what was asked for;
-  `EvalFile` names a network to play with in place of the one carried in the jar, and `RandomizeRootMoves`, on by
-  default, plays a move within `RootMoveDelta` centipawns of the best rather than always the best until the game has
-  passed move `RandomizeUntilMove`, which a match or a test suite wanting the search's own answer every time turns
-  off
-- [Chess960](https://en.wikipedia.org/wiki/Chess960): the king and the rooks may start anywhere on the back rank, and
-  castling still puts the king on g or c with the rook beside it, wherever the two of them came from, a king that is
-  already on its square staying put while the rook goes round it. The castling field of a FEN is read as chess
-  writes it, as X-FEN, where `K` means the outermost rook on that side of the king, and as Shredder-FEN, where a
-  file letter names the rook, and written back as `KQkq` where the rook is in its corner and as file letters where
-  it is not, so that a position reads back as itself. Castling is read by either of its names, the king's two
-  squares or the king onto its own rook, and written as the latter when `UCI_Chess960` is on, which is the one name
-  that is never also a plain step of the king
-- [Chess324](https://www.chessprogramming.org/Chess324), Larry Kaufman's variant, in which the kings, rooks and
-  pawns stand where chess puts them and each side's queen, bishops and knights are shuffled on the five squares
-  between, the bishops on different colours and the two sides shuffled without regard to each other: eighteen back
-  ranks a side, 324 positions, chess in every rule. `position chess324 N` sets number N up, and `position chess960
-  N` its Chess960 counterpart, both Holt's own words beside the protocol's; Chess960 is numbered as Reinhard
-  Scharnagl numbered it, 518 being the ordinary game, and Chess324, which has no published numbering, as
-  [`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt) says, white's back rank times eighteen plus black's,
-  247 being the ordinary game
-- An opening book in the [Polyglot](http://hgm.nubati.net/book_format.html) format, which `BookFile` names and
-  `OwnBook` turns on, both needed and off by default since a GUI or a rating list running its own openings wants the
-  engine's book quiet. The records for a position are found by halving the file's list of keys, and where it knows
-  several moves one is drawn among them by their weights, for either colour. Without a book, and with
-  `RandomizeRootMoves` off, the search is settled and Holt plays the same game every time against the same opponent;
-  with a book it varies from the first move, and the move costs nothing of the clock because nobody had to search
-  for it
-- A one second warm-up on the first `isready`, so that a virtual machine that has only just started does not play
-  its first moves at a fraction of its speed with the clock running
-- `perft` and full-position perft for move generator verification, in Chess960 too
-- FEN and [EPD](https://www.chessprogramming.org/Extended_Position_Description) reading and writing, and a SAN
-  parser for interpreting EPD best/avoid-move fields
-
-### Test suites & tuning
-
-- A command-line test-suite runner (`Suite`) that plays a fixed node budget per position and scores results against
-  three published EPD suites bundled in `src/test/resources`: the
-  [Eigenmann Rapid Engine Test (ERET)](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test), the
-  [Strategic Test Suite (STS)](https://github.com/fsmosca/STS-Rating) by Dann Corbit and Swaminathan Natarajan, and
-  Dann Corbit's Silent But Deadly (SBD) suite
-- The same runner exposes flags to disable individual search and evaluation features (`nolmp`, `nofp`, `nosee`,
-  `noimp`, `noimpred`, `noiir`, `notwofold`, `nocorr`, `noqtt`, `nocont`, `nolinhist`, `nocapthist`, `nocutmalus`,
-  `nokindred`, `nocapred`, `nokillred`, `nodeeper`, `noeffort`, `noscorestab`, `nopartial`, `noonemove`, `notteval`,
-  `nottscore`, `nonpcorr`, `nocontcorr`, `nostaged`, `nodoubleext`, `nonegext`, `nosingular`,
-  `nomulticut`, `probcut`, `nopruning`, `nofinny`, `wide`, `nearbest`, and more; `RunSuite help`
-  lists every one with what it does, and a word it does not know stops the run rather than being passed over),
-  used to measure what each one is worth
-- A self-play data generator (`RunDataGen`) that plays the engine against itself at a few thousand nodes a move from
-  random openings, out of the ordinary starting position or, with `start=chess324` or `start=chess960`, out of a
-  starting position of the variant drawn for each game, drawing among the moves the search found nearly as good as
-  the best so that games from like openings part company, and writes every quiet position with the search's score
-  and the game's result, in the text form the [bullet](https://github.com/jw1912/bullet) trainer's tools read
-- A trainer (`RunTrainer`) that teaches a network from those positions on the processor, several threads to a batch
-  and the rows added a vector at a time: squared error against a blend of score and result, Adam with a cosine
-  step, a fiftieth of the positions held back to show overfitting, and the network written after every pass, in
-  bullet's format for the first shape and in Holt's second format with `kings=4 outputs=8`, which teaches each point
-  of view from its own king and a set of output weights for each band of piece counts. The positions are not read into
-  memory but mapped into it: each file of them gets a file of 28-byte records beside it, written the first time it
-  is read and added to when it has grown, so the pile is bounded by neither the heap nor what one array holds, and
-  is read once rather than at every run. A pile larger than memory is gone through with `window=N`: the positions
-  are cut into blocks of a million and N of them are open at a time, each position being the next of a block chosen
-  at random among them and a block that is used up replaced by the next, so that a batch still mixes positions from
-  many places while the reading stays within a couple of gigabytes. For the blocks to be samples of the whole pile and
-  not slices of one generation the pile is shuffled once on the disk first, by `RunShuffle`: a two-pass shuffle that
-  scatters the positions over some dozens of files at random and shuffles each in memory, without a random read, and
-  keeps the held back fiftieth where it is. On one pile a network taught from the shuffled records ended its ten
-  passes at a held back error of 0.024429 against 0.024422 for a shuffle of everything, and was level with it at every
-  pass between, where the blocks of the pile as it lay stayed 0.0007 behind for five passes
-- [`tools/nnue`](tools/nnue), a labeller: a single Java file that reads the network embedded in a Stockfish 17.1
-  executable and writes Stockfish's expected score onto every record of an EPD file. It served the evaluation tuner,
-  which is gone, and is not part of the build
+It has no GUI of its own: point a UCI chess GUI (e.g. [Arena](http://www.playwitharena.de/),
+[CuteChess](https://cutechess.com/), [Banksia](https://banksiagui.com/)) at the built jar, or run it from a terminal
+and talk UCI to it by hand.
 
 ## Building and running
 
-Holt is built with Maven and requires JDK 26, also for Maven itself: `.mvn/jvm.config` gives Maven's JVM an option
-(`--sun-misc-unsafe-memory-access=allow`) that older JDKs do not know. It lets the Kotlin compiler, which runs inside
-Maven, use `sun.misc.Unsafe` without JDK 26 warning about it on every build. The build is otherwise free of Maven and
-compiler warnings, and should be kept so; the one line left is the test JVM saying it uses the incubator module (see
-below), which the JDK has no way to turn off.
+Holt is built with Maven and needs JDK 26, for Maven itself too: `.mvn/jvm.config` gives Maven's JVM an option
+(`--sun-misc-unsafe-memory-access=allow`) that older JDKs do not know, so that the Kotlin compiler can use
+`sun.misc.Unsafe` without a warning on every build.
 
 ```bash
 mvn package
 ```
 
-This produces a shaded jar under `target/` containing the engine, its Kotlin runtime and the network it plays
-with, which any UCI GUI can run directly, or which can be driven by hand over stdin/stdout:
+This builds a shaded jar under `target/` holding the engine, the Kotlin runtime and the network it plays with:
 
 ```bash
 java --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
 ```
 
-**The `--add-modules jdk.incubator.vector` is required, not optional.** The network adds its rows up and weighs its
-sums with the [Vector API](https://openjdk.org/jeps/508), which is still an incubator module, and a virtual machine
-leaves such a module alone unless it is asked for it. A jar cannot ask on its own behalf, so the flag belongs on
-every command that runs Holt, including the entry in a GUI's engine list and the `RunSuite`, `RunDataGen` and
-`RunTrainer` tools. Started without it, Holt says so and stops rather than failing later with the clock running.
+**`--add-modules jdk.incubator.vector` is required.** The network is computed with the
+[Vector API](https://openjdk.org/jeps/529), which is still an incubator module, and a jar cannot ask for one on its
+own behalf. The flag belongs on every command that runs Holt, including the engine entry in a GUI and the tools
+below. Started without it, Holt says so and stops rather than failing later with the clock running.
 
-The code is in six packages under `no.bjerkholt.frode.holt`, each using only the ones listed before it: `core`, the
-board, the moves and the rules with FEN, EPD and SAN, and the piece attacks in `core.piece`; `eval`, the network and
-its accumulators; `syzygy`, the tablebase reader; `search`; `uci`, the protocol and the opening book; and `tools`, the
-suite runner, the data generator, the shuffler and the trainer. The one exception is that a board keeps the network's
-accumulators up to date as moves are made and unmade, so `core` and `eval` know each other there. The root package
-holds only the five launchers, `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle` and `RunTrainer`, whose names are the
-classes the jar and the tools are started by.
+## Features
+
+### Search
+
+- Negamax alpha-beta with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search),
+  iterative deepening and [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows)
+- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) that reads and writes the transposition
+  table as the main search does
+- A shared, lockless [transposition table](https://www.chessprogramming.org/Transposition_Table) with clustered slots
+  and depth/age replacement that protects principal-variation entries; entries also keep the static evaluation, and
+  the stored score stands in for it where the bound allows
+- [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
+- Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
+  [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),
+  [futility](https://www.chessprogramming.org/Futility_Pruning),
+  [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
+  [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
+  aware of whether the side to move is "improving"; [ProbCut](https://www.chessprogramming.org/ProbCut) is implemented
+  but off by default
+- [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions) in fractions of a ply, adjusted by
+  history, improving, node type, captures and killers, with a deeper re-search for a reduced move that beats alpha
+  clearly
+- [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions) where the table has
+  no move
+- Check extensions and singular extensions with double extensions, negative extensions and multi-cut
+- [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
+  each side's other pieces, and by the move just played
+- A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
+  twice
+- [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
+- [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
+  scaled by how stable the best move and score are and by the share of the work spent on the best move; an
+  interrupted iteration is kept when it found a better move, and a single legal move is played at once
+- Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
+  +35.5 ± 20 Elo over 491 games against the hand-set values
+
+### Move ordering
+
+- The transposition table move first, tried before any other moves are generated
+- Captures by victim and attacker, with a capture history, and SEE to send the losing ones last
+- Two killer moves per ply
+- [History](https://www.chessprogramming.org/History_Heuristic) and continuation history for the quiet moves
+- History tables and killers are kept between the moves of a game, and cleared by `ucinewgame`
+
+### Evaluation
+
+- A `(768x4 -> 256)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
+  buckets with horizontal mirroring, and eight output buckets chosen by the number of pieces left. It is embedded in
+  the jar; the `EvalFile` option loads another
+- The accumulators are updated incrementally as moves are made, and a king moving to another bucket is refreshed from
+  a cache of the last sums for that bucket ("Finny tables")
+- The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
+- The network was trained by Holt's own trainer on 850.2 million positions from nine generations of self-play, each
+  generation played by the network trained on everything before it. The hand-written evaluation it replaced (PeSTO
+  tables with Texel-tuned terms) was removed in October 2026
+
+### Variants
+
+- Chess960: castling is held as the king's square and the rook's, and FENs are read in X-FEN and Shredder-FEN and
+  written back as `KQkq` where the rooks stand in their corners. With `UCI_Chess960` on, castling is written as the
+  king taking its own rook
+- Chess324, Larry Kaufman's variant: kings, rooks and pawns stand as in chess, while each side's queen, bishops and
+  knights are shuffled independently, giving 324 starting positions
+- `position chess960 N` and `position chess324 N` set up numbered starting positions (Holt's own extension of the
+  protocol). Chess960 uses Scharnagl's numbering, 518 being the ordinary game; Chess324 has no published numbering,
+  so Holt numbers it as white's back rank times eighteen plus black's, 247 being the ordinary game (see
+  [`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt))
+
+### Board representation
+
+- [Bitboards](https://www.chessprogramming.org/Bitboards) with
+  [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces, the magics found at startup
+- A fully legal move generator built from pin and check masks
+- Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the
+  [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns and each side's other pieces for the
+  correction history
+- FEN, [EPD](https://www.chessprogramming.org/Extended_Position_Description) and SAN reading and writing; the move
+  generator is checked by perft tests, in Chess960 too
+
+## UCI options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `Hash` | 16 | Transposition table size in MB |
+| `Threads` | 1 | Search threads |
+| `Clear Hash` | | Empties the transposition table |
+| `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |
+| `EvalFile` | | A network to use instead of the embedded one |
+| `OwnBook` | false | Play from the opening book named by `BookFile` |
+| `BookFile` | | A [Polyglot](http://hgm.nubati.net/book_format.html) opening book, moves drawn by weight |
+| `UCI_Chess960` | false | Chess960 castling notation |
+| `RandomizeRootMoves` | true | Play a move near the best rather than always the best, early in the game |
+| `RootMoveDelta` | 10 | How many centipawns below the best such a move may be |
+| `RandomizeUntilMove` | 8 | The last move of the game that may be randomized |
+| `MoveOverhead` | 30 | Milliseconds held back for the GUI on every move |
+| `Ponder` | false | Name an expected reply with `bestmove`, and accept `go ponder` and `ponderhit` |
+| `MultiPV` | 1 | Number of lines to search and report |
+
+Root move randomization keeps games from repeating without costing strength: limited to the first eight moves it
+played level with the search's own choice over 1,000 games (245-216-539), and a move the search could not vouch for
+is never chosen. Turn it off for matches or test suites that need the same answer every time.
+
+With `MultiPV` above one, each line is reported as `info ... multipv N`, and the first line's move is played. At one,
+the search is exactly as without the option.
+
+The first `isready` runs a one-second warm-up, so that a JVM that has just started does not play its first moves at a
+fraction of its speed.
+
+## Tools
+
+The jar holds four command-line tools beside the engine, each started by its class name, for example
+`java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.jar RunSuite`.
+
+- **`RunSuite <epd> [nodes] [hash] [threads] [words...]`** runs a test suite at a fixed node budget per position.
+  Three suites are bundled in `src/test/resources`: the
+  [Eigenmann Rapid Engine Test](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test) (the default), the
+  [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
+  `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
+  `nosee`, `nocorr`, `nosingular`, `nopruning`, ...) that gives back the search as it was before that technique, and
+  a few that turn optional ones on (`probcut`, `wide`, `nearbest`). `RunSuite help` lists them all; an unknown word
+  stops the run.
+- **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
+  the engine against itself and writes quiet positions as `FEN | score | result`, the text format
+  [bullet](https://github.com/jw1912/bullet)'s tools read. Moves are drawn among those within `vary` centipawns of the
+  best (30 by default) so that games diverge.
+- **`RunShuffle <positions[,more]> <output.records> [seed] [keep=N]`** shuffles a pile of positions on disk without
+  random reads, keeping the held-back validation positions at the end.
+- **`RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]
+  [window=N]`** trains a network on the CPU: squared error against a blend of score and result, AdamW with a cosine
+  step, and a fiftieth of the positions held back. The positions are memory-mapped as 28-byte records, and
+  `window=N` streams a pile larger than memory through a sliding window of million-position blocks (shuffle it with
+  `RunShuffle` first). `kings=4 outputs=8` trains the bucketed shape; without them it trains the plain one.
+
+[`tools/nnue`](tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
+records for the tuner of the old hand-written evaluation.
+
+## Code layout
+
+The code is in six packages under `no.bjerkholt.frode.holt`, each using only those before it:
+
+| Package | Contents |
+| --- | --- |
+| `core` | Board, moves and rules, FEN, EPD and SAN; piece attacks in `core.piece` |
+| `eval` | The network and its accumulators |
+| `syzygy` | The tablebase reader |
+| `search` | The search, its tables and the clock |
+| `uci` | The protocol and the opening book |
+| `tools` | Suite runner, data generator, shuffler and trainer |
+
+The one exception is that a board keeps the network's accumulators up to date, so `core` and `eval` know each other
+there. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle` and `RunTrainer`.
 
 ## How Holt is developed
 
 Much of Holt's code, tests, tools and documentation has been written with [Claude Code](https://claude.com/claude-code),
-Anthropic's AI coding assistant, working under the author's direction. The author decides what is tried, what is kept
-and what is published. Every change has to pass the test suite before it is committed, and every change meant to make
-the engine stronger is first played against the engine without it, in matches on the author's machine. Commits the
-assistant wrote carry a `Co-Authored-By` line naming the model.
+Anthropic's AI coding assistant, under the author's direction. The author decides what is tried, what is kept and
+what is published. Every change passes the test suite before it is committed, and every change meant to make the
+engine stronger is first played against the engine without it. Commits the assistant wrote carry a `Co-Authored-By`
+line naming the model.
 
-That way of working comes with some cautions, stated plainly:
+Some cautions, stated plainly:
 
-- Code written with an AI assistant can be wrong in ways that look right. The tests and the matches catch much of
-  that, not all of it. Read the code as you would any other contributor's, and report what you find.
-- Where code, data or a file format was taken from elsewhere, or an idea followed, it is credited below with the
-  source's licence, and the assistant works to that rule. A model trained on public code may still write something
-  that resembles code it has seen. If a passage in Holt looks like yours, please open an issue, and it will be
-  credited or rewritten.
-- The strength figures in this README come from matches on one desktop machine at short time controls, reported
-  whether they favoured a change or not. They are measurements, not guarantees: other hardware and other time
-  controls will give other numbers.
+- Code written with an AI assistant can be wrong in ways that look right. The tests and matches catch much of that,
+  not all of it. Read the code as you would any other contributor's, and report what you find.
+- Code, data, file formats and ideas taken from elsewhere are credited below with the source's licence. A model
+  trained on public code may still write something that resembles code it has seen. If a passage in Holt looks like
+  yours, please open an issue, and it will be credited or rewritten.
+- The Elo figures in this README come from matches on one desktop machine at short time controls, reported whether
+  they favoured a change or not. Other hardware and time controls will give other numbers.
 - As the licence says, Holt comes with no warranty of any kind, whoever or whatever wrote a given line.
 
 ## License
 
 Holt is free software, licensed under the [GNU General Public License v3.0](LICENSE) or (at your option) any later
-version. See the [`LICENSE`](LICENSE) file for the full text.
+version. See [`LICENSE`](LICENSE) for the full text.
 
 ## Credits
 
-Holt's own search, evaluation, and board representation code is original, but it builds on published chess
-programming techniques and a few pieces of data and code from elsewhere in the chess programming community. In the
-spirit of the GPL's requirement to credit and preserve notices on work you build on, and simply because it is owed.
-Where code or a file format was taken from a source rather than a technique, the source's licence is named; Holt is
-itself under the GPL-3.0 or later, which each of them allows:
+Holt's code is its own, but it builds on published chess programming techniques and a few pieces of data and code
+from elsewhere. Where code, data or a file format was taken, the source's licence is named; each of them allows
+Holt's GPL-3.0-or-later.
 
-- **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** (GPL-3.0) — `Move`'s compact 16-bit
-  encoding is based on [Stockfish's](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h)
-  ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Move.kt)). The "improving" heuristic used to scale reverse
-  futility pruning, late move pruning and late move reductions, and probing endgame tablebases no deeper than the
-  root, and where the line is drawn for calling a repetition a draw the first time, follow the approach used in
-  Stockfish (and, for the improving-side reduction, [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0, too)
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)). The quiet moves tried
-  before a capture cut a node off being held against them, as those tried before a quiet move are, is Stockfish's
-  practice too, and searching a reduced move that beat alpha by a clear margin a ply deeper than asked, with the
-  margin it has to beat alpha by, follows Stockfish's search, as do keeping the static evaluation in the
-  transposition table, letting the table's score stand in for it where its bound allows, searching the table's move
-  shallower where it turns out not to stand alone, and giving a lone move its second ply at most once along a line
+- **[The Stockfish team](https://github.com/official-stockfish/Stockfish)** (GPL-3.0) — the compact 16-bit move
+  encoding ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Move.kt)). The "improving" heuristic (also in
+  [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0), probing tablebases no deeper than the root, where
+  repetitions are called draws, holding quiet moves against a capture's cutoff, the deeper re-search and its margin,
+  the static evaluation in the transposition table and its score standing in for it, negative extensions, and one
+  double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
-  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)). Building a king's new
-  sums from a cache of the last ones for each region, rather than from nothing, follows the refresh table Stockfish's
-  authors call Finny tables ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)). The search's constants
-  were tuned by SPSA as the project's [fishtest](https://github.com/official-stockfish/fishtest) runs it, with its
-  schedule for the steps and the gains; the driver is Holt's own, kept outside the repository, and no code was taken.
-- **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — how far a cutoff moves a history score,
-  a fixed amount for every ply of depth up to a cap rather than the square of the depth; the capture history, indexed
-  by the piece capturing, the square and the kind of piece taken; reducing a late move a ply more at a node expected
-  to be cut off and a ply less on the principal variation; reducing late captures as well as late quiet moves;
-  scaling a move's time by how steady the score has been from one iteration to the next, with his factors, and by
-  the share of the last iteration's work that went into the best move; and the correction tables filed by what each
-  side has besides its pawns and by the move just played; and the second ply for a move that stands far alone, all
-  follow Calvin, whose search and time management were read for the comparison, and Stockfish's before it for the
-  share; and the network's second shape, the king buckets with the mirror and the output buckets by material, is
-  Calvin's too, in the line of Stockfish's king-relative inputs; no code was taken
-  ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/HistoryHeuristic.kt),
+  [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
+  "Finny table" accumulator refresh ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
+  The SPSA tuning follows [fishtest](https://github.com/official-stockfish/fishtest)'s schedule; the driver is Holt's
+  own and no code was taken.
+- **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — from Calvin: linear history bonuses with a
+  cap, the capture history and its indexing, node-type and capture reductions, time scaling by score stability (with
+  his factors) and by best-move effort, the non-pawn and continuation correction tables, the double extension,
+  and the king-bucketed, mirrored, output-bucketed network shape (in the line of Stockfish's king-relative inputs).
+  No code was taken ([`HistoryHeuristic.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/HistoryHeuristic.kt),
   [`CaptureHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/CaptureHistory.kt),
   [`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
-- **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's shape, its arithmetic in whole
-  numbers, the file it is kept in and the way it is taught (squared error through a sigmoid against score and result
-  blended, AdamW with its weights kept within what sixteen bits can hold) are those of his bullet trainer, so that a
-  network trained with bullet can be read as it is
+- **[Jamie Whiting](https://github.com/jw1912/bullet)** (MIT) — the network's plain shape, its integer arithmetic, its
+  file layout and the training method (squared error through a sigmoid against blended score and result, AdamW with
+  weights clipped to what sixteen bits hold) are those of the bullet trainer, so a bullet network loads as it is
   ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Network.kt),
   [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/tools/Trainer.kt)).
-- **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence is stated for the list) — the Chess960 perft
-  positions the move generator is checked against are the first eight of the set he made for Ethereal by playing
-  eight moves at random from every starting position, as the
-  [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them, with their counts
-  ([`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/core/Chess960Test.kt)).
+- **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence stated for the list) — the Chess960 perft
+  positions in [`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/core/Chess960Test.kt) are the first eight
+  of his set, as the [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them.
 - **[Reinhard Scharnagl](https://www.chessprogramming.org/Reinhard_Scharnagl)** — the numbering of the Chess960
-  starting positions, unpacked bishop by bishop, queen, knights and then rooks and king, is his
-  ([`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt)).
-- **[Larry Kaufman](https://www.chessprogramming.org/Larry_Kaufman)** — Chess324 is his variant, followed as the
-  [Chess Programming Wiki](https://www.chessprogramming.org/Chess324) describes it; the numbering of its positions
-  is Holt's own, since none is published.
-- **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence is stated) — the legal move generator
-  (`LegalMoves.kt`) is mostly based on Gigantua's approach: generating only fully legal moves directly, using pin and
-  check masks, rather than generating pseudo-legal moves and filtering them; no code was taken.
-- **[Ronald de Man](https://github.com/syzygy1/tb)** — endgame tablebase probing follows the Syzygy tablebase file
-  format and probing algorithm he designed, as implemented in Stockfish's `tbprobe.cpp` (GPL-3.0; his own generator is
-  GPL-2.0 and none of it is used): the index in
-  [`SyzygyIndex.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyIndex.kt), the file format in
-  [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/TablebaseFile.kt), the set of tables in
-  [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/Tablebases.kt) and the probing in
+  starting positions ([`FEN.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt)).
+- **[Larry Kaufman](https://www.chessprogramming.org/Larry_Kaufman)** — the Chess324 variant, as the
+  [Chess Programming Wiki](https://www.chessprogramming.org/Chess324) describes it.
+- **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence stated) — the approach of the legal move generator
+  (`LegalMoves.kt`), generating only legal moves from pin and check masks; no code was taken.
+- **[Ronald de Man](https://github.com/syzygy1/tb)** — the Syzygy file format and probing algorithm, as implemented in
+  Stockfish's `tbprobe.cpp` (GPL-3.0; his own generator is GPL-2.0 and none of it is used):
+  [`SyzygyIndex.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyIndex.kt),
+  [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/TablebaseFile.kt),
+  [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/Tablebases.kt) and
   [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyProbe.kt).
-- **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — the search's optional ProbCut pruning is his
-  technique, in the form modern engines use it
+- **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — ProbCut, in the form modern engines use
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 - **[Fabien Letouzey](https://www.chessprogramming.org/Fabien_Letouzey) and the
   [Polyglot](https://www.chessprogramming.org/PolyGlot) project** (Polyglot is GPL; its
-  [book format](http://hgm.nubati.net/book_format.html) is published with the word that it may be freely
-  implemented and that its table of random numbers is not covered by copyright, and only they are used) — Zobrist
-  hashing follows
-  the Polyglot opening book key format, so Holt's position keys are Polyglot-compatible, and the book reader reads
-  Polyglot's own record layout, which is how a book published for any other engine can be played here. The random
-  numbers the keys are built from are the ones Polyglot publishes; no Polyglot code is used
+  [book format](http://hgm.nubati.net/book_format.html) is published as freely implementable, with its random numbers
+  not covered by copyright, and only those are used) — the Zobrist keys use Polyglot's random numbers, and the book
+  reader reads Polyglot's record layout; no Polyglot code is used
   ([`Polyglot.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Polyglot.kt),
   [`Book.kt`](src/main/kotlin/no/bjerkholt/frode/holt/uci/Book.kt)).
-- **[Walter Eigenmann](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test)** (no licence is stated) — the
-  Eigenmann Rapid Engine Test (`eret.epd`) is bundled and used as the default test suite for benchmarking search
-  changes, as he published it in
+- **[Walter Eigenmann](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test)** (no licence stated) — the
+  Eigenmann Rapid Engine Test (`eret.epd`), as published in
   [Glarean Magazin](https://glarean-magazin.ch/2017/03/05/computerschach-testaufgaben-engines-eigenmann-rapid-engine-test-eret/).
 - **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit) and
-  [Swaminathan Natarajan](https://www.chessprogramming.org/Swaminathan_Natarajan)** (no licence is stated) — the
-  [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) (`sts.epd`) is bundled and used to
-  measure positional understanding, in the form published at its
+  [Swaminathan Natarajan](https://www.chessprogramming.org/Swaminathan_Natarajan)** (no licence stated) — the
+  [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) (`sts.epd`), as published at its
   [site](https://sites.google.com/site/strategictestsuite/) and in Ferdinand Mosca's
-  [STS-Rating](https://github.com/fsmosca/STS-Rating) (MIT), whose regression the suite runner's Elo estimate follows.
-- **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit)** (no licence is stated) — the
-  [Silent but Deadly](https://www.chessprogramming.org/Silent_but_Deadly) suite (`sbd.epd`) is bundled and used as a
-  quiet-position test set.
-- **[Stefan Meyer-Kahlen](https://www.shredderchess.com/) and Rudolf Huber** — Holt implements the
-  [Universal Chess Interface](https://www.chessprogramming.org/UCI) protocol they specified for Shredder; a copy of
-  that specification, as
-  [published by Shredder](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html), is kept
-  in [`engine-interface.txt`](engine-interface.txt) for reference (no licence is stated for the text).
-- The wider [Chess Programming Wiki](https://www.chessprogramming.org/) community, whose write-ups of the
-  techniques linked throughout this README document decades of collected engine-building knowledge.
+  [STS-Rating](https://github.com/fsmosca/STS-Rating) (MIT), whose regression the runner's Elo estimate follows.
+- **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit)** (no licence stated) — the
+  [Silent but Deadly](https://www.chessprogramming.org/Silent_but_Deadly) suite (`sbd.epd`).
+- **[Stefan Meyer-Kahlen](https://www.shredderchess.com/) and Rudolf Huber** — the UCI protocol; a copy of the
+  [specification published by Shredder](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html)
+  is kept in [`engine-interface.txt`](engine-interface.txt) (no licence stated for the text).
+- The [Chess Programming Wiki](https://www.chessprogramming.org/) community, whose write-ups of the techniques linked
+  throughout this README hold decades of engine-building knowledge.
 
-If you believe something here is misattributed or missing a credit it deserves, please open an issue.
+If you believe something here is misattributed or missing a credit, please open an issue.
