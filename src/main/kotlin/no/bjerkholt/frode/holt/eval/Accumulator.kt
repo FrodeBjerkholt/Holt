@@ -33,6 +33,14 @@ import no.bjerkholt.frode.holt.core.Square
  * every position set up. Taking a piece away is adding it exactly reversed, in whole numbers, so a move taken back
  * leaves the sums as they were and nothing has to be remembered from before it.
  *
+ * With [stacked] the sums are kept once for every ply instead, and a move is not added in when it is made. The board
+ * says when a move begins, [push], and the pieces it moves are written down beside a new ply; only when an evaluation
+ * asks for the sums are they worked out, from the nearest ply below whose sums are known, each ply's from the one
+ * before it in a single pass that reads the old sums and the rows that change and writes the new sums once. A move
+ * taken back is then [pop], which costs nothing, and a move that is never evaluated below, as most moves a search
+ * makes are not, costs no more than the writing down. Stockfish keeps its sums the same way; the nnue-pytorch
+ * documentation of its network explains why. The sums come out the same to the last bit either way.
+ *
  * A king that crosses into another bucket is the exception: its side's sum has to be built again for the new set of
  * switches, and again when the move is taken back. With [refreshCache] it is not built from nothing. Each point of
  * view keeps, for every set of switches it has used, the sum it last had there and the pieces it had it for, and a
@@ -40,31 +48,106 @@ import no.bjerkholt.frode.holt.core.Square
  * where the board has thirty two. The sums come out the same to the last bit, since they are added up in whole numbers
  * that wrap the same way in any order. Stockfish keeps the same cache, which its authors call Finny tables.
  */
-class Accumulator(val network: Network, val refreshCache: Boolean = true) {
+class Accumulator(val network: Network, val refreshCache: Boolean = true, val stacked: Boolean = true) {
 
-    val white = ShortArray(network.hidden)
-    val black = ShortArray(network.hidden)
+    // The sums by ply, white's and black's. Without the stack only the first is used.
+    private var whites = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.hidden) }
+    private var blacks = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.hidden) }
+
+    // The ply the board is at, counted from the last position set up. Without the stack, always
+    // the first.
+    private var top = 0
+
+    // For each ply and point of view, white first: what it is using of the network, as a packed
+    // ViewKey, and whether its sum is known, waits on the moves written down, or is to be built
+    // again from the board.
+    private var keys = IntArray(if (stacked) PLIES_HELD * 2 else 0)
+    private var states = ByteArray(if (stacked) PLIES_HELD * 2 else 0)
+
+    // The pieces that came and went at each ply, packed by pack(), and how many.
+    private var changes = IntArray(if (stacked) PLIES_HELD * MOST_CHANGES else 0)
+    private var counts = IntArray(if (stacked) PLIES_HELD else 0)
+
+    // Where the rows that a ply adds and takes away begin, gathered before they are summed.
+    private val addedRows = IntArray(MOST_CHANGES)
+    private val removedRows = IntArray(MOST_CHANGES)
+
+    /** White's sums, as the board stands. Read after [freshen]. */
+    val white: ShortArray
+        get() = whites[top]
+
+    /** Black's sums, as the board stands. Read after [freshen]. */
+    val black: ShortArray
+        get() = blacks[top]
 
     // The refresh cache: by point of view, white first, and by key (see Network.key), the sum last
     // built for that set of switches, and the pieces it was built for as a bitboard for each
     // piece. Null until a key is first used.
-    private val keys = if (network.mirrors) network.kingBuckets * 2 else 1
-    private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keys) }
-    private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keys) }
+    private val keyCount = if (network.mirrors) network.kingBuckets * 2 else 1
+    private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keyCount) }
+    private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keyCount) }
 
-    // What each point of view is using of the network, see Network.key, or ViewKey.STALE where
-    // its king has moved somewhere that wants another set of switches and the sum is to be built
-    // again.
+    // Without the stack: what each point of view is using of the network, see Network.key, or
+    // ViewKey.STALE where its king has moved somewhere that wants another set of switches and the
+    // sum is to be built again.
     private var whiteKey = ViewKey.PLAIN
     private var blackKey = ViewKey.PLAIN
 
-    /** Whether either point of view's sum is waiting to be built again. See [freshen]. */
+    /** Whether either point of view's sum is waiting to be worked out or built again. See [freshen]. */
     val stale: Boolean
-        get() = whiteKey.isStale || blackKey.isStale
+        get() =
+            if (stacked) states[top * 2] != KNOWN || states[top * 2 + 1] != KNOWN
+            else whiteKey.isStale || blackKey.isStale
 
     fun add(piece: Piece, square: Square) = update(piece, square, adding = true)
 
     fun remove(piece: Piece, square: Square) = update(piece, square, adding = false)
+
+    /**
+     * Says that a move is about to be made: the pieces it moves are written down for a new ply, whose sums are those
+     * of the ply below with them added and taken away. Without the stack there is nothing to do.
+     */
+    fun push() {
+        if (!stacked) return
+
+        if (top + 1 == counts.size) grow(counts.size * 2)
+
+        val below = top * 2
+        top++
+        val here = top * 2
+
+        keys[here] = keys[below]
+        keys[here + 1] = keys[below + 1]
+        states[here] = WAITING
+        states[here + 1] = WAITING
+        counts[top] = 0
+    }
+
+    /**
+     * Says that the move last made has been taken back, which with the stack is going back to the ply below, whose
+     * sums are as they were. The board does not tell of the pieces it puts back. A move made before the sums were set
+     * up has no ply below to go back to, so the sums are built again from the board when they are next wanted.
+     */
+    fun pop() {
+        if (top > 0) {
+            top--
+        } else {
+            states[0] = REBUILD
+            states[1] = REBUILD
+        }
+    }
+
+    /** Gives every array held by ply room for [plies], keeping what they hold. */
+    private fun grow(plies: Int) {
+        val hidden = network.hidden
+
+        whites = Array(plies) { if (it < whites.size) whites[it] else ShortArray(hidden) }
+        blacks = Array(plies) { if (it < blacks.size) blacks[it] else ShortArray(hidden) }
+        keys = keys.copyOf(plies * 2)
+        states = states.copyOf(plies * 2)
+        changes = changes.copyOf(plies * MOST_CHANGES)
+        counts = counts.copyOf(plies)
+    }
 
     /**
      * Tells both points of view of a piece coming or going. A point of view whose own king has just been put down
@@ -73,6 +156,11 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
      * The other point of view treats the king like any other piece.
      */
     private fun update(piece: Piece, square: Square, adding: Boolean) {
+        if (stacked) {
+            writeDown(piece, square, adding)
+            return
+        }
+
         val weights = network.featureWeights
         val hidden = network.hidden
 
@@ -94,6 +182,40 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
         }
     }
 
+    /**
+     * Writes a piece coming or going down beside the ply the board is at, for [freshen] to sum. A king put down where
+     * its side wants another set of switches marks that side to be built again, as [update] does without the stack.
+     *
+     * A move moves four pieces at most, castling, so more than that at one ply, or any piece at a ply whose sums are
+     * already known, is a position being set up piece by piece, and its sums are built again from the board.
+     */
+    private fun writeDown(piece: Piece, square: Square, adding: Boolean) {
+        val here = top * 2
+
+        if (adding && piece.type == PieceType.KING && network.mirrors) {
+            val side = if (piece.isWhite) 0 else 1
+            val key = Network.key(piece.isWhite, square, network.kingBuckets)
+
+            if (key.packed != keys[here + side]) {
+                keys[here + side] = key.packed
+                states[here + side] = REBUILD
+            }
+        }
+
+        if (states[here] == KNOWN) states[here] = REBUILD
+        if (states[here + 1] == KNOWN) states[here + 1] = REBUILD
+
+        val count = counts[top]
+
+        if (count == MOST_CHANGES) {
+            states[here] = REBUILD
+            states[here + 1] = REBUILD
+        } else {
+            changes[top * MOST_CHANGES + count] = pack(piece, square, adding)
+            counts[top] = count + 1
+        }
+    }
+
     private companion object {
         /**
          * How many of the rows' numbers one vector instruction handles, which is as many as the processor this is
@@ -104,6 +226,28 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
 
         /** Kinds of piece of both colours, as [Piece] numbers them. */
         const val PIECES = 12
+
+        /** Plies held on the stack to begin with; more are made when a game and its search go further. */
+        const val PLIES_HELD = 128
+
+        /** The most pieces one move moves: castling takes up a king and a rook and puts them down again. */
+        const val MOST_CHANGES = 4
+
+        /** A point of view's sum at a ply is known. */
+        const val KNOWN: Byte = 0
+
+        /** A point of view's sum at a ply is the sum at the ply below with the pieces written down there. */
+        const val WAITING: Byte = 1
+
+        /** A point of view's sum at a ply is to be built again from the board. */
+        const val REBUILD: Byte = 2
+
+        /** The bit of a packed change that says the piece came rather than went. */
+        const val ADDING = 1 shl 10
+
+        /** A piece, its square and whether it came or went, in one number: the piece, the square above it, the bit. */
+        fun pack(piece: Piece, square: Square, adding: Boolean): Int =
+            piece.index or (square.index shl 4) or (if (adding) ADDING else 0)
 
         /**
          * Adds the row beginning at [row] of [weights] into [sums], a vector at a time.
@@ -146,28 +290,209 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true) {
                 i++
             }
         }
+
+        /**
+         * Writes into [sums] the sums [from] with the row at [added] added and the row at [removed] taken away, in one
+         * pass: a quiet move. Each vector of sums is read once and written once, where adding and taking away row by
+         * row reads and writes it once for each row. See [addRow].
+         */
+        fun addOneRemoveOne(
+            sums: ShortArray,
+            from: ShortArray,
+            weights: ShortArray,
+            added: Int,
+            removed: Int,
+            hidden: Int,
+        ) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                ShortVector.fromArray(LANES, from, i)
+                    .add(ShortVector.fromArray(LANES, weights, added + i))
+                    .sub(ShortVector.fromArray(LANES, weights, removed + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] = (from[i] + weights[added + i] - weights[removed + i]).toShort()
+                i++
+            }
+        }
+
+        /** As [addOneRemoveOne], with a second row taken away: a capture, or a pawn taken en passant. */
+        fun addOneRemoveTwo(
+            sums: ShortArray,
+            from: ShortArray,
+            weights: ShortArray,
+            added: Int,
+            removed: Int,
+            removedToo: Int,
+            hidden: Int,
+        ) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                ShortVector.fromArray(LANES, from, i)
+                    .add(ShortVector.fromArray(LANES, weights, added + i))
+                    .sub(ShortVector.fromArray(LANES, weights, removed + i))
+                    .sub(ShortVector.fromArray(LANES, weights, removedToo + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] = (from[i] + weights[added + i] - weights[removed + i] - weights[removedToo + i]).toShort()
+                i++
+            }
+        }
+
+        /** As [addOneRemoveTwo], with a second row added: castling. */
+        fun addTwoRemoveTwo(
+            sums: ShortArray,
+            from: ShortArray,
+            weights: ShortArray,
+            added: Int,
+            addedToo: Int,
+            removed: Int,
+            removedToo: Int,
+            hidden: Int,
+        ) {
+            val bound = LANES.loopBound(hidden)
+            var i = 0
+
+            while (i < bound) {
+                ShortVector.fromArray(LANES, from, i)
+                    .add(ShortVector.fromArray(LANES, weights, added + i))
+                    .add(ShortVector.fromArray(LANES, weights, addedToo + i))
+                    .sub(ShortVector.fromArray(LANES, weights, removed + i))
+                    .sub(ShortVector.fromArray(LANES, weights, removedToo + i))
+                    .intoArray(sums, i)
+                i += LANES.length()
+            }
+
+            while (i < hidden) {
+                sums[i] =
+                    (from[i] + weights[added + i] + weights[addedToo + i] -
+                            weights[removed + i] -
+                            weights[removedToo + i])
+                        .toShort()
+                i++
+            }
+        }
     }
 
     /** Builds both sums again from [board], whatever they held. */
     fun refresh(board: Board) {
-        whiteKey = ViewKey.STALE
-        blackKey = ViewKey.STALE
+        if (stacked) {
+            top = 0
+            counts[0] = 0
+            states[0] = REBUILD
+            states[1] = REBUILD
+        } else {
+            whiteKey = ViewKey.STALE
+            blackKey = ViewKey.STALE
+        }
+
         freshen(board)
     }
 
-    /** Builds again from [board] whichever sums are marked stale, before they are read. See [update]. */
+    /**
+     * Brings both sums up to the board, before they are read: builds again from [board] whichever are marked stale,
+     * and with the stack works out the plies that wait on the moves written down. See [update] and [writeDown].
+     */
     fun freshen(board: Board) {
+        if (stacked) {
+            if (states[top * 2] != KNOWN) bringUp(board, side = 0)
+            if (states[top * 2 + 1] != KNOWN) bringUp(board, side = 1)
+            return
+        }
+
         if (whiteKey.isStale) rebuild(board, white = true)
         if (blackKey.isStale) rebuild(board, white = false)
     }
 
+    /**
+     * Works out the sums of one point of view, [side] 0 for white, at the ply the board is at. It looks down the stack
+     * for the nearest ply whose sums are known and sums each ply above it from the one below. Where it meets a ply to
+     * be built again first, it builds the sums again for this ply alone, from the board and the cache, rather than for
+     * that one and every ply between; the plies left between are worked out if the search comes back down to them.
+     */
+    private fun bringUp(board: Board, side: Int) {
+        var known = top
+
+        while (states[known * 2 + side] == WAITING) known--
+
+        if (states[known * 2 + side] == REBUILD) {
+            val sums = if (side == 0) whites[top] else blacks[top]
+            keys[top * 2 + side] = rebuildInto(board, white = side == 0, sums).packed
+            states[top * 2 + side] = KNOWN
+            return
+        }
+
+        for (ply in known + 1..top) {
+            sumPly(ply, side)
+            states[ply * 2 + side] = KNOWN
+        }
+    }
+
+    /** Writes the sums of [side] at [ply]: those at the ply below, with the pieces written down at [ply] added in. */
+    private fun sumPly(ply: Int, side: Int) {
+        val white = side == 0
+        val key = ViewKey(keys[ply * 2 + side])
+        val weights = network.featureWeights
+        val hidden = network.hidden
+        var added = 0
+        var removed = 0
+
+        for (index in ply * MOST_CHANGES ..< ply * MOST_CHANGES + counts[ply]) {
+            val change = changes[index]
+            val row = Network.feature(white, key, Piece(change and 15), Square((change shr 4) and 63)) * hidden
+
+            if (change and ADDING != 0) addedRows[added++] = row else removedRows[removed++] = row
+        }
+
+        val sums = if (white) whites[ply] else blacks[ply]
+        val from = if (white) whites[ply - 1] else blacks[ply - 1]
+
+        when {
+            added == 1 && removed == 1 -> addOneRemoveOne(sums, from, weights, addedRows[0], removedRows[0], hidden)
+            added == 1 && removed == 2 ->
+                addOneRemoveTwo(sums, from, weights, addedRows[0], removedRows[0], removedRows[1], hidden)
+            added == 2 && removed == 2 ->
+                addTwoRemoveTwo(
+                    sums,
+                    from,
+                    weights,
+                    addedRows[0],
+                    addedRows[1],
+                    removedRows[0],
+                    removedRows[1],
+                    hidden,
+                )
+            else -> {
+                from.copyInto(sums)
+                for (k in 0 ..< added) addRow(sums, weights, addedRows[k], hidden)
+                for (k in 0 ..< removed) subtractRow(sums, weights, removedRows[k], hidden)
+            }
+        }
+    }
+
     private fun rebuild(board: Board, white: Boolean) {
-        val sums = if (white) this.white else black
+        val key = rebuildInto(board, white, if (white) this.white else black)
+
+        if (white) whiteKey = key else blackKey = key
+    }
+
+    /** Builds the sums of the point of view [white] again from [board] into [sums], and answers the key it used. */
+    private fun rebuildInto(board: Board, white: Boolean, sums: ShortArray): ViewKey {
         val key = Network.key(white, if (white) board.whiteKingSquare else board.blackKingSquare, network.kingBuckets)
 
         if (refreshCache) refreshFromCache(board, white, key, sums) else buildFromNothing(board, white, key, sums)
 
-        if (white) whiteKey = key else blackKey = key
+        return key
     }
 
     /** Adds every piece on [board] to the biases, as the point of view [white] sees it through [key]. */

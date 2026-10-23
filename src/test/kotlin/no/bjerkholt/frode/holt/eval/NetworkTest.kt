@@ -143,7 +143,10 @@ internal class NetworkTest :
 
         test("the sums kept move by move are the sums worked out from nothing, through moves made and taken back") {
             val network = randomNetwork()
-            val chess = board(kiwipete, network)
+            // Kept move by move, so that the sums are right after every move without being asked
+            // for. The sums kept by ply are tested in AccumulatorTest.
+            val chess = DefaultChess(FEN(kiwipete))
+            Evaluators.of(network, stacked = false).of(chess, chess.whiteSide, chess.blackSide)
             val random = Random(7)
 
             fun check() {
@@ -317,7 +320,8 @@ internal class NetworkShapeTest :
 
         test("an empty board's sums are the biases, and a piece added and taken away leaves them so") {
             val network = randomNetwork(hidden = 16)
-            val accumulator = Accumulator(network)
+            // Kept move by move: kept by ply, pieces are only written down until a move begins.
+            val accumulator = Accumulator(network, stacked = false)
 
             accumulator.refresh(DefaultBoard())
 

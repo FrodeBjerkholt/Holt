@@ -329,6 +329,8 @@ open class DefaultPosition(
     override fun make(move: Move) {
         val moveType = move.type
 
+        board.accumulator?.push()
+
         val historyElement =
             when (moveType) {
                 MoveType.NORMAL -> makeNormal(move)
@@ -381,11 +383,21 @@ open class DefaultPosition(
 
         val move = historyElement.move
 
+        // Sums kept by ply still hold the ones from before the move, so they are not told of the
+        // pieces put back, only that the move is gone. See Accumulator.pop.
+        val stacked = board.accumulator?.takeIf { it.stacked }
+        if (stacked != null) board.accumulator = null
+
         when (move.type) {
             MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
             MoveType.PROMOTION -> unmakePromotion(move, historyElement.capturedPiece)
             MoveType.EN_PASSANT -> unmakeEnPassant(move, historyElement.capturedPiece)
             MoveType.CASTLING -> unmakeCastling(move)
+        }
+
+        if (stacked != null) {
+            stacked.pop()
+            board.accumulator = stacked
         }
 
         calculated = calculations[pliesPlayed]

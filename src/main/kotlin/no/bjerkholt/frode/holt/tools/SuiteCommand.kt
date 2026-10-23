@@ -51,7 +51,8 @@ private class SwitchWord(
  * The switch words, in the order a run tells of the ones it was given, and `RunSuite help` lists them.
  *
  * Four of them bear on the clock alone, and so change nothing in a run to a depth or a node count: `noeffort`,
- * `noscorestab`, `nopartial` and `noonemove`. `nofinny` changes how fast the search goes, never what it finds.
+ * `noscorestab`, `nopartial` and `noonemove`. `nofinny` and `noaccstack` change how fast the search goes, never what
+ * it finds.
  */
 private val SWITCHES =
     listOf(
@@ -91,6 +92,9 @@ private val SWITCHES =
         // Changes how fast a king's new sums are built, never what they come to: see [refreshCache]
         // in runSuite.
         SwitchWord(NO_REFRESH_CACHE, "a king's new bucket summed from nothing") { it },
+        // Likewise changes how fast the sums are kept, never what they come to: see [stacked] in
+        // runSuite.
+        SwitchWord(NO_STACK, "the sums kept move by move, made and taken back") { it },
         SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
         SwitchWord("nocontcorr", "no correction by the move just played") { it.copy(continuationCorrection = false) },
@@ -113,6 +117,9 @@ private val SWITCHES =
 
 /** Builds a king's new bucket from nothing instead of from the cache of the last one. See [Evaluators.of]. */
 private const val NO_REFRESH_CACHE = "nofinny"
+
+/** Keeps the sums as the board changes rather than by ply when they are wanted. See [Evaluators.of]. */
+private const val NO_STACK = "noaccstack"
 
 private const val DELTA = "delta="
 
@@ -233,7 +240,8 @@ private class RunSettings(
             // The refresh cache changes how fast the sums are built again, never what they come to,
             // so
             // turning it off must leave every node count as it was.
-            val (evaluators, judge) = judgeOf(network, refreshCache = !line.has(NO_REFRESH_CACHE))
+            val (evaluators, judge) =
+                judgeOf(network, refreshCache = !line.has(NO_REFRESH_CACHE), stacked = !line.has(NO_STACK))
 
             val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
             val switches = SWITCHES.filter { line.has(it.word) }
@@ -281,11 +289,12 @@ private fun printHeader(settings: RunSettings, suite: Suite) {
 }
 
 /** The evaluators the words ask for, and how the first line of a run names them. */
-private fun judgeOf(network: Network?, refreshCache: Boolean): Pair<Evaluators, String> =
+private fun judgeOf(network: Network?, refreshCache: Boolean, stacked: Boolean): Pair<Evaluators, String> =
     when {
-        network != null -> Evaluators.of(network, refreshCache) to "a ${network.shape} network"
-        !refreshCache ->
-            Evaluators.of(Network.EMBEDDED, refreshCache = false) to "the ${Network.EMBEDDED.shape} network in the jar"
+        network != null -> Evaluators.of(network, refreshCache, stacked) to "a ${network.shape} network"
+        !refreshCache || !stacked ->
+            Evaluators.of(Network.EMBEDDED, refreshCache, stacked) to
+                "the ${Network.EMBEDDED.shape} network in the jar"
         else -> Evaluators.DEFAULT to "the ${Network.EMBEDDED.shape} network in the jar"
     }
 

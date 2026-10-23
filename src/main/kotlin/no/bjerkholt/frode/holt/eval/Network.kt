@@ -536,15 +536,18 @@ class NetworkEvaluator(
 
 /**
  * Evaluators that ask [network]. The two evaluators of a board share one set of running sums, which the board is given
- * to keep up to date. See [Accumulator].
+ * to keep up to date. See [Accumulator], whose [refreshCache] and [stacked] change how fast the sums are kept, never
+ * what they come to.
  */
-fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true): Evaluators =
+fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true, stacked: Boolean = true): Evaluators =
     Evaluators { position, own, _ ->
         val board = position as DefaultPosition
 
         val accumulator =
-            board.accumulator?.takeIf { it.network === network && it.refreshCache == refreshCache }
-                ?: Accumulator(network, refreshCache).also {
+            board.accumulator?.takeIf {
+                it.network === network && it.refreshCache == refreshCache && it.stacked == stacked
+            }
+                ?: Accumulator(network, refreshCache, stacked).also {
                     it.refresh(board)
                     board.accumulator = it
                 }

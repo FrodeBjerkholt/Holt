@@ -79,8 +79,9 @@ below. Started without it, Holt says so and stops rather than failing later with
 - A `(768x4 -> 256)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
   buckets with horizontal mirroring, and eight output buckets chosen by the number of pieces left. It is embedded in
   the jar; the `EvalFile` option loads another
-- The accumulators are updated incrementally as moves are made, and a king moving to another bucket is refreshed from
-  a cache of the last sums for that bucket ("Finny tables")
+- The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
+  is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
+  nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
 - The network was trained by Holt's own trainer on 850.2 million positions from nine generations of self-play, each
   generation played by the network trained on everything before it. The hand-written evaluation it replaced (PeSTO
@@ -149,7 +150,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
   [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
   `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
   `nosee`, `nocorr`, `nosingular`, `nopruning`, ...) that gives back the search as it was before that technique, and
-  a few that turn optional ones on (`probcut`, `wide`, `nearbest`). `RunSuite help` lists them all; an unknown word
+  a few that turn optional ones on (`probcut`, `wide`, `nearbest`). Two change only how fast the network's sums are
+  kept, never a node count: `nofinny` and `noaccstack`. `RunSuite help` lists them all; an unknown word
   stops the run.
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
@@ -220,7 +222,9 @@ Holt's GPL-3.0-or-later.
   double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
-  "Finny table" accumulator refresh ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
+  "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as
+  the [nnue-pytorch documentation](https://official-stockfish.github.io/docs/nnue-pytorch-wiki/docs/nnue.html)
+  describes them ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
   The SPSA tuning follows [fishtest](https://github.com/official-stockfish/fishtest)'s schedule; the driver is Holt's
   own and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — from Calvin: linear history bonuses with a
