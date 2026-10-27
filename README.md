@@ -76,7 +76,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 
 ### Evaluation
 
-- A `(768x4 -> 256)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
+- A `(768x4 -> 512)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
   buckets with horizontal mirroring, and eight output buckets chosen by the number of pieces left. It is embedded in
   the jar; the `EvalFile` option loads another
 - The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
@@ -84,9 +84,10 @@ below. Started without it, Holt says so and stops rather than failing later with
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
 - The network was trained on 1,812.2 million positions from seventeen generations of self-play, each generation
-  played by the network trained on everything before it. The first fifteen were trained by Holt's own trainer,
-  the last two by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as Holt's own trainer teaches the same
-  shape; a network trained both ways from the same pile played level. The hand-written evaluation it replaced (PeSTO
+  played by the network trained on everything before it. The networks through the fifteenth generation were
+  trained by Holt's own trainer, the last two and the 512-wide one in the jar by
+  [bullet](https://github.com/jw1912/bullet) on the GPU, set up as Holt's own trainer teaches the same shape; a network
+  trained both ways from the same pile played level. The hand-written evaluation it replaced (PeSTO
   tables with Texel-tuned terms) was removed in October 2026
 
 ### Variants
