@@ -438,7 +438,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen9-256-k4o8.nn"
+        const val EMBEDDED_NAME = "gen17-256-k4o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.

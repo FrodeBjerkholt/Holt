@@ -83,8 +83,10 @@ below. Started without it, Holt says so and stops rather than failing later with
   is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
-- The network was trained by Holt's own trainer on 850.2 million positions from nine generations of self-play, each
-  generation played by the network trained on everything before it. The hand-written evaluation it replaced (PeSTO
+- The network was trained on 1,812.2 million positions from seventeen generations of self-play, each generation
+  played by the network trained on everything before it. The first fifteen were trained by Holt's own trainer,
+  the last two by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as Holt's own trainer teaches the same
+  shape; a network trained both ways from the same pile played level. The hand-written evaluation it replaced (PeSTO
   tables with Texel-tuned terms) was removed in October 2026
 
 ### Variants
@@ -238,7 +240,8 @@ Holt's GPL-3.0-or-later.
   file layout and the training method (squared error through a sigmoid against blended score and result, AdamW with
   weights clipped to what sixteen bits hold) are those of the bullet trainer, so a bullet network loads as it is
   ([`Network.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Network.kt),
-  [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/tools/Trainer.kt)).
+  [`Trainer.kt`](src/main/kotlin/no/bjerkholt/frode/holt/tools/Trainer.kt)). The network in the jar was itself
+  trained by bullet, run outside the build.
 - **[Andrew Grant](https://github.com/AndyGrant/Ethereal)** (no licence stated for the list) — the Chess960 perft
   positions in [`Chess960Test.kt`](src/test/kotlin/no/bjerkholt/frode/holt/core/Chess960Test.kt) are the first eight
   of his set, as the [Chess Programming Wiki](https://www.chessprogramming.org/Chess960_Perft_Results) lists them.
