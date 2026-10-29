@@ -18,10 +18,6 @@
 */
 package no.bjerkholt.frode.holt.search
 
-import no.bjerkholt.frode.holt.core.Chess
-import no.bjerkholt.frode.holt.eval.Evaluators
-import no.bjerkholt.frode.holt.syzygy.Tablebases
-
 /**
  * The search techniques that can each be turned off, and the numbers some of them run on, held together so that they
  * can be handed round as one thing.
@@ -264,15 +260,4 @@ data class SearchOptions(
     val deeperResearch: Boolean = true,
     /** Turning this off searches a node the table has no move for as deep as any other. See [Search.alphaBeta]. */
     val iterativeReductions: Boolean = true,
-) {
-
-    /** A search of [board] with these options, run as thread number [thread] of [threads] over the shared [table]. */
-    fun searchOn(
-        board: Chess,
-        evaluators: Evaluators,
-        table: TranspositionTable,
-        thread: Int,
-        threads: Int,
-        tablebases: Tablebases?,
-    ): Search = Search(board, evaluators, table, this, thread, threads, tablebases)
-}
+)

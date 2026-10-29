@@ -24,6 +24,7 @@ import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 
 internal class RootEffortTest :
@@ -78,37 +79,56 @@ internal class TimePolicyTest :
         val plain = TimePolicy(scoreStabilityTiming = false, effortTiming = false)
 
         test("a best move that has just changed is given more of the soft limit, and one that has held less") {
-            val changed = plain.allowance(1_000, steady = 0, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
-            val held = plain.allowance(1_000, steady = 4, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+            val changed = plain.allowance(1_000, Steadiness(move = 0), Depth(5), RootEffort.UNKNOWN_SHARE)
+            val held = plain.allowance(1_000, Steadiness(move = 4), Depth(5), RootEffort.UNKNOWN_SHARE)
 
             changed shouldBeGreaterThan 1_000L
             held shouldBeLessThan 1_000L
         }
 
         test("a move that has held longer than the table goes on counts as the longest") {
-            val longest = plain.allowance(1_000, steady = 4, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+            val longest = plain.allowance(1_000, Steadiness(move = 4), Depth(5), RootEffort.UNKNOWN_SHARE)
 
-            plain.allowance(1_000, steady = 40, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE) shouldEqual
-                longest
+            plain.allowance(1_000, Steadiness(move = 40), Depth(5), RootEffort.UNKNOWN_SHARE) shouldEqual longest
         }
 
         test("the score's stability counts only where it is turned on") {
             val timed = TimePolicy(scoreStabilityTiming = true, effortTiming = false)
 
-            val off = plain.allowance(1_000, steady = 2, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
-            val on = timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(5), true, RootEffort.UNKNOWN_SHARE)
+            val off = plain.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
+            val on = timed.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
 
             on shouldBeGreaterThan off
         }
 
-        test("the effort counts only where it is turned on, deep enough, and for a single line") {
+        test("the effort counts only where it is turned on, deep enough, and with the best move's share known") {
             val timed = TimePolicy(scoreStabilityTiming = false, effortTiming = true)
             val share = 900
-            val off = plain.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), true, share)
+            val off = plain.allowance(1_000, Steadiness(move = 2), Depth(10), share)
 
-            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), true, share) shouldBeLessThan off
-            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(3), true, share) shouldEqual off
-            timed.allowance(1_000, steady = 2, scoreSteady = 0, Depth(10), false, share) shouldEqual off
+            timed.allowance(1_000, Steadiness(move = 2), Depth(10), share) shouldBeLessThan off
+            timed.allowance(1_000, Steadiness(move = 2), Depth(3), share) shouldEqual off
+            timed.allowance(1_000, Steadiness(move = 2), Depth(10), RootEffort.UNKNOWN_SHARE) shouldEqual off
+        }
+
+        test(
+            "the steadiness counts the iterations that keep the best move and the score, and starts over at a change"
+        ) {
+            fun result(move: Move, cp: Int) = SearchResult(move, Score(cp), Depth(5), 0)
+            val e4 = Move(Square.e2, Square.e4)
+            val d4 = Move(Square.d2, Square.d4)
+            val steady = Steadiness()
+
+            steady.note(result(e4, 20), result(e4, 10))
+            steady.note(result(e4, 20 + TimePolicy.SCORE_STABILITY_MARGIN), result(e4, 20))
+
+            steady.move shouldEqual 2
+            steady.score shouldEqual 2
+
+            steady.note(result(d4, 100), result(e4, 37))
+
+            steady.move shouldEqual 0
+            steady.score shouldEqual 0
         }
     })
 

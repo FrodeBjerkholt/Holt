@@ -20,7 +20,6 @@
 
 package no.bjerkholt.frode.holt.search
 
-import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.GameState
@@ -139,10 +138,7 @@ internal class RootSearch(
 
         val last = budget.depth.coerceAtMost(MAX_DEPTH)
 
-        // How many iterations in a row have ended on the same best move as the one before them,
-        // and how many on a score within SCORE_STABILITY_MARGIN of the one before.
-        var steady = 0
-        var scoreSteady = 0
+        val steady = Steadiness()
 
         val onlyMove = hasOnlyMoveToPlay(budget.softMillis)
 
@@ -175,9 +171,7 @@ internal class RootSearch(
                 break
             }
 
-            steady = if (result.bestMove == best.bestMove) steady + 1 else 0
-            scoreSteady =
-                if (abs(result.score - best.score) <= TimePolicy.SCORE_STABILITY_MARGIN) scoreSteady + 1 else 0
+            steady.note(result, best)
 
             // An iteration cut short before it scored even one move knows nothing about the
             // position, and the empty window it opened with would read as a mate. It keeps the
@@ -189,7 +183,7 @@ internal class RootSearch(
             // A mate on the first line leaves the other lines unsettled, and they are what was
             // asked for.
             if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
-            if (spent(steady, scoreSteady, depth, best.bestMove)) break
+            if (spent(steady, depth, best.bestMove)) break
         }
 
         return reported(best).copy(nodes = nodes)
@@ -209,18 +203,18 @@ internal class RootSearch(
     internal fun shareOf(move: Move): Int = effort.shareOf(move, nodes)
 
     /**
-     * Whether the search has used what it was meant to, given that its best move has held for [steady] iterations and
-     * its score for [scoreSteady], and what the iteration to [depth] that has just ended spent on [bestMove]. See
-     * [TimePolicy.allowance].
+     * Whether the search has used what it was meant to, given how [steady] its answer has been and what the iteration
+     * to [depth] that has just ended spent on [bestMove]. See [TimePolicy.allowance].
      */
-    private fun spent(steady: Int, scoreSteady: Int, depth: Depth, bestMove: Move): Boolean {
+    private fun spent(steady: Steadiness, depth: Depth, bestMove: Move): Boolean {
         val softMillis = clock.softMillis
         if (softMillis == Long.MAX_VALUE) return false
 
-        val share = shareOf(bestMove)
-        val allowance = policy.allowance(softMillis, steady, scoreSteady, depth, multiPv == 1, share)
+        // The shares are of every line's nodes together, so where more than one line was asked for
+        // the best move's is not known.
+        val share = if (multiPv == 1) shareOf(bestMove) else RootEffort.UNKNOWN_SHARE
 
-        return clock.millisSoFar() >= allowance
+        return clock.millisSoFar() >= policy.allowance(softMillis, steady, depth, share)
     }
 
     private fun terminalOrEvaluated(): Score {

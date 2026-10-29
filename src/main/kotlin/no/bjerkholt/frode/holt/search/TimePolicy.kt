@@ -18,8 +18,28 @@
 */
 package no.bjerkholt.frode.holt.search
 
+import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
+
+/**
+ * How steady the answer of a search has been: how many iterations in a row have ended on the same best move as the one
+ * before them, which is [move], and how many on a score within [TimePolicy.SCORE_STABILITY_MARGIN] of the one before,
+ * which is [score]. Each starts over at a change. See [TimePolicy.allowance].
+ */
+internal class Steadiness(move: Int = 0, score: Int = 0) {
+    var move = move
+        private set
+
+    var score = score
+        private set
+
+    /** Counts the iteration that ended on [result] against [best], the answer the search had before it. */
+    fun note(result: SearchResult, best: SearchResult) {
+        move = if (result.bestMove == best.bestMove) move + 1 else 0
+        score = if (abs(result.score - best.score) <= TimePolicy.SCORE_STABILITY_MARGIN) score + 1 else 0
+    }
+}
 
 /**
  * How much of the time a search was given it spends: when it is allowed to begin another iteration, and whether the
@@ -35,23 +55,16 @@ import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
 internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val effortTiming: Boolean) {
 
     /**
-     * How long, in milliseconds, a search aiming at [softMillis] may go on for, given that its best move has held for
-     * [steady] iterations and its score for [scoreSteady], and that the iteration to [depth] that has just ended spent
-     * [share] parts in [RootEffort.EFFORT_SCALE] of its nodes on the best move. The shares are of the nodes of every
-     * line together, so they say nothing of the best move alone where more than one line was asked for, which is what
-     * [singleLine] says.
+     * How long, in milliseconds, a search aiming at [softMillis] may go on for, given how [steady] its answer has been
+     * and that the iteration to [depth] that has just ended spent [share] parts in [RootEffort.EFFORT_SCALE] of its
+     * nodes on the best move, or [RootEffort.UNKNOWN_SHARE] where that is not known. It is not known where more than
+     * one line was asked for: the shares are of the nodes of every line together, and say nothing of the best move
+     * alone.
      */
-    fun allowance(
-        softMillis: Long,
-        steady: Int,
-        scoreSteady: Int,
-        depth: Depth,
-        singleLine: Boolean,
-        share: Int,
-    ): Long {
-        val stability = STABILITY_PERCENT[steady.coerceAtMost(STABILITY_PERCENT.size - 1)]
-        val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(scoreSteady) else 100
-        val effort = if (effortTiming && singleLine && depth >= EFFORT_MIN_DEPTH) effortPercent(share) else 100
+    fun allowance(softMillis: Long, steady: Steadiness, depth: Depth, share: Int): Long {
+        val stability = STABILITY_PERCENT[steady.move.coerceAtMost(STABILITY_PERCENT.size - 1)]
+        val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(steady.score) else 100
+        val effort = if (effortTiming && depth >= EFFORT_MIN_DEPTH) effortPercent(share) else 100
 
         return softMillis * stability / 100 * scoreStability / 100 * effort / 100
     }

@@ -537,7 +537,5 @@ class SuiteEngine(
 
     /** A search of [position] by this engine, not yet begun. */
     fun searchOf(position: DefaultChess): ParallelSearch =
-        ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
-            options.searchOn(board, evaluators, table, index, threads, tablebases)
-        }
+        ParallelSearch(position, evaluators, table, threads, tablebases, options)
 }

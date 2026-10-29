@@ -454,17 +454,14 @@ class Uci(
      */
     private fun group(): ParallelSearch =
         search?.also { it.follow() }
-            ?: ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
-                    Search(
-                        board,
-                        evaluators,
-                        table,
-                        thread = index,
-                        threads = threads,
-                        tablebases = tablebases,
-                        options = SearchOptions(nearBest = randomizeRootMoves, nearBestDelta = rootMoveDelta),
-                    )
-                }
+            ?: ParallelSearch(
+                    position,
+                    evaluators,
+                    table,
+                    threads,
+                    tablebases,
+                    SearchOptions(nearBest = randomizeRootMoves, nearBestDelta = rootMoveDelta),
+                )
                 .also { search = it }
 
     /** What a search is started with, and what is needed to answer once it is over. See [startSearch]. */

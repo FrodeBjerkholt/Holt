@@ -52,26 +52,13 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
 class ParallelSearch(
     position: DefaultChess,
     evaluators: Evaluators = Evaluators.DEFAULT,
-    /**
-     * The table the threads share, and the one this marks as having begun a new search.
-     *
-     * A caller building its own searches through [newSearch] must give them this same table, since a group sharing
-     * nothing is only several searches run at once.
-     */
+    /** The table the threads share, and the one this marks as having begun a new search. */
     private val table: TranspositionTable = TranspositionTable(),
     threads: Int = 1,
     /** Endgame tables every thread's search probes, or null for none. See [Search]. */
     tablebases: Tablebases? = null,
-    /**
-     * How each thread's search is built, for a caller wanting them set up some way of its own.
-     *
-     * Whatever it builds must be told which thread it is and how many there are, since that is how a search knows to
-     * leave the ageing of the table to this class and how the group comes apart rather than deriving one iteration
-     * together.
-     */
-    newSearch: (board: DefaultChess, thread: Int) -> Search = { board, index ->
-        Search(board, evaluators, table, thread = index, threads = threads, tablebases = tablebases)
-    },
+    /** The search techniques every thread's search runs with. See [SearchOptions]. */
+    options: SearchOptions = SearchOptions(),
 ) {
 
     /**
@@ -84,7 +71,15 @@ class ParallelSearch(
     private val boards: List<DefaultChess> =
         (0 ..< threads.coerceIn(1, MAX_THREADS)).map { index -> if (index == 0) position else position.replica() }
 
-    private val searches: List<Search> = boards.mapIndexed { index, board -> newSearch(board, index) }
+    /**
+     * One search a thread, each told which thread it is and how many there are: that is how a search knows to leave
+     * the ageing of the table to this class, and how the group comes apart rather than deriving one iteration
+     * together.
+     */
+    private val searches: List<Search> =
+        boards.mapIndexed { index, board ->
+            Search(board, evaluators, table, options, thread = index, threads = threads, tablebases = tablebases)
+        }
 
     /**
      * Brings the other threads' boards to the game the first one now holds, for a caller that has moved its board on
