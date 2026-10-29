@@ -26,6 +26,7 @@ import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.syzygy.Tablebases
@@ -185,19 +186,7 @@ fun runSuite(args: Array<String>) {
     printHeader(settings, suite)
 
     // No clock at all, so that a run on one thread gives the same answer back wherever it is run.
-    val result =
-        suite.run(
-            millisPerPosition = Long.MAX_VALUE,
-            depth = settings.depth,
-            nodes = settings.nodes,
-            table = TranspositionTable(settings.hash),
-            evaluators = settings.evaluators,
-            options = settings.options,
-            threads = settings.threads,
-            tablebases = settings.tablebases,
-        ) {
-            println(it)
-        }
+    val result = suite.run(SearchBudget(settings.depth, settings.nodes), settings.engine()) { println(it) }
 
     printSummary(result, settings.tablebases)
 }
@@ -218,6 +207,9 @@ private class RunSettings(
     val judge: String,
     val tablebases: Tablebases?,
 ) {
+    /** The engine the run is made with, its table new. */
+    fun engine(): SuiteEngine = SuiteEngine(TranspositionTable(hash), evaluators, options, threads, tablebases)
+
     companion object {
         fun of(line: CommandLine): RunSettings {
             val positional = line.positional

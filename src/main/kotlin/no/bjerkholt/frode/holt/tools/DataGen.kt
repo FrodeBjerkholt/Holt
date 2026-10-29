@@ -35,6 +35,7 @@ import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
@@ -141,7 +142,7 @@ class DataGen(
                 )
             if (chess.pliesPlayed >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed)
 
-            val found = search.search(Search.MAX_DEPTH, maxNodes = nodes)
+            val found = search.search(SearchBudget(nodes = nodes))
             val move = chosen(found, random)
             val score = found.score.cp * chess.colorToMove.sign
 

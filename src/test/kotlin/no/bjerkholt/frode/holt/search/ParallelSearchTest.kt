@@ -186,10 +186,10 @@ internal class ParallelSearchTest :
 
             val alone =
                 ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 1)
-                    .search(Depth(64), budget)
+                    .search(SearchBudget(Depth(64), nodes = budget))
             val four =
                 ParallelSearch(board(middlegame), table = TranspositionTable(16), threads = 4)
-                    .search(Depth(64), budget)
+                    .search(SearchBudget(Depth(64), nodes = budget))
 
             alone.nodes shouldBeLessThan budget * 2
 

@@ -61,7 +61,7 @@ internal class SearchTest :
     FunSpec({
         fun search(fen: String, depth: Int, nodes: Long = Long.MAX_VALUE): SearchResult {
             val chess = DefaultChess(FEN(fen))
-            return Search(chess).search(Depth(depth), nodes)
+            return Search(chess).search(SearchBudget(Depth(depth), nodes))
         }
 
         // The rook is far enough away that the mating move cannot simply be taken.
@@ -306,7 +306,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess).search(Search.MAX_DEPTH, maxNodes = 2_000_000)
+            Search(chess).search(SearchBudget(nodes = 2_000_000))
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -332,7 +332,7 @@ internal class SearchTest :
             fun run(): SearchResult {
                 val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
-                return Search(chess).search(Search.MAX_DEPTH, maxNodes = 1_000_000)
+                return Search(chess).search(SearchBudget(nodes = 1_000_000))
             }
 
             val first = run()
@@ -352,7 +352,7 @@ internal class SearchTest :
             val key = chess.zobristKey
             val moves = chess.legalMoves.map { it }
 
-            Search(chess, options = SearchOptions(probCut = true)).search(Search.MAX_DEPTH, maxNodes = 2_000_000)
+            Search(chess, options = SearchOptions(probCut = true)).search(SearchBudget(nodes = 2_000_000))
 
             chess.zobristKey shouldEqual key
             chess.legalMoves.map { it } shouldEqual moves
@@ -379,7 +379,7 @@ internal class SearchTest :
                 val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
                 return Search(chess, options = SearchOptions(probCut = probCut, probCutMargin = 30_000))
-                    .search(Search.MAX_DEPTH, maxNodes = 1_000_000)
+                    .search(SearchBudget(nodes = 1_000_000))
             }
 
             run(probCut = true).nodes shouldEqual run(probCut = false).nodes
@@ -855,7 +855,7 @@ internal class SoftLimitTest :
             val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val started = System.nanoTime()
-            val result = Search(chess).search(Search.MAX_DEPTH, maxMillis = 60_000, softMillis = 100)
+            val result = Search(chess).search(SearchBudget(maxMillis = 60_000, softMillis = 100))
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             // Left to its hard limit it would run the whole minute. A tenth of a second stretched
@@ -1274,7 +1274,7 @@ internal class OneMoveShortcutTest :
             val chess = DefaultChess(FEN(oneMove))
 
             return Search(chess, options = SearchOptions(oneMoveShortcut = oneMoveShortcut))
-                .search(Depth(maxDepth), softMillis = 10_000)
+                .search(SearchBudget(Depth(maxDepth), softMillis = 10_000))
         }
 
         test("a position with one legal move is played as soon as it has a score, on a clock") {

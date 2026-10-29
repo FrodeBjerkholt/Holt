@@ -35,6 +35,7 @@ import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
@@ -372,7 +373,7 @@ class Uci(
             val chess = DefaultChess(FEN(fen))
 
             ParallelSearch(chess, evaluators, table = scratch, threads = 1)
-                .search(Search.MAX_DEPTH, maxMillis = warmUpMillis / WARM_UP_POSITIONS.size)
+                .search(SearchBudget(maxMillis = warmUpMillis / WARM_UP_POSITIONS.size))
         }
     }
 
@@ -468,10 +469,8 @@ class Uci(
 
     /** What a search is started with, and what is needed to answer once it is over. See [startSearch]. */
     private class SearchRequest(
-        val limits: Limits,
-        /** What the search may spend at the most, and what it is meant to spend, as the clock stood on `go`. */
-        val millis: Long,
-        val softMillis: Long,
+        /** What the search may spend, as the clock stood on `go`. */
+        val budget: SearchBudget,
         /** When the `go` arrived, by [System.nanoTime]: what the GUI's clock is measured from. */
         val started: Long,
         /** Held until the GUI says what came of the pondering, or null where nothing is pondered. */
@@ -534,14 +533,14 @@ class Uci(
         ponderMillis = allowed
         ponderSoftMillis = soft
 
-        val request =
-            SearchRequest(
-                limits,
-                millis = if (limits.ponder) Long.MAX_VALUE else allowed,
+        val budget =
+            SearchBudget(
+                limits.depth,
+                limits.nodes,
+                maxMillis = if (limits.ponder) Long.MAX_VALUE else allowed,
                 softMillis = if (limits.ponder) Long.MAX_VALUE else soft,
-                started,
-                latch,
             )
+        val request = SearchRequest(budget, started, latch)
         val searching = group()
 
         // Asked for the moves nearly as good as the best only while one of them may be played.
@@ -561,18 +560,10 @@ class Uci(
         // coming, so one is sent whatever happens in here.
         val best =
             try {
-                val late = millisSince(request.started)
+                // Whatever went by between the `go` and here was on the GUI's clock.
+                val budget = request.budget.late(millisSince(request.started))
 
-                chosen(
-                    searching.search(
-                        request.limits.depth,
-                        maxNodes = request.limits.nodes,
-                        maxMillis = less(request.millis, late),
-                        softMillis = less(request.softMillis, late),
-                    ) {
-                        report(it, request.started)
-                    }
-                )
+                chosen(searching.search(budget) { report(it, request.started) })
             } catch (e: Exception) {
                 output("info string search failed: ${e.message ?: e}")
                 Move.NONE
@@ -588,10 +579,6 @@ class Uci(
 
         output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best) + ponderAfter(best)}")
     }
-
-    /** A time [limit] with the milliseconds already [gone] taken off it, where it is a limit at all. */
-    private fun less(limit: Long, gone: Long): Long =
-        if (limit == Long.MAX_VALUE) limit else (limit - gone).coerceAtLeast(1)
 
     /**
      * What the GUI says when the opponent has played the move that was being pondered on: the clock now runs, and the

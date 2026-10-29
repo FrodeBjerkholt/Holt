@@ -323,26 +323,18 @@ class Search(
     fun clearPonderHit() = clock.clearPonderHit()
 
     /**
-     * Searches to [maxDepth], deepening one ply at a time so that each iteration can order its moves by what the last
-     * one learned, and so that there is always a usable move if the search is cut short.
+     * Searches within [budget], deepening one ply at a time so that each iteration can order its moves by what the
+     * last one learned, and so that there is always a usable move if the search is cut short.
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
      * position back at the root.
-     *
-     * [maxMillis] stops the search wherever it has got to, and an iteration it interrupts is thrown away, so it is the
-     * limit to be kept from rather than aimed at. [softMillis] is the one to aim at: past it, no further iteration is
-     * begun. It is stretched where the best move has just changed and shortened where it has held for several
-     * iterations, since a move that keeps changing is a position not yet understood and one that has stood for five
-     * iterations is unlikely to fall in the sixth. And it is stretched or shortened again by how much of the last
-     * iteration's work went into the best move. See [TimePolicy].
      */
-    fun search(
-        maxDepth: Depth,
-        maxNodes: Long = Long.MAX_VALUE,
-        maxMillis: Long = Long.MAX_VALUE,
-        softMillis: Long = Long.MAX_VALUE,
-        onIteration: (SearchResult) -> Unit = {},
-    ): SearchResult = root.search(maxDepth, maxNodes, maxMillis, softMillis, onIteration)
+    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult =
+        root.search(budget, onIteration)
+
+    /** Searches to [depth], however long it takes. See [search]. */
+    fun search(depth: Depth, onIteration: (SearchResult) -> Unit = {}): SearchResult =
+        search(SearchBudget(depth), onIteration)
 
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
     internal fun shareOf(move: Move): Int = root.shareOf(move)

@@ -115,29 +115,17 @@ internal class RootSearch(
     ): Score = search.searchChild(depth, ply, alpha, beta, first, reduction, cutNode)
 
     /**
-     * Searches to [maxDepth], deepening one ply at a time so that each iteration can order its moves by what the last
-     * one learned, and so that there is always a usable move if the search is cut short.
+     * Searches within [budget], deepening one ply at a time so that each iteration can order its moves by what the
+     * last one learned, and so that there is always a usable move if the search is cut short. The two clocks of the
+     * budget are kept by [TimePolicy], which stretches and shortens the mark to aim at; see [SearchBudget].
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
      * position back at the root.
-     *
-     * [maxMillis] stops the search wherever it has got to, and an iteration it interrupts is thrown away, so it is the
-     * limit to be kept from rather than aimed at. [softMillis] is the one to aim at: past it, no further iteration is
-     * begun. It is stretched where the best move has just changed and shortened where it has held for several
-     * iterations, by [TimePolicy], since a move that keeps changing is a position not yet understood and one that has
-     * stood for five iterations is unlikely to fall in the sixth. And it is stretched or shortened again by how much
-     * of the last iteration's work went into the best move. See [TimePolicy.allowance].
      */
-    fun search(
-        maxDepth: Depth,
-        maxNodes: Long = Long.MAX_VALUE,
-        maxMillis: Long = Long.MAX_VALUE,
-        softMillis: Long = Long.MAX_VALUE,
-        onIteration: (SearchResult) -> Unit = {},
-    ): SearchResult {
+    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult {
         nodes = 0
-        nodeLimit = maxNodes
-        clock.start(maxMillis = maxMillis, softMillis = softMillis)
+        nodeLimit = budget.nodes
+        clock.start(maxMillis = budget.maxMillis, softMillis = budget.softMillis)
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement
@@ -149,14 +137,14 @@ internal class RootSearch(
 
         var best = SearchResult(Move.NONE, terminalOrEvaluated(), Depth.ZERO, 0)
 
-        val last = maxDepth.coerceAtMost(MAX_DEPTH)
+        val last = budget.depth.coerceAtMost(MAX_DEPTH)
 
         // How many iterations in a row have ended on the same best move as the one before them,
         // and how many on a score within SCORE_STABILITY_MARGIN of the one before.
         var steady = 0
         var scoreSteady = 0
 
-        val onlyMove = hasOnlyMoveToPlay(softMillis)
+        val onlyMove = hasOnlyMoveToPlay(budget.softMillis)
 
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.

@@ -31,9 +31,8 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.recordLines
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.search.ParallelSearch
-import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
-import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.millisSince
 import no.bjerkholt.frode.holt.syzygy.Tablebases
@@ -128,8 +127,8 @@ data class ThemeResult(val theme: String, val points: Int, val available: Int, v
 data class SuiteResult(
     val entries: List<SuiteEntry>,
     val skipped: Int,
-    val millisPerPosition: Long,
-    val nodesPerPosition: Long = Long.MAX_VALUE,
+    /** What each position was given, on each of the [threads]. */
+    val budget: SearchBudget,
     val threads: Int = 1,
 ) {
 
@@ -231,10 +230,10 @@ data class SuiteResult(
      * threads find depends on the order they reach the table in. It is named here so that a rate nobody can reproduce
      * exactly is not mistaken for one they can.
      */
-    fun budget(): String =
+    fun perPosition(): String =
         listOfNotNull(
-                if (nodesPerPosition < Long.MAX_VALUE) "$nodesPerPosition nodes" else null,
-                if (millisPerPosition < Long.MAX_VALUE) "$millisPerPosition ms" else null,
+                if (budget.nodes < Long.MAX_VALUE) "${budget.nodes} nodes" else null,
+                if (budget.maxMillis < Long.MAX_VALUE) "${budget.maxMillis} ms" else null,
             )
             .joinToString(" and ")
             .ifEmpty { "no limit" }
@@ -254,7 +253,7 @@ data class SuiteResult(
             else "scored $points of $available (${"%.1f".format(Locale.ROOT, score)}%), best move in "
 
         // Written one fixed way rather than the machine's, so two runs can be read side by side.
-        return "${found}$solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${budget()}, " +
+        return "${found}$solved of $total (${"%.1f".format(Locale.ROOT, rate)}%) at ${perPosition()}, " +
             "${"%.1f".format(Locale.ROOT, millis / 1000.0)} s and $nodes nodes in all, answers found at a geometric " +
             "mean of ${"%.0f".format(Locale.ROOT, solutionNodes)} nodes$skippedNote"
     }
@@ -307,23 +306,15 @@ class Suite(val records: List<EPD>) {
      * Searches every record and reports how it went, handing each [SuiteEntry] to [onEntry] as it finishes, since a
      * suite takes long enough that a caller will want to watch.
      *
-     * Each position is given its own search and an emptied table. Sharing either would let one position be answered
-     * partly out of what the one before it left behind, which is not what the record is asking. The search techniques
-     * are [options], which leave the engine's own where nothing is changed.
+     * Each position is given its own search within [budget], by [engine], and the engine's table emptied. Sharing
+     * either would let one position be answered partly out of what the one before it left behind, which is not what
+     * the record is asking.
      */
     fun run(
-        millisPerPosition: Long = DEFAULT_MILLIS,
-        depth: Depth = Search.MAX_DEPTH,
-        nodes: Long = Long.MAX_VALUE,
-        table: TranspositionTable = TranspositionTable(),
-        evaluators: Evaluators = Evaluators.DEFAULT,
-        options: SearchOptions = SearchOptions(),
-        threads: Int = 1,
-        tablebases: Tablebases? = null,
+        budget: SearchBudget = SearchBudget(maxMillis = DEFAULT_MILLIS),
+        engine: SuiteEngine = SuiteEngine(),
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {
-        val searching =
-            PositionSearch(millisPerPosition, depth, nodes, table, evaluators, options, threads, tablebases)
         val entries = mutableListOf<SuiteEntry>()
         var skipped = 0
 
@@ -338,15 +329,15 @@ class Suite(val records: List<EPD>) {
                 continue
             }
 
-            table.clear()
+            engine.table.clear()
 
-            val entry = entryFor(record, position, question, searching)
+            val entry = entryFor(record, position, question, budget, engine)
 
             entries.add(entry)
             onEntry(entry)
         }
 
-        return SuiteResult(entries, skipped, millisPerPosition, nodes, threads)
+        return SuiteResult(entries, skipped, budget, engine.threads)
     }
 
     /** Searches [position] and sets what the search answered against what [record] asked, which is [question]. */
@@ -354,7 +345,8 @@ class Suite(val records: List<EPD>) {
         record: EPD,
         position: DefaultChess,
         question: Question,
-        searching: PositionSearch,
+        budget: SearchBudget,
+        engine: SuiteEngine,
     ): SuiteEntry {
         // When the answer arrived and was never let go of again, in nodes. An iteration playing
         // anything else starts the count over.
@@ -362,7 +354,7 @@ class Suite(val records: List<EPD>) {
 
         val started = System.nanoTime()
         val result =
-            searching.search(position) { iteration ->
+            engine.searchOf(position).search(budget) { iteration ->
                 if (!question.solves(iteration.bestMove)) solvedSince = 0L
                 else if (solvedSince == 0L) solvedSince = iteration.nodes.coerceAtLeast(1)
             }
@@ -531,23 +523,21 @@ private class Question(val wanted: List<Move>, val avoided: List<Move>, val scor
 }
 
 /**
- * How every position of a run is searched, which is the same for all of them: the budget and what searches with it.
+ * The engine a suite is run with, which is the same for every position of the run: the table each position's search is
+ * given once it is emptied, the evaluators, the search techniques, how many threads search and the endgame tables. The
+ * techniques are [options], which leave the engine's own where nothing is changed.
  */
-private class PositionSearch(
-    private val millis: Long,
-    private val depth: Depth,
-    private val nodes: Long,
-    private val table: TranspositionTable,
-    private val evaluators: Evaluators,
-    private val options: SearchOptions,
-    private val threads: Int,
-    private val tablebases: Tablebases?,
+class SuiteEngine(
+    val table: TranspositionTable = TranspositionTable(),
+    val evaluators: Evaluators = Evaluators.DEFAULT,
+    val options: SearchOptions = SearchOptions(),
+    val threads: Int = 1,
+    val tablebases: Tablebases? = null,
 ) {
 
-    /** Searches [position] within the budget, handing each finished iteration to [onIteration]. */
-    fun search(position: DefaultChess, onIteration: (SearchResult) -> Unit): SearchResult =
+    /** A search of [position] by this engine, not yet begun. */
+    fun searchOf(position: DefaultChess): ParallelSearch =
         ParallelSearch(position, evaluators, table, threads, tablebases) { board, index ->
-                options.searchOn(board, evaluators, table, index, threads, tablebases)
-            }
-            .search(depth, maxNodes = nodes, maxMillis = millis, onIteration = onIteration)
+            options.searchOn(board, evaluators, table, index, threads, tablebases)
+        }
 }

@@ -34,6 +34,7 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.SAN
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.search.SearchBudget
 
 /** The Eigenmann Rapid Engine Test as published, read off the classpath. */
 private fun eret(): Suite =
@@ -149,7 +150,7 @@ internal class SilentButDeadlySuiteTest :
             // Every record here names a best move, so none should be passed over as asking nothing.
             // A marker read as a move would instead throw, and a record dropped would quietly
             // shrink the denominator.
-            val result = sbd().run(millisPerPosition = Long.MAX_VALUE, nodes = 20_000)
+            val result = sbd().run(SearchBudget(nodes = 20_000))
 
             result.total shouldEqual 134
             result.skipped shouldEqual 0
@@ -274,7 +275,7 @@ internal class StrategicSuiteTest :
                 SuiteResult(
                     listOf(SuiteEntry("x.001", "", Move.NONE, false, Depth(1), 1, 1, points = points, available = 10)),
                     0,
-                    Long.MAX_VALUE,
+                    SearchBudget(),
                 )
 
             val full = scored(10)
@@ -287,7 +288,7 @@ internal class StrategicSuiteTest :
 
         test("a run scores what was played rather than only whether it was right") {
             // The first ten, at a budget small enough to be a test rather than a benchmark.
-            val result = Suite(sts().records.take(10)).run(millisPerPosition = Long.MAX_VALUE, nodes = 20_000)
+            val result = Suite(sts().records.take(10)).run(SearchBudget(nodes = 20_000))
 
             result.total shouldEqual 10
             result.skipped shouldEqual 0
@@ -321,7 +322,7 @@ internal class SuiteTest :
         }
 
         test("a record the engine answers is counted as solved") {
-            val result = Suite.of(mateInOne).run(millisPerPosition = 500)
+            val result = Suite.of(mateInOne).run(SearchBudget(maxMillis = 500))
 
             result.total shouldEqual 1
             result.solved shouldEqual 1
@@ -332,7 +333,8 @@ internal class SuiteTest :
 
         test("a record the engine misses is counted as missed") {
             // The move named is legal but plainly not the one a search picks, so this fails fairly.
-            val result = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";").run(millisPerPosition = 200)
+            val result =
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";").run(SearchBudget(maxMillis = 200))
 
             result.solved shouldEqual 0
             result.rate shouldEqual 0.0
@@ -340,8 +342,10 @@ internal class SuiteTest :
         }
 
         test("a record naming a move to avoid is solved by not playing it") {
-            val avoided = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra7; id \"avoid\";").run(millisPerPosition = 200)
-            val played = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra8; id \"avoid\";").run(millisPerPosition = 200)
+            val avoided =
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra7; id \"avoid\";").run(SearchBudget(maxMillis = 200))
+            val played =
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra8; id \"avoid\";").run(SearchBudget(maxMillis = 200))
 
             avoided.solved shouldEqual 1
             played.solved shouldEqual 0
@@ -351,12 +355,14 @@ internal class SuiteTest :
             val spaced = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7 Ra8; id \"either\";")
             val commas = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7, Ra8; id \"either\";")
 
-            spaced.run(millisPerPosition = 200).solved shouldEqual 1
-            commas.run(millisPerPosition = 200).solved shouldEqual 1
+            spaced.run(SearchBudget(maxMillis = 200)).solved shouldEqual 1
+            commas.run(SearchBudget(maxMillis = 200)).solved shouldEqual 1
         }
 
         test("a record asking for nothing is left out rather than counted against the engine") {
-            val result = Suite.of("$mateInOne\n6k1/5ppp/8/8/8/8/8/R6K w - - id \"no question\";").run(200)
+            val result =
+                Suite.of("$mateInOne\n6k1/5ppp/8/8/8/8/8/R6K w - - id \"no question\";")
+                    .run(SearchBudget(maxMillis = 200))
 
             result.total shouldEqual 1
             result.skipped shouldEqual 1
@@ -367,13 +373,13 @@ internal class SuiteTest :
         test("a record naming a move its position cannot play says which record it was") {
             val suite = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Qxh7; id \"impossible\";")
 
-            val failure = runCatching { suite.run(200) }.exceptionOrNull()
+            val failure = runCatching { suite.run(SearchBudget(maxMillis = 200)) }.exceptionOrNull()
 
             failure!!.message!! shouldContain "impossible"
         }
 
         test("the summary says what the rate was bought with") {
-            val result = Suite.of("$mateInOne\n$freeQueen").run(millisPerPosition = 300)
+            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(maxMillis = 300))
 
             result.solved shouldEqual 2
             result.summary() shouldContain "solved 2 of 2 (100.0%)"
@@ -384,7 +390,7 @@ internal class SuiteTest :
         test("a solved record was solved within what its search used, and a missed record at no point at all") {
             val result =
                 Suite.of("$mateInOne\n6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
-                    .run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
+                    .run(SearchBudget(nodes = 50_000))
 
             val (found, missed) = result.entries
 
@@ -396,8 +402,7 @@ internal class SuiteTest :
 
         test("the time to solution counts a missed record at everything its search used") {
             val result =
-                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
-                    .run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";").run(SearchBudget(nodes = 50_000))
 
             (abs(result.solutionNodes - result.entries.first().nodes) < 1.0) shouldEqual true
             result.summary() shouldContain "geometric mean of"
@@ -421,7 +426,7 @@ internal class SuiteTest :
         }
 
         test("a report shows every record and then the summary") {
-            val result = Suite.of("$mateInOne\n$freeQueen").run(millisPerPosition = 300)
+            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(maxMillis = 300))
             val report = result.report()
 
             report shouldContain "ok"
@@ -433,7 +438,7 @@ internal class SuiteTest :
         test("each position is searched on its own, not on what the one before it left behind") {
             // The same position twice. Were the table carried over, the second would be answered
             // out of the first and cost nothing, flattering every suite with a repeated motif.
-            val result = Suite.of("$mateInOne\n$mateInOne").run(millisPerPosition = 300)
+            val result = Suite.of("$mateInOne\n$mateInOne").run(SearchBudget(maxMillis = 300))
 
             result.entries.size shouldEqual 2
             result.entries.forEach { it.nodes shouldBeGreaterThan 0 }
@@ -445,7 +450,7 @@ internal class SuiteTest :
             // same.
             val suite = Suite.of("$mateInOne\n$freeQueen")
 
-            fun run() = suite.run(millisPerPosition = Long.MAX_VALUE, nodes = 200_000)
+            fun run() = suite.run(SearchBudget(nodes = 200_000))
 
             val first = run()
             val second = run()
@@ -457,26 +462,26 @@ internal class SuiteTest :
         }
 
         test("the summary says which budget bought the rate") {
-            val byNodes = Suite.of(freeQueen).run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000)
-            val byClock = Suite.of(freeQueen).run(millisPerPosition = 200)
-            val byBoth = Suite.of(freeQueen).run(millisPerPosition = 200, nodes = 50_000)
+            val byNodes = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000))
+            val byClock = Suite.of(freeQueen).run(SearchBudget(maxMillis = 200))
+            val byBoth = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000, maxMillis = 200))
 
-            byNodes.budget() shouldEqual "50000 nodes a position"
-            byClock.budget() shouldEqual "200 ms a position"
-            byBoth.budget() shouldEqual "50000 nodes and 200 ms a position"
+            byNodes.perPosition() shouldEqual "50000 nodes a position"
+            byClock.perPosition() shouldEqual "200 ms a position"
+            byBoth.perPosition() shouldEqual "50000 nodes and 200 ms a position"
             byNodes.summary() shouldContain "at 50000 nodes a position"
         }
 
         test("a budget bought on several threads says so, since only one thread can be reproduced") {
-            val result = Suite.of(freeQueen).run(millisPerPosition = Long.MAX_VALUE, nodes = 50_000, threads = 4)
+            val result = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000), SuiteEngine(threads = 4))
 
             // What each thread was given, not what they shared out between them.
-            result.budget() shouldEqual "50000 nodes a position on each of 4 threads"
+            result.perPosition() shouldEqual "50000 nodes a position on each of 4 threads"
             result.solved shouldEqual 1
         }
 
         test("the time a position is given is the time it takes") {
-            val result = Suite.of(freeQueen).run(millisPerPosition = 200)
+            val result = Suite.of(freeQueen).run(SearchBudget(maxMillis = 200))
 
             result.entries.first().millis shouldBeLessThanOrEqualTo 5_000
         }
@@ -488,7 +493,7 @@ internal class SuiteRecordTest :
         val mateInOne = "6k1/5ppp/8/8/8/8/8/R6K w - -"
         val freeQueen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
 
-        fun runOne(record: String): SuiteEntry = Suite.of(record).run(millisPerPosition = 200).entries.single()
+        fun runOne(record: String): SuiteEntry = Suite.of(record).run(SearchBudget(maxMillis = 200)).entries.single()
 
         test("a control character in a published line is dropped, but a tab is a blank and stays") {
             val suite = Suite.of("$mateInOne bm Ra8+;\tid \"tabbed\";\u0000\n")
@@ -550,7 +555,7 @@ internal class SuiteRecordTest :
         test("a scored move the position cannot play says which record scored it") {
             val error =
                 shouldThrow<IllegalArgumentException> {
-                    Suite.of("$mateInOne c0 \"Qh7=10\"; id \"bad\";").run(millisPerPosition = 100)
+                    Suite.of("$mateInOne c0 \"Qh7=10\"; id \"bad\";").run(SearchBudget(maxMillis = 100))
                 }
 
             error.message!! shouldContain "bad scores Qh7"
@@ -592,7 +597,7 @@ internal class SuiteRecordTest :
                 SuiteResult(
                     listOf(entry("A.001", true), entry("A.002", true), entry("B.001", false), entry("B.002", true)),
                     0,
-                    100,
+                    SearchBudget(maxMillis = 100),
                 )
 
             grouped.themes().map { it.theme } shouldEqual listOf("B", "A")
@@ -600,21 +605,23 @@ internal class SuiteRecordTest :
             grouped.report().lines().size shouldEqual 4 + 1 + 2 + 2
 
             // One theme to a record says nothing a rate does not, and neither does a single theme.
-            val each = SuiteResult(listOf(entry("A.001", true), entry("B.001", false)), 0, 100)
-            val one = SuiteResult(listOf(entry("A.001", true), entry("A.002", false)), 0, 100)
+            val each =
+                SuiteResult(listOf(entry("A.001", true), entry("B.001", false)), 0, SearchBudget(maxMillis = 100))
+            val one =
+                SuiteResult(listOf(entry("A.001", true), entry("A.002", false)), 0, SearchBudget(maxMillis = 100))
 
             each.report().lines().size shouldEqual 2 + 2
             one.report().lines().size shouldEqual 2 + 2
         }
 
         test("a result with nothing in it has no rate, no score, no answers found and no budget to speak of") {
-            val empty = SuiteResult(listOf(), 0, Long.MAX_VALUE)
+            val empty = SuiteResult(listOf(), 0, SearchBudget())
 
             empty.rate shouldEqual 0.0
             empty.score shouldEqual 0.0
             empty.solutionNodes shouldEqual 0.0
             empty.scored shouldEqual false
-            empty.budget() shouldEqual "no limit a position"
+            empty.perPosition() shouldEqual "no limit a position"
             empty.summary() shouldContain "solved 0 of 0 (0.0%) at no limit a position"
         }
 
@@ -622,8 +629,7 @@ internal class SuiteRecordTest :
             val handed = mutableListOf<String>()
             val result =
                 Suite.of("$freeQueen id \"one\"; bm Bxd5;\n$freeQueen id \"two\"; bm Bxd5;").run(
-                    millisPerPosition = Long.MAX_VALUE,
-                    depth = Depth(2),
+                    SearchBudget(Depth(2))
                 ) {
                     handed += it.id
                 }

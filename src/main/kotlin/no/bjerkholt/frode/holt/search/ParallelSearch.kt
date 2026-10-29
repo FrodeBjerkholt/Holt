@@ -156,9 +156,9 @@ class ParallelSearch(
     /**
      * Searches on every thread and answers with the best of what they find.
      *
-     * [maxNodes] and [maxMillis] are what each thread is given, not what they are to divide between them. A clock they
-     * naturally share, since they run against it together; a node count they do not, so a group of four told to search
-     * ten million nodes will visit forty million of them, four searches deep rather than one search long. That is the
+     * The [budget] is what each thread is given, not what they are to divide between them. A clock they naturally
+     * share, since they run against it together; a node count they do not, so a group of four told to search ten
+     * million nodes will visit forty million of them, four searches deep rather than one search long. That is the
      * comparison worth making, and reading it the other way would measure only how much of one search had been handed
      * to somebody else.
      *
@@ -171,28 +171,15 @@ class ParallelSearch(
      * called from that thread with its board back at the root. A search is not reproducible: the threads race for the
      * table, so the same position searched twice under the same limits may answer differently.
      *
-     * [softMillis] is the first thread's alone as well. It is the one whose answer is reported, so it is the one to
-     * say when enough time has gone, and the others stop when it does. See [Search.search].
+     * The budget's soft limit is the first thread's alone as well. It is the one whose answer is reported, so it is
+     * the one to say when enough time has gone, and the others stop when it does. See [Search.search].
      */
-    fun search(
-        maxDepth: Depth,
-        maxNodes: Long = Long.MAX_VALUE,
-        maxMillis: Long = Long.MAX_VALUE,
-        softMillis: Long = Long.MAX_VALUE,
-        onIteration: (SearchResult) -> Unit = {},
-    ): SearchResult {
+    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult {
         failure = null
 
         // On one thread there is no group to co-ordinate, and running it here rather than somewhere
         // else keeps a single threaded search exactly the search it was.
-        if (searches.size == 1)
-            return searches[0].search(
-                maxDepth,
-                maxNodes = maxNodes,
-                maxMillis = maxMillis,
-                softMillis = softMillis,
-                onIteration = onIteration,
-            )
+        if (searches.size == 1) return searches[0].search(budget, onIteration)
 
         // Before any of them start, since a thread that began writing while the table still
         // counted the last search as the current one would have its entries taken for stale.
@@ -209,7 +196,7 @@ class ParallelSearch(
             (1 ..< searches.size).map { index ->
                 thread(name = "$HELPER_NAME $index", isDaemon = true) {
                     try {
-                        answers[index] = searches[index].search(maxDepth, maxNodes = maxNodes, maxMillis = maxMillis)
+                        answers[index] = searches[index].search(budget.withoutSoftLimit())
                     } catch (e: Exception) {
                         failure = e
                     } finally {
@@ -220,9 +207,7 @@ class ParallelSearch(
 
         try {
             answers[0] =
-                searches[0].search(maxDepth, maxNodes = maxNodes, maxMillis = maxMillis, softMillis = softMillis) {
-                    onIteration(it.copy(nodes = visited(), tablebaseHits = probed()))
-                }
+                searches[0].search(budget) { onIteration(it.copy(nodes = visited(), tablebaseHits = probed())) }
         } finally {
             // Whatever happened on this thread, the others are searching a question nobody is
             // waiting on the answer to any more.
@@ -237,6 +222,10 @@ class ParallelSearch(
 
         return answer.copy(nodes = visited(), tablebaseHits = probed())
     }
+
+    /** Searches to [depth] on every thread, however long it takes. See [search]. */
+    fun search(depth: Depth, onIteration: (SearchResult) -> Unit = {}): SearchResult =
+        search(SearchBudget(depth), onIteration)
 
     /**
      * Nodes the whole group has visited.

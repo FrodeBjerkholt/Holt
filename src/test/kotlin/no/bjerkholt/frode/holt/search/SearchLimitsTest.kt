@@ -154,7 +154,7 @@ internal class SearchLimitsTest :
         test("a depth beyond the longest line there is, and a node budget, are both kept to") {
             val chess = chess(kiwipete)
 
-            val result = Search(chess).search(Depth(10_000), maxNodes = 3_000)
+            val result = Search(chess).search(SearchBudget(Depth(10_000), nodes = 3_000))
 
             result.depth.plies shouldBeLessThanOrEqual MAX_PLY
             chess.legalMoves.contains(result.bestMove) shouldEqual true

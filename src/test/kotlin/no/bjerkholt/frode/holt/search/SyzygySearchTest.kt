@@ -67,7 +67,7 @@ internal class SyzygySearchTest :
 
                 // A budget far too small to work these out by searching, so that a move keeping the
                 // result can only have come from the tables.
-                val played = Search(chess, tablebases = tablebases).search(Search.MAX_DEPTH, maxNodes = 2_000).bestMove
+                val played = Search(chess, tablebases = tablebases).search(SearchBudget(nodes = 2_000)).bestMove
 
                 chess.make(played)
                 val after =
