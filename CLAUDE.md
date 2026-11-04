@@ -50,9 +50,11 @@ necessary big step, and the only evaluation: the one written by hand was taken o
 
 ## Measuring strength
 
-- cutechess-cli, SPRT with elo0=0 elo1=10 alpha=beta=0.05, 8+0.08, Hash 64, Threads 1, a balanced opening book
-  played with both colours, engines run with `-Xmx512m -XX:+UseSerialGC`. Adjudication: draw movenumber=40
-  movecount=8 score=10; resign movecount=4 score=600 twosided.
+- cutechess-cli, SPRT with elo0=0 elo1=10 alpha=beta=0.05, 8+0.08, Hash 64, Threads 1, the UHO book
+  (`UHO_Lichess_4852_v1.epd`, CC0, since 2026-10-31; the balanced book before it) played with both colours, engines
+  run with `-Xmx512m -XX:+UseSerialGC`. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
+  score=600 twosided. Gauntlets play the UHO book too, so their CCRL anchor is a guide and does not compare with
+  the gauntlets before. The training data is never played from a book.
 - Never more games at once than the machine plays without losing games on time, and check the forfeits of each
   side before trusting a result.
 - Beside a running match, every build and test goes through `nice -n 19`. Data generation never runs beside a

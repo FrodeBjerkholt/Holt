@@ -277,6 +277,9 @@ Holt's GPL-3.0-or-later.
   [STS-Rating](https://github.com/fsmosca/STS-Rating) (MIT), whose regression the runner's Elo estimate follows.
 - **[Dann Corbit](https://www.chessprogramming.org/Dann_Corbit)** (no licence stated) — the
   [Silent but Deadly](https://www.chessprogramming.org/Silent_but_Deadly) suite (`sbd.epd`).
+- **[Joost VandeVondele](https://github.com/official-stockfish/books)** (CC0-1.0) — `UHO_Lichess_4852_v1.epd`, the unbalanced
+  openings from Lichess games that the matches are played from, kept in the Stockfish project's collection of books
+  and outside this repository.
 - **[Stefan Meyer-Kahlen](https://www.shredderchess.com/) and Rudolf Huber** — the UCI protocol; a copy of the
   [specification published by Shredder](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html)
   is kept in [`engine-interface.txt`](engine-interface.txt) (no licence stated for the text).
