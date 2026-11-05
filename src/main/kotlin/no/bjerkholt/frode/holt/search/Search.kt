@@ -530,7 +530,7 @@ class Search(
         if (reverseFutilityCut(depth, beta, kind, eval)) return eval
 
         if (allowNull) {
-            val nullScore = nullMoveCutoff(depth, ply, originalAlpha, beta, kind, eval)
+            val nullScore = nullMoveCutoff(depth, ply, beta, kind, eval)
             if (nullScore != NO_CUT) return nullScore
         }
 
@@ -656,7 +656,15 @@ class Search(
             position.make(move)
             if (extension == Extension.DOUBLE) doublesOnPath++
             val score =
-                searchChild(depth - 1 + extension.plies, ply + 1, alpha, beta, searched == 0, reduction, kind.cutNode)
+                searchChild(
+                    depth - 1 + extension.plies,
+                    ply + 1,
+                    alpha,
+                    beta,
+                    first = searched == 0,
+                    reduction = reduction,
+                    cutNode = kind.cutNode,
+                )
             if (extension == Extension.DOUBLE) doublesOnPath--
             position.unmake()
 
@@ -697,7 +705,17 @@ class Search(
             correct(ply, depth, bestScore - staticEval)
         }
 
-        if (!verifying) table.store(key, bestMove, bestScore.toTable(ply), depth, bound, kind.principal, rawEval)
+        if (!verifying) {
+            table.store(
+                key,
+                bestMove,
+                bestScore.toTable(ply),
+                depth,
+                bound,
+                principal = kind.principal,
+                staticEval = rawEval,
+            )
+        }
 
         return bestScore
     }
@@ -729,12 +747,7 @@ class Search(
 
         val score = entry.score.fromTable(ply)
 
-        return when (entry.bound) {
-            Bound.EXACT -> score
-            Bound.LOWER -> if (score >= beta) score else NO_CUT
-            Bound.UPPER -> if (score <= alpha) score else NO_CUT
-            else -> NO_CUT
-        }
+        return if (entry.bound.settles(score, alpha, beta)) score else NO_CUT
     }
 
     /**
@@ -785,9 +798,7 @@ class Search(
                 else -> Bound.EXACT
             }
 
-        if (
-            bound == Bound.EXACT || (bound == Bound.LOWER && score >= beta) || (bound == Bound.UPPER && score <= alpha)
-        ) {
+        if (bound.settles(score, alpha, beta)) {
             table.store(
                 key,
                 Move.NONE,
@@ -827,8 +838,8 @@ class Search(
      * A node stopped while it looked answers a draw, which the caller hands on and the search that stopped it throws
      * away.
      */
-    private fun nullMoveCutoff(depth: Depth, ply: Ply, alpha: Score, beta: Score, kind: NodeKind, eval: Score): Score {
-        if (!nullMoveAllowed(depth, alpha, beta, kind, eval)) return NO_CUT
+    private fun nullMoveCutoff(depth: Depth, ply: Ply, beta: Score, kind: NodeKind, eval: Score): Score {
+        if (!nullMoveAllowed(depth, beta, kind, eval)) return NO_CUT
 
         val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
 
@@ -1002,11 +1013,7 @@ class Search(
         if (entry.present) {
             val score = entry.score.fromTable(ply)
 
-            when (entry.bound) {
-                Bound.EXACT -> return score
-                Bound.LOWER -> if (score >= beta) return score
-                Bound.UPPER -> if (score <= alpha) return score
-            }
+            if (entry.bound.settles(score, alpha, beta)) return score
         }
 
         val inCheck = position.checkers.isNotEmpty()
@@ -1056,12 +1063,7 @@ class Search(
         }
 
         if (quiescenceTable) {
-            val bound =
-                when {
-                    bestScore >= beta -> Bound.LOWER
-                    bestScore > originalAlpha -> Bound.EXACT
-                    else -> Bound.UPPER
-                }
+            val bound = boundOf(bestScore, originalAlpha, beta)
 
             table.store(key, bestMove, bestScore.toTable(ply), Depth.ZERO, bound, staticEval = rawEval)
         }
@@ -1140,12 +1142,11 @@ class Search(
      * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
      * variation is the line the result actually rests on.
      */
-    private fun nullMoveAllowed(depth: Depth, alpha: Score, beta: Score, kind: NodeKind, staticEval: Score): Boolean {
-        if (!pruning || kind.inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
-        if (beta - alpha > 1) return false
+    private fun nullMoveAllowed(depth: Depth, beta: Score, kind: NodeKind, eval: Score): Boolean {
+        if (!pruning || kind.inCheck || kind.principal || depth < NULL_MOVE_MIN_DEPTH) return false
         if (!sideHasPieces()) return false
 
-        return staticEval >= beta
+        return eval >= beta
     }
 
     /**
@@ -1193,15 +1194,16 @@ class Search(
      *
      * Only off the principal variation; never in check, where the evaluation of a position under attack says little;
      * never while a move's uniqueness is being checked; and never against a mate or tablebase score, which no margin
-     * of centipawns reaches.
+     * of centipawns reaches. [eval] is the evaluation as [refined] hands it on, the table's score where that is the
+     * better guess, as it is for every shortcut here that judges a node by its evaluation.
      */
-    private fun reverseFutilityCut(depth: Depth, beta: Score, kind: NodeKind, staticEval: Score): Boolean {
+    private fun reverseFutilityCut(depth: Depth, beta: Score, kind: NodeKind, eval: Score): Boolean {
         if (!pruning || !reverseFutility || kind.principal || kind.inCheck || kind.verifying) return false
         if (depth > REVERSE_FUTILITY_MAX_DEPTH || beta.isDecisive) return false
 
         val plies = (if (trackImproving && kind.improving) depth - 1 else depth).plies
 
-        return staticEval - REVERSE_FUTILITY_MARGIN * plies >= beta
+        return eval - REVERSE_FUTILITY_MARGIN * plies >= beta
     }
 
     /**
@@ -1245,11 +1247,11 @@ class Search(
      * centipawns reaches; and never for a side with nothing but pawns. Anywhere it does not apply, the answer is a
      * value no alpha reaches.
      */
-    private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, staticEval: Score): Score {
+    private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
         if (!pruning || !futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
-        return staticEval + FUTILITY_MARGINS[depth.plies]
+        return eval + FUTILITY_MARGINS[depth.plies]
     }
 
     /**

@@ -22,30 +22,31 @@ import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 
 /**
- * What the search has learnt about how far out the evaluation is, by pawn structure.
+ * What the search has learnt about how far out the evaluation is, filed under a key the caller chooses: [Search] keeps
+ * one of these by pawn structure, one by what each side has besides its pawns, and one by the move just played.
  *
  * The evaluation judges a position without looking ahead, and the search then looks ahead and finds what it came to.
- * Where the two disagree the same way time after time in positions that share a pawn structure, that is a structure
- * the evaluation misjudges, and the difference is worth remembering: added to the evaluation the next time, it gives
- * every shortcut that takes the evaluation's word something nearer the truth to go on.
+ * Where the two disagree the same way time after time in positions that share a key, that is something the evaluation
+ * misjudges, and the difference is worth remembering: added to the evaluation the next time, it gives every shortcut
+ * that takes the evaluation's word something nearer the truth to go on.
  *
  * Kept for each side to move as a running average of the difference, in [GRAIN]ths of a centipawn, in which a deeper
- * search counts for more. Two structures may share a slot and nothing checks, since the worst a stranger's average
- * does is move an evaluation by [LIMIT] centipawns. Every search thread has a table of its own.
+ * search counts for more. Two keys may share a slot and nothing checks, since the worst a stranger's average does is
+ * move an evaluation by [LIMIT] centipawns. Every search thread has a table of its own.
  */
 class CorrectionHistory {
 
     private val entries = ShortArray(2 * SIZE)
 
-    /** What to add to the evaluation of a position with these pawns and [color] to move, in centipawns. */
-    fun correction(color: Color, hash: Long): Int = entries[indexOf(color, hash)] / GRAIN
+    /** What to add to the evaluation of a position filed under [key] with [color] to move, in centipawns. */
+    fun correction(color: Color, key: Long): Int = entries[indexOf(color, key)] / GRAIN
 
     /**
-     * Takes note that a search to [depth] found a position with these pawns and [color] to move to be worth
+     * Takes note that a search to [depth] found a position filed under [key] with [color] to move to be worth
      * [difference] centipawns more than it had been taken for.
      */
-    fun update(color: Color, hash: Long, depth: Depth, difference: Int) {
-        val index = indexOf(color, hash)
+    fun update(color: Color, key: Long, depth: Depth, difference: Int) {
+        val index = indexOf(color, key)
         val weight = weightOf(depth)
         val target = difference.coerceIn(-MAX_DIFFERENCE, MAX_DIFFERENCE) * GRAIN
         val average = (entries[index] * (WEIGHT_SCALE - weight) + target * weight) / WEIGHT_SCALE
@@ -55,7 +56,7 @@ class CorrectionHistory {
 
     fun clear() = entries.fill(0)
 
-    private fun indexOf(color: Color, hash: Long): Int = color.index * SIZE + (hash.toInt() and (SIZE - 1))
+    private fun indexOf(color: Color, key: Long): Int = color.index * SIZE + (key.toInt() and (SIZE - 1))
 
     companion object {
         /** The most the evaluation is ever moved, in centipawns either way. */
@@ -64,7 +65,7 @@ class CorrectionHistory {
         /** Parts of a centipawn the average is kept in, so that small differences are not rounded away. */
         const val GRAIN = 256
 
-        /** Pawn structures told apart for each side to move, a power of two. */
+        /** Keys told apart for each side to move, a power of two. */
         private const val SIZE = 1 shl 14
 
         private const val WEIGHT_SCALE = 256

@@ -277,7 +277,7 @@ class Network(
         }
 
         /**
-         * The switch for [piece] on [square] from the point of view that [key] describes (see [key]): the king
+         * The switch for [piece] on [square] from the point of view that [key] describes (see [Shape.key]): the king
          * bucket's set of 768, and within it the piece and the square as that side sees them, in a mirror if the key
          * says so.
          */

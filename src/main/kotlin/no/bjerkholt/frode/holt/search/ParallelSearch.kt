@@ -62,12 +62,11 @@ class ParallelSearch(
 ) {
 
     /**
-     * One search a thread, the first of them on the caller's own board.
+     * The board each thread searches: the caller's own for the first of them, and a replica of it for every other.
      *
-     * That one matters: it is the board the caller still holds, and giving it to the thread whose iterations are
+     * The first matters: it is the board the caller still holds, and giving it to the thread whose iterations are
      * reported is what lets the caller read a principal variation off it between them.
      */
-    /** The board each thread searches: the caller's own for the first of them, and a replica of it for every other. */
     private val boards: List<DefaultChess> =
         (0 ..< threads.coerceIn(1, MAX_THREADS)).map { index -> if (index == 0) position else position.replica() }
 

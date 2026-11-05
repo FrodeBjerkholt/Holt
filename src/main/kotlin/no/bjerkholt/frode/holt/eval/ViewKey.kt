@@ -21,7 +21,7 @@ package no.bjerkholt.frode.holt.eval
 /**
  * What one point of view uses of a [Network]: the set of switches for the bucket its king stands in, and whether it
  * sees the board in a mirror, so that a king on the e to h files reads the board as though it stood on the a to d
- * files. See [Network.key].
+ * files. See [Shape.key].
  *
  * Packed into one number, the bucket times two and one more for the mirror, because the accumulator looks it up for
  * every piece it adds or takes away and keeps its cache of sums by it: as a number it is an index, and taking it apart

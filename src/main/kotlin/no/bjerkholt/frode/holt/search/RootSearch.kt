@@ -429,7 +429,8 @@ internal class RootSearch(
 
             played[Ply.ROOT] = contextOf(move)
             position.make(move)
-            val score = searchChild(depth - 1, Ply(1), floor, beta, searched == 0, reduction = 0, cutNode = false)
+            val score =
+                searchChild(depth - 1, Ply(1), floor, beta, first = searched == 0, reduction = 0, cutNode = false)
             position.unmake()
 
             effort.credit(move, nodes - before)

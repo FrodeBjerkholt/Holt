@@ -42,6 +42,14 @@ value class Bound(val id: Int) {
      */
     inline infix fun holds(other: Bound): Boolean = (id and other.id) == other.id
 
+    /**
+     * Whether a score this bound describes settles the window from [alpha] to [beta]: an exact score always does, a
+     * lower bound does at or above beta, and an upper bound does at or below alpha. What an entry has to say before a
+     * node takes it as its answer, which the main search, the quiescence search and the tablebase probe all ask.
+     */
+    inline fun settles(score: Score, alpha: Score, beta: Score): Boolean =
+        this == EXACT || (this == LOWER && score >= beta) || (this == UPPER && score <= alpha)
+
     companion object {
         /** No entry. */
         val NONE = Bound(0)
