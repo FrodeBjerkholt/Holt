@@ -20,9 +20,12 @@ package no.bjerkholt.frode.holt.uci
 
 import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.Ending
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.search.RootLine
+import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
 
@@ -33,8 +36,15 @@ import no.bjerkholt.frode.holt.search.TranspositionTable
  * It reads [position] and [table] to follow the line a search expects, and changes neither: every move it plays on the
  * board to follow a line is taken back before it answers. It is meant to be called from the thread that searches,
  * between iterations, with the board back at the root.
+ *
+ * [twofoldDraws] is what the search was run with, see [SearchOptions.twofoldDraws], so that a line is followed exactly
+ * as far as the search scored it. The engine runs its searches with the options as they come, and so does this.
  */
-class UciInfo(private val position: Chess, private val table: TranspositionTable) {
+class UciInfo(
+    private val position: Chess,
+    private val table: TranspositionTable,
+    private val twofoldDraws: Boolean = SearchOptions().twofoldDraws,
+) {
 
     /**
      * Whether the GUI is playing Chess960, which changes one thing on the wire: castling is written as the king onto
@@ -86,6 +96,12 @@ class UciInfo(private val position: Chess, private val table: TranspositionTable
      * is not asked to keep them and may have given the slots away, so the walk stops at the first position the table
      * has nothing for or that it answers with a move this position cannot play.
      *
+     * It stops too where the search stopped scoring: at a mate or a stalemate, and at a draw by the fifty move rule,
+     * by bare kings or by the line coming back to a position the game or the line has been in, which [Chess.ending]
+     * judges by the rule the search was given. The table may well hold a move for such a position, found by reaching
+     * it another way, but the score was given at the draw and says nothing of the moves after it, and a GUI following
+     * the line would see it go on past the end of the game.
+     *
      * It is cut off at [depth], since the table still holds what a deeper search of the same position found earlier,
      * and a line longer than the iteration reporting it belongs to a score that iteration never saw.
      */
@@ -102,7 +118,9 @@ class UciInfo(private val position: Chess, private val table: TranspositionTable
             position.make(move)
             played++
 
-            move = table.probe(position.zobristKey).move
+            move =
+                if (position.ending(Ply(played), twofoldDraws) == Ending.ONGOING) table.probe(position.zobristKey).move
+                else Move.NONE
         }
 
         repeat(played) { position.unmake() }

@@ -86,6 +86,48 @@ internal class UciInfoTest :
             board.zobristKey shouldEqual before
         }
 
+        test("the line stops at a draw by the fifty move rule, though the table holds a reply") {
+            val table = TranspositionTable(1)
+            val board = DefaultChess(FEN("4k3/8/8/8/8/8/8/R3K3 w - - 99 100"))
+            val quiet = board.moveFor("a1a2")
+
+            board.make(quiet)
+            table.store(board.zobristKey, board.moveFor("e8d8"), Score(0), Depth(5), Bound.EXACT)
+            board.unmake()
+
+            val info = UciInfo(board, table)
+            val found = SearchResult(quiet, Score(0), Depth(7), nodes = 5000)
+
+            info.lines(found, 100, 1, false).single().substringAfter(" pv ") shouldEqual "a1a2"
+        }
+
+        test("the line stops where it comes back to a position it has been in, by the rule the search was given") {
+            // The kings shuffle between h1, g1 and h8, g8: after four plies the board is as it was
+            // at the root, and after five as it was after the first move, which is the first
+            // position the line itself has been in. Only the third time round counts by the rules
+            // of the game, which the board has been in after eight.
+            val table = TranspositionTable(1)
+            val board = DefaultChess(FEN("r6k/8/8/8/8/8/8/R6K w - - 0 1"))
+            val shuffle = listOf("h1g1", "h8g8", "g1h1", "g8h8")
+
+            for (move in shuffle) {
+                table.store(board.zobristKey, board.moveFor(move), Score(0), Depth(5), Bound.EXACT)
+                board.make(board.moveFor(move))
+            }
+            repeat(shuffle.size) { board.unmake() }
+
+            val found = SearchResult(board.moveFor("h1g1"), Score(0), Depth(20), nodes = 5000)
+
+            UciInfo(board, table, twofoldDraws = true)
+                .lines(found, 100, 1, false)
+                .single()
+                .substringAfter(" pv ") shouldEqual "h1g1 h8g8 g1h1 g8h8 h1g1"
+            UciInfo(board, table, twofoldDraws = false)
+                .lines(found, 100, 1, false)
+                .single()
+                .substringAfter(" pv ") shouldEqual "h1g1 h8g8 g1h1 g8h8 h1g1 h8g8 g1h1 g8h8"
+        }
+
         test("castling is written as the king's two squares, or as the king onto its rook in Chess960") {
             val board = DefaultChess(FEN("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"))
             val castling = board.moveFor("e1g1")
