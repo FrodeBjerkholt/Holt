@@ -33,10 +33,10 @@ import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.ScoreArray
 
 /**
- * The search makes a score, a ply or a depth a few times a node, and each of them is an object the moment it is passed
- * through a signature that is not its own. A value class in the signature of a method shows in the compiled method as
- * the number it is, so a method that kept to the types has only numbers in its signature, and one that boxed would
- * have the class itself there.
+ * The search makes a score, a ply, a depth or a node's kind a few times a node, and each of them is an object the
+ * moment it is passed through a signature that is not its own. A value class in the signature of a method shows in the
+ * compiled method as the number it is, so a method that kept to the types has only numbers in its signature, and one
+ * that boxed would have the class itself there.
  */
 internal class ValueClassSignatureTest :
     FunSpec({
@@ -54,6 +54,7 @@ internal class ValueClassSignatureTest :
                 MoveContext::class.java,
                 MoveContextArray::class.java,
                 MoveArray::class.java,
+                NodeKind::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
@@ -69,6 +70,11 @@ internal class ValueClassSignatureTest :
                     "reverseFutilityCut",
                     "extensionFor",
                     "checkExtensionFor",
+                    "nullMoveCutoff",
+                    "nullMoveAllowed",
+                    "lateMoveLimit",
+                    "seePruningAllowed",
+                    "reductionFor",
                 )
                 .forEach { name ->
                     val methods = Search::class.java.declaredMethods.filter { it.name.startsWith(name) }

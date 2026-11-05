@@ -524,17 +524,20 @@ class Search(
         // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
 
-        if (reverseFutilityCut(depth, beta, principal, inCheck, verifying, eval, improving)) return eval
+        // The five facts the shortcuts below ask about, as one word. See [NodeKind].
+        val kind = NodeKind.of(principal, inCheck, verifying, improving, cutNode)
+
+        if (reverseFutilityCut(depth, beta, kind, eval)) return eval
 
         if (allowNull) {
-            val nullScore = nullMoveCutoff(depth, ply, originalAlpha, beta, cutNode, inCheck, eval)
+            val nullScore = nullMoveCutoff(depth, ply, originalAlpha, beta, kind, eval)
             if (nullScore != NO_CUT) return nullScore
         }
 
         // Before the move list is built, since it borrows the same picker to run through the
         // captures.
         if (!verifying) {
-            val cut = probCut(depth, ply, beta, principal, inCheck, entry, cutNode)
+            val cut = probCut(depth, ply, beta, kind, entry)
 
             if (cut != NO_CUT) return cut
         }
@@ -547,11 +550,7 @@ class Search(
             key = key,
             entry = entry,
             excludedMove = excludedMove,
-            principal = principal,
-            inCheck = inCheck,
-            verifying = verifying,
-            improving = improving,
-            cutNode = cutNode,
+            kind = kind,
             eval = eval,
             staticEval = staticEval,
             rawEval = rawEval,
@@ -576,17 +575,16 @@ class Search(
         val key = handOver.key
         val entry = handOver.entry
         val excludedMove = handOver.excludedMove
-        val principal = handOver.principal
-        val inCheck = handOver.inCheck
-        val verifying = handOver.verifying
-        val improving = handOver.improving
-        val cutNode = handOver.cutNode
+        val kind = handOver.kind
         val eval = handOver.eval
         val staticEval = handOver.staticEval
         val rawEval = handOver.rawEval
         val evaluated = handOver.evaluated
 
         var alpha = originalAlpha
+
+        // Asked six times below, so read once.
+        val verifying = kind.verifying
 
         val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
         picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
@@ -600,13 +598,13 @@ class Search(
         var searched = 0
 
         // How many moves go by before the quiet ones stop being searched. See [lateMoveLimit].
-        val quietLimit = lateMoveLimit(depth, principal, inCheck, verifying, improving)
+        val quietLimit = lateMoveLimit(depth, kind)
 
         // The most a quiet move can be hoped to bring this node. See [futilityValue].
-        val futility = futilityValue(depth, alpha, principal, inCheck, verifying, eval)
+        val futility = futilityValue(depth, alpha, kind, eval)
 
         // Whether a move giving material away may be passed over here. See [givesTooMuchAway].
-        val exchangesPruned = seePruningAllowed(depth, principal, inCheck, verifying)
+        val exchangesPruned = seePruningAllowed(depth, kind)
 
         while (true) {
             val move = picker.next()
@@ -639,7 +637,7 @@ class Search(
             if (!verifying) rememberTried(ply, move, quiet)
 
             val singularExtension =
-                if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, principal, cutNode)
+                if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, kind)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
             // which of them hardly matters. Nothing is written down, since the score came from a
@@ -652,26 +650,13 @@ class Search(
             val extension =
                 if (singularExtension == Extension.NONE) checkExtensionFor(move, checking, ply) else singularExtension
 
-            val reduction =
-                reductionFor(
-                    move,
-                    ply,
-                    depth,
-                    searched,
-                    quiet,
-                    killer,
-                    inCheck,
-                    checking,
-                    improving,
-                    principal,
-                    cutNode,
-                )
+            val reduction = reductionFor(move, ply, depth, searched, quiet, killer, checking, kind)
 
             played[ply] = contextOf(move)
             position.make(move)
             if (extension == Extension.DOUBLE) doublesOnPath++
             val score =
-                searchChild(depth - 1 + extension.plies, ply + 1, alpha, beta, searched == 0, reduction, cutNode)
+                searchChild(depth - 1 + extension.plies, ply + 1, alpha, beta, searched == 0, reduction, kind.cutNode)
             if (extension == Extension.DOUBLE) doublesOnPath--
             position.unmake()
 
@@ -712,7 +697,7 @@ class Search(
             correct(ply, depth, bestScore - staticEval)
         }
 
-        if (!verifying) table.store(key, bestMove, bestScore.toTable(ply), depth, bound, principal, rawEval)
+        if (!verifying) table.store(key, bestMove, bestScore.toTable(ply), depth, bound, kind.principal, rawEval)
 
         return bestScore
     }
@@ -842,22 +827,15 @@ class Search(
      * A node stopped while it looked answers a draw, which the caller hands on and the search that stopped it throws
      * away.
      */
-    private fun nullMoveCutoff(
-        depth: Depth,
-        ply: Ply,
-        alpha: Score,
-        beta: Score,
-        cutNode: Boolean,
-        inCheck: Boolean,
-        eval: Score,
-    ): Score {
-        if (!nullMoveAllowed(depth, alpha, beta, inCheck, eval)) return NO_CUT
+    private fun nullMoveCutoff(depth: Depth, ply: Ply, alpha: Score, beta: Score, kind: NodeKind, eval: Score): Score {
+        if (!nullMoveAllowed(depth, alpha, beta, kind, eval)) return NO_CUT
 
         val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
 
         played[ply] = MoveContext.NONE
         position.makeNull()
-        val score = -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !cutNode)
+        val score =
+            -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !kind.cutNode)
         position.unmakeNull()
 
         if (stopped) return DRAW
@@ -909,8 +887,7 @@ class Search(
         depth: Depth,
         ply: Ply,
         beta: Score,
-        principal: Boolean,
-        cutNode: Boolean,
+        kind: NodeKind,
     ): Extension {
         if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return Extension.NONE
         if (!entry.present || move != entry.move) return Extension.NONE
@@ -930,7 +907,7 @@ class Search(
                 target - 1,
                 target,
                 allowNull = false,
-                cutNode = cutNode,
+                cutNode = kind.cutNode,
             )
         excluded[ply] = Move.NONE
 
@@ -944,7 +921,7 @@ class Search(
         if (best < target) {
             val far =
                 doubleExtension &&
-                    !principal &&
+                    !kind.principal &&
                     depth >= DOUBLE_MIN_DEPTH &&
                     doublesOnPath < DOUBLE_LIMIT &&
                     best < target - SINGULAR_DOUBLE_MARGIN
@@ -956,11 +933,11 @@ class Search(
         // what this node was asked to beat, two separate moves beat it and the node is a cutoff
         // whichever is played. Only off the principal variation: the mark comes from a shallow
         // search of a shrunken window, and is too rough a thing to end a real line on.
-        if (multiCut && !principal && target >= beta) return Extension.MULTI_CUT
+        if (multiCut && !kind.principal && target >= beta) return Extension.MULTI_CUT
 
         // Not alone, then, and not a cutoff either. Where a cutoff is expected all the same, the
         // table's move is not the only way to one and need not be searched in full.
-        if (negativeExtension && cutNode) return Extension.NEGATIVE
+        if (negativeExtension && kind.cutNode) return Extension.NEGATIVE
 
         return Extension.NONE
     }
@@ -1107,16 +1084,8 @@ class Search(
      *
      * Answers [NO_CUT] where it has nothing to say, which is the usual case.
      */
-    private fun probCut(
-        depth: Depth,
-        ply: Ply,
-        beta: Score,
-        principal: Boolean,
-        inCheck: Boolean,
-        entry: TranspositionEntry,
-        cutNode: Boolean,
-    ): Score {
-        if (!pruning || !probCut || principal || inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
+    private fun probCut(depth: Depth, ply: Ply, beta: Score, kind: NodeKind, entry: TranspositionEntry): Score {
+        if (!pruning || !probCut || kind.principal || kind.inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
         // A margin added to a mate or tablebase score is not a number worth searching towards.
         if (beta.isDecisive) return NO_CUT
@@ -1149,7 +1118,7 @@ class Search(
                         -target,
                         -target + 1,
                         allowNull = true,
-                        cutNode = !cutNode,
+                        cutNode = !kind.cutNode,
                     )
             }
 
@@ -1171,14 +1140,8 @@ class Search(
      * might genuinely be better off passing. Only non-principal-variation nodes take the shortcut, since the principal
      * variation is the line the result actually rests on.
      */
-    private fun nullMoveAllowed(
-        depth: Depth,
-        alpha: Score,
-        beta: Score,
-        inCheck: Boolean,
-        staticEval: Score,
-    ): Boolean {
-        if (!pruning || inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
+    private fun nullMoveAllowed(depth: Depth, alpha: Score, beta: Score, kind: NodeKind, staticEval: Score): Boolean {
+        if (!pruning || kind.inCheck || depth < NULL_MOVE_MIN_DEPTH) return false
         if (beta - alpha > 1) return false
         if (!sideHasPieces()) return false
 
@@ -1232,19 +1195,11 @@ class Search(
      * never while a move's uniqueness is being checked; and never against a mate or tablebase score, which no margin
      * of centipawns reaches.
      */
-    private fun reverseFutilityCut(
-        depth: Depth,
-        beta: Score,
-        principal: Boolean,
-        inCheck: Boolean,
-        verifying: Boolean,
-        staticEval: Score,
-        improving: Boolean,
-    ): Boolean {
-        if (!pruning || !reverseFutility || principal || inCheck || verifying) return false
+    private fun reverseFutilityCut(depth: Depth, beta: Score, kind: NodeKind, staticEval: Score): Boolean {
+        if (!pruning || !reverseFutility || kind.principal || kind.inCheck || kind.verifying) return false
         if (depth > REVERSE_FUTILITY_MAX_DEPTH || beta.isDecisive) return false
 
-        val plies = (if (trackImproving && improving) depth - 1 else depth).plies
+        val plies = (if (trackImproving && kind.improving) depth - 1 else depth).plies
 
         return staticEval - REVERSE_FUTILITY_MARGIN * plies >= beta
     }
@@ -1266,19 +1221,13 @@ class Search(
      * a move's uniqueness is being checked; and never for a side with nothing but pawns, where the quiet moves are the
      * whole game. Anywhere it does not apply, the answer is a count no node reaches.
      */
-    private fun lateMoveLimit(
-        depth: Depth,
-        principal: Boolean,
-        inCheck: Boolean,
-        verifying: Boolean,
-        improving: Boolean,
-    ): Int {
-        if (!pruning || !lateMovePruning || principal || inCheck || verifying) return NO_LATE_MOVE_LIMIT
+    private fun lateMoveLimit(depth: Depth, kind: NodeKind): Int {
+        if (!pruning || !lateMovePruning || kind.principal || kind.inCheck || kind.verifying) return NO_LATE_MOVE_LIMIT
         if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !sideHasPieces()) return NO_LATE_MOVE_LIMIT
 
         val limit = LATE_MOVE_PRUNING_BASE + depth.plies * depth.plies
 
-        return if (trackImproving && !improving) limit / 2 else limit
+        return if (trackImproving && !kind.improving) limit / 2 else limit
     }
 
     /**
@@ -1296,15 +1245,8 @@ class Search(
      * centipawns reaches; and never for a side with nothing but pawns. Anywhere it does not apply, the answer is a
      * value no alpha reaches.
      */
-    private fun futilityValue(
-        depth: Depth,
-        alpha: Score,
-        principal: Boolean,
-        inCheck: Boolean,
-        verifying: Boolean,
-        staticEval: Score,
-    ): Score {
-        if (!pruning || !futilityPruning || principal || inCheck || verifying) return NO_FUTILITY_VALUE
+    private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, staticEval: Score): Score {
+        if (!pruning || !futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
         return staticEval + FUTILITY_MARGINS[depth.plies]
@@ -1319,12 +1261,12 @@ class Search(
      * [SEE_PRUNING_MAX_DEPTH] plies of the horizon, where there is too little search left for a sacrifice to be shown
      * to pay.
      */
-    private fun seePruningAllowed(depth: Depth, principal: Boolean, inCheck: Boolean, verifying: Boolean): Boolean =
+    private fun seePruningAllowed(depth: Depth, kind: NodeKind): Boolean =
         pruning &&
             seePruning &&
-            !principal &&
-            !inCheck &&
-            !verifying &&
+            !kind.principal &&
+            !kind.inCheck &&
+            !kind.verifying &&
             depth <= SEE_PRUNING_MAX_DEPTH &&
             sideHasPieces()
 
@@ -1357,20 +1299,17 @@ class Search(
         searched: Int,
         quiet: Boolean,
         killer: Boolean,
-        inCheck: Boolean,
         checking: Boolean,
-        improving: Boolean,
-        principal: Boolean,
-        cutNode: Boolean,
+        kind: NodeKind,
     ): Int {
-        if (!pruning || inCheck || checking) return 0
+        if (!pruning || kind.inCheck || checking) return 0
         if (!quiet && !captureReductions) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
         // A capture has paid for its place by what it takes and a killer by cutting a sibling
         // off, and either is likelier than the quiet moves around it to turn out best, so each is
         // reduced a ply less. A capture is reduced by its own history as a quiet move is by its.
-        val kind = if (!quiet) -1 else if (killerReductions && killer) -1 else 0
+        val earned = if (!quiet) -1 else if (killerReductions && killer) -1 else 0
 
         return lateMoveReduction(
             depth,
@@ -1378,11 +1317,13 @@ class Search(
             history = if (!historyReductions) 0 else if (quiet) quietHistory(move, ply) else captureHistoryOf(move),
             // Where the search is not to tell the two apart, every side is reduced as one that is
             // improving, which is as it was before anything asked.
-            improving = improving || !trackImproving || !improvingReductions,
+            improving = kind.improving || !trackImproving || !improvingReductions,
             // A node expected to be cut off only needs one move to do it, and the late ones are the
             // least likely to be that move, so they lose a ply more. On the principal variation the
             // answer is wanted exactly and a late move is given a ply back.
-            plies = kind + (if (!nodeKindReductions) 0 else (if (cutNode) 1 else 0) - (if (principal) 1 else 0)),
+            plies =
+                earned +
+                    (if (!nodeKindReductions) 0 else (if (kind.cutNode) 1 else 0) - (if (kind.principal) 1 else 0)),
         )
     }
 
@@ -1718,7 +1659,7 @@ class Search(
  * What a node has found out about itself by the time its moves are to be tried, on its way from [Search.alphaBeta] to
  * [Search.searchMoves].
  *
- * Sixteen values are too many to pass as arguments and too many to leave in a function that also decides what the node
+ * Twelve values are too many to pass as arguments and too many to leave in a function that also decides what the node
  * does, so they travel in one object. It is made once for a search and filled again for every node, since a node is
  * searched a million times a second and nothing is to be allocated for it. That is safe because the hand over is the
  * very next thing to happen, before any move is made and so before any other node can be reached.
@@ -1731,11 +1672,7 @@ private class NodeFacts {
     var key = Polyglot()
     var entry = TranspositionEntry(0L)
     var excludedMove = Move.NONE
-    var principal = false
-    var inCheck = false
-    var verifying = false
-    var improving = false
-    var cutNode = false
+    var kind = NodeKind.NONE
     var eval = Score(0)
     var staticEval = Score(0)
     var rawEval = Score(0)
@@ -1749,11 +1686,7 @@ private class NodeFacts {
         key: Polyglot,
         entry: TranspositionEntry,
         excludedMove: Move,
-        principal: Boolean,
-        inCheck: Boolean,
-        verifying: Boolean,
-        improving: Boolean,
-        cutNode: Boolean,
+        kind: NodeKind,
         eval: Score,
         staticEval: Score,
         rawEval: Score,
@@ -1766,11 +1699,7 @@ private class NodeFacts {
         this.key = key
         this.entry = entry
         this.excludedMove = excludedMove
-        this.principal = principal
-        this.inCheck = inCheck
-        this.verifying = verifying
-        this.improving = improving
-        this.cutNode = cutNode
+        this.kind = kind
         this.eval = eval
         this.staticEval = staticEval
         this.rawEval = rawEval
