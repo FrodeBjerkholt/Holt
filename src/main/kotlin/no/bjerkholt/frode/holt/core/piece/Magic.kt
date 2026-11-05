@@ -106,11 +106,11 @@ object Magic {
         return blockers
     }
 
-    private fun indexOf(bitboard: Bitboard, magic: Bitboard, shift: Int): Int = ((bitboard * magic) shr shift).toInt()
+    private fun indexOf(bitboard: Bitboard, magic: Bitboard, shift: Int): Int = ((bitboard * magic) ushr shift).toInt()
 
     typealias ValueFunction = (Square, Bitboard) -> Bitboard
 }
 
 class MagicLookup(val mask: Bitboard, val magic: Bitboard, val shift: Int, val values: BitboardArray) {
-    inline fun lookup(blockers: Bitboard): Bitboard = values[(((blockers and mask) * magic) shr shift).toInt()]
+    inline fun lookup(blockers: Bitboard): Bitboard = values[(((blockers and mask) * magic) ushr shift).toInt()]
 }

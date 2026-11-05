@@ -83,36 +83,20 @@ class MoveTest :
             template.to shouldBe a1
         }
 
-        test("Move helper withPromoteToKnight should set the expected properties") {
-            val move = Move(e7, e8).withPromoteToKnight()
-            move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe e7
-            move.to shouldBe e8
-            move.promoteTo shouldBe PieceType.KNIGHT
+        test("a move is made a promotion to each piece from the knight up") {
+            listOf(PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN).forEach { piece ->
+                val move = Move(e7, e8).promotingTo(piece)
+                move.type shouldBe MoveType.PROMOTION
+                move.from shouldBe e7
+                move.to shouldBe e8
+                move.promoteTo shouldBe piece
+                move shouldBe Move(e7, e8, piece)
+            }
         }
 
-        test("Move helper withPromoteToBishop should set the expected properties") {
-            val move = Move(e7, e8).withPromoteToBishop()
-            move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe e7
-            move.to shouldBe e8
-            move.promoteTo shouldBe PieceType.BISHOP
-        }
-
-        test("Move helper withPromoteToRook should set the expected properties") {
-            val move = Move(e7, e8).withPromoteToRook()
-            move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe e7
-            move.to shouldBe e8
-            move.promoteTo shouldBe PieceType.ROOK
-        }
-
-        test("Move helper withPromoteToQueen should set the expected properties") {
-            val move = Move(e7, e8).withPromoteToQueen()
-            move.type shouldBe MoveType.PROMOTION
-            move.from shouldBe e7
-            move.to shouldBe e8
-            move.promoteTo shouldBe PieceType.QUEEN
+        test("the type is the top two bits and nothing below them") {
+            Move(0xFFFFU).type shouldBe MoveType.CASTLING
+            Move(((1 shl Move.TYPE_SHIFT) - 1).toUShort()).type shouldBe MoveType.NORMAL
         }
 
         test("Move null and none values should not be ok") {

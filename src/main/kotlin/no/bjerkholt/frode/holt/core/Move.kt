@@ -20,6 +20,10 @@
 
 package no.bjerkholt.frode.holt.core
 
+/**
+ * What a move does beyond moving a piece: nothing, promote, take en passant or castle. It is held as the two bits of
+ * the move that say so, see [Move].
+ */
 @JvmInline
 value class MoveType(val mask: Int) : Comparable<MoveType> {
 
@@ -28,11 +32,12 @@ value class MoveType(val mask: Int) : Comparable<MoveType> {
     companion object {
 
         val NORMAL = MoveType(0)
-        val PROMOTION = MoveType(1 shl 14)
-        val EN_PASSANT = MoveType(2 shl 14)
-        val CASTLING = MoveType(3 shl 14)
+        val PROMOTION = MoveType(1 shl Move.TYPE_SHIFT)
+        val EN_PASSANT = MoveType(2 shl Move.TYPE_SHIFT)
+        val CASTLING = MoveType(3 shl Move.TYPE_SHIFT)
 
-        inline operator fun get(mask: Int): MoveType = MoveType(mask and 0b111000000_00000000)
+        /** The type of the move whose bits are [mask], with its squares and promotion masked away. */
+        inline operator fun get(mask: Int): MoveType = MoveType(mask and Move.TYPE_MASK)
     }
 }
 
@@ -41,16 +46,32 @@ value class MoveType(val mask: Int) : Comparable<MoveType> {
 value class Move(val data: UShort) : Comparable<Move> {
 
     companion object {
+        // The sixteen bits are laid out as Stockfish lays them: 0-5 the square moved to, 6-11 the
+        // square moved from, 12-13 the piece promoted to counted from the knight, 14-15 the type.
+        const val SQUARE_MASK = 0b111111
+        const val FROM_SHIFT = 6
+        const val PROMOTION_SHIFT = 12
+        const val PROMOTION_MASK = 0b11
+        const val TYPE_SHIFT = 14
+        const val TYPE_MASK = 0b11 shl TYPE_SHIFT
+
+        /**
+         * The null move, b1 to b1. No move goes from a square to itself, so nothing on the board is mistaken for it;
+         * the value is Stockfish's.
+         */
         val NULL: Move = Move(65U)
+
+        /** No move at all, a1 to a1, told from every move as [NULL] is. */
         val NONE: Move = Move(0U)
 
         inline fun enPassant(from: Square, to: Square): Move =
-            Move(((from.index shl 6) + to.index + MoveType.EN_PASSANT.mask).toUShort())
+            Move(((from.index shl FROM_SHIFT) + to.index + MoveType.EN_PASSANT.mask).toUShort())
 
         inline fun castling(from: Square, to: Square): Move =
-            Move(((from.index shl 6) + to.index + MoveType.CASTLING.mask).toUShort())
+            Move(((from.index shl FROM_SHIFT) + to.index + MoveType.CASTLING.mask).toUShort())
 
-        inline fun from(from: Square): Move = Move(((from.index shl 6)).toUShort())
+        /** A move with only the square it goes from, for [withTo] to finish. */
+        inline fun from(from: Square): Move = Move((from.index shl FROM_SHIFT).toUShort())
 
         fun parse(move: String): Move {
             val from = move.substring(0, 2)
@@ -64,25 +85,18 @@ value class Move(val data: UShort) : Comparable<Move> {
         }
     }
 
-    constructor(from: Square, to: Square) : this(((from.index shl 6) + to.index).toUShort())
+    constructor(from: Square, to: Square) : this(((from.index shl FROM_SHIFT) + to.index).toUShort())
 
-    constructor(
-        from: Square,
-        to: Square,
-        promoteTo: PieceType,
-    ) : this(
-        ((from.index shl 6) + to.index + ((promoteTo.index - PieceType.KNIGHT.index) shl 12) + MoveType.PROMOTION.mask)
-            .toUShort()
-    )
+    constructor(from: Square, to: Square, promoteTo: PieceType) : this(Move(from, to).promotingTo(promoteTo).data)
 
     inline val from: Square
-        inline get() = Square[(data.toInt() ushr 6) and 63]
+        inline get() = Square[(data.toInt() ushr FROM_SHIFT) and SQUARE_MASK]
 
     inline val to: Square
-        inline get() = Square[data.toInt() and 63]
+        inline get() = Square[data.toInt() and SQUARE_MASK]
 
     inline val promoteTo: PieceType
-        inline get() = PieceType[(((data.toInt() ushr 12) and 3) + PieceType.KNIGHT.index)]
+        inline get() = PieceType[((data.toInt() ushr PROMOTION_SHIFT) and PROMOTION_MASK) + PieceType.KNIGHT.index]
 
     inline val type: MoveType
         inline get() = MoveType[data.toInt()]
@@ -114,13 +128,15 @@ value class Move(val data: UShort) : Comparable<Move> {
 
     inline fun withTo(to: Square): Move = Move((data.toInt() + to.index).toUShort())
 
-    inline fun withPromoteToKnight(): Move = Move((data + 0b1000000_00000000U).toUShort())
-
-    inline fun withPromoteToBishop(): Move = Move((data + 0b1010000_00000000U).toUShort())
-
-    inline fun withPromoteToRook(): Move = Move((data + 0b1100000_00000000U).toUShort())
-
-    inline fun withPromoteToQueen(): Move = Move((data + 0b1110000_00000000U).toUShort())
+    /**
+     * This move made a promotion to [piece], held as how far above the knight the piece is, the knight being the least
+     * a pawn may become. The generator makes the four promotions of a pawn from one move this way.
+     */
+    inline fun promotingTo(piece: PieceType): Move =
+        Move(
+            (data.toInt() + ((piece.index - PieceType.KNIGHT.index) shl PROMOTION_SHIFT) + MoveType.PROMOTION.mask)
+                .toUShort()
+        )
 
     /**
      * The move in the long algebraic notation the UCI protocol speaks: the square moved from, the square moved to, and

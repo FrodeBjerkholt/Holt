@@ -167,6 +167,10 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
             enemySide.pawnsCapturesLeft(enemySide.pieces and notLeftFile and position.checkMask) and
             (enemySide.pawnsCapturesLeft(position.diagonalPins) or position.diagonalPinsInv)
 
+    /**
+     * The en passant captures: by the pawn to the right of the target, which takes toward the a-file, and by the one
+     * to its left. A target on an edge file steps off the board onto the next rank, which the file masks throw away.
+     */
     private fun enPassantCapture(pawnsThatCanWalkDiagonally: Bitboard) {
         if (isEnPassantCaptureAllowed()) {
             enPassantCaptureLeft(pawnsThatCanWalkDiagonally)
@@ -178,7 +182,7 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         val pawn =
             pawnsThatCanWalkDiagonally and
                 notLeftFile and
-                (ownSide.enPassantTargetBit and position.checkMask).left() and
+                (ownSide.enPassantTargetBit and position.checkMask).right() and
                 (enemySide.pawnsCapturesRight(position.diagonalPins) or position.diagonalPinsInv)
 
         if (pawn.isNotEmpty()) {
@@ -191,7 +195,7 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         val pawn =
             pawnsThatCanWalkDiagonally and
                 notRightFile and
-                (ownSide.enPassantTargetBit and position.checkMask).right() and
+                (ownSide.enPassantTargetBit and position.checkMask).left() and
                 (enemySide.pawnsCapturesLeft(position.diagonalPins) or position.diagonalPinsInv)
 
         if (pawn.isNotEmpty()) {
@@ -218,7 +222,7 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
                 enemyRooksAndQueensOnEnPassantRank.isNotEmpty() &&
                 (enPassantRank and ownSide.pawns).isNotEmpty()
         ) {
-            val enPassantLeftPawn = ownSide.pawns and ((enPassantTargetBit and notRightFile) shr 1)
+            val enPassantLeftPawn = ownSide.pawns and (enPassantTargetBit and notLeftFile).left()
 
             if (
                 enPassantLeftPawn.isNotEmpty() &&
@@ -230,7 +234,7 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
                 return false
             }
 
-            val enPassantRightPawn = ownSide.pawns and ((enPassantTargetBit and notLeftFile) shl 1)
+            val enPassantRightPawn = ownSide.pawns and (enPassantTargetBit and notRightFile).right()
             return enPassantRightPawn.isEmpty() ||
                 (ownSide.kingSquare.rookAttacks(
                         position.occupied and (enPassantTargetBit or enPassantRightPawn).inv()
@@ -275,10 +279,10 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         from.forEachSquare { from ->
             val to = from + delta
             val move = Move(from, to)
-            moveList.add(move.withPromoteToQueen())
-            moveList.add(move.withPromoteToKnight())
-            moveList.add(move.withPromoteToRook())
-            moveList.add(move.withPromoteToBishop())
+            moveList.add(move.promotingTo(PieceType.QUEEN))
+            moveList.add(move.promotingTo(PieceType.KNIGHT))
+            moveList.add(move.promotingTo(PieceType.ROOK))
+            moveList.add(move.promotingTo(PieceType.BISHOP))
         }
     }
 

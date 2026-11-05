@@ -65,8 +65,16 @@ class See(private val position: Position, private val ownSide: Side, private val
 
         var occupied = (position.occupied xor from.toBitboard()) xor to.toBitboard()
         var attackers = position.attackersTo(to, occupied)
+
+        // Every capture turns swap round: after one of theirs it is what we would be ahead of the
+        // threshold by on taking back, after one of ours it is what we would be ahead by on their
+        // taking back, negated. ownAhead is 1 while the capture being weighed is ours, which is
+        // when stopping after it leaves us at or above the threshold, and 0 while it is theirs. A
+        // capture that cannot pay breaks out at swap < 0 on their turn and at swap <= 0 on ours,
+        // which is the one test swap < ownAhead, and when the captures run out ownAhead is the
+        // answer.
         var ownToMove = true
-        var result = 1
+        var ownAhead = 1
 
         while (true) {
             ownToMove = !ownToMove
@@ -80,7 +88,7 @@ class See(private val position: Position, private val ownSide: Side, private val
 
             if (sideAttackers.isEmpty()) break
 
-            result = result xor 1
+            ownAhead = ownAhead xor 1
 
             // Recapture with the least valuable attacker, revealing any slider lined up behind it.
             // What is revealed may belong to either side, so the boards the sliders are looked for
@@ -88,7 +96,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             val pawn = sideAttackers and side.pawns
             if (pawn.isNotEmpty()) {
                 swap = PieceValues[PieceType.PAWN] - swap
-                if (swap < result) break
+                if (swap < ownAhead) break
                 occupied = occupied xor pawn.first()
                 attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
                 continue
@@ -97,7 +105,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             val knight = sideAttackers and side.knights
             if (knight.isNotEmpty()) {
                 swap = PieceValues[PieceType.KNIGHT] - swap
-                if (swap < result) break
+                if (swap < ownAhead) break
                 occupied = occupied xor knight.first()
                 continue
             }
@@ -105,7 +113,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             val bishop = sideAttackers and side.bishops
             if (bishop.isNotEmpty()) {
                 swap = PieceValues[PieceType.BISHOP] - swap
-                if (swap < result) break
+                if (swap < ownAhead) break
                 occupied = occupied xor bishop.first()
                 attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
                 continue
@@ -114,7 +122,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             val rook = sideAttackers and side.rooks
             if (rook.isNotEmpty()) {
                 swap = PieceValues[PieceType.ROOK] - swap
-                if (swap < result) break
+                if (swap < ownAhead) break
                 occupied = occupied xor rook.first()
                 attackers = attackers or (to.rookAttacks(occupied) and position.rooksAndQueens)
                 continue
@@ -123,7 +131,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             val queen = sideAttackers and side.queens
             if (queen.isNotEmpty()) {
                 swap = PieceValues[PieceType.QUEEN] - swap
-                if (swap < result) break
+                if (swap < ownAhead) break
                 occupied = occupied xor queen.first()
                 attackers =
                     attackers or
@@ -133,10 +141,10 @@ class See(private val position: Position, private val ownSide: Side, private val
             }
 
             // Only the king is left, and it may not recapture into a square the other side still
-            // attacks.
-            return if ((attackers and side.pieces.inv()).isNotEmpty()) (result xor 1) == 1 else result == 1
+            // attacks, so the exchange stops a capture short and the answer is the one before it.
+            return if ((attackers and side.pieces.inv()).isNotEmpty()) ownAhead == 0 else ownAhead == 1
         }
 
-        return result == 1
+        return ownAhead == 1
     }
 }

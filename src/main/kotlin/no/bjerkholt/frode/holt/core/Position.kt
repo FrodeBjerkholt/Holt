@@ -654,23 +654,17 @@ open class DefaultPosition(
         enemySide = tmp
     }
 
+    /**
+     * The square a pawn that has just pushed two squares could be taken on, or [Square.NONE]. A square no pawn is
+     * placed to take on is dropped on the way in, so that the position never holds one its key leaves out: the
+     * Polyglot key hashes the en passant file only when the capture is possible, and the book, the transposition
+     * table, the repetition test and the FEN written out all go by the square as it is held. Nearly every move sets
+     * [Square.NONE], which is answered before anything on the board is looked at.
+     */
     final override var enPassantSquare: Square
         get() = state.enPassantSquare
         set(value) {
-            var new = Square.NONE
-
-            if (value != Square.NONE) {
-                if (value.rank == Rank.THREE) {
-                    if (pawnCanEnPassantCapture(value.whitePawnForward, Piece.BLACK_PAWN)) {
-                        new = value
-                    }
-                } else {
-                    if (pawnCanEnPassantCapture(value.blackPawnForward, Piece.WHITE_PAWN)) {
-                        new = value
-                    }
-                }
-            }
-
+            val new = if (value != Square.NONE && canBeTakenOn(value)) value else Square.NONE
             val old = state.enPassantSquare
 
             if (new != old) {
@@ -679,10 +673,19 @@ open class DefaultPosition(
             }
         }
 
-    private fun pawnCanEnPassantCapture(square: Square, piece: Piece): Boolean {
-        return (square.file != File.A && getPiece(square.left()) == piece) ||
+    /**
+     * Whether a pawn stands beside the pawn that has just pushed past [square], ready to take it. A square on the
+     * third rank is behind a white pawn, so it is a black pawn on the fourth rank that would take; any other is behind
+     * a black pawn.
+     */
+    private inline fun canBeTakenOn(square: Square): Boolean =
+        if (square.rank == Rank.THREE) pawnBeside(square.whitePawnForward, Piece.BLACK_PAWN)
+        else pawnBeside(square.blackPawnForward, Piece.WHITE_PAWN)
+
+    /** Whether [piece] stands next to [square] along its rank. */
+    private inline fun pawnBeside(square: Square, piece: Piece): Boolean =
+        (square.file != File.A && getPiece(square.left()) == piece) ||
             (square.file != File.H && getPiece(square.right()) == piece)
-    }
 
     override fun toString(): String {
         return Lichess.editorURI(FEN(this))

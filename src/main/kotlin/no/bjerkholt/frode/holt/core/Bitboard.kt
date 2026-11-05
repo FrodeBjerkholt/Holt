@@ -80,10 +80,13 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline infix fun shl(shift: Int): Bitboard = Bitboard(data shl shift)
 
-    inline infix fun shr(shift: Int): Bitboard = Bitboard(data ushr shift)
+    inline infix fun ushr(shift: Int): Bitboard = Bitboard(data ushr shift)
 
     inline operator fun inv(): Bitboard = Bitboard(data.inv())
 
+    // The eight steps, as white sees the board: up is toward the eighth rank and right toward the
+    // h-file, so both go up the index. A step off the a- or h-file wraps onto the rank below or
+    // above, which a caller that minds it masks off with notLeftFile or notRightFile first.
     inline fun down(): Bitboard = Bitboard(data ushr 8)
 
     inline fun up(): Bitboard = Bitboard(data shl 8)
@@ -92,13 +95,13 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline fun pushUp(): Bitboard = Bitboard(data shl 16)
 
-    inline fun right(): Bitboard = Bitboard(data ushr 1)
+    inline fun right(): Bitboard = Bitboard(data shl 1)
 
     inline fun rightUp(): Bitboard = Bitboard(data shl 9)
 
     inline fun rightDown(): Bitboard = Bitboard(data ushr 7)
 
-    inline fun left(): Bitboard = Bitboard(data shl 1)
+    inline fun left(): Bitboard = Bitboard(data ushr 1)
 
     inline fun leftUp(): Bitboard = Bitboard(data shl 7)
 

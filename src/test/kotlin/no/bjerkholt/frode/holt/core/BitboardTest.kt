@@ -161,13 +161,23 @@ internal class BitboardTest :
             (board or 2L) shouldEqual bits(listOf(a1, Square.b1, h8))
             (board xor a1.toBitboard()) shouldEqual h8.toBitboard()
             (a1.toBitboard() shl 9) shouldEqual b2.toBitboard()
-            (b2.toBitboard() shr 9) shouldEqual a1.toBitboard()
+            (b2.toBitboard() ushr 9) shouldEqual a1.toBitboard()
             // The right shift is unsigned, so the top bit does not smear down.
-            (h8.toBitboard() shr 63) shouldEqual a1.toBitboard()
+            (h8.toBitboard() ushr 63) shouldEqual a1.toBitboard()
             (a1.toBitboard() + 1L) shouldEqual Bitboard(2L)
             (Bitboard(2L) - 1L) shouldEqual a1.toBitboard()
-            (a1.toBitboard() * 4L) shouldEqual c3.toBitboard().shr(16)
+            (a1.toBitboard() * 4L) shouldEqual c3.toBitboard().ushr(16)
             a1.toBitboard().compareTo(b2.toBitboard()) shouldEqual -1
+        }
+
+        test("the steps along a rank go the way the squares do, and the masks keep them off the next rank") {
+            d4.toBitboard().right() shouldEqual e4.toBitboard()
+            e4.toBitboard().left() shouldEqual d4.toBitboard()
+            e4.toBitboard().rightUp() shouldEqual f5.toBitboard()
+            e5.toBitboard().leftDown() shouldEqual d4.toBitboard()
+            d4.toBitboard().right() shouldEqual d4.right().toBitboard()
+            (h1.toBitboard() and Bitboard.notRightFile).right() shouldEqual Bitboard.empty
+            (a8.toBitboard() and Bitboard.notLeftFile).left() shouldEqual Bitboard.empty
         }
 
         test("an array of bitboards is read and written by square as well as by index") {
