@@ -51,8 +51,8 @@ import no.bjerkholt.frode.holt.core.Square
 class Accumulator(val network: Network, val refreshCache: Boolean = true, val stacked: Boolean = true) {
 
     // The sums by ply, white's and black's. Without the stack only the first is used.
-    private var whites = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.hidden) }
-    private var blacks = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.hidden) }
+    private var whites = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.shape.hidden) }
+    private var blacks = Array(if (stacked) PLIES_HELD else 1) { ShortArray(network.shape.hidden) }
 
     // The ply the board is at, counted from the last position set up. Without the stack, always
     // the first.
@@ -80,14 +80,14 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     val black: ShortArray
         get() = blacks[top]
 
-    // The refresh cache: by point of view, white first, and by key (see Network.key), the sum last
+    // The refresh cache: by point of view, white first, and by key (see Shape.key), the sum last
     // built for that set of switches, and the pieces it was built for as a bitboard for each
     // piece. Null until a key is first used.
-    private val keyCount = if (network.mirrors) network.kingBuckets * 2 else 1
+    private val keyCount = if (network.shape.mirrors) network.shape.kingBuckets * 2 else 1
     private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keyCount) }
     private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keyCount) }
 
-    // Without the stack: what each point of view is using of the network, see Network.key, or
+    // Without the stack: what each point of view is using of the network, see Shape.key, or
     // ViewKey.STALE where its king has moved somewhere that wants another set of switches and the
     // sum is to be built again.
     private var whiteKey = ViewKey.PLAIN
@@ -139,7 +139,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
 
     /** Gives every array held by ply room for [plies], keeping what they hold. */
     private fun grow(plies: Int) {
-        val hidden = network.hidden
+        val hidden = network.shape.hidden
 
         whites = Array(plies) { if (it < whites.size) whites[it] else ShortArray(hidden) }
         blacks = Array(plies) { if (it < blacks.size) blacks[it] else ShortArray(hidden) }
@@ -162,10 +162,10 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         }
 
         val weights = network.featureWeights
-        val hidden = network.hidden
+        val hidden = network.shape.hidden
 
-        if (adding && piece.type == PieceType.KING && network.mirrors) {
-            val key = Network.key(piece.isWhite, square, network.kingBuckets)
+        if (adding && piece.type == PieceType.KING && network.shape.mirrors) {
+            val key = network.shape.key(piece.isWhite, square)
 
             if (piece.isWhite && key != whiteKey) whiteKey = ViewKey.STALE
             if (!piece.isWhite && key != blackKey) blackKey = ViewKey.STALE
@@ -192,9 +192,9 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     private fun writeDown(piece: Piece, square: Square, adding: Boolean) {
         val here = top * 2
 
-        if (adding && piece.type == PieceType.KING && network.mirrors) {
+        if (adding && piece.type == PieceType.KING && network.shape.mirrors) {
             val side = if (piece.isWhite) 0 else 1
-            val key = Network.key(piece.isWhite, square, network.kingBuckets)
+            val key = network.shape.key(piece.isWhite, square)
 
             if (key.packed != keys[here + side]) {
                 keys[here + side] = key.packed
@@ -443,7 +443,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         val white = side == 0
         val key = ViewKey(keys[ply * 2 + side])
         val weights = network.featureWeights
-        val hidden = network.hidden
+        val hidden = network.shape.hidden
         var added = 0
         var removed = 0
 
@@ -488,7 +488,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
 
     /** Builds the sums of the point of view [white] again from [board] into [sums], and answers the key it used. */
     private fun rebuildInto(board: Board, white: Boolean, sums: ShortArray): ViewKey {
-        val key = Network.key(white, if (white) board.whiteKingSquare else board.blackKingSquare, network.kingBuckets)
+        val key = network.shape.key(white, if (white) board.whiteKingSquare else board.blackKingSquare)
 
         if (refreshCache) refreshFromCache(board, white, key, sums) else buildFromNothing(board, white, key, sums)
 
@@ -498,7 +498,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     /** Adds every piece on [board] to the biases, as the point of view [white] sees it through [key]. */
     private fun buildFromNothing(board: Board, white: Boolean, key: ViewKey, sums: ShortArray) {
         val weights = network.featureWeights
-        val hidden = network.hidden
+        val hidden = network.shape.hidden
 
         network.featureBiases.copyInto(sums)
 
@@ -518,7 +518,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     private fun refreshFromCache(board: Board, white: Boolean, key: ViewKey, sums: ShortArray) {
         val side = if (white) 0 else 1
         val weights = network.featureWeights
-        val hidden = network.hidden
+        val hidden = network.shape.hidden
         val cached =
             cachedSums[side][key.packed] ?: network.featureBiases.copyOf().also { cachedSums[side][key.packed] = it }
         val pieces = cachedPieces[side][key.packed] ?: LongArray(PIECES).also { cachedPieces[side][key.packed] = it }

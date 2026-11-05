@@ -67,14 +67,15 @@ internal class NetworkTest :
             // cannot; the extremes, every sum at the top and every weight as large as the trainers
             // let it be, are where a lane would overflow first.
             fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int {
-                val offset = bucket * 2 * network.hidden
+                val hidden = network.shape.hidden
+                val offset = bucket * 2 * hidden
                 var sum = 0L
 
-                for (i in 0 ..< network.hidden) {
+                for (i in 0 ..< hidden) {
                     val a = own[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
                     val b = other[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
                     sum += a.toLong() * a * network.outputWeights[offset + i]
-                    sum += b.toLong() * b * network.outputWeights[offset + network.hidden + i]
+                    sum += b.toLong() * b * network.outputWeights[offset + hidden + i]
                 }
 
                 return ((sum / Network.FEATURE_SCALE + network.outputBiases[bucket]) * Network.SCORE_SCALE /
@@ -85,14 +86,14 @@ internal class NetworkTest :
             fun network(hidden: Int, weight: (Random) -> Int): Network {
                 val random = Random(hidden)
 
+                val shape = Shape(hidden, kingBuckets = 4, outputBuckets = 8)
+
                 return Network(
-                    hidden,
-                    ShortArray(4 * Network.FEATURES * hidden),
+                    shape,
+                    ShortArray(shape.featureWeightCount),
                     ShortArray(hidden),
-                    ShortArray(2 * 8 * hidden) { weight(random).toShort() },
+                    ShortArray(shape.outputWeightCount) { weight(random).toShort() },
                     ShortArray(8) { random.nextInt(-2000, 2001).toShort() },
-                    4,
-                    8,
                 )
             }
 
@@ -225,7 +226,7 @@ internal class NetworkTest :
 
             val read = Network.read(ByteArrayInputStream(bytes))
 
-            read.hidden shouldEqual 24
+            read.shape shouldEqual Shape(24)
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
             read.featureBiases.toList() shouldEqual network.featureBiases.toList()
             read.outputWeights.toList() shouldEqual network.outputWeights.toList()
@@ -275,7 +276,7 @@ internal class NetworkShapeTest :
             val biases = ShortArray(hidden)
             val outputs = ShortArray(2 * hidden)
 
-            Network(hidden, rows, biases, outputs, 0).hidden shouldEqual hidden
+            Network(hidden, rows, biases, outputs, 0).shape shouldEqual Shape(hidden)
             shouldThrow<IllegalArgumentException> { Network(hidden, ShortArray(rows.size - 1), biases, outputs, 0) }
                 .message shouldEqual "feature weights: ${rows.size - 1}"
             shouldThrow<IllegalArgumentException> { Network(hidden, rows, ShortArray(hidden + 1), outputs, 0) }
@@ -304,14 +305,14 @@ internal class NetworkShapeTest :
 
             val read = Network.read(file)
 
-            read.hidden shouldEqual 8
+            read.shape shouldEqual Shape(8)
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
             read.outputBias shouldEqual network.outputBias
         }
 
         test("the network in the jar is as wide as its name says, and the virtual machine has what it needs") {
-            Network.EMBEDDED_NAME.contains(Network.EMBEDDED.hidden.toString()) shouldEqual true
-            Network.EMBEDDED.hidden % 16 shouldEqual 0
+            Network.EMBEDDED_NAME.contains(Network.EMBEDDED.shape.hidden.toString()) shouldEqual true
+            Network.EMBEDDED.shape.hidden % 16 shouldEqual 0
             (Network.EMBEDDED === Network.EMBEDDED) shouldEqual true
 
             // Would end the process otherwise, and the tests run with the module.

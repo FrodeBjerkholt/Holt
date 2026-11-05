@@ -37,6 +37,7 @@ import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Accumulator
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.Shape
 import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.eval.randomBucketNetwork
 
@@ -357,7 +358,7 @@ internal class TrainerTest :
         test("teaching brings the error down, and the network that comes out knows what a queen is worth") {
             val set = TrainingSet.of(materialLines(4000, seed = 1))
             // Steps ten times the usual size, since a few thousand positions make for few steps.
-            val trainer = Trainer(hidden = 8, threads = 2, batchSize = 256, stepStart = 0.01, stepEnd = 0.001)
+            val trainer = Trainer(Shape(8), threads = 2, batchSize = 256, stepStart = 0.01, stepEnd = 0.001)
 
             val before = trainer.error(set, 0, set.size)
             trainer.train(set, epochs = 40)
@@ -378,7 +379,7 @@ internal class TrainerTest :
             val set = TrainingSet.of(materialLines(1000, seed = 2))
 
             fun trained(): Network {
-                val trainer = Trainer(hidden = 4, threads = 2, batchSize = 128, seed = 9)
+                val trainer = Trainer(Shape(4), threads = 2, batchSize = 128, seed = 9)
                 trainer.train(set, epochs = 3)
 
                 return trainer.network().also { trainer.close() }
@@ -397,7 +398,7 @@ internal class TrainerTest :
             file.writeText(lines.joinToString("\n", postfix = "\n"))
 
             fun trained(set: TrainingSet): Network {
-                val trainer = Trainer(hidden = 8, threads = 3, batchSize = 128, seed = 5)
+                val trainer = Trainer(Shape(8), threads = 3, batchSize = 128, seed = 5)
                 trainer.train(set, train = 1400, epochs = 3)
 
                 return trainer.network().also { trainer.close() }
@@ -443,14 +444,16 @@ internal class TrainerTest :
                 val white = chess.isWhiteToMove()
 
                 set.read(index, read)
-                val count = read.perspectives(network.kingBuckets, own, other)
+                val count = read.perspectives(network.shape, own, other)
                 count shouldEqual chess.occupied.countOneBits()
 
                 fun sums(switches: IntArray): List<Short> {
                     val sums = network.featureBiases.copyOf()
                     for (p in 0 ..< count) {
-                        val row = switches[p] * network.hidden
-                        for (i in 0 ..< network.hidden) sums[i] = (sums[i] + network.featureWeights[row + i]).toShort()
+                        val row = switches[p] * network.shape.hidden
+                        for (i in 0 ..< network.shape.hidden) {
+                            sums[i] = (sums[i] + network.featureWeights[row + i]).toShort()
+                        }
                     }
                     return sums.toList()
                 }
@@ -458,8 +461,7 @@ internal class TrainerTest :
                 sums(own) shouldEqual (if (white) accumulator.white else accumulator.black).toList()
                 sums(other) shouldEqual (if (white) accumulator.black else accumulator.white).toList()
 
-                Network.outputBucket(count, network.outputBuckets) shouldEqual
-                    Network.outputBucket(chess.occupied.countOneBits(), network.outputBuckets)
+                network.shape.outputBucket(count) shouldEqual network.shape.outputBucket(chess.occupied.countOneBits())
             }
         }
 
@@ -467,13 +469,11 @@ internal class TrainerTest :
             val set = TrainingSet.of(materialLines(3000, seed = 12))
             val trainer =
                 Trainer(
-                    hidden = 8,
+                    Shape(8, kingBuckets = 4, outputBuckets = 8),
                     threads = 2,
                     batchSize = 256,
                     stepStart = 0.01,
                     stepEnd = 0.001,
-                    kingBuckets = 4,
-                    outputBuckets = 8,
                 )
 
             val before = trainer.error(set, 0, set.size)
@@ -482,15 +482,14 @@ internal class TrainerTest :
             val network = trainer.network()
             trainer.close()
 
-            network.shape shouldEqual "(768x4 -> 8)x2 -> 1x8"
+            network.shape shouldEqual Shape(8, kingBuckets = 4, outputBuckets = 8)
             after shouldBeLessThan before / 3
             Trainer.error(network, set, 0, set.size) shouldBeLessThan before / 3
 
             val bytes = java.io.ByteArrayOutputStream().also { network.write(it) }.toByteArray()
             val read = Network.read(java.io.ByteArrayInputStream(bytes))
 
-            read.kingBuckets shouldEqual 4
-            read.outputBuckets shouldEqual 8
+            read.shape shouldEqual network.shape
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
             read.outputBiases.toList() shouldEqual network.outputBiases.toList()
         }
@@ -548,14 +547,13 @@ internal class TrainerTest :
             val set = TrainingSet.of(materialLines(4000, seed = 13))
 
             fun taught(window: Int): Double {
-                val trainer = Trainer(hidden = 8, threads = 2, batchSize = 256, stepStart = 0.01, stepEnd = 0.001)
+                val trainer = Trainer(Shape(8), threads = 2, batchSize = 256, stepStart = 0.01, stepEnd = 0.001)
                 trainer.train(set, epochs = 30, window = window, block = 200)
 
                 return trainer.error(set, 0, set.size).also { trainer.close() }
             }
 
-            val untaught =
-                Trainer(hidden = 8, batchSize = 256).let { t -> t.error(set, 0, set.size).also { t.close() } }
+            val untaught = Trainer(Shape(8), batchSize = 256).let { t -> t.error(set, 0, set.size).also { t.close() } }
             val allOver = taught(window = 0)
             val inWindows = taught(window = 4)
 
@@ -567,13 +565,13 @@ internal class TrainerTest :
 
         test("the error over positions that are held back moves nothing") {
             val set = TrainingSet.of(materialLines(500, seed = 4))
-            val trainer = Trainer(hidden = 4, batchSize = 100)
+            val trainer = Trainer(Shape(4), batchSize = 100)
 
             val first = trainer.error(set, 0, set.size)
             trainer.error(set, 0, set.size) shouldEqual first
 
             // And leaves nothing behind for the next step to be taken against.
-            val untouched = Trainer(hidden = 4, batchSize = 100)
+            val untouched = Trainer(Shape(4), batchSize = 100)
             trainer.train(set, train = 400, epochs = 1)
             untouched.train(set, train = 400, epochs = 1)
 
@@ -657,11 +655,11 @@ internal class TrainerEdgeTest :
         }
 
         test("a trainer that has taught nothing starts from small weights and no biases at all") {
-            val trainer = Trainer(hidden = 4, seed = 3)
+            val trainer = Trainer(Shape(4), seed = 3)
             val network = trainer.network()
             trainer.close()
 
-            network.hidden shouldEqual 4
+            network.shape shouldEqual Shape(4)
             network.featureBiases.toList() shouldEqual List(4) { 0.toShort() }
             network.outputBias shouldEqual 0.toShort()
             // Drawn within one over the root of the inputs, which the scale makes a few whole
@@ -672,8 +670,8 @@ internal class TrainerEdgeTest :
 
         test("no passes at all teach nothing, and an empty range has no error") {
             val set = TrainingSet.of(materialLines(200, seed = 8))
-            val trainer = Trainer(hidden = 4, batchSize = 50, seed = 3)
-            val fresh = Trainer(hidden = 4, batchSize = 50, seed = 3)
+            val trainer = Trainer(Shape(4), batchSize = 50, seed = 3)
+            val fresh = Trainer(Shape(4), batchSize = 50, seed = 3)
 
             trainer.train(set, epochs = 0)
 
@@ -687,7 +685,7 @@ internal class TrainerEdgeTest :
 
         test("each pass is reported in turn with an error that is a mean over what it taught from") {
             val set = TrainingSet.of(materialLines(200, seed = 9))
-            val trainer = Trainer(hidden = 4, batchSize = 50, seed = 3)
+            val trainer = Trainer(Shape(4), batchSize = 50, seed = 3)
             val passes = mutableListOf<Int>()
             val errors = mutableListOf<Double>()
 

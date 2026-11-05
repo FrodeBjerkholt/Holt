@@ -29,6 +29,7 @@ import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.Shape
 
 /**
  * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.
@@ -78,13 +79,13 @@ private constructor(
         var white = true
 
         /**
-         * The switches the position turns on from each point of view in a network of [kingBuckets] king buckets: the
-         * side to move's into [own] and the other side's into [other], the first [count] of each, in the order the
-         * pieces stand in the FEN. Each point of view is worked out from its own king, as the engine works it out,
-         * through [Network.feature]; with one bucket the side to move's switches are [switches] and the other side's
-         * are [Network.mirrored] of them, so a network of the first format is taught exactly as it was.
+         * The switches the position turns on from each point of view in a network of [shape]: the side to move's into
+         * [own] and the other side's into [other], the first [count] of each, in the order the pieces stand in the
+         * FEN. Each point of view is worked out from its own king, as the engine works it out, through
+         * [Network.feature]; with one bucket the side to move's switches are [switches] and the other side's are
+         * [Network.mirrored] of them, so a network of the first format is taught exactly as it was.
          */
-        fun perspectives(kingBuckets: Int, own: IntArray, other: IntArray): Int {
+        fun perspectives(shape: Shape, own: IntArray, other: IntArray): Int {
             // The kings first, since each point of view hangs on where its own king stands.
             var ownKing = 0
             var otherKing = 0
@@ -101,8 +102,8 @@ private constructor(
                 i++
             }
 
-            val whiteKey = Network.key(true, Square(if (white) ownKing else otherKing), kingBuckets)
-            val blackKey = Network.key(false, Square(if (white) otherKing else ownKing), kingBuckets)
+            val whiteKey = shape.key(true, Square(if (white) ownKing else otherKing))
+            val blackKey = shape.key(false, Square(if (white) otherKing else ownKing))
 
             left = squares
             i = 0

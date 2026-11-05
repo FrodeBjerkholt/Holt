@@ -38,15 +38,14 @@ internal fun randomBucketNetwork(
     seed: Long = 3,
 ): Network {
     val random = Random(seed)
+    val shape = Shape(hidden, kingBuckets, outputBuckets)
 
     return Network(
-        hidden,
-        ShortArray(kingBuckets * Network.FEATURES * hidden) { random.nextInt(-60, 61).toShort() },
+        shape,
+        ShortArray(shape.featureWeightCount) { random.nextInt(-60, 61).toShort() },
         ShortArray(hidden) { random.nextInt(-60, 61).toShort() },
-        ShortArray(outputBuckets * 2 * hidden) { random.nextInt(-100, 101).toShort() },
+        ShortArray(shape.outputWeightCount) { random.nextInt(-100, 101).toShort() },
         ShortArray(outputBuckets) { random.nextInt(-2000, 2001).toShort() },
-        kingBuckets,
-        outputBuckets,
     )
 }
 
@@ -78,32 +77,36 @@ internal class NetworkBucketTest :
         }
 
         test("a king's key names its bucket and whether its side sees the board in a mirror") {
+            val four = Shape(16, kingBuckets = 4)
+
             // White's king: the corner files of the back ranks are the first bucket, the middle
             // files the
             // second, and a king on the e to h files is mirrored onto the a to d files first.
-            Network.key(true, Square.a1, 4) shouldEqual ViewKey(bucket = 0, mirrored = false)
-            Network.key(true, Square.g1, 4) shouldEqual ViewKey(bucket = 0, mirrored = true)
-            Network.key(true, Square.c1, 4) shouldEqual ViewKey(bucket = 1, mirrored = false)
-            Network.key(true, Square.e1, 4) shouldEqual ViewKey(bucket = 1, mirrored = true)
-            Network.key(true, Square.d4, 4) shouldEqual ViewKey(bucket = 2, mirrored = false)
-            Network.key(true, Square.e4, 4) shouldEqual ViewKey(bucket = 2, mirrored = true)
-            Network.key(true, Square.a8, 4) shouldEqual ViewKey(bucket = 3, mirrored = false)
+            four.key(true, Square.a1) shouldEqual ViewKey(bucket = 0, mirrored = false)
+            four.key(true, Square.g1) shouldEqual ViewKey(bucket = 0, mirrored = true)
+            four.key(true, Square.c1) shouldEqual ViewKey(bucket = 1, mirrored = false)
+            four.key(true, Square.e1) shouldEqual ViewKey(bucket = 1, mirrored = true)
+            four.key(true, Square.d4) shouldEqual ViewKey(bucket = 2, mirrored = false)
+            four.key(true, Square.e4) shouldEqual ViewKey(bucket = 2, mirrored = true)
+            four.key(true, Square.a8) shouldEqual ViewKey(bucket = 3, mirrored = false)
             // Black's king sees its own back rank at the bottom: g8 is to black what g1 is to
             // white.
-            Network.key(false, Square.g8, 4) shouldEqual ViewKey(bucket = 0, mirrored = true)
-            Network.key(false, Square.e8, 4) shouldEqual ViewKey(bucket = 1, mirrored = true)
+            four.key(false, Square.g8) shouldEqual ViewKey(bucket = 0, mirrored = true)
+            four.key(false, Square.e8) shouldEqual ViewKey(bucket = 1, mirrored = true)
             // The first format has one bucket and no mirror.
-            Network.key(true, Square.e1, 1) shouldEqual ViewKey(bucket = 0, mirrored = false)
+            Shape(16).key(true, Square.e1) shouldEqual ViewKey(bucket = 0, mirrored = false)
         }
 
         test("eight king buckets cut each of the four in two and never mix them") {
+            val eightBuckets = Shape(16, kingBuckets = 8)
+            val fourBuckets = Shape(16, kingBuckets = 4)
             val halves = mutableMapOf<Int, Int>()
 
             for (view in 0 ..< 64) {
                 if ((view and 7) >= 4) continue
 
-                val eight = Network.kingBucket(view, 8)
-                val four = Network.kingBucket(view, 4)
+                val eight = eightBuckets.kingBucket(view)
+                val four = fourBuckets.kingBucket(view)
 
                 halves.getOrPut(eight) { four } shouldEqual four
             }
@@ -126,15 +129,15 @@ internal class NetworkBucketTest :
                     Square.a7 to ViewKey(bucket = 7, mirrored = false),
                     Square.a8 to ViewKey(bucket = 7, mirrored = false),
                 )
-                .forEach { (square, key) -> Network.key(true, square, 8) shouldEqual key }
+                .forEach { (square, key) -> eightBuckets.key(true, square) shouldEqual key }
         }
 
         test("a network of eight king buckets reads back as it was written") {
             val network = randomBucketNetwork(hidden = 8, kingBuckets = 8)
             val read = Network.read(ByteArrayOutputStream().also { network.write(it) }.toByteArray().inputStream())
 
-            read.kingBuckets shouldEqual 8
-            read.shape shouldEqual "(768x8 -> 8)x2 -> 1x8"
+            read.shape shouldEqual Shape(8, kingBuckets = 8, outputBuckets = 8)
+            read.shape.toString() shouldEqual "(768x8 -> 8)x2 -> 1x8"
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
         }
 
@@ -159,14 +162,14 @@ internal class NetworkBucketTest :
 
         test("the output bucket goes up one for every four pieces, from five down to the first") {
             listOf(2 to 0, 5 to 0, 6 to 1, 9 to 1, 10 to 2, 29 to 6, 30 to 7, 32 to 7).forEach { (pieces, bucket) ->
-                Network.outputBucket(pieces, 8) shouldEqual bucket
+                Shape(16, outputBuckets = 8).outputBucket(pieces) shouldEqual bucket
             }
-            Network.outputBucket(32, 1) shouldEqual 0
+            Shape(16).outputBucket(32) shouldEqual 0
         }
 
         test("a network says its shape the way the README writes it") {
-            randomNetwork(16).shape shouldEqual "(768 -> 16)x2 -> 1"
-            randomBucketNetwork(hidden = 8).shape shouldEqual "(768x4 -> 8)x2 -> 1x8"
+            randomNetwork(16).shape.toString() shouldEqual "(768 -> 16)x2 -> 1"
+            randomBucketNetwork(hidden = 8).shape.toString() shouldEqual "(768x4 -> 8)x2 -> 1x8"
         }
 
         test("a network of the second format reads back as it was written, behind its header") {
@@ -175,9 +178,7 @@ internal class NetworkBucketTest :
             val read = Network.read(bytes.inputStream())
 
             bytes.size % 64 shouldEqual 0
-            read.kingBuckets shouldEqual 4
-            read.outputBuckets shouldEqual 8
-            read.hidden shouldEqual 8
+            read.shape shouldEqual Shape(8, kingBuckets = 4, outputBuckets = 8)
             read.featureWeights.toList() shouldEqual network.featureWeights.toList()
             read.featureBiases.toList() shouldEqual network.featureBiases.toList()
             read.outputWeights.toList() shouldEqual network.outputWeights.toList()

@@ -55,19 +55,20 @@ import no.bjerkholt.frode.holt.core.Square
  * whole numbers is a clamp to [FEATURE_SCALE] and a product. It is the arrangement the bullet trainer writes, in the
  * order it writes it, so a network trained there can be read here as it is.
  *
- * A network of the second format knows more of the board for the same sum. Its 768 switches come in [kingBuckets]
- * sets, and which set a point of view uses is decided by where its own king stands, so that a piece means one thing
- * with the king castled short and another with it in the centre; and a point of view whose king stands on the e to h
- * files sees the board in a mirror, so that the two halves of the board teach the same weights. The last step has
- * [outputBuckets] sets of weights too, chosen by how many pieces are on the board, since an advantage is worth more
- * with little left. A network of the first format is the second with one bucket of each and no mirror, and is read and
- * summed exactly as it always was.
+ * A network of the second format knows more of the board for the same sum. Its 768 switches come in
+ * [Shape.kingBuckets] sets, and which set a point of view uses is decided by where its own king stands, so that a
+ * piece means one thing with the king castled short and another with it in the centre; and a point of view whose king
+ * stands on the e to h files sees the board in a mirror, so that the two halves of the board teach the same weights.
+ * The last step has [Shape.outputBuckets] sets of weights too, chosen by how many pieces are on the board, since an
+ * advantage is worth more with little left. A network of the first format is the second with one bucket of each and no
+ * mirror, and is read and summed exactly as it always was.
  */
 class Network(
-    /** How many numbers the board is summed up in, for each of the two points of view. */
-    val hidden: Int,
+    /** How wide the network is and how many buckets of each kind it has, which every count below follows from. */
+    val shape: Shape,
     /**
-     * A row of [hidden] for each of the 768 switches, one row after another, and that over again for each king bucket.
+     * A row of [Shape.hidden] for each of the 768 switches, one row after another, and that over again for each king
+     * bucket.
      */
     val featureWeights: ShortArray,
     /** What the running sums start from. */
@@ -79,10 +80,6 @@ class Network(
     val outputWeights: ShortArray,
     /** One for each output bucket. */
     val outputBiases: ShortArray,
-    /** How many sets of switches there are, one for each region the king may stand in. See [kingBucket]. */
-    val kingBuckets: Int = 1,
-    /** How many sets of output weights there are, one for each band of piece counts. See [outputBucket]. */
-    val outputBuckets: Int = 1,
 ) {
     /** A network of the first format: one bucket of each. */
     constructor(
@@ -91,33 +88,20 @@ class Network(
         featureBiases: ShortArray,
         outputWeights: ShortArray,
         outputBias: Short,
-    ) : this(hidden, featureWeights, featureBiases, outputWeights, shortArrayOf(outputBias), 1, 1)
+    ) : this(Shape(hidden), featureWeights, featureBiases, outputWeights, shortArrayOf(outputBias))
 
     /** The output bias of a network of the first format, which has only the one. */
     val outputBias: Short
         get() = outputBiases[0]
 
-    /**
-     * The network's shape as the README writes it: `(768 -> 256)x2 -> 1`, or `(768x4 -> 256)x2 -> 1x8` with buckets.
-     */
-    val shape: String
-        get() =
-            "(768" +
-                (if (kingBuckets > 1) "x$kingBuckets" else "") +
-                " -> $hidden)x2 -> 1" +
-                (if (outputBuckets > 1) "x$outputBuckets" else "")
-
-    /** Whether a point of view whose king stands on the e to h files sees the board in a mirror: the second format. */
-    val mirrors: Boolean
-        get() = kingBuckets > 1
+    /** The shape's width, kept at hand: the sums below run across it at every node. */
+    private val hidden = shape.hidden
 
     init {
-        require(kingBuckets == 1 || kingBuckets == 4 || kingBuckets == 8) { "king buckets: $kingBuckets" }
-        require(outputBuckets >= 1) { "output buckets: $outputBuckets" }
-        require(featureWeights.size == kingBuckets * FEATURES * hidden) { "feature weights: ${featureWeights.size}" }
+        require(featureWeights.size == shape.featureWeightCount) { "feature weights: ${featureWeights.size}" }
         require(featureBiases.size == hidden) { "feature biases: ${featureBiases.size}" }
-        require(outputWeights.size == outputBuckets * 2 * hidden) { "output weights: ${outputWeights.size}" }
-        require(outputBiases.size == outputBuckets) { "output biases: ${outputBiases.size}" }
+        require(outputWeights.size == shape.outputWeightCount) { "output weights: ${outputWeights.size}" }
+        require(outputBiases.size == shape.outputBuckets) { "output biases: ${outputBiases.size}" }
     }
 
     /**
@@ -230,21 +214,16 @@ class Network(
      * reader can tell the two apart and a file of the first format is a file of the first format still.
      */
     fun write(stream: OutputStream) {
-        val second = kingBuckets > 1 || outputBuckets > 1
-        val shorts =
-            (if (second) HEADER_SHORTS else 0) +
-                featureWeights.size +
-                featureBiases.size +
-                outputWeights.size +
-                outputBiases.size
+        val second = shape.bucketed
+        val shorts = (if (second) HEADER_SHORTS else 0) + shape.shortCount
         val padded = (shorts * 2 + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT
         val buffer = ByteBuffer.allocate(padded).order(ByteOrder.LITTLE_ENDIAN)
 
         if (second) {
             MAGIC.forEach { buffer.putShort(it) }
-            buffer.putShort(kingBuckets.toShort())
+            buffer.putShort(shape.kingBuckets.toShort())
             buffer.putShort(hidden.toShort())
-            buffer.putShort(outputBuckets.toShort())
+            buffer.putShort(shape.outputBuckets.toShort())
             buffer.putShort(0)
             buffer.putShort(0)
         }
@@ -281,48 +260,6 @@ class Network(
         /** The header's length in shorts: the magic, the king buckets, the width, the output buckets, two spare. */
         const val HEADER_SHORTS = 8
 
-        /**
-         * Which of four king buckets each square of the a to d half of the board falls in, from a point of view whose
-         * own back rank is at the bottom: the two files next to the corner on the first two ranks, the two next to the
-         * middle on the same ranks, the third and fourth ranks, and everything above. A king on the e to h files is
-         * mirrored onto this half first. Where the king is tells the network what the position is about, a castled
-         * king and a centralised one above all, and four regions is the coarsest division that tells those apart.
-         */
-        private val KING_BUCKETS_4 =
-            intArrayOf(0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3)
-
-        /**
-         * The same for eight buckets, each of the four cut in two: the back rank apart from the second, the third rank
-         * apart from the fourth, and the fifth and sixth ranks apart from the seventh and eighth.
-         */
-        private val KING_BUCKETS_8 =
-            intArrayOf(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7)
-
-        /**
-         * The king bucket for a king on [view], a square from its own point of view and already mirrored onto the a to
-         * d files, in a network of [buckets] king buckets, which are one, four or eight.
-         */
-        fun kingBucket(view: Int, buckets: Int): Int =
-            when (buckets) {
-                1 -> 0
-                4 -> KING_BUCKETS_4[(view shr 3) * 4 + (view and 7)]
-                else -> KING_BUCKETS_8[(view shr 3) * 4 + (view and 7)]
-            }
-
-        /**
-         * What a point of view with its king on [kingSquare] uses of a network of [buckets] king buckets: the bucket
-         * and whether it sees the board in a mirror. The first format has one bucket and never mirrors, so its key is
-         * always [ViewKey.PLAIN].
-         */
-        fun key(white: Boolean, kingSquare: Square, buckets: Int): ViewKey {
-            if (buckets == 1) return ViewKey.PLAIN
-
-            val view = if (white) kingSquare.index else kingSquare.index xor 56
-            val mirror = (view and 7) >= 4
-
-            return ViewKey(kingBucket(if (mirror) view xor 7 else view, buckets), mirror)
-        }
-
         // The switch of a piece on a square from each point of view, plain and mirrored, before the
         // king bucket's offset: indexed by the piece's index times sixty four plus the square's.
         private val WHITE_VIEW = IntArray(FEATURES) { offset -> feature(offset, white = true, mirror = false) }
@@ -351,13 +288,6 @@ class Network(
 
             return key.bucket * FEATURES + table[(piece.index shl 6) or square.index]
         }
-
-        /**
-         * Which of [buckets] sets of output weights a position with [pieces] pieces on the board uses: the first for
-         * up to five pieces, then one more for every four, as Calvin bands them.
-         */
-        fun outputBucket(pieces: Int, buckets: Int): Int =
-            if (buckets == 1) 0 else ((pieces - 2) / 4).coerceIn(0, buckets - 1)
 
         /**
          * The switch [piece] on [square] turns on as white sees the board, counted from nought, which is also the row
@@ -406,33 +336,25 @@ class Network(
             val kingBuckets = if (second) buffer.get(3).toInt() else 1
             val hidden = if (second) buffer.get(4).toInt() else (shorts - 1) / (FEATURES + 3)
             val outputBuckets = if (second) buffer.get(5).toInt() else 1
-            val used =
-                (if (second) HEADER_SHORTS else 0) +
-                    kingBuckets * FEATURES * hidden +
-                    hidden +
-                    outputBuckets * 2 * hidden +
-                    outputBuckets
+            val notANetwork = { "not a (768 -> n)x2 -> 1 network, nor one of the second format: ${bytes.size} bytes" }
 
-            require(hidden > 0 && bytes.size % ALIGNMENT == 0 && used <= shorts && (shorts - used) * 2 < ALIGNMENT) {
-                "not a (768 -> n)x2 -> 1 network, nor one of the second format: ${bytes.size} bytes"
-            }
+            // A file too short for the first format works its width out as none, which is no shape
+            // at all, so that is asked before the shape is made.
+            require(hidden > 0 && bytes.size % ALIGNMENT == 0, notANetwork)
+
+            val shape = Shape(hidden, kingBuckets, outputBuckets)
+            val used = (if (second) HEADER_SHORTS else 0) + shape.shortCount
+
+            require(used <= shorts && (shorts - used) * 2 < ALIGNMENT, notANetwork)
 
             if (second) buffer.position(HEADER_SHORTS)
 
-            val featureWeights = ShortArray(kingBuckets * FEATURES * hidden).also { buffer.get(it) }
-            val featureBiases = ShortArray(hidden).also { buffer.get(it) }
-            val outputWeights = ShortArray(outputBuckets * 2 * hidden).also { buffer.get(it) }
-            val outputBiases = ShortArray(outputBuckets).also { buffer.get(it) }
+            val featureWeights = ShortArray(shape.featureWeightCount).also { buffer.get(it) }
+            val featureBiases = ShortArray(shape.hidden).also { buffer.get(it) }
+            val outputWeights = ShortArray(shape.outputWeightCount).also { buffer.get(it) }
+            val outputBiases = ShortArray(shape.outputBuckets).also { buffer.get(it) }
 
-            return Network(
-                hidden,
-                featureWeights,
-                featureBiases,
-                outputWeights,
-                outputBiases,
-                kingBuckets,
-                outputBuckets,
-            )
+            return Network(shape, featureWeights, featureBiases, outputWeights, outputBiases)
         }
 
         fun read(file: File): Network = file.inputStream().use { read(it) }
@@ -534,9 +456,7 @@ class NetworkEvaluator(
         val own = if (ownWhite) accumulator.white else accumulator.black
         val other = if (ownWhite) accumulator.black else accumulator.white
 
-        return Score(
-            network.evaluate(own, other, Network.outputBucket(board.occupied.countOneBits(), network.outputBuckets))
-        )
+        return Score(network.evaluate(own, other, network.shape.outputBucket(board.occupied.countOneBits())))
     }
 }
 

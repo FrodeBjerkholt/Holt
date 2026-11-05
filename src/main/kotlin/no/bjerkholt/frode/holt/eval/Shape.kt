@@ -1,0 +1,140 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt.eval
+
+import no.bjerkholt.frode.holt.core.Square
+
+/**
+ * The shape of a [Network]: how many numbers the board is summed up in for each point of view, how many sets of
+ * switches there are, one for each region a king may stand in, and how many sets of output weights, one for each band
+ * of piece counts.
+ *
+ * The three go everywhere together. A network is built to them and a file of one begins with them, the trainer teaches
+ * to them, and every count of weights follows from them. So they are one thing here rather than three numbers handed
+ * round beside each other, and what a shape may be is said once, below. One bucket of each is the first format, the
+ * plain `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which sees the board in no mirror; more of either
+ * is the second. See [Network] for what the buckets buy.
+ *
+ * A class and not a value class, which holds one value: a shape is made a few times a run and read at a node, never
+ * made at one.
+ */
+data class Shape(
+    /** How many numbers the board is summed up in, for each of the two points of view. */
+    val hidden: Int,
+    /** How many sets of switches there are, one for each region the king may stand in. See [kingBucket]. */
+    val kingBuckets: Int = 1,
+    /** How many sets of output weights there are, one for each band of piece counts. See [outputBucket]. */
+    val outputBuckets: Int = 1,
+) {
+
+    init {
+        require(hidden >= 1) { "hidden must be at least one: $hidden" }
+        require(kingBuckets == 1 || kingBuckets == 4 || kingBuckets == 8) { "king buckets: $kingBuckets" }
+        require(outputBuckets >= 1) { "output buckets: $outputBuckets" }
+    }
+
+    /**
+     * Whether a point of view whose king stands on the e to h files sees the board in a mirror, which is what more
+     * than one king bucket brings with it.
+     */
+    val mirrors: Boolean
+        get() = kingBuckets > 1
+
+    /**
+     * Whether this is the second format, which a file of the network says of itself in a header. See [Network.write].
+     */
+    val bucketed: Boolean
+        get() = kingBuckets > 1 || outputBuckets > 1
+
+    /** How many numbers the rows come to: [hidden] for each of the 768 switches, and that over again a king bucket. */
+    val featureWeightCount: Int
+        get() = kingBuckets * Network.FEATURES * hidden
+
+    /**
+     * How many numbers the last step's weights come to: one for each of both sides' sums, and that over again an
+     * output bucket.
+     */
+    val outputWeightCount: Int
+        get() = outputBuckets * 2 * hidden
+
+    /**
+     * How many numbers the weights and the biases come to in all, which is what a file of the network holds besides
+     * its header.
+     */
+    val shortCount: Int
+        get() = featureWeightCount + hidden + outputWeightCount + outputBuckets
+
+    /**
+     * The king bucket for a king on [view], a square from its own point of view and already mirrored onto the a to d
+     * files.
+     */
+    fun kingBucket(view: Int): Int =
+        when (kingBuckets) {
+            1 -> 0
+            4 -> KING_BUCKETS_4[(view shr 3) * 4 + (view and 7)]
+            else -> KING_BUCKETS_8[(view shr 3) * 4 + (view and 7)]
+        }
+
+    /**
+     * What a point of view with its king on [kingSquare] uses of a network of this shape: the bucket and whether it
+     * sees the board in a mirror. The first format has one bucket and never mirrors, so its key is always
+     * [ViewKey.PLAIN].
+     */
+    fun key(white: Boolean, kingSquare: Square): ViewKey {
+        if (kingBuckets == 1) return ViewKey.PLAIN
+
+        val view = if (white) kingSquare.index else kingSquare.index xor 56
+        val mirror = (view and 7) >= 4
+
+        return ViewKey(kingBucket(if (mirror) view xor 7 else view), mirror)
+    }
+
+    /**
+     * Which of the output buckets a position with [pieces] pieces on the board uses: the first for up to five pieces,
+     * then one more for every four, as Calvin bands them.
+     */
+    fun outputBucket(pieces: Int): Int =
+        if (outputBuckets == 1) 0 else ((pieces - 2) / 4).coerceIn(0, outputBuckets - 1)
+
+    /** The shape as the README writes it: `(768 -> 256)x2 -> 1`, or `(768x4 -> 256)x2 -> 1x8` with buckets. */
+    override fun toString(): String =
+        "(768" +
+            (if (kingBuckets > 1) "x$kingBuckets" else "") +
+            " -> $hidden)x2 -> 1" +
+            (if (outputBuckets > 1) "x$outputBuckets" else "")
+
+    companion object {
+        /**
+         * Which of four king buckets each square of the a to d half of the board falls in, from a point of view whose
+         * own back rank is at the bottom: the two files next to the corner on the first two ranks, the two next to the
+         * middle on the same ranks, the third and fourth ranks, and everything above. A king on the e to h files is
+         * mirrored onto this half first. Where the king is tells the network what the position is about, a castled
+         * king and a centralised one above all, and four regions is the coarsest division that tells those apart.
+         */
+        private val KING_BUCKETS_4 =
+            intArrayOf(0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3)
+
+        /**
+         * The same for eight buckets, each of the four cut in two: the back rank apart from the second, the third rank
+         * apart from the fourth, and the fifth and sixth ranks apart from the seventh and eighth.
+         */
+        private val KING_BUCKETS_8 =
+            intArrayOf(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7)
+    }
+}

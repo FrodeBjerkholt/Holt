@@ -35,6 +35,7 @@ import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Network
+import no.bjerkholt.frode.holt.eval.Shape
 
 /**
  * Teaches a [Network] from a [TrainingSet].
@@ -51,27 +52,28 @@ import no.bjerkholt.frode.holt.eval.Network
  * first, and the same network again for the same [seed].
  */
 class Trainer(
-    val hidden: Int,
+    /**
+     * The shape of the network taught, see [Shape]: its width, and a set of switches for each region a point of view's
+     * king may stand in and a set of output weights for each band of piece counts. One bucket of each is the first
+     * shape, taught exactly as it was.
+     */
+    val shape: Shape,
     private val threads: Int = 1,
     private val resultShare: Float = RESULT_SHARE,
     private val batchSize: Int = BATCH_SIZE,
     seed: Long = 1,
     private val stepStart: Double = STEP_START,
     private val stepEnd: Double = STEP_END,
-    /**
-     * The network's second shape, see [Network]: a set of switches for each region a point of view's king may stand
-     * in, and a set of output weights for each band of piece counts. One of each is the first shape, taught exactly as
-     * it was.
-     */
-    private val kingBuckets: Int = 1,
-    private val outputBuckets: Int = 1,
 ) {
     private val random = Random(seed)
 
-    private val featureWeights = FloatArray(kingBuckets * Network.FEATURES * hidden) { uniform(Network.FEATURES) }
+    /** The shape's width, kept at hand: every loop below runs across it. */
+    private val hidden = shape.hidden
+
+    private val featureWeights = FloatArray(shape.featureWeightCount) { uniform(Network.FEATURES) }
     private val featureBiases = FloatArray(hidden)
-    private val outputWeights = FloatArray(outputBuckets * 2 * hidden) { uniform(2 * hidden) }
-    private val outputBias = FloatArray(outputBuckets)
+    private val outputWeights = FloatArray(shape.outputWeightCount) { uniform(2 * hidden) }
+    private val outputBias = FloatArray(shape.outputBuckets)
 
     private val parameters = listOf(featureWeights, featureBiases, outputWeights, outputBias)
     private val means = parameters.map { FloatArray(it.size) }
@@ -193,13 +195,11 @@ class Trainer(
     /** The network as it stands, in the whole numbers it is played with. */
     fun network(): Network =
         Network(
-            hidden,
+            shape,
             ShortArray(featureWeights.size) { quantised(featureWeights[it], Network.FEATURE_SCALE) },
             ShortArray(featureBiases.size) { quantised(featureBiases[it], Network.FEATURE_SCALE) },
             ShortArray(outputWeights.size) { quantised(outputWeights[it], Network.OUTPUT_SCALE) },
             ShortArray(outputBias.size) { quantised(outputBias[it], Network.FEATURE_SCALE * Network.OUTPUT_SCALE) },
-            kingBuckets,
-            outputBuckets,
         )
 
     private fun quantised(value: Float, scale: Int): Short =
@@ -233,8 +233,8 @@ class Trainer(
                 set.read(order[k], read)
 
                 // Each side's switches from its own king, and the output bucket from the count.
-                val count = read.perspectives(kingBuckets, ownSwitches, otherSwitches)
-                val bucket = Network.outputBucket(count, outputBuckets)
+                val count = read.perspectives(shape, ownSwitches, otherSwitches)
+                val bucket = shape.outputBucket(count)
                 val offset = bucket * 2 * hidden
 
                 featureBiases.copyInto(own)
@@ -443,8 +443,9 @@ class Trainer(
          * the rounding to whole numbers has left of what was taught.
          */
         fun error(network: Network, set: TrainingSet, from: Int, to: Int, resultShare: Float = RESULT_SHARE): Double {
-            val own = ShortArray(network.hidden)
-            val other = ShortArray(network.hidden)
+            val shape = network.shape
+            val own = ShortArray(shape.hidden)
+            val other = ShortArray(shape.hidden)
             val read = TrainingSet.Position()
             val ownSwitches = IntArray(TrainingSet.MAX_PIECES)
             val otherSwitches = IntArray(TrainingSet.MAX_PIECES)
@@ -453,22 +454,22 @@ class Trainer(
             for (position in from ..< to) {
                 set.read(position, read)
 
-                val count = read.perspectives(network.kingBuckets, ownSwitches, otherSwitches)
+                val count = read.perspectives(shape, ownSwitches, otherSwitches)
 
                 network.featureBiases.copyInto(own)
                 network.featureBiases.copyInto(other)
 
                 for (p in 0 ..< count) {
-                    val ownRow = ownSwitches[p] * network.hidden
-                    val otherRow = otherSwitches[p] * network.hidden
+                    val ownRow = ownSwitches[p] * shape.hidden
+                    val otherRow = otherSwitches[p] * shape.hidden
 
-                    for (i in 0 ..< network.hidden) {
+                    for (i in 0 ..< shape.hidden) {
                         own[i] = (own[i] + network.featureWeights[ownRow + i]).toShort()
                         other[i] = (other[i] + network.featureWeights[otherRow + i]).toShort()
                     }
                 }
 
-                val bucket = Network.outputBucket(count, network.outputBuckets)
+                val bucket = shape.outputBucket(count)
                 val said = sigmoid(network.evaluate(own, other, bucket) / Network.SCORE_SCALE.toFloat())
                 val searched = sigmoid(read.score / Network.SCORE_SCALE.toFloat())
                 val wanted = resultShare * (read.result / 2f) + (1 - resultShare) * searched
@@ -497,8 +498,6 @@ fun runTrainer(args: Array<String>) {
     Network.requireVectorApi()
 
     val line = CommandLine(args, prefixes = listOf(KINGS, OUTPUTS, WINDOW))
-    val kingBuckets = line.int(KINGS) ?: 1
-    val outputBuckets = line.int(OUTPUTS) ?: 1
     val window = line.int(WINDOW) ?: 0
     val plain = line.positional
 
@@ -510,13 +509,13 @@ fun runTrainer(args: Array<String>) {
     }
 
     val output = File(plain[1])
-    val hidden = line.int(2, "hidden", 128)
+    // The width and the buckets as one shape, which refuses what no network can have.
+    val shape = Shape(line.int(2, "hidden", 128), line.int(KINGS) ?: 1, line.int(OUTPUTS) ?: 1)
     val epochs = line.int(3, "epochs", 30)
     // Half the processors unless told, which on a machine of one is none; one is the fewest.
     val threads = line.int(4, "threads", (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1))
     val resultShare = line.float(5, "result share", Trainer.RESULT_SHARE)
 
-    require(hidden >= 1) { "hidden must be at least one: $hidden" }
     require(epochs >= 1) { "epochs must be at least one: $epochs" }
     require(threads >= 1) { "threads must be at least one: $threads" }
     require(resultShare in 0f..1f) { "the result share is a fraction from 0 to 1: $resultShare" }
@@ -524,20 +523,11 @@ fun runTrainer(args: Array<String>) {
     val started = System.nanoTime()
     val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
     val train = set.size - set.size / HELD_BACK
-    val trainer = Trainer(hidden, threads, resultShare, kingBuckets = kingBuckets, outputBuckets = outputBuckets)
+    val trainer = Trainer(shape, threads, resultShare)
 
     println(
         "%,d positions read in %.0f s, %,d of them held back; %s, %d passes, %d threads, result share %.2f"
-            .format(
-                Locale.ROOT,
-                set.size,
-                seconds(started),
-                set.size - train,
-                trainer.network().shape,
-                epochs,
-                threads,
-                resultShare,
-            )
+            .format(Locale.ROOT, set.size, seconds(started), set.size - train, shape, epochs, threads, resultShare)
     )
 
     if (window > 0)
