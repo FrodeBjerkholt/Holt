@@ -90,11 +90,10 @@ private val SWITCHES =
         SwitchWord("noqtt", "no table in the quiescence search") { it.copy(quiescenceTable = false) },
         SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
         SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
-        // Changes how fast a king's new sums are built, never what they come to: see [refreshCache]
-        // in runSuite.
+        // Changes how fast a king's new sums are built, never what they come to, so it leaves the
+        // options alone: judgeOf hands it to Evaluators.of instead.
         SwitchWord(NO_REFRESH_CACHE, "a king's new bucket summed from nothing") { it },
-        // Likewise changes how fast the sums are kept, never what they come to: see [stacked] in
-        // runSuite.
+        // Likewise changes how fast the sums are kept, never what they come to; the same way.
         SwitchWord(NO_STACK, "the sums kept move by move, made and taken back") { it },
         SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
@@ -215,9 +214,8 @@ private class RunSettings(
             val positional = line.positional
 
             // Past the four positional arguments anything left is a word the run does not know,
-            // most
-            // likely a switch word mistyped or never added, and a run that went on without it would
-            // measure the search as it is while seeming to measure it without something.
+            // most likely a switch word mistyped or never added, and a run that went on without it
+            // would measure the search as it is while seeming to measure it without something.
             require(positional.size <= POSITIONAL_ARGUMENTS) {
                 "words not known: ${positional.drop(POSITIONAL_ARGUMENTS).joinToString(" ")}; RunSuite help lists them"
             }
@@ -230,8 +228,7 @@ private class RunSettings(
             val network = line.value(NETWORK)?.let { Network.read(File(it)) }
 
             // The refresh cache changes how fast the sums are built again, never what they come to,
-            // so
-            // turning it off must leave every node count as it was.
+            // so turning it off must leave every node count as it was.
             val (evaluators, judge) =
                 judgeOf(network, refreshCache = !line.has(NO_REFRESH_CACHE), stacked = !line.has(NO_STACK))
 
@@ -244,11 +241,9 @@ private class RunSettings(
                 hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES),
                 threads = threads,
                 // A depth given instead of a node count turns the run round: every position is
-                // searched to
-                // the same depth and what is measured is what that cost. It is the one way to ask
-                // what a
-                // search technique is worth, since a budget in nodes fixes the cost and lets the
-                // depth vary.
+                // searched to the same depth and what is measured is what that cost. It is the one
+                // way to ask what a search technique is worth, since a budget in nodes fixes the
+                // cost and lets the depth vary.
                 depth = line.int(DEPTH)?.let { Depth(it) } ?: Search.MAX_DEPTH,
                 delta = delta,
                 options =
@@ -258,8 +253,7 @@ private class RunSettings(
                 switches = switches,
                 evaluators = evaluators,
                 judge = judge,
-                // Tables to probe, found in the directories named after the flag. See
-                // Tablebases.open.
+                // Tables to probe, in the directories named after the flag. See Tablebases.open.
                 tablebases = line.value(SYZYGY)?.let { Tablebases.open(it) },
             )
         }

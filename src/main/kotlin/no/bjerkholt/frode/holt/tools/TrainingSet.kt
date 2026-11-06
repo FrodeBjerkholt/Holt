@@ -25,8 +25,8 @@ import java.lang.foreign.ValueLayout
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
-import no.bjerkholt.frode.holt.core.Piece
-import no.bjerkholt.frode.holt.core.Position
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.Shape
@@ -93,8 +93,8 @@ private constructor(
             var i = 0
 
             while (left != 0L) {
-                val square = left.countTrailingZeroBits() xor 56
-                val kind = kindAt(i)
+                val square = left.countTrailingZeroBits() xor RANKS_TURNED
+                val kind = kindOf(low, high, i)
 
                 if (kind == OWN_KING) ownKing = square else if (kind == OTHER_KING) otherKing = square
 
@@ -109,10 +109,10 @@ private constructor(
             i = 0
 
             while (left != 0L) {
-                val square = Square(left.countTrailingZeroBits() xor 56)
-                val kind = kindAt(i)
-                val pieceIsWhite = (kind < OTHER_KING - 5) == white
-                val piece = Piece((kind % 6) * 2 + (if (pieceIsWhite) 1 else 0))
+                val square = Square(left.countTrailingZeroBits() xor RANKS_TURNED)
+                val kind = kindOf(low, high, i)
+                val pieceIsWhite = (kind < KINDS_A_SIDE) == white
+                val piece = PieceType[kind % KINDS_A_SIDE] color (if (pieceIsWhite) Color.WHITE else Color.BLACK)
 
                 val whites = Network.feature(true, whiteKey, piece, square)
                 val blacks = Network.feature(false, blackKey, piece, square)
@@ -125,17 +125,6 @@ private constructor(
             }
 
             return i
-        }
-
-        /**
-         * What stands on the [i]th square stood on: the switch's piece, own or other and its type, without a square.
-         */
-        private fun kindAt(i: Int): Int = (((if (i < 16) low else high) ushr ((i and 15) shl 2)) and 15L).toInt()
-
-        private companion object {
-            /** The kinds of the two kings: the side to move's is the sixth piece type, the other side's six on. */
-            const val OWN_KING = 5
-            const val OTHER_KING = 11
         }
     }
 
@@ -159,7 +148,7 @@ private constructor(
         val low = records.get(LONG, at + PIECES)
         val high = records.get(LONG, at + PIECES + 8)
         val white = records.get(BYTE, at + SIDE).toInt() != 0
-        val turn = if (white) 56 else 0
+        val turn = if (white) RANKS_TURNED else 0
         val switches = into.switches
         var count = 0
 
@@ -170,10 +159,9 @@ private constructor(
 
         while (squares != 0L) {
             val square = squares.countTrailingZeroBits() xor turn
-            val kinds = if (count < 16) low else high
-            val kind = ((kinds ushr ((count and 15) shl 2)) and 15L).toInt()
+            val kind = kindOf(low, high, count)
 
-            switches[count++] = (kind shl 6) or square
+            switches[count++] = (kind shl SQUARE_BITS) or square
             squares = squares and (squares - 1)
         }
 
@@ -231,6 +219,39 @@ private constructor(
 
         /** The most pieces a record has room for, which is as many as a game has. */
         const val MAX_PIECES = 32
+
+        /**
+         * How what stands on the squares is kept: four bits a piece, sixteen pieces to each of the two words, and the
+         * kind in them a switch without its square, the side to move's six piece types as nought to five and the other
+         * side's as six to eleven. See [kindOf].
+         */
+        internal const val KIND_BITS = 4
+
+        internal const val KINDS_A_WORD = 16
+
+        internal const val KIND_MASK = 15L
+
+        /** How many kinds a side has, one for each piece type. */
+        internal const val KINDS_A_SIDE = 6
+
+        /** The kinds of the two kings: the side to move's is the sixth piece type, the other side's six on. */
+        internal const val OWN_KING = 5
+
+        internal const val OTHER_KING = 11
+
+        /** A switch is its kind above its square, which takes six bits, as [Network.whiteFeature] counts them. */
+        internal const val SQUARE_BITS = 6
+
+        /**
+         * A square's index xor this turns its rank round, a8 for a1. The squares of a record are kept so, with a8 the
+         * lowest bit, so that they come out in the order a FEN writes them; see [read].
+         */
+        internal const val RANKS_TURNED = 56
+
+        /** What stands on the [i]th square stood on, out of the words [low] and [high]: a kind, without a square. */
+        internal fun kindOf(low: Long, high: Long, i: Int): Int =
+            (((if (i < KINDS_A_WORD) low else high) ushr ((i and (KINDS_A_WORD - 1)) * KIND_BITS)) and KIND_MASK)
+                .toInt()
 
         /** What the file of a file's records is called after it. */
         const val SUFFIX = ".records"

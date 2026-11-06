@@ -21,6 +21,8 @@ package no.bjerkholt.frode.holt.tools
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 
 internal class CommandLineTest :
     FunSpec({
@@ -63,6 +65,22 @@ internal class CommandLineTest :
 
             line.has("pesto") shouldEqual true
             line.has("written") shouldEqual false
+        }
+
+        test("too few positional arguments print the usage and say so, and enough do neither") {
+            val printed = ByteArrayOutputStream()
+            val out = System.out
+
+            System.setOut(PrintStream(printed, true, Charsets.UTF_8))
+            try {
+                CommandLine(arrayOf("in.txt"), prefixes).tooFew(2, "Tool <in> <out>") shouldEqual true
+                CommandLine(arrayOf("in.txt", "net=a.nn", "out.txt"), prefixes)
+                    .tooFew(2, "Tool <in> <out>") shouldEqual false
+            } finally {
+                System.setOut(out)
+            }
+
+            printed.toString(Charsets.UTF_8).trim() shouldEqual "usage: Tool <in> <out>"
         }
 
         test("with no words and no prefixes every argument is positional") {

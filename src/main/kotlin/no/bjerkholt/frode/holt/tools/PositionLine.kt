@@ -42,6 +42,9 @@ internal object PositionLine {
 
     private const val SPACE = ' '.code.toByte()
 
+    /** Where a board begins: a FEN's first square is a8, the fifty seventh as the engine counts them. */
+    private const val A8 = 56
+
     /**
      * Whether a line that did not end in a new line is all there: both bars, and the three characters of the result
      * after the second. One that is not is a line caught half written.
@@ -90,7 +93,7 @@ internal object PositionLine {
         var low = 0L
         var high = 0L
         var count = 0
-        var square = 56
+        var square = A8
 
         for (i in 0 ..< end) {
             val char = line[i].toInt().toChar()
@@ -108,12 +111,13 @@ internal object PositionLine {
                     require(square in 0..63) { "a piece off the board" }
 
                     // What stands there is the switch without its square, which the bit says.
-                    val kind = (feature ushr 6).toLong()
+                    val kind = (feature ushr TrainingSet.SQUARE_BITS).toLong()
+                    val shift = (count and (TrainingSet.KINDS_A_WORD - 1)) * TrainingSet.KIND_BITS
 
-                    if (count < 16) low = low or (kind shl (count shl 2))
-                    else high = high or (kind shl ((count - 16) shl 2))
+                    if (count < TrainingSet.KINDS_A_WORD) low = low or (kind shl shift)
+                    else high = high or (kind shl shift)
 
-                    squares = squares or (1L shl (square xor 56))
+                    squares = squares or (1L shl (square xor TrainingSet.RANKS_TURNED))
                     count++
                     square++
                 }

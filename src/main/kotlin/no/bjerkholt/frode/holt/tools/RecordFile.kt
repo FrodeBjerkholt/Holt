@@ -30,16 +30,16 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 /**
- * The file of records that sits beside a file of positions, and how it is kept up to date with it. See [TrainingSet]
- * for what a record holds and [PositionLine] for how a line of positions becomes one.
- */
-/**
  * Whether this file of positions is compressed, which its name says: [DataGen] writes one so when asked for a name
  * ending in `.gz`, and the records are read from one so when they find it.
  */
 internal val File.isCompressed: Boolean
     get() = name.endsWith(".gz")
 
+/**
+ * The file of records that sits beside a file of positions, and how it is kept up to date with it. See [TrainingSet]
+ * for what a record holds and [PositionLine] for how a line of positions becomes one.
+ */
 internal object RecordFile {
 
     /**
@@ -52,10 +52,13 @@ internal object RecordFile {
     /** Records that are not there yet: none, and none of the positions read. */
     private val NOTHING = Progress(0, 0)
 
+    /** How many records are gathered before they are written out, which is near a megabyte of them. */
     private const val OUTPUT_RECORDS = 32_768
 
+    /** How many bytes of positions are read ahead at a time. */
     private const val INPUT_BUFFER = 1 shl 20
 
+    /** How many bytes the unpacking of compressed positions reads at a time. */
     private const val GZIP_BUFFER = 1 shl 16
 
     /** A buffer of [bytes] that writes its numbers the way a record has them, low byte first. */

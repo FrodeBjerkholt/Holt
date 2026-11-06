@@ -50,6 +50,18 @@ internal class CommandLine(
     /** Whether [word] was given. */
     fun has(word: String): Boolean = word in arguments
 
+    /**
+     * Whether fewer than [needed] positional arguments were given, in which case the command's [usage] is printed: how
+     * a command run with nothing is told what it takes, rather than stopped at the first argument it does not find.
+     */
+    fun tooFew(needed: Int, usage: String): Boolean {
+        if (positional.size >= needed) return false
+
+        println("usage: $usage")
+
+        return true
+    }
+
     /** What follows [prefix] in the first argument that begins with it, or null where none does. */
     fun value(prefix: String): String? = arguments.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
 

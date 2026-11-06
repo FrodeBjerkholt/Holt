@@ -70,9 +70,6 @@ object Shuffle {
     /** About how many bytes of records go into a file of the first pass, which the second reads into memory. */
     const val BUCKET_BYTES = 256L shl 20
 
-    /** How many records are collected for a file before they are written to it. */
-    private const val CHUNK = 2_340
-
     /**
      * How many bytes are read or written at a time out of an array. A channel given a bigger array than this copies it
      * through a buffer of the same size, and Windows refuses one of a few hundred megabytes with "not enough system
@@ -82,6 +79,9 @@ object Shuffle {
 
     /** The bytes of one record, as an Int, which is how arrays are counted. */
     private const val RECORD = TrainingSet.RECORD.toInt()
+
+    /** How many records are collected for a file before they are written to it: as many as fill 64 KiB. */
+    private const val CHUNK = (1 shl 16) / RECORD
 
     /** Progress is told every 2 to the 26th position, some sixty seven million, as the first pass scatters them. */
     private const val REPORT_MASK = (1 shl 26) - 1
@@ -314,14 +314,11 @@ object Shuffle {
  */
 fun runShuffle(args: Array<String>) {
     val line = CommandLine(args, prefixes = listOf(KEEP))
+
+    if (line.tooFew(2, USAGE)) return
+
     val keep = line.int(KEEP)
     val plain = line.positional
-
-    if (plain.size < 2) {
-        println("usage: RunShuffle <positions> <output.records> [seed] [keep=N]")
-        return
-    }
-
     val started = System.nanoTime()
     val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
     val kept = keep ?: (set.size / HELD_BACK)
@@ -341,3 +338,5 @@ fun runShuffle(args: Array<String>) {
 }
 
 private const val KEEP = "keep="
+
+private const val USAGE = "RunShuffle <positions> <output.records> [seed] [keep=N]"

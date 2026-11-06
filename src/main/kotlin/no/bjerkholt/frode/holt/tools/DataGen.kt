@@ -269,10 +269,10 @@ private class Adjudication {
  * that is stopped by hand leaves a file that can be used and added to later. The seed is printed; a run without one
  * takes the clock's, so that two runs never play the same games.
  */
-fun runDataGen(arguments: Array<String>) {
+fun runDataGen(args: Array<String>) {
     Network.requireVectorApi()
 
-    val line = CommandLine(arguments, prefixes = listOf(NETWORK, START, VARY))
+    val line = CommandLine(args, prefixes = listOf(NETWORK, START, VARY))
 
     val network = line.value(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
@@ -288,14 +288,10 @@ fun runDataGen(arguments: Array<String>) {
             }
         }
     val vary = line.int(VARY) ?: DataGen.VARY_DELTA
-    val args = line.positional
 
-    if (args.size < 2) {
-        println("usage: RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=WHERE]")
-        return
-    }
+    if (line.tooFew(2, USAGE)) return
 
-    val output = File(args[0])
+    val output = File(line.positional[0])
     val wanted = line.long(1, "positions", 0)
     val nodes = line.long(2, "nodes", DataGen.DEFAULT_NODES)
     val threads = line.int(3, "threads", 1)
@@ -310,16 +306,16 @@ fun runDataGen(arguments: Array<String>) {
             (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
     )
 
-    Generation(output, wanted, threads, seed) { DataGen(nodes, evaluators = evaluators, start = start, vary = vary) }
+    Playing(output, wanted, threads, seed) { DataGen(nodes, evaluators = evaluators, start = start, vary = vary) }
         .run()
 }
 
 /**
- * Plays games on [threads] threads until [wanted] positions have been written to [output], and says now and then how
- * it is going. Each thread makes its own generator, with [newGenerator], and draws from a random sequence of its own
- * that [seed] and its number decide.
+ * One run of the generator from the command line: games on [threads] threads until [wanted] positions have been
+ * written to [output], with a word now and then on how it is going. Each thread makes its own generator, with
+ * [newGenerator], and draws from a random sequence of its own that [seed] and its number decide.
  */
-private class Generation(
+private class Playing(
     output: File,
     private val wanted: Long,
     private val threads: Int,
@@ -397,3 +393,5 @@ private const val VARY = "vary="
 private const val REPORT_MILLIS = 60_000L
 
 private const val POLL_MILLIS = 500L
+
+private const val USAGE = "RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=WHERE]"

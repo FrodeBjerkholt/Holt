@@ -32,8 +32,6 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.random.Random
-import no.bjerkholt.frode.holt.core.Position
-import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.Shape
 
@@ -91,8 +89,8 @@ class Trainer(
     }
 
     /**
-     * Goes through the first [train] positions of [set] [epochs] times, in a new order each time, and hands [each] the
-     * number of the pass and the error over the positions it taught from.
+     * Goes through the first [taught] positions of [set] [epochs] times, in a new order each time, and hands [each]
+     * the number of the pass and the error over the positions it taught from.
      *
      * With [window] nought the order is a shuffle of all the positions, which is the order the teaching has always had
      * and the one that gives the same network as before. It also reads the pile all over at once, and a pile mapped
@@ -101,14 +99,14 @@ class Trainer(
      */
     fun train(
         set: TrainingSet,
-        train: Int = set.size,
+        taught: Int = set.size,
         epochs: Int,
         window: Int = 0,
         block: Int = BLOCK,
         each: (Int, Double) -> Unit = { _, _ -> },
     ) {
-        val order = IntArray(train) { it }
-        val batches = (train + batchSize - 1) / batchSize
+        val order = IntArray(taught) { it }
+        val batches = (taught + batchSize - 1) / batchSize
         val total = epochs.toLong() * batches
 
         for (epoch in 1..epochs) {
@@ -118,7 +116,7 @@ class Trainer(
 
             for (batch in 0 ..< batches) {
                 val from = batch * batchSize
-                val to = minOf(from + batchSize, train)
+                val to = minOf(from + batchSize, taught)
 
                 error += accumulate(set, order, from, to)
 
@@ -128,7 +126,7 @@ class Trainer(
                 move(step.toFloat(), to - from)
             }
 
-            each(epoch, error / train)
+            each(epoch, error / taught)
         }
     }
 
@@ -245,21 +243,9 @@ class Trainer(
                     addRow(other, featureWeights, otherSwitches[p] * hidden)
                 }
 
-                // The one sum that runs across the width, left one number at a time so that it
-                // adds up in the order it always did: a vector of running totals would give
-                // another last bit, and another network. It is two rows' worth of work against the
-                // seventy or so the rest comes to.
                 var output = outputBias[bucket]
-
-                for (i in 0 ..< hidden) {
-                    val clamped = own[i].coerceIn(0f, 1f)
-                    output += outputWeights[offset + i] * clamped * clamped
-                }
-
-                for (i in 0 ..< hidden) {
-                    val clamped = other[i].coerceIn(0f, 1f)
-                    output += outputWeights[offset + hidden + i] * clamped * clamped
-                }
+                output = outputOver(own, offset, output)
+                output = outputOver(other, offset + hidden, output)
 
                 val said = sigmoid(output)
                 val searched = sigmoid(read.score / Network.SCORE_SCALE.toFloat())
@@ -288,6 +274,23 @@ class Trainer(
             }
 
             return error
+        }
+
+        /**
+         * [output] with one side's sums in [sums] added on, each clamped and squared and weighed by the output weight
+         * from [at] on. It is the one sum that runs across the width, and it is left one number at a time so that it
+         * adds up in the order it always did: a vector of running totals would give another last bit, and another
+         * network. It is two rows' worth of work against the seventy or so the rest comes to.
+         */
+        private fun outputOver(sums: FloatArray, at: Int, output: Float): Float {
+            var total = output
+
+            for (i in 0 ..< hidden) {
+                val clamped = sums[i].coerceIn(0f, 1f)
+                total += outputWeights[at + i] * clamped * clamped
+            }
+
+            return total
         }
 
         /**
@@ -439,10 +442,17 @@ class Trainer(
         fun sigmoid(value: Float): Float = 1f / (1f + exp(-value))
 
         /**
-         * The mean squared error of [network] itself over the positions of [set] from [from] up to [to], which is what
-         * the rounding to whole numbers has left of what was taught.
+         * The mean squared error of [network] itself, in the whole numbers it is written in, over the positions of
+         * [set] from [from] up to [to]: what the rounding has left of what was taught, which [Trainer.error] measures
+         * before it.
          */
-        fun error(network: Network, set: TrainingSet, from: Int, to: Int, resultShare: Float = RESULT_SHARE): Double {
+        fun errorAsWritten(
+            network: Network,
+            set: TrainingSet,
+            from: Int,
+            to: Int,
+            resultShare: Float = RESULT_SHARE,
+        ): Double {
             val shape = network.shape
             val own = ShortArray(shape.hidden)
             val other = ShortArray(shape.hidden)
@@ -498,16 +508,11 @@ fun runTrainer(args: Array<String>) {
     Network.requireVectorApi()
 
     val line = CommandLine(args, prefixes = listOf(KINGS, OUTPUTS, WINDOW))
+
+    if (line.tooFew(2, USAGE)) return
+
     val window = line.int(WINDOW) ?: 0
     val plain = line.positional
-
-    if (plain.size < 2) {
-        println(
-            "usage: RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N] [window=N]"
-        )
-        return
-    }
-
     val output = File(plain[1])
     // The width and the buckets as one shape, which refuses what no network can have.
     val shape = Shape(line.int(2, "hidden", 128), line.int(KINGS) ?: 1, line.int(OUTPUTS) ?: 1)
@@ -522,38 +527,38 @@ fun runTrainer(args: Array<String>) {
 
     val started = System.nanoTime()
     val set = TrainingSet.read(plain[0].split(',').map { File(it) }) { println(it) }
-    val train = set.size - set.size / HELD_BACK
+    val taught = set.size - set.size / HELD_BACK
     val trainer = Trainer(shape, threads, resultShare)
 
     println(
         "%,d positions read in %.0f s, %,d of them held back; %s, %d passes, %d threads, result share %.2f"
-            .format(Locale.ROOT, set.size, seconds(started), set.size - train, shape, epochs, threads, resultShare)
+            .format(Locale.ROOT, set.size, seconds(started), set.size - taught, shape, epochs, threads, resultShare)
     )
 
     if (window > 0)
         println("with %d blocks of %,d positions open at a time".format(Locale.ROOT, window, Trainer.BLOCK))
 
-    Teaching(trainer, set, train, output, resultShare, started).run(epochs, window)
+    Teaching(trainer, set, taught, output, resultShare, started).run(epochs, window)
 
     trainer.close()
     set.close()
 }
 
 /**
- * One run of the trainer from the command line: [trainer] taught from the first [train] positions of [set], the rest
+ * One run of the trainer from the command line: [trainer] taught from the first [taught] positions of [set], the rest
  * held back to see how well it does on positions it has not met. After every pass the network is written to [output]
  * and the pass reported, [started] being when the run began.
  */
 private class Teaching(
     private val trainer: Trainer,
     private val set: TrainingSet,
-    private val train: Int,
+    private val taught: Int,
     private val output: File,
     private val resultShare: Float,
     private val started: Long,
 ) {
     fun run(epochs: Int, window: Int) {
-        trainer.train(set, train, epochs, window) { epoch, error ->
+        trainer.train(set, taught, epochs, window) { epoch, error ->
             val network = trainer.network()
             output.outputStream().use { network.write(it) }
 
@@ -568,8 +573,8 @@ private class Teaching(
                     Locale.ROOT,
                     epoch,
                     error,
-                    trainer.error(set, train, set.size),
-                    Trainer.error(network, set, train, set.size, resultShare),
+                    trainer.error(set, taught, set.size),
+                    Trainer.errorAsWritten(network, set, taught, set.size, resultShare),
                     seconds(started),
                 )
         )
@@ -645,3 +650,6 @@ private const val KINGS = "kings="
 private const val OUTPUTS = "outputs="
 
 private const val WINDOW = "window="
+
+private const val USAGE =
+    "RunTrainer <positions> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N] [window=N]"

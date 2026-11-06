@@ -369,7 +369,7 @@ internal class TrainerTest :
             after shouldBeLessThan before / 3
 
             // What was taught survives being written in whole numbers.
-            Trainer.error(network, set, 0, set.size) shouldBeLessThan before / 3
+            Trainer.errorAsWritten(network, set, 0, set.size) shouldBeLessThan before / 3
 
             evaluate(network, "4k3/pppppppp/8/8/8/3Q4/PPPPPPPP/4K3 w - -") shouldBeGreaterThan 300
             evaluate(network, "4k3/pppppppp/3q4/8/8/8/PPPPPPPP/4K3 w - -") shouldBeLessThan -300
@@ -399,7 +399,7 @@ internal class TrainerTest :
 
             fun trained(set: TrainingSet): Network {
                 val trainer = Trainer(Shape(8), threads = 3, batchSize = 128, seed = 5)
-                trainer.train(set, train = 1400, epochs = 3)
+                trainer.train(set, taught = 1400, epochs = 3)
 
                 return trainer.network().also { trainer.close() }
             }
@@ -484,7 +484,7 @@ internal class TrainerTest :
 
             network.shape shouldEqual Shape(8, kingBuckets = 4, outputBuckets = 8)
             after shouldBeLessThan before / 3
-            Trainer.error(network, set, 0, set.size) shouldBeLessThan before / 3
+            Trainer.errorAsWritten(network, set, 0, set.size) shouldBeLessThan before / 3
 
             val bytes = java.io.ByteArrayOutputStream().also { network.write(it) }.toByteArray()
             val read = Network.read(java.io.ByteArrayInputStream(bytes))
@@ -572,8 +572,8 @@ internal class TrainerTest :
 
             // And leaves nothing behind for the next step to be taken against.
             val untouched = Trainer(Shape(4), batchSize = 100)
-            trainer.train(set, train = 400, epochs = 1)
-            untouched.train(set, train = 400, epochs = 1)
+            trainer.train(set, taught = 400, epochs = 1)
+            untouched.train(set, taught = 400, epochs = 1)
 
             trainer.network().featureWeights.toList() shouldEqual untouched.network().featureWeights.toList()
             trainer.close()
@@ -678,7 +678,7 @@ internal class TrainerEdgeTest :
             trainer.network().featureWeights.toList() shouldEqual fresh.network().featureWeights.toList()
             trainer.error(set, 10, 10) shouldEqual 0.0
             trainer.error(set, 10, 5) shouldEqual 0.0
-            Trainer.error(trainer.network(), set, 10, 10) shouldEqual 0.0
+            Trainer.errorAsWritten(trainer.network(), set, 10, 10) shouldEqual 0.0
             trainer.close()
             fresh.close()
         }
@@ -689,7 +689,7 @@ internal class TrainerEdgeTest :
             val passes = mutableListOf<Int>()
             val errors = mutableListOf<Double>()
 
-            trainer.train(set, train = 150, epochs = 3) { pass, error ->
+            trainer.train(set, taught = 150, epochs = 3) { pass, error ->
                 passes += pass
                 errors += error
             }
