@@ -77,12 +77,10 @@ class Uci(
      */
     private val trial = DefaultChess()
 
-    /** Cleared rather than rebuilt whenever a new game begins or the thread count moves on. See [group]. */
+    /** The group of searches, or null until the next `go` builds one. See [group] and [dropGroup]. */
     private var search: ParallelSearch? = null
 
-    /**
-     * Threads a search is to run on, which takes effect at the next position rather than in the middle of a search.
-     */
+    /** Threads a search is to run on, what `Threads` says. It takes effect at the next `go`, see [dropGroup]. */
     private var threads = 1
 
     /** The endgame tables searches probe, or null until a SyzygyPath is set. See [Tablebases]. */
@@ -107,16 +105,17 @@ class Uci(
     private val info = UciInfo(position, table)
 
     /**
-     * Whether to play one of the moves the search found nearly as good as the best, drawn at random, and how far below
-     * the best such a move may score. On by default, so that Holt does not play the same game twice against the same
-     * opponent; a match or a suite wanting the search's own answer every time turns it off. See [Search.nearBest] and
-     * [chosen].
+     * Whether to play one of the moves the search found nearly as good as the best, drawn at random. On by default, so
+     * that Holt does not play the same game twice against the same opponent; a match or a suite wanting the search's
+     * own answer every time turns it off. See [Search.nearBest] and [chosen].
      */
     private var randomizeRootMoves = true
 
+    /** How far below the best a move may score and still be drawn, in centipawns: what `RootMoveDelta` says. */
+    private var rootMoveDelta = RootSearch.NEAR_BEST_DELTA
+
     /** What the GUI asked to be held back from every move, in milliseconds. See [Limits.overheadMillis]. */
     private var moveOverhead = Limits.OVERHEAD_MILLIS
-    private var rootMoveDelta = RootSearch.NEAR_BEST_DELTA
 
     /**
      * The last move of the game, by the position's own count, on which a move may be drawn: after it the search's best
@@ -143,17 +142,10 @@ class Uci(
      */
     private var multiPv = 1
 
-    /**
-     * Held by the search that is pondering until the GUI says what came of it, `ponderhit` or `stop`. The protocol
-     * does not let a pondering engine answer by itself, however soon the search has run out of depth or found a mate,
-     * so the answer waits on this. Null when nothing is being pondered.
-     */
-    private var ponderLatch: CountDownLatch? = null
+    /** What is being pondered, until the GUI says what came of it, `ponderhit` or `stop`. Null when nothing is. */
+    private var pondering: Pondering? = null
 
-    /** What the move is allowed once the opponent has played the move pondered on. See [ponderHit]. */
-    @Volatile private var ponderMillis = Long.MAX_VALUE
-    @Volatile private var ponderSoftMillis = Long.MAX_VALUE
-
+    /** The thread searching, or holding a book move back until a pondering is over. Null when the engine is idle. */
     private var worker: Thread? = null
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
@@ -168,32 +160,16 @@ class Uci(
             UciOption.spin("Hash", TranspositionTable.DEFAULT_MEGABYTES, MIN_HASH_MEGABYTES, MAX_HASH_MEGABYTES) {
                 table.resize(it)
             },
-            UciOption.spin("Threads", 1, 1, ParallelSearch.MAX_THREADS) { wanted ->
-                stopSearch()
-                threads = wanted
-
-                // A group is built around the boards it searches, so a different number of them is
-                // a different group rather than a setting on this one.
-                search = null
-            },
+            UciOption.spin("Threads", 1, 1, ParallelSearch.MAX_THREADS) { wanted -> dropGroup { threads = wanted } },
             UciOption.button("Clear Hash") { table.clear() },
             UciOption.string("SyzygyPath", ::useTablebases),
             UciOption.string("EvalFile", ::useNetwork),
             UciOption.check("OwnBook", false) { ownBook = it },
             UciOption.string("BookFile", ::useBook),
             UciOption.check("UCI_Chess960", false) { info.chess960 = it },
-            UciOption.check("RandomizeRootMoves", true) { on ->
-                stopSearch()
-                randomizeRootMoves = on
-
-                // A search is built to look for the nearly-as-good moves or not, so the group is
-                // built again.
-                search = null
-            },
+            UciOption.check("RandomizeRootMoves", true) { on -> dropGroup { randomizeRootMoves = on } },
             UciOption.spin("RootMoveDelta", RootSearch.NEAR_BEST_DELTA, 0, MAX_ROOT_MOVE_DELTA) { delta ->
-                stopSearch()
-                rootMoveDelta = delta
-                search = null
+                dropGroup { rootMoveDelta = delta }
             },
             UciOption.spin("RandomizeUntilMove", RANDOMIZE_UNTIL_MOVE, 0, MAX_RANDOMIZE_UNTIL_MOVE) {
                 randomizeUntilMove = it
@@ -290,32 +266,28 @@ class Uci(
 
     /** Points the searches at the endgame tables in [path], or at none where it is null. */
     private fun useTablebases(path: String?) {
-        stopSearch()
-
-        // The old tables are closed first: only a search could still be reading them, and
-        // the search has just been stopped.
-        tablebases?.close()
-        tablebases = null
-        search = null
-
-        if (path != null) {
-            val found = Tablebases.open(path)
-            tablebases = found
-            output("info string found $found")
+        dropGroup {
+            // Only a search could still be reading the old tables, and it has just been stopped.
+            tablebases?.close()
+            tablebases = null
         }
+
+        if (path == null) return
+
+        val found = Tablebases.open(path)
+        tablebases = found
+        output("info string found $found")
     }
 
     /**
      * Has the engine judge positions by the network in the file at [path], or by the one in the jar where it is null.
      */
     private fun useNetwork(path: String?) {
-        stopSearch()
-
-        // The searches were built around the evaluators they were given, so other evaluators are
-        // other searches. A board told to keep a network's sums stops being told.
-        search = null
-        position.accumulator = null
-        evaluators = Evaluators.DEFAULT
+        dropGroup {
+            // A board told to keep a network's sums stops being told.
+            position.accumulator = null
+            evaluators = Evaluators.DEFAULT
+        }
 
         if (path == null) return
 
@@ -378,11 +350,9 @@ class Uci(
     }
 
     private fun newGame() {
-        stopSearch()
-        table.clear()
-
-        // What the searches learned belongs to the game they learned it in.
-        search = null
+        // What the searches learned belongs to the game they learned it in, and so does what the
+        // table holds.
+        dropGroup { table.clear() }
 
         setUp(FEN.STARTING_POSITION)
     }
@@ -464,15 +434,52 @@ class Uci(
                 )
                 .also { search = it }
 
+    /**
+     * Stops the search that may be running and drops the group, then makes [change] to something the group was built
+     * from.
+     *
+     * A group is built around its boards, their evaluators, the tables and the options it was given, see [group], so a
+     * different one of any of them is a different group rather than a setting on this one, and the next `go` builds it
+     * afresh. What the searches had learned of the game goes with them: right where the game is a new one, and the
+     * price of changing the rest in the middle of one, which a GUI seldom does.
+     */
+    private fun dropGroup(change: () -> Unit) {
+        stopSearch()
+        search = null
+        change()
+    }
+
     /** What a search is started with, and what is needed to answer once it is over. See [startSearch]. */
     private class SearchRequest(
         /** What the search may spend, as the clock stood on `go`. */
         val budget: SearchBudget,
         /** When the `go` arrived, by [System.nanoTime]: what the GUI's clock is measured from. */
         val started: Long,
-        /** Held until the GUI says what came of the pondering, or null where nothing is pondered. */
-        val latch: CountDownLatch?,
+        /** What the search is pondering, and so waits on before it answers, or null where nothing is pondered. */
+        val pondering: Pondering?,
     )
+
+    /**
+     * A search thinking on the opponent's time, about the move the opponent is expected to play: what a `go` with
+     * `ponder` in it asks for.
+     *
+     * The protocol does not let a pondering engine answer by itself, however soon the search has run out of depth or
+     * found a mate: the answer waits until the GUI says what came of the pondering, `ponderhit` or `stop`, which is
+     * what [await] waits for and [release] tells. And the clock the GUI sent is the one the answer will be played
+     * against, which does not start until the opponent has played the move, so the search runs without one until the
+     * `ponderhit`, and is given [maxMillis] and [softMillis] then. See [ponderHit].
+     */
+    private class Pondering(
+        /** What the move is allowed once the clock runs, and what it is meant to take. See [Limits.millisFor]. */
+        val maxMillis: Long,
+        val softMillis: Long,
+    ) {
+        private val latch = CountDownLatch(1)
+
+        fun await() = latch.await()
+
+        fun release() = latch.countDown()
+    }
 
     private fun go(arguments: List<String>) {
         // The clock the GUI is watching started when it sent the command, not when the search gets
@@ -482,17 +489,26 @@ class Uci(
         stopSearch()
 
         val limits = Limits.parse(arguments, moveOverhead)
+        val allowed = limits.millisFor(position.colorToMove)
+        val soft = limits.softMillisFor(position.colorToMove)
 
-        // Pondering is thinking on the opponent's time, about the move it is expected to play. The
-        // clock the GUI sent is the one the answer will be played against, and it does not start
-        // until the opponent has played that move, so the search runs without one until it hears
-        // `ponderhit`, and is held back from answering until then. See [ponderHit].
-        val latch = if (limits.ponder) CountDownLatch(1) else null
-        ponderLatch = latch
+        // Pondering keeps what the clock will allow from the moment of `ponderhit` for then. See
+        // [Pondering].
+        val pondering = if (limits.ponder) Pondering(allowed, soft) else null
+        this.pondering = pondering
 
-        if (ownBook && answerFromBook(latch)) return
+        if (ownBook && answerFromBook(pondering)) return
 
-        startSearch(limits, latch, started)
+        // No limit while it ponders, since the clock is not running.
+        val budget =
+            SearchBudget(
+                limits.depth,
+                limits.nodes,
+                maxMillis = if (pondering == null) allowed else Long.MAX_VALUE,
+                softMillis = if (pondering == null) soft else Long.MAX_VALUE,
+            )
+
+        startSearch(SearchRequest(budget, started, pondering))
     }
 
     /**
@@ -501,19 +517,19 @@ class Uci(
      * Nothing is searched, so nothing of the clock is spent, and because the book draws among its moves by weight the
      * game takes a different turn each time. See [Book].
      */
-    private fun answerFromBook(latch: CountDownLatch?): Boolean {
+    private fun answerFromBook(pondering: Pondering?): Boolean {
         val fromBook = book?.moveFor(position, random) ?: Move.NONE
 
         if (fromBook == Move.NONE) return false
 
         output("info string book move ${uci(fromBook)}")
 
-        if (latch == null) {
+        if (pondering == null) {
             output("bestmove ${uci(fromBook)}")
         } else {
             worker =
                 thread(name = "$NAME book", isDaemon = true) {
-                    latch.await()
+                    pondering.await()
                     output("bestmove ${uci(fromBook)}")
                 }
         }
@@ -521,23 +537,8 @@ class Uci(
         return true
     }
 
-    private fun startSearch(limits: Limits, latch: CountDownLatch?, started: Long) {
-        val allowed = limits.millisFor(position.colorToMove)
-        val soft = limits.softMillisFor(position.colorToMove)
-
-        // What the search is given: no limit while it ponders, and what the clock allows from the
-        // moment of `ponderhit` is kept for then.
-        ponderMillis = allowed
-        ponderSoftMillis = soft
-
-        val budget =
-            SearchBudget(
-                limits.depth,
-                limits.nodes,
-                maxMillis = if (limits.ponder) Long.MAX_VALUE else allowed,
-                softMillis = if (limits.ponder) Long.MAX_VALUE else soft,
-            )
-        val request = SearchRequest(budget, started, latch)
+    /** Runs [request] on a thread of its own, on the group of searches, which is built first where there is none. */
+    private fun startSearch(request: SearchRequest) {
         val searching = group()
 
         // Asked for the moves nearly as good as the best only while one of them may be played.
@@ -572,7 +573,7 @@ class Uci(
 
         // A search that ended of its own accord, out of depth or on a mate, still has to
         // wait to be told what came of the move it was pondering.
-        request.latch?.await()
+        request.pondering?.await()
 
         output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best) + ponderAfter(best)}")
     }
@@ -585,12 +586,12 @@ class Uci(
      * learnt stands. A `ponderhit` with nothing being pondered is taken and ignored, as the protocol allows.
      */
     private fun ponderHit() {
-        val latch = ponderLatch ?: return
+        val hit = pondering ?: return
 
-        search?.ponderHit(maxMillis = ponderMillis, softMillis = ponderSoftMillis)
+        search?.ponderHit(maxMillis = hit.maxMillis, softMillis = hit.softMillis)
 
-        ponderLatch = null
-        latch.countDown()
+        pondering = null
+        hit.release()
     }
 
     /**
@@ -646,8 +647,8 @@ class Uci(
         search?.stop()
 
         // A search holding its answer back until the GUI says how the pondering went has been told.
-        ponderLatch?.countDown()
-        ponderLatch = null
+        pondering?.release()
+        pondering = null
 
         running.join()
         worker = null

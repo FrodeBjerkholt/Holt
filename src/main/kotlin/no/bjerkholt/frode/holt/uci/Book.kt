@@ -63,8 +63,7 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
         var chosen = Move.NONE
 
         // One pass, keeping each candidate with a probability of its share of the weight seen so
-        // far, which draws
-        // by weight without first gathering the moves into a list.
+        // far, which draws by weight without first gathering the moves into a list.
         while (at < size && keyAt(at) == key.key) {
             val move = moveAt(chess, at)
             val weight = weightAt(at)
