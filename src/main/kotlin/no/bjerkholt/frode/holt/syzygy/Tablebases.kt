@@ -51,7 +51,7 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
     init {
         for ((wdlFile, dtzFile) in files) {
             insert(wdlFile.key, wdlFile, dtzFile)
-            if (wdlFile.key2 != wdlFile.key) insert(wdlFile.key2, wdlFile, dtzFile)
+            if (!wdlFile.symmetric) insert(wdlFile.swappedKey, wdlFile, dtzFile)
         }
     }
 

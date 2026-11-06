@@ -49,6 +49,7 @@ internal fun MemorySegment.u64Big(at: Long): Long = get(LONG_BIG, at)
  * compressed data and the indices into that data begin. Offsets are into the file's mapped segment.
  */
 internal class PairsData {
+    /** The table's flags byte, read through the properties below. The bits are named on [TablebaseFile]. */
     var flags = 0
     var maxSymbolLength = 0
     var minSymbolLength = 0
@@ -68,6 +69,30 @@ internal class PairsData {
     val groupIndex = LongArray(SyzygyIndex.PIECES + 1)
     val groupLength = IntArray(SyzygyIndex.PIECES + 1)
     val mapIndex = IntArray(4)
+
+    /** Whether every position in the table has the one value, which is then kept in [minSymbolLength]. */
+    val singleValue: Boolean
+        get() = (flags and TablebaseFile.SINGLE_VALUE) != 0
+
+    /** The side to move a DTZ table holds: nought for white as the table is written, one for black. */
+    val sideToMove: Int
+        get() = flags and TablebaseFile.STM
+
+    /** Whether a DTZ table's values go through a map before they are distances. See [TablebaseFile.map]. */
+    val mapped: Boolean
+        get() = (flags and TablebaseFile.MAPPED) != 0
+
+    /** Whether that map's entries are two bytes wide rather than one. */
+    val wide: Boolean
+        get() = (flags and TablebaseFile.WIDE) != 0
+
+    /** Whether a DTZ table counts a win in plies; otherwise in moves, which is half as many. */
+    val winsInPlies: Boolean
+        get() = (flags and TablebaseFile.WIN_PLIES) != 0
+
+    /** Whether a DTZ table counts a loss in plies; otherwise in moves. */
+    val lossesInPlies: Boolean
+        get() = (flags and TablebaseFile.LOSS_PLIES) != 0
 }
 
 /**
@@ -82,8 +107,17 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     /** The material of the table as written, its first side as white. See [Tablebases.materialKey]. */
     val key: MaterialKey
 
-    /** The same material with the colours swapped. Equal to [key] when both sides have the same pieces. */
-    val key2: MaterialKey
+    /**
+     * The same material with the colours swapped, which a position with its colours the other way finds the file by.
+     */
+    val swappedKey: MaterialKey
+
+    /**
+     * Whether both sides have the same pieces, so that the two keys are one. A WDL file is then written for white to
+     * move only, and a probe with black to move turns the position round first. See [SyzygyProbe].
+     */
+    val symmetric: Boolean
+        get() = key == swappedKey
 
     val pieceCount: Int
     val hasPawns: Boolean
@@ -95,7 +129,8 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     /** Where a DTZ file keeps the tables that turn stored values back into distances. */
     var map = 0L
 
-    private val items = Array(2) { Array(4) { PairsData() } }
+    /** The tables, by the side to move and then by the lead pawn's file. See [tableFor]. */
+    private val tables = Array(2) { Array(4) { PairsData() } }
 
     @Volatile private var segment: MemorySegment? = null
 
@@ -109,7 +144,7 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         val black = counts(second)
 
         key = MaterialKey(Tablebases.pack(white), Tablebases.pack(black))
-        key2 = MaterialKey(Tablebases.pack(black), Tablebases.pack(white))
+        swappedKey = MaterialKey(Tablebases.pack(black), Tablebases.pack(white))
         pieceCount = first.length + second.length
         hasPawns = white[0] + black[0] > 0
         hasUniquePieces = (0..4).any { white[it] == 1 || black[it] == 1 }
@@ -121,8 +156,12 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         pawnCount[1] = if (whiteLeads) black[0] else white[0]
     }
 
-    /** The table for [stm] and for the lead pawn's [file]. A DTZ file holds one side only, and a pawnless one file. */
-    fun get(stm: Int, file: Int): PairsData = items[if (dtz) 0 else stm][if (hasPawns) file else 0]
+    /**
+     * The table for [sideToMove], nought for white as the table is written, and for the lead pawn's [leadFile]. A DTZ
+     * file holds one side only, and a pawnless file one table whatever the file.
+     */
+    fun tableFor(sideToMove: Int, leadFile: Int): PairsData =
+        tables[if (dtz) 0 else sideToMove][if (hasPawns) leadFile else 0]
 
     /** The file in memory and ready to read, mapping it first if nobody has, or null if it cannot be. */
     fun segment(arena: Arena): MemorySegment? {
@@ -159,35 +198,35 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         }
     }
 
-    private fun setUp(file: MemorySegment) {
-        val sides = if (!dtz && key != key2) 2 else 1
+    private fun setUp(segment: MemorySegment) {
+        val sides = if (!dtz && !symmetric) 2 else 1
         val lastFile = if (hasPawns) 3 else 0
 
         // After the magic comes a byte of flags saying whether the table has pawns and whether it
         // is split by side to move, both of which the name has already said.
-        var at = readPieces(file, 5L, sides, lastFile)
+        var at = readPieces(segment, HEADER_BYTES, sides, lastFile)
 
         at += at and 1
 
-        forEachTable(sides, lastFile) { at = setSizes(file, it, at) }
+        forEachTable(sides, lastFile) { at = setSizes(segment, it, at) }
 
-        if (dtz) at = setMap(file, at, lastFile)
+        if (dtz) at = setMap(segment, at, lastFile)
 
         // Then what each table reads its values from, one kind for all the tables before the next:
-        // the sparse index, six bytes an entry, the block lengths, two bytes each, and the blocks
-        // themselves, each table's starting on a boundary of 64 bytes.
+        // the sparse index, the block lengths, and the blocks themselves, each table's starting on
+        // a boundary.
         forEachTable(sides, lastFile) {
             it.sparseIndex = at
-            at += it.sparseIndexSize * 6
+            at += it.sparseIndexSize * SPARSE_INDEX_ENTRY_BYTES
         }
 
         forEachTable(sides, lastFile) {
             it.blockLength = at
-            at += it.blockLengthSize * 2
+            at += it.blockLengthSize * BLOCK_LENGTH_BYTES
         }
 
         forEachTable(sides, lastFile) {
-            at = (at + 0x3F) and 0x3FL.inv()
+            at = (at + BLOCK_ALIGNMENT - 1) and (BLOCK_ALIGNMENT - 1).inv()
             it.data = at
             at += it.blocks * it.blockSize
         }
@@ -197,13 +236,15 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
      * Reads from [start], for each file of the lead pawn, the order the groups of pieces are indexed in and which
      * pieces each table holds in which order, and answers where that ends.
      */
-    private fun readPieces(file: MemorySegment, start: Long, sides: Int, lastFile: Int): Long {
+    private fun readPieces(segment: MemorySegment, start: Long, sides: Int, lastFile: Int): Long {
         var at = start
         val bothHavePawns = hasPawns && pawnCount[1] != 0
 
-        for (f in 0..lastFile) {
-            val first = file.u8(at)
-            val second = if (bothHavePawns) file.u8(at + 1) else 0
+        for (leadFile in 0..lastFile) {
+            // Where in the index the lead group goes and, where both sides have pawns, where the
+            // other side's go, a nibble for each side to move: the low one for white as written.
+            val first = segment.u8(at)
+            val second = if (bothHavePawns) segment.u8(at + 1) else 0
             val order =
                 arrayOf(
                     intArrayOf(first and 0xF, if (bothHavePawns) second and 0xF else 0xF),
@@ -211,12 +252,15 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
                 )
             at += if (bothHavePawns) 2 else 1
 
-            for (k in 0 ..< pieceCount) {
-                val piece = file.u8(at++)
-                for (side in 0 ..< sides) get(side, f).pieces[k] = if (side != 0) piece ushr 4 else piece and 0xF
+            // Then a byte a piece, the two sides' tables sharing it the same way.
+            for (i in 0 ..< pieceCount) {
+                val piece = segment.u8(at++)
+                for (side in 0 ..< sides) {
+                    tableFor(side, leadFile).pieces[i] = if (side != 0) piece ushr 4 else piece and 0xF
+                }
             }
 
-            for (side in 0 ..< sides) setGroups(get(side, f), order[side], f)
+            for (side in 0 ..< sides) setGroups(tableFor(side, leadFile), order[side], leadFile)
         }
 
         return at
@@ -224,7 +268,7 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
 
     /** Hands [action] every table in this file, by the lead pawn's file and within that by the side to move. */
     private inline fun forEachTable(sides: Int, lastFile: Int, action: (PairsData) -> Unit) {
-        for (f in 0..lastFile) for (side in 0 ..< sides) action(get(side, f))
+        for (leadFile in 0..lastFile) for (side in 0 ..< sides) action(tableFor(side, leadFile))
     }
 
     /**
@@ -234,97 +278,104 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
      * is special: the lead pawns when there are pawns, three unique pieces when there are, and otherwise the two
      * kings.
      */
-    private fun setGroups(d: PairsData, order: IntArray, f: Int) {
-        var n = 0
+    private fun setGroups(table: PairsData, order: IntArray, leadFile: Int) {
+        var groups = 0
         var firstLength = if (hasPawns) 0 else if (hasUniquePieces) 3 else 2
-        d.groupLength[n] = 1
+        table.groupLength[groups] = 1
 
         for (i in 1 ..< pieceCount) {
-            if (--firstLength > 0 || d.pieces[i] == d.pieces[i - 1]) d.groupLength[n]++ else d.groupLength[++n] = 1
+            if (--firstLength > 0 || table.pieces[i] == table.pieces[i - 1]) table.groupLength[groups]++
+            else table.groupLength[++groups] = 1
         }
 
-        d.groupLength[++n] = 0
+        table.groupLength[++groups] = 0
 
+        // The groups are laid into the index in the order the file says: the lead group and the
+        // other side's pawns at the places order gives them, the rest in turn, each multiplying the
+        // index by the ways its squares can be chosen from those the groups before it left free.
         val bothHavePawns = hasPawns && pawnCount[1] != 0
         var next = if (bothHavePawns) 2 else 1
-        var freeSquares = 64 - d.groupLength[0] - (if (bothHavePawns) d.groupLength[1] else 0)
+        var freeSquares = 64 - table.groupLength[0] - (if (bothHavePawns) table.groupLength[1] else 0)
         var index = 1L
-        var k = 0
+        var place = 0
 
-        while (next < n || k == order[0] || k == order[1]) {
-            when (k) {
+        while (next < groups || place == order[0] || place == order[1]) {
+            when (place) {
                 order[0] -> {
-                    d.groupIndex[0] = index
+                    table.groupIndex[0] = index
                     index *=
-                        if (hasPawns) SyzygyIndex.LEAD_PAWNS_SIZE[d.groupLength[0]][f]
-                        else if (hasUniquePieces) 31332L else 462L
+                        if (hasPawns) SyzygyIndex.LEAD_PAWNS_SIZE[table.groupLength[0]][leadFile]
+                        else if (hasUniquePieces) SyzygyIndex.UNIQUE_TRIPLE_PLACINGS
+                        else SyzygyIndex.KING_PAIR_PLACINGS
                 }
                 order[1] -> {
-                    d.groupIndex[1] = index
-                    index *= SyzygyIndex.BINOMIAL[d.groupLength[1]][48 - d.groupLength[0]]
+                    table.groupIndex[1] = index
+                    index *=
+                        SyzygyIndex.BINOMIAL[table.groupLength[1]][SyzygyIndex.PAWN_SQUARES - table.groupLength[0]]
                 }
                 else -> {
-                    d.groupIndex[next] = index
-                    index *= SyzygyIndex.BINOMIAL[d.groupLength[next]][freeSquares]
-                    freeSquares -= d.groupLength[next++]
+                    table.groupIndex[next] = index
+                    index *= SyzygyIndex.BINOMIAL[table.groupLength[next]][freeSquares]
+                    freeSquares -= table.groupLength[next++]
                 }
             }
 
-            k++
+            place++
         }
 
-        d.groupIndex[n] = index
+        table.groupIndex[groups] = index
     }
 
     /** Reads how the table's Huffman code and blocks are sized. Returns where the next table's sizes start. */
-    private fun setSizes(file: MemorySegment, d: PairsData, start: Long): Long {
+    private fun setSizes(segment: MemorySegment, table: PairsData, start: Long): Long {
         var at = start
 
-        d.flags = file.u8(at++)
+        table.flags = segment.u8(at++)
 
-        if ((d.flags and SINGLE_VALUE) != 0) {
-            d.blocks = 0
-            d.blockLengthSize = 0
-            d.span = 0
-            d.sparseIndexSize = 0
+        if (table.singleValue) {
+            table.blocks = 0
+            table.blockLengthSize = 0
+            table.span = 0
+            table.sparseIndexSize = 0
 
             // Every position in the table has the same value, and this is where it is kept.
-            d.minSymbolLength = file.u8(at++)
+            table.minSymbolLength = segment.u8(at++)
             return at
         }
 
-        val size = d.groupIndex[d.groupLength.indexOf(0)]
+        val positions = table.groupIndex[table.groupLength.indexOf(0)]
 
-        d.blockSize = 1L shl file.u8(at++)
-        d.span = 1L shl file.u8(at++)
-        d.sparseIndexSize = (size + d.span - 1) / d.span
-        val padding = file.u8(at++)
-        d.blocks = file.u32(at)
+        table.blockSize = 1L shl segment.u8(at++)
+        table.span = 1L shl segment.u8(at++)
+        table.sparseIndexSize = (positions + table.span - 1) / table.span
+        val padding = segment.u8(at++)
+        table.blocks = segment.u32(at)
         at += 4
-        d.blockLengthSize = d.blocks + padding
-        d.maxSymbolLength = file.u8(at++)
-        d.minSymbolLength = file.u8(at++)
-        d.lowestSymbol = at
+        table.blockLengthSize = table.blocks + padding
+        table.maxSymbolLength = segment.u8(at++)
+        table.minSymbolLength = segment.u8(at++)
+        table.lowestSymbol = at
 
         // The code is canonical, so all the symbols of one length are consecutive and a 64 bit
         // base for each length is enough to find a symbol's length from the bits in front of it.
-        val lengths = d.maxSymbolLength - d.minSymbolLength + 1
-        d.base = LongArray(lengths)
+        val lengths = table.maxSymbolLength - table.minSymbolLength + 1
+        table.base = LongArray(lengths)
         for (i in lengths - 2 downTo 0) {
-            d.base[i] =
-                (d.base[i + 1] + file.u16(d.lowestSymbol + 2L * i) - file.u16(d.lowestSymbol + 2L * (i + 1))) / 2
+            table.base[i] =
+                (table.base[i + 1] + segment.u16(table.lowestSymbol + 2L * i) -
+                    segment.u16(table.lowestSymbol + 2L * (i + 1))) / 2
         }
-        for (i in 0 ..< lengths) d.base[i] = d.base[i] shl (64 - i - d.minSymbolLength)
+        for (i in 0 ..< lengths) table.base[i] = table.base[i] shl (64 - i - table.minSymbolLength)
 
         at += lengths * 2L
 
-        val symbols = file.u16(at)
+        val symbols = segment.u16(at)
         at += 2
-        d.symbolLength = IntArray(symbols)
-        d.tree = at
-        setSymbolLengths(file, d, symbols)
+        table.symbolLength = IntArray(symbols)
+        table.tree = at
+        setSymbolLengths(segment, table, symbols)
 
-        return at + symbols * 3L + (symbols and 1)
+        return at + symbols * PAIR_BYTES + (symbols and 1)
     }
 
     /**
@@ -334,7 +385,7 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
      * themselves be pairs. A symbol's length is its two halves' lengths and one more. Walked with a stack rather than
      * by recursion, since a tree of thousands of symbols can run deeper than a thread's stack comfortably goes.
      */
-    private fun setSymbolLengths(file: MemorySegment, d: PairsData, symbols: Int) {
+    private fun setSymbolLengths(segment: MemorySegment, table: PairsData, symbols: Int) {
         val visited = BooleanArray(symbols)
         val stack = IntArray(symbols * 2 + 1)
 
@@ -346,26 +397,27 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
 
             while (top > 0) {
                 val symbol = stack[top - 1]
-                val right = right(file, d, symbol)
+                val right = right(segment, table, symbol)
 
                 if (!visited[symbol]) {
                     visited[symbol] = true
 
-                    if (right == 0xFFF) {
-                        d.symbolLength[symbol] = 0
+                    if (right == NO_SYMBOL) {
+                        table.symbolLength[symbol] = 0
                         top--
                         continue
                     }
 
-                    val left = left(file, d, symbol)
+                    val left = left(segment, table, symbol)
                     if (!visited[right]) stack[top++] = right
                     if (!visited[left]) stack[top++] = left
                 } else {
                     top--
 
-                    if (right != 0xFFF) {
-                        val left = left(file, d, symbol)
-                        d.symbolLength[symbol] = (d.symbolLength[left] + d.symbolLength[right] + 1) and 0xFF
+                    if (right != NO_SYMBOL) {
+                        val left = left(segment, table, symbol)
+                        table.symbolLength[symbol] =
+                            (table.symbolLength[left] + table.symbolLength[right] + 1) and 0xFF
                     }
                 }
             }
@@ -373,25 +425,25 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     }
 
     /** Reads where each outcome's value map starts in a DTZ file. Returns where the sparse indices begin. */
-    private fun setMap(file: MemorySegment, start: Long, lastFile: Int): Long {
+    private fun setMap(segment: MemorySegment, start: Long, lastFile: Int): Long {
         var at = start
         map = at
 
-        for (f in 0..lastFile) {
-            val d = get(0, f)
-            if ((d.flags and MAPPED) == 0) continue
+        for (leadFile in 0..lastFile) {
+            val table = tableFor(0, leadFile)
+            if (!table.mapped) continue
 
-            if ((d.flags and WIDE) != 0) {
+            if (table.wide) {
                 at += at and 1
 
                 for (i in 0..3) {
-                    d.mapIndex[i] = ((at - map) / 2 + 1).toInt()
-                    at += 2L * file.u16(at) + 2
+                    table.mapIndex[i] = ((at - map) / 2 + 1).toInt()
+                    at += 2L * segment.u16(at) + 2
                 }
             } else {
                 for (i in 0..3) {
-                    d.mapIndex[i] = (at - map + 1).toInt()
-                    at += file.u8(at) + 1L
+                    table.mapIndex[i] = (at - map + 1).toInt()
+                    at += segment.u8(at) + 1L
                 }
             }
         }
@@ -400,6 +452,7 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     }
 
     companion object {
+        // The bits of a table's flags byte, read through the properties of PairsData.
         const val STM = 1
         const val MAPPED = 2
         const val WIN_PLIES = 4
@@ -407,17 +460,37 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
         const val WIDE = 16
         const val SINGLE_VALUE = 128
 
+        /** The four bytes of magic and the byte of flags a file begins with. */
+        const val HEADER_BYTES = 5L
+
+        /** An entry of the sparse index: four bytes of block number and two of offset into the block. */
+        const val SPARSE_INDEX_ENTRY_BYTES = 6L
+
+        /** A block's length, less one, as two bytes. */
+        const val BLOCK_LENGTH_BYTES = 2L
+
+        /** Each table's blocks begin on a boundary of this many bytes. */
+        const val BLOCK_ALIGNMENT = 64L
+
+        /** A symbol's pair takes three bytes, twelve bits a half. See [left] and [right]. */
+        const val PAIR_BYTES = 3L
+
+        /** On the right of a symbol that stands for one value rather than a pair; its left is then the value. */
+        const val NO_SYMBOL = 0xFFF
+
         private val WDL_MAGIC = intArrayOf(0x71, 0xE8, 0x23, 0x5D)
         private val DTZ_MAGIC = intArrayOf(0xD7, 0x66, 0x0C, 0xA5)
 
-        fun left(file: MemorySegment, d: PairsData, symbol: Int): Int {
-            val at = d.tree + 3L * symbol
-            return ((file.u8(at + 1) and 0xF) shl 8) or file.u8(at)
+        /** The left half of the pair [symbol] stands for, or its value where [right] is [NO_SYMBOL]. */
+        fun left(segment: MemorySegment, table: PairsData, symbol: Int): Int {
+            val at = table.tree + PAIR_BYTES * symbol
+            return ((segment.u8(at + 1) and 0xF) shl 8) or segment.u8(at)
         }
 
-        fun right(file: MemorySegment, d: PairsData, symbol: Int): Int {
-            val at = d.tree + 3L * symbol
-            return (file.u8(at + 2) shl 4) or (file.u8(at + 1) ushr 4)
+        /** The right half of the pair [symbol] stands for, or [NO_SYMBOL] where it stands for one value. */
+        fun right(segment: MemorySegment, table: PairsData, symbol: Int): Int {
+            val at = table.tree + PAIR_BYTES * symbol
+            return (segment.u8(at + 2) shl 4) or (segment.u8(at + 1) ushr 4)
         }
 
         private fun counts(side: String): IntArray {

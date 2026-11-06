@@ -19,6 +19,8 @@
 package no.bjerkholt.frode.holt.syzygy
 
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.Piece
 
 /**
  * The fixed tables every Syzygy index is built from.
@@ -30,6 +32,30 @@ import kotlin.math.abs
 internal object SyzygyIndex {
     /** The most pieces a Syzygy table holds. */
     const val PIECES = 7
+
+    /**
+     * A piece as the tables number it is its type, pawn 1 to king 6, with this bit set when it is black. See
+     * [pieceCode].
+     */
+    const val BLACK = 8
+
+    /** A square xor this is its mirror image across the middle of the board, the first rank for the eighth. */
+    const val MIRROR_RANKS = 56
+
+    /** A square xor this is its mirror image across the middle of the board, the a file for the h file. */
+    const val MIRROR_FILES = 7
+
+    /** The squares a pawn can stand on, a2 to h7, which is what a pawn's square is counted among. */
+    const val PAWN_SQUARES = 48
+
+    /** The legal placings of the two kings once the first is mirrored into the a1-d1-d4 triangle: [MAP_KK]'s codes. */
+    const val KING_PAIR_PLACINGS = 462L
+
+    /**
+     * The placings of three unique pieces once the first is mirrored into the triangle, which is what the lead group
+     * of a pawnless table with such pieces is numbered in.
+     */
+    const val UNIQUE_TRIPLE_PLACINGS = 31332L
 
     /** A square below the a1-h8 diagonal, numbered 0 to 27. */
     val MAP_B1H1H7 = IntArray(64)
@@ -55,6 +81,12 @@ internal object SyzygyIndex {
 
     /** Above the a1-h8 diagonal when positive, below it when negative, on it when nought. */
     fun offA1H8(square: Int): Int = rank(square) - file(square)
+
+    /** [square] mirrored in the a1-h8 diagonal: its rank and file swapped. */
+    fun transposed(square: Int): Int = ((square ushr 3) or (square shl 3)) and 63
+
+    /** [piece] as the tables number it: pawn 1 to king 6, with [BLACK] added for black. */
+    fun pieceCode(piece: Piece): Int = (piece.type.index + 1) or (if (piece.color == Color.BLACK) BLACK else 0)
 
     private fun touching(first: Int, second: Int): Boolean =
         abs(rank(first) - rank(second)) <= 1 && abs(file(first) - file(second)) <= 1
@@ -97,7 +129,7 @@ internal object SyzygyIndex {
             }
         }
 
-        var available = 47
+        var available = PAWN_SQUARES - 1
         for (leadPawns in 1..5) {
             for (file in 0..3) {
                 var index = 0L
@@ -107,7 +139,7 @@ internal object SyzygyIndex {
 
                     if (leadPawns == 1) {
                         MAP_PAWNS[square] = available--
-                        MAP_PAWNS[square xor 7] = available--
+                        MAP_PAWNS[square xor MIRROR_FILES] = available--
                     }
 
                     LEAD_PAWN_INDEX[leadPawns][square] = index

@@ -52,7 +52,7 @@ internal val tablebasesPresent: Boolean =
 internal class SyzygyIndexTest :
     FunSpec({
         test("the two kings have 462 legal placings once mirrored") {
-            SyzygyIndex.MAP_KK.maxOf { it.max() } shouldEqual 461
+            SyzygyIndex.MAP_KK.maxOf { it.max() } + 1 shouldEqual SyzygyIndex.KING_PAIR_PLACINGS.toInt()
         }
 
         test("every pawn square is numbered once, a2 highest, since that is the pawn a table leads with") {
@@ -63,7 +63,21 @@ internal class SyzygyIndexTest :
         }
 
         test("three unique pieces are numbered in the 31332 ways the groups are sized for") {
-            6L * 63 * 62 + 4 * 28 * 62 + 4 * 7 * 28 + 4 * 7 * 6 shouldEqual 31332L
+            6L * 63 * 62 + 4 * 28 * 62 + 4 * 7 * 28 + 4 * 7 * 6 shouldEqual SyzygyIndex.UNIQUE_TRIPLE_PLACINGS
+        }
+
+        test("a piece is numbered pawn 1 to king 6, with the black bit set for black") {
+            SyzygyIndex.pieceCode(Piece.WHITE_PAWN) shouldEqual 1
+            SyzygyIndex.pieceCode(Piece.WHITE_KING) shouldEqual 6
+            SyzygyIndex.pieceCode(Piece.BLACK_PAWN) shouldEqual SyzygyIndex.BLACK + 1
+            SyzygyIndex.pieceCode(Piece.BLACK_QUEEN) shouldEqual SyzygyIndex.BLACK + 5
+        }
+
+        test("the mirrors turn a square across the middle of the board, and the transpose across the long diagonal") {
+            Square.a1.index xor SyzygyIndex.MIRROR_RANKS shouldEqual Square.a8.index
+            Square.a1.index xor SyzygyIndex.MIRROR_FILES shouldEqual Square.h1.index
+            SyzygyIndex.transposed(Square.b1.index) shouldEqual Square.a2.index
+            SyzygyIndex.transposed(Square.d4.index) shouldEqual Square.d4.index
         }
     })
 
@@ -359,7 +373,7 @@ internal class SyzygyFilesTest :
                 tables.toString() shouldEqual "2 tablebases of up to 3 pieces"
                 tables.wdl(table("KRvK").key)!!.name shouldEqual "KRvK"
                 // The same material the other way round is the same file.
-                tables.wdl(table("KRvK").key2)!!.name shouldEqual "KRvK"
+                tables.wdl(table("KRvK").swappedKey)!!.name shouldEqual "KRvK"
                 tables.dtz(table("KRvK").key)!!.dtz shouldEqual true
                 tables.wdl(table("KQvK").key)!!.name shouldEqual "KQvK"
                 tables.dtz(table("KQvK").key) shouldEqual null
@@ -390,7 +404,7 @@ internal class SyzygyFilesTest :
                 it.hasPawns shouldEqual true
                 it.hasUniquePieces shouldEqual true
                 it.pawnCount.toList() shouldEqual listOf(1, 1)
-                it.key shouldNotEqual it.key2
+                it.key shouldNotEqual it.swappedKey
             }
             // The side with fewer pawns leads, whichever colour it is.
             table("KPPvKP").pawnCount.toList() shouldEqual listOf(1, 2)
@@ -398,11 +412,11 @@ internal class SyzygyFilesTest :
             table("KQvK").let {
                 it.pieceCount shouldEqual 3
                 it.hasPawns shouldEqual false
-                it.key shouldNotEqual it.key2
+                it.key shouldNotEqual it.swappedKey
                 it.key shouldEqual MaterialKey(white = Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)), black = 0)
-                it.key2 shouldEqual MaterialKey(white = 0, black = Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)))
+                it.swappedKey shouldEqual MaterialKey(white = 0, black = Tablebases.pack(intArrayOf(0, 0, 0, 0, 1)))
             }
-            table("KQvKQ").let { it.key shouldEqual it.key2 }
+            table("KQvKQ").let { it.key shouldEqual it.swappedKey }
             table("KNNvK").hasUniquePieces shouldEqual false
             Tablebases.pack(intArrayOf(1, 2, 3, 4, 5)) shouldEqual 0x54321L
         }
@@ -412,7 +426,7 @@ internal class SyzygyFilesTest :
             Tablebases.materialKey(chess) shouldEqual table("KRvK").key
 
             chess.load(FEN("r3k3/8/8/8/8/8/8/4K3 w - -"))
-            Tablebases.materialKey(chess) shouldEqual table("KRvK").key2
+            Tablebases.materialKey(chess) shouldEqual table("KRvK").swappedKey
 
             chess.load(FEN.STARTING_POSITION)
             val side = Tablebases.pack(intArrayOf(8, 2, 2, 2, 1))

@@ -165,7 +165,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
 
     override fun ending(ply: Ply, twofold: Boolean): Ending {
         if (!hasLegalMove()) return if (checkers.isEmpty()) Ending.DRAWN else Ending.MATED
-        if (halfMoveClock >= 100) return Ending.DRAWN
+        if (halfMoveClock >= FIFTY_MOVE_PLIES) return Ending.DRAWN
         if (if (twofold) repeats(ply) else isRepetition(3)) return Ending.DRAWN
         if (isInsufficientMaterial()) return Ending.DRAWN
 
@@ -265,7 +265,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
             return if (isWhiteToMove()) DefaultGameState.BLACK_WIN else DefaultGameState.WHITE_WIN
         }
 
-        if (halfMoveClock >= 100) {
+        if (halfMoveClock >= FIFTY_MOVE_PLIES) {
             return DefaultGameState.MOVE_CLOCK_RULE
         }
 
@@ -283,6 +283,12 @@ open class DefaultChess() : DefaultPosition(), Chess {
 
 /** The fewest plies a position can come back in: each side has to move a piece away and then back again. */
 private const val REPETITION_DISTANCE = 4
+
+/**
+ * The plies of the fifty move rule: a game is drawn once this many have passed without a capture or a pawn move, and
+ * the tablebases count the results the rule takes away past it.
+ */
+const val FIFTY_MOVE_PLIES = 100
 
 /**
  * What [Chess.ending] answers: the game goes on, the side to move is mated, or the game is drawn.

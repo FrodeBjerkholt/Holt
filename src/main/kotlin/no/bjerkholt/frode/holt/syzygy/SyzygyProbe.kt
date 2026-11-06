@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt.syzygy
 import java.lang.foreign.MemorySegment
 import kotlin.math.sign
 import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.FIFTY_MOVE_PLIES
 import no.bjerkholt.frode.holt.core.GameResult
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveList
@@ -83,32 +84,39 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         if (outcome == ProbeOutcome.FAILED) return 0
 
         if (outcome != ProbeOutcome.CHANGE_SIDE) {
-            return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) 100 else 0)) * wdl.sign
+            return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) FIFTY_MOVE_PLIES else 0)) * wdl.sign
         }
 
         // The file only holds the other side to move, so every move is looked at one ply down and
         // the one that keeps the result soonest is taken.
-        var best = 0xFFFF
+        var best = UNFOUND
         val moves = position.legalMoves
 
         for (i in moves.indices) {
-            val move = moves[i]
-            val zeroing = isCapture(move) || position.getPiece(move.from).type == PieceType.PAWN
-
-            position.make(move)
-
-            var distance = if (zeroing) -beforeZeroing(searchCaptures()) else -probeDtz()
-
-            if (distance == 1 && position.checkers.isNotEmpty() && position.legalMoves.isEmpty()) best = 1
-            if (!zeroing) distance += distance.sign
-            if (distance < best && distance.sign == wdl.sign) best = distance
-
+            position.make(moves[i])
+            val distance = distanceOfMoveMade()
             position.unmake()
 
             if (outcome == ProbeOutcome.FAILED) return 0
+            if (distance < best && distance.sign == wdl.sign) best = distance
         }
 
-        return if (best == 0xFFFF) -1 else best
+        return if (best == UNFOUND) -1 else best
+    }
+
+    /**
+     * The distance to zeroing of the move just made, seen from the side that made it: for a capture or pawn move the
+     * one its result alone gives, since the clock starts again, and otherwise the file's distance for the position
+     * reached and one ply more for the move itself. A mate is one ply from the end and not two, since the mated side's
+     * minus one stands for a ply nobody plays.
+     */
+    private fun distanceOfMoveMade(): Int {
+        if (position.halfMoveClock == 0) return beforeZeroing(-probeWdl())
+
+        val distance = -probeDtz()
+        if (distance == 1 && position.checkers.isNotEmpty() && position.legalMoves.isEmpty()) return 1
+
+        return distance + distance.sign
     }
 
     /**
@@ -136,22 +144,13 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             position.make(moves[i])
 
             outcome = ProbeOutcome.OK
-            var distance: Int
 
-            if (position.halfMoveClock == 0) {
-                distance = beforeZeroing(-probeWdl())
-            } else {
-                val state = position.gameState
-
-                if (state.finished && state.result == GameResult.DRAW) {
-                    distance = 0
-                } else {
-                    distance = -probeDtz()
-                    distance = if (distance > 0) distance + 1 else if (distance < 0) distance - 1 else 0
-                }
-            }
-
-            if (position.checkers.isNotEmpty() && distance == 2 && position.legalMoves.isEmpty()) distance = 1
+            // A move that ends the game in a draw by the rules, by repetition or the clock, is a
+            // draw whatever the file holds for the position, which was written without a history.
+            val state = position.gameState
+            val distance =
+                if (position.halfMoveClock != 0 && state.finished && state.result == GameResult.DRAW) 0
+                else distanceOfMoveMade()
 
             position.unmake()
 
@@ -159,8 +158,9 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
             ranks[i] =
                 when {
-                    distance > 0 -> if (distance + clock <= 99) MAX_DTZ else MAX_DTZ - (distance + clock)
-                    distance < 0 -> if (-distance * 2 + clock < 100) -MAX_DTZ else -MAX_DTZ + (-distance + clock)
+                    distance > 0 -> if (distance + clock < FIFTY_MOVE_PLIES) MAX_DTZ else MAX_DTZ - (distance + clock)
+                    distance < 0 ->
+                        if (-distance * 2 + clock < FIFTY_MOVE_PLIES) -MAX_DTZ else -MAX_DTZ + (-distance + clock)
                     else -> 0
                 }
         }
@@ -275,32 +275,39 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      */
     private fun read(file: TablebaseFile, segment: MemorySegment, key: MaterialKey, wdl: Int): Int {
         val blackToMove = position.isBlackToMove()
-        val flipped = (file.key == file.key2 && blackToMove) || key != file.key
-        val flipColor = if (flipped) 8 else 0
-        val flipSquares = if (flipped) 56 else 0
-        val stm = (if (flipped) 1 else 0) xor (if (blackToMove) 1 else 0)
 
-        val leadPawns = if (file.hasPawns) leadPawnsOf(file, flipColor) else 0L
-        val leadPawnCount = if (file.hasPawns) placeLeadPawns(leadPawns, flipSquares) else 0
+        // Turned round where the position's colours are the other way from the file's, or where
+        // the file holds white to move only and black is to move: every piece changes colour and
+        // every square changes rank.
+        val turned = (file.symmetric && blackToMove) || key != file.key
+        val pieceFlip = if (turned) SyzygyIndex.BLACK else 0
+        val squareFlip = if (turned) SyzygyIndex.MIRROR_RANKS else 0
+        val sideToMove = (if (turned) 1 else 0) xor (if (blackToMove) 1 else 0)
+
+        val leadPawns = if (file.hasPawns) leadPawnsOf(file, pieceFlip) else 0L
+        val leadPawnCount = if (file.hasPawns) placeLeadPawns(leadPawns, squareFlip) else 0
         val leadFile = if (file.hasPawns) leadFileOnBoard(squares[0]) else 0
 
-        if (file.dtz && !storesSide(file, stm, leadFile)) {
+        if (file.dtz && !storesSide(file, sideToMove, leadFile)) {
             outcome = ProbeOutcome.CHANGE_SIDE
             return 0
         }
 
-        val size = placeOtherPieces(leadPawns, leadPawnCount, flipColor, flipSquares)
-        val d = file.get(stm, leadFile)
+        val size = placeOtherPieces(leadPawns, leadPawnCount, pieceFlip, squareFlip)
+        val table = file.tableFor(sideToMove, leadFile)
 
-        arrangeAsStored(d, leadPawnCount, size)
+        arrangeAsStored(table, leadPawnCount, size)
 
-        if (SyzygyIndex.file(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 7
+        // The lead piece is mirrored into the a to d files, and every piece with it.
+        if (SyzygyIndex.file(squares[0]) > 3)
+            for (i in 0 ..< size) squares[i] = squares[i] xor SyzygyIndex.MIRROR_FILES
 
-        val lead = if (file.hasPawns) pawnIndex(leadPawnCount) else pieceIndex(file, d, size)
-        val index = lead * d.groupIndex[0] + groupsIndex(file, d)
+        val lead = if (file.hasPawns) pawnIndex(leadPawnCount) else pieceIndex(file, table, size)
+        val index = lead * table.groupIndex[0] + groupsIndex(file, table)
 
-        val value = decompress(segment, d, index)
+        val value = decompress(segment, table, index)
 
+        // A WDL file stores a loss as nought and a win as four.
         return if (file.dtz) distance(file, segment, leadFile, value, wdl) else value - 2
     }
 
@@ -309,22 +316,22 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      *
      * Pawns come first in every one of the file's tables, and their colour is the one the file leads with.
      */
-    private fun leadPawnsOf(file: TablebaseFile, flipColor: Int): Long {
-        val pawn = file.get(0, 0).pieces[0] xor flipColor
+    private fun leadPawnsOf(file: TablebaseFile, pieceFlip: Int): Long {
+        val pawn = file.tableFor(0, 0).pieces[0] xor pieceFlip
 
-        return if ((pawn and 8) == 0) position.whitePawns.toLong() else position.blackPawns.toLong()
+        return if ((pawn and SyzygyIndex.BLACK) == 0) position.whitePawns.toLong() else position.blackPawns.toLong()
     }
 
     /**
      * Puts the squares of [pawns] first in [squares], the one the index is led by at the front, and answers how many
      * there are. The lead is the pawn the pawn map numbers highest.
      */
-    private fun placeLeadPawns(pawns: Long, flipSquares: Int): Int {
+    private fun placeLeadPawns(pawns: Long, squareFlip: Int): Int {
         var left = pawns
         var count = 0
 
         while (left != 0L) {
-            squares[count++] = left.countTrailingZeroBits() xor flipSquares
+            squares[count++] = left.countTrailingZeroBits() xor squareFlip
             left = left and (left - 1)
         }
 
@@ -342,24 +349,21 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
     private fun leadFileOnBoard(leadSquare: Int): Int {
         val onBoard = SyzygyIndex.file(leadSquare)
 
-        return if (onBoard > 3) 7 - onBoard else onBoard
+        return if (onBoard > 3) onBoard xor SyzygyIndex.MIRROR_FILES else onBoard
     }
 
     /**
      * Whether [file] holds the side to move for this position's lead pawn file, or does not need to: a table of the
      * distance to zeroing holds one side only, and for the other every move has to be looked at one ply down instead.
      */
-    private fun storesSide(file: TablebaseFile, stm: Int, leadFile: Int): Boolean {
-        val stored = (file.get(stm, leadFile).flags and TablebaseFile.STM) == stm
-
-        return stored || (file.key == file.key2 && !file.hasPawns)
-    }
+    private fun storesSide(file: TablebaseFile, sideToMove: Int, leadFile: Int): Boolean =
+        file.tableFor(sideToMove, leadFile).sideToMove == sideToMove || (file.symmetric && !file.hasPawns)
 
     /**
      * Puts the squares and the pieces of everything but the lead pawns after them in [squares] and [pieces], and
      * answers how many places that makes in all.
      */
-    private fun placeOtherPieces(leadPawns: Long, leadPawnCount: Int, flipColor: Int, flipSquares: Int): Int {
+    private fun placeOtherPieces(leadPawns: Long, leadPawnCount: Int, pieceFlip: Int, squareFlip: Int): Int {
         var size = leadPawnCount
         var rest = position.occupied.toLong() xor leadPawns
 
@@ -367,8 +371,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             val square = rest.countTrailingZeroBits()
             val piece = position.getPiece(Square[square])
 
-            squares[size] = square xor flipSquares
-            pieces[size] = ((piece.index shr 1) + 1) or (if ((piece.index and 1) == 0) 8 else 0) xor flipColor
+            squares[size] = square xor squareFlip
+            pieces[size] = SyzygyIndex.pieceCode(piece) xor pieceFlip
             size++
 
             rest = rest and (rest - 1)
@@ -381,10 +385,10 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * Puts the pieces, and the squares with them, in the order the file stores them in, which is the one that
      * compressed best.
      */
-    private fun arrangeAsStored(d: PairsData, leadPawnCount: Int, size: Int) {
+    private fun arrangeAsStored(table: PairsData, leadPawnCount: Int, size: Int) {
         for (i in leadPawnCount ..< size - 1) {
             for (j in i + 1 ..< size) {
-                if (d.pieces[i] == pieces[j]) {
+                if (table.pieces[i] == pieces[j]) {
                     swap(pieces, i, j)
                     swap(squares, i, j)
                     break
@@ -407,16 +411,17 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * The index of the lead group of a file without pawns, after the squares are mirrored again, in rank and across
      * the diagonal, until the lead piece stands in the part of the board the index covers.
      */
-    private fun pieceIndex(file: TablebaseFile, d: PairsData, size: Int): Long {
-        if (SyzygyIndex.rank(squares[0]) > 3) for (i in 0 ..< size) squares[i] = squares[i] xor 56
+    private fun pieceIndex(file: TablebaseFile, table: PairsData, size: Int): Long {
+        if (SyzygyIndex.rank(squares[0]) > 3)
+            for (i in 0 ..< size) squares[i] = squares[i] xor SyzygyIndex.MIRROR_RANKS
 
-        for (i in 0 ..< d.groupLength[0]) {
+        // The first piece of the lead group off the diagonal decides: above it, the board is
+        // mirrored in the diagonal, and the pieces before it stand on the diagonal and stay put.
+        for (i in 0 ..< table.groupLength[0]) {
             val off = SyzygyIndex.offA1H8(squares[i])
             if (off == 0) continue
 
-            if (off > 0) {
-                for (j in i ..< size) squares[j] = ((squares[j] ushr 3) or (squares[j] shl 3)) and 63
-            }
+            if (off > 0) for (j in i ..< size) squares[j] = SyzygyIndex.transposed(squares[j])
             break
         }
 
@@ -427,16 +432,18 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
     /**
      * What the groups after the lead one add to the index: each group's squares as a combination of those still free.
      */
-    private fun groupsIndex(file: TablebaseFile, d: PairsData): Long {
+    private fun groupsIndex(file: TablebaseFile, table: PairsData): Long {
         var index = 0L
-        var group = d.groupLength[0]
+        var group = table.groupLength[0]
         var remainingPawns = file.hasPawns && file.pawnCount[1] != 0
         var next = 1
 
-        while (d.groupLength[next] != 0) {
-            val length = d.groupLength[next]
+        while (table.groupLength[next] != 0) {
+            val length = table.groupLength[next]
             java.util.Arrays.sort(squares, group, group + length)
 
+            // Each square is numbered among those the groups before left free, and the other
+            // side's pawns among the pawn squares, which begin a rank up from the first.
             var combination = 0L
             for (i in 0 ..< length) {
                 val square = squares[group + i]
@@ -448,7 +455,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             }
 
             remainingPawns = false
-            index += combination * d.groupIndex[next]
+            index += combination * table.groupIndex[next]
             group += length
             next++
         }
@@ -510,55 +517,59 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * says roughly which block holds a given index, a walk along the block lengths finds the right one, and the
      * symbols in it are read until the one covering the index is found and taken apart into the single value wanted.
      */
-    private fun decompress(file: MemorySegment, d: PairsData, index: Long): Int {
-        if ((d.flags and TablebaseFile.SINGLE_VALUE) != 0) return d.minSymbolLength
+    private fun decompress(segment: MemorySegment, table: PairsData, index: Long): Int {
+        if (table.singleValue) return table.minSymbolLength
 
-        val k = index / d.span
-        var block = file.u32(d.sparseIndex + 6 * k)
-        var offset = file.u16(d.sparseIndex + 6 * k + 4) + (index % d.span - d.span / 2).toInt()
+        // The sparse entry for the index names a block and an offset into it, counted from the
+        // middle of the entry's span, and the block lengths lead from there to the block it is in.
+        val entry = table.sparseIndex + TablebaseFile.SPARSE_INDEX_ENTRY_BYTES * (index / table.span)
+        var block = segment.u32(entry)
+        var offset = segment.u16(entry + 4) + (index % table.span - table.span / 2).toInt()
 
-        while (offset < 0) offset += file.u16(d.blockLength + 2 * --block) + 1
-        while (offset > file.u16(d.blockLength + 2 * block)) offset -= file.u16(d.blockLength + 2 * block++) + 1
+        while (offset < 0) offset += segment.u16(table.blockLength + TablebaseFile.BLOCK_LENGTH_BYTES * --block) + 1
+        while (offset > segment.u16(table.blockLength + TablebaseFile.BLOCK_LENGTH_BYTES * block)) {
+            offset -= segment.u16(table.blockLength + TablebaseFile.BLOCK_LENGTH_BYTES * block++) + 1
+        }
 
-        var at = d.data + block * d.blockSize
-        var buffer = file.u64Big(at)
+        var at = table.data + block * table.blockSize
+        var buffer = segment.u64Big(at)
         at += 8
         var buffered = 64
         var symbol: Int
 
         while (true) {
             var length = 0
-            while (buffer.toULong() < d.base[length].toULong()) length++
+            while (buffer.toULong() < table.base[length].toULong()) length++
 
-            symbol = ((buffer - d.base[length]) ushr (64 - length - d.minSymbolLength)).toInt()
-            symbol = (symbol + file.u16(d.lowestSymbol + 2L * length)) and 0xFFFF
+            symbol = ((buffer - table.base[length]) ushr (64 - length - table.minSymbolLength)).toInt()
+            symbol = (symbol + segment.u16(table.lowestSymbol + 2L * length)) and 0xFFFF
 
-            if (offset < d.symbolLength[symbol] + 1) break
+            if (offset < table.symbolLength[symbol] + 1) break
 
-            offset -= d.symbolLength[symbol] + 1
-            length += d.minSymbolLength
+            offset -= table.symbolLength[symbol] + 1
+            length += table.minSymbolLength
             buffer = buffer shl length
             buffered -= length
 
             if (buffered <= 32) {
                 buffered += 32
-                buffer = buffer or (file.u32Big(at) shl (64 - buffered))
+                buffer = buffer or (segment.u32Big(at) shl (64 - buffered))
                 at += 4
             }
         }
 
-        while (d.symbolLength[symbol] != 0) {
-            val left = TablebaseFile.left(file, d, symbol)
+        while (table.symbolLength[symbol] != 0) {
+            val left = TablebaseFile.left(segment, table, symbol)
 
-            if (offset < d.symbolLength[left] + 1) {
+            if (offset < table.symbolLength[left] + 1) {
                 symbol = left
             } else {
-                offset -= d.symbolLength[left] + 1
-                symbol = TablebaseFile.right(file, d, symbol)
+                offset -= table.symbolLength[left] + 1
+                symbol = TablebaseFile.right(segment, table, symbol)
             }
         }
 
-        return TablebaseFile.left(file, d, symbol)
+        return TablebaseFile.left(segment, table, symbol)
     }
 
     /**
@@ -568,26 +579,26 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * and some tables count in moves rather than plies to save a bit.
      */
     private fun distance(file: TablebaseFile, segment: MemorySegment, leadFile: Int, stored: Int, wdl: Int): Int {
-        val d = file.get(0, leadFile)
+        val table = file.tableFor(0, leadFile)
         var value = stored
 
-        if ((d.flags and TablebaseFile.MAPPED) != 0) {
-            val start = d.mapIndex[OUTCOME_MAP[wdl + 2]] + value
-            value =
-                if ((d.flags and TablebaseFile.WIDE) != 0) segment.u16(file.map + 2L * start)
-                else segment.u8(file.map + start)
+        if (table.mapped) {
+            val start = table.mapIndex[OUTCOME_MAP[wdl + 2]] + value
+            value = if (table.wide) segment.u16(file.map + 2L * start) else segment.u8(file.map + start)
         }
 
-        if (
-            (wdl == WIN && (d.flags and TablebaseFile.WIN_PLIES) == 0) ||
-                (wdl == LOSS && (d.flags and TablebaseFile.LOSS_PLIES) == 0) ||
-                wdl == CURSED_WIN ||
-                wdl == BLESSED_LOSS
-        ) {
-            value *= 2
-        }
+        // Counted in moves rather than plies: always for a result the fifty move rule takes away,
+        // and for the others where the table says so.
+        val inMoves =
+            when (wdl) {
+                WIN -> !table.winsInPlies
+                LOSS -> !table.lossesInPlies
+                CURSED_WIN,
+                BLESSED_LOSS -> true
+                else -> false
+            }
 
-        return value + 1
+        return (if (inMoves) value * 2 else value) + 1
     }
 
     companion object {
@@ -600,15 +611,30 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         /** The rank of a win sure to beat the fifty move rule. See [rankRootMoves]. */
         const val MAX_DTZ = 1000
 
+        /** No move keeps the result yet, while [probeDtz] looks through them. */
+        private const val UNFOUND = 0xFFFF
+
+        /**
+         * The rank of each outcome, by the outcome plus two, where only win, draw or loss is known: a cursed win or a
+         * blessed loss just inside the sure ones. See [rankByWdl].
+         */
         private val WDL_RANKS = intArrayOf(-MAX_DTZ, -899, 0, 899, MAX_DTZ)
 
+        /**
+         * Which of a DTZ table's four value maps each outcome's values go through, by the outcome plus two: wins the
+         * first, losses the second, cursed wins the third and blessed losses the fourth. A draw has no distance.
+         */
         private val OUTCOME_MAP = intArrayOf(1, 3, 0, 2, 0)
 
+        /**
+         * The distance to zeroing from a position whose best move is a capture or pawn move with this result: that
+         * move, and for a result the fifty move rule takes away the hundred plies it is counted past.
+         */
         private fun beforeZeroing(wdl: Int): Int =
             when (wdl) {
                 WIN -> 1
-                CURSED_WIN -> 101
-                BLESSED_LOSS -> -101
+                CURSED_WIN -> FIFTY_MOVE_PLIES + 1
+                BLESSED_LOSS -> -(FIFTY_MOVE_PLIES + 1)
                 LOSS -> -1
                 else -> 0
             }
