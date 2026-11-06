@@ -360,7 +360,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen17-512-k4o8.nn"
+        const val EMBEDDED_NAME = "gen32-512-k4o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -388,8 +388,8 @@ class Network(
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
          * for and kept: it is three megabytes of whole numbers and every board wants the same one.
          *
-         * It is 512 wide, with four king buckets and eight output buckets, and was trained on 1,812.2 million
-         * positions of Holt's own play in seventeen generations: the first played by the evaluation that was written
+         * It is 512 wide, with four king buckets and eight output buckets, and was trained on 3,612.3 million
+         * positions of Holt's own play in thirty two generations: the first played by the evaluation that was written
          * down, each later one by the network taught from everything before it. Both halves of that are worth having:
          * at the same number of positions, games the network played make a network 32 Elo stronger than games the
          * written evaluation played, and keeping the older, weaker positions as well rather than starting afresh is
@@ -421,7 +421,14 @@ class Network(
          * less and less has meant each time. A held back error still does not tell which way a width will go: it
          * favoured the wider network on every pile, including the one where 128 wide lost twice. Ask the games.
          *
-         * This one, like the last two networks the pile was played with, was taught by bullet on the GPU rather than
+         * A width, once it pays, goes on paying for more of the same. The fifteen generations after the seventeenth,
+         * each played by the 512-wide network taught from everything before it, doubled the pile to 3,612.3 million
+         * positions, and the network taught from all of it beat the seventeen generations' one, of the same shape and
+         * width and taught the same way, by 24 Elo over 946 games from unbalanced openings. That was the first match
+         * to measure what the size of the pile is worth with nothing else changed, and it says this width has not yet
+         * had all it can use.
+         *
+         * This one, like every network since the sixteenth generation's, was taught by bullet on the GPU rather than
          * by Holt's own trainer, set up to teach as the trainer does. On one pile the two gave networks that played
          * level over 3,000 games, and bullet took half an hour where the trainer took fourteen.
          */

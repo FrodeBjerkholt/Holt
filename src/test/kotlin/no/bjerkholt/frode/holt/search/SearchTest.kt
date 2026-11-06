@@ -922,7 +922,10 @@ internal class TwofoldDrawTest :
         }
 
         test("waiting for the third occurrence, the same search sees only what it is behind by") {
-            search(perpetual, 4, twofoldDraws = false).score.cp shouldBeLessThan -500
+            // How far behind is the network's to say, and each network says it differently:
+            // the seventeen generations' one put it below -500, the thirty two generations'
+            // one at -442. What matters is that it is a loss, far from the draw found above.
+            search(perpetual, 4, twofoldDraws = false).score.cp shouldBeLessThan -300
         }
 
         test("calling the first repetition a draw changes the search") {
