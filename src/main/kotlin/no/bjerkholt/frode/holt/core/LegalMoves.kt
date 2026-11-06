@@ -204,46 +204,41 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         }
     }
 
+    /**
+     * Whether the en passant capture on offer may be played, as far as the pins cannot say.
+     *
+     * A capturer pinned along a line cannot take and one pinned along a diagonal can take only along it; the pin masks
+     * settle both and the generator applies them. What they cannot see is a danger that lies in the pawn taken rather
+     * than the taker. It may be the one piece between our king and a bishop or queen, which [Position.diagonalPins]
+     * records as it would a pin, the pawn counted as ours for the purpose, and taking it bares the king, since the
+     * capture lands beside that diagonal, never on it. A rook or queen on the file is no danger, since the capture
+     * lands on the file. On the rank the two pawns stand on both leave at once, which no mask built around one blocker
+     * can record, and a king on that rank is bared to a rook or queen beyond them, which is worked out by lifting the
+     * two pawns off the rank and looking along it. Two capturers are never bared, since the other stays and blocks, so
+     * one answer serves them both.
+     */
     private fun isEnPassantCaptureAllowed(): Boolean {
-        val enPassantTargetBit = ownSide.enPassantTargetBit
+        val target = ownSide.enPassantTargetBit
 
-        if (
-            (enPassantTargetBit and position.diagonalPins).isNotEmpty() ||
-                (enPassantTargetBit and position.straightPins).isNotEmpty()
-        ) {
-            return false
-        }
+        if ((target and position.diagonalPins).isNotEmpty()) return false
 
-        val enPassantRank = ownSide.enPassantRank.toBitboard()
-        val enemyRooksAndQueensOnEnPassantRank = enPassantRank and enemySide.rooksAndQueens
+        val rank = ownSide.enPassantRank.toBitboard()
+        val enemyOnRank = rank and enemySide.rooksAndQueens
 
-        if (
-            (enPassantRank and ownSide.king).isNotEmpty() &&
-                enemyRooksAndQueensOnEnPassantRank.isNotEmpty() &&
-                (enPassantRank and ownSide.pawns).isNotEmpty()
-        ) {
-            val enPassantLeftPawn = ownSide.pawns and (enPassantTargetBit and notLeftFile).left()
+        if ((rank and ownSide.king).isEmpty() || enemyOnRank.isEmpty()) return true
 
-            if (
-                enPassantLeftPawn.isNotEmpty() &&
-                    (ownSide.kingSquare.rookAttacks(
-                            position.occupied and (enPassantTargetBit or enPassantLeftPawn).inv()
-                        ) and enemyRooksAndQueensOnEnPassantRank)
-                        .isNotEmpty()
-            ) {
-                return false
-            }
-
-            val enPassantRightPawn = ownSide.pawns and (enPassantTargetBit and notRightFile).right()
-            return enPassantRightPawn.isEmpty() ||
-                (ownSide.kingSquare.rookAttacks(
-                        position.occupied and (enPassantTargetBit or enPassantRightPawn).inv()
-                    ) and enemyRooksAndQueensOnEnPassantRank)
-                    .isEmpty()
-        }
-
-        return true
+        return !baresKingAlongRank(ownSide.pawns and (target and notLeftFile).left(), target, enemyOnRank) &&
+            !baresKingAlongRank(ownSide.pawns and (target and notRightFile).right(), target, enemyOnRank)
     }
+
+    /**
+     * Whether taking [target] with [capturer], which lifts both off their rank, leaves the king open to one of
+     * [enemyOnRank] along it. Never where there is no capturer.
+     */
+    private fun baresKingAlongRank(capturer: Bitboard, target: Bitboard, enemyOnRank: Bitboard): Boolean =
+        capturer.isNotEmpty() &&
+            (ownSide.kingSquare.rookAttacks(position.occupied and (target or capturer).inv()) and enemyOnRank)
+                .isNotEmpty()
 
     private inline fun normalMoves(moves: Bitboard, action: (Square) -> Bitboard) {
         moves.forEachBit {

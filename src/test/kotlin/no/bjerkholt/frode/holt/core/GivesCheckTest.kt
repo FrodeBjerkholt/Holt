@@ -62,6 +62,13 @@ internal class GivesCheckTest :
                 FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -") to 4,
                 FEN("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ -") to 3,
                 FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -") to 4,
+                // En passant uncovering a bishop through the square the pawn is taken from, and a
+                // rook through the square the capturer leaves.
+                FEN("8/7k/8/4Pp2/8/8/8/1B2K3 w - f6") to 2,
+                FEN("4k3/8/8/4Pp2/8/8/8/4RK2 w - f6") to 2,
+                // Castling that checks with the rook, in chess and in Chess960 from the f file.
+                FEN("3k4/8/8/8/8/8/8/R3K3 w Q -") to 2,
+                FEN("8/8/8/8/8/8/8/R4K1k w A -") to 2,
             ),
         ) { (fen, depth) ->
             val position = DefaultPosition()

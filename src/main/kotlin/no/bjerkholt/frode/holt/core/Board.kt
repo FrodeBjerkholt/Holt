@@ -318,80 +318,49 @@ open class DefaultBoard : Board {
         // the king may stand anywhere on the back rank, and the king still lands on g or c with
         // the rook beside it on f or d, so what has to be empty and what has to be safe follow
         // from the four squares rather than being the same squares every time.
-        whiteCastleKingSideOccupied =
-            castlingOccupied(
-                whiteKingStartingSquare,
-                whiteKingSideRookSquare,
-                Board.whiteCastleKingSideKingDestination,
-                Board.whiteCastleKingSideRookDestination,
-            )
-        whiteCastleKingSideAttacked =
-            castlingAttacked(
-                whiteKingStartingSquare,
-                whiteKingSideRookSquare,
-                Board.whiteCastleKingSideKingDestination,
-            )
-        whiteCastleQueenSideOccupied =
-            castlingOccupied(
-                whiteKingStartingSquare,
-                whiteQueenSideRookSquare,
-                Board.whiteCastleQueenSideKingDestination,
-                Board.whiteCastleQueenSideRookDestination,
-            )
-        whiteCastleQueenSideAttacked =
-            castlingAttacked(
-                whiteKingStartingSquare,
-                whiteQueenSideRookSquare,
-                Board.whiteCastleQueenSideKingDestination,
-            )
-        blackCastleKingSideOccupied =
-            castlingOccupied(
-                blackKingStartingSquare,
-                blackKingSideRookSquare,
-                Board.blackCastleKingSideKingDestination,
-                Board.blackCastleKingSideRookDestination,
-            )
-        blackCastleKingSideAttacked =
-            castlingAttacked(
-                blackKingStartingSquare,
-                blackKingSideRookSquare,
-                Board.blackCastleKingSideKingDestination,
-            )
-        blackCastleQueenSideOccupied =
-            castlingOccupied(
-                blackKingStartingSquare,
-                blackQueenSideRookSquare,
-                Board.blackCastleQueenSideKingDestination,
-                Board.blackCastleQueenSideRookDestination,
-            )
-        blackCastleQueenSideAttacked =
-            castlingAttacked(
-                blackKingStartingSquare,
-                blackQueenSideRookSquare,
-                Board.blackCastleQueenSideKingDestination,
-            )
+        whiteCastleKingSideOccupied = castlingOccupied(whiteKingStartingSquare, whiteKingSideRookSquare)
+        whiteCastleKingSideAttacked = castlingAttacked(whiteKingStartingSquare, whiteKingSideRookSquare)
+        whiteCastleQueenSideOccupied = castlingOccupied(whiteKingStartingSquare, whiteQueenSideRookSquare)
+        whiteCastleQueenSideAttacked = castlingAttacked(whiteKingStartingSquare, whiteQueenSideRookSquare)
+        blackCastleKingSideOccupied = castlingOccupied(blackKingStartingSquare, blackKingSideRookSquare)
+        blackCastleKingSideAttacked = castlingAttacked(blackKingStartingSquare, blackKingSideRookSquare)
+        blackCastleQueenSideOccupied = castlingOccupied(blackKingStartingSquare, blackQueenSideRookSquare)
+        blackCastleQueenSideAttacked = castlingAttacked(blackKingStartingSquare, blackQueenSideRookSquare)
     }
 
     private companion object {
         /**
-         * The squares that must be empty for a king on [king] to castle with a rook on [rook], the king landing on
-         * [kingTo] and the rook on [rookTo]: every square either of them passes over or lands on, the two of them
-         * themselves excepted, since in Chess960 the king may be going where the rook stands. Nothing where there is
-         * no such rook, or no king.
+         * The squares that must be empty for a king on [king] to castle with a rook on [rook]: every square either of
+         * them passes over or lands on, the two of them themselves excepted, since in Chess960 the king may be going
+         * where the rook stands. Nothing where there is no such rook, or no king.
          */
-        fun castlingOccupied(king: Square, rook: Square, kingTo: Square, rookTo: Square): Bitboard {
+        fun castlingOccupied(king: Square, rook: Square): Bitboard {
             if (king == Square.NONE || rook == Square.NONE) return Bitboard()
 
-            return (span(king, kingTo) or span(rook, rookTo)) and (king.toBitboard() or rook.toBitboard()).inv()
+            return (span(king, kingLanding(king, rook)) or span(rook, rookLanding(king, rook))) and
+                (king.toBitboard() or rook.toBitboard()).inv()
         }
 
         /**
-         * The squares that must not be attacked for the king on [king] to castle to [kingTo]: where it stands, what it
-         * passes over and where it lands. The rook's path may be attacked. Nothing where there is no rook to castle
-         * with.
+         * The squares that must not be attacked for the king on [king] to castle with the rook on [rook]: where it
+         * stands, what it passes over and where it lands. The rook's path may be attacked. Nothing where there is no
+         * rook to castle with.
          */
-        fun castlingAttacked(king: Square, rook: Square, kingTo: Square): Bitboard =
-            if (king == Square.NONE || rook == Square.NONE) Bitboard() else span(king, kingTo)
+        fun castlingAttacked(king: Square, rook: Square): Bitboard =
+            if (king == Square.NONE || rook == Square.NONE) Bitboard() else span(king, kingLanding(king, rook))
+
+        /**
+         * Where a king on [king] lands castling with the rook on [rook]: the g file of its own rank when the rook
+         * stands to its right, which is the king's side, and the c file when it stands to its left, wherever the two
+         * start from. The rank is the king's, which is its back rank in any position it can castle in, and the squares
+         * are the ones [Board.whiteCastleKingSideKingDestination] and the three beside it name.
+         */
+        fun kingLanding(king: Square, rook: Square): Square =
+            Square.from(if (rook.file > king.file) File.G else File.C, king.rank)
+
+        /** Where the rook lands: beside the king it castled with, on the f file or the d file. See [kingLanding]. */
+        fun rookLanding(king: Square, rook: Square): Square =
+            Square.from(if (rook.file > king.file) File.F else File.D, king.rank)
 
         /** Every square from [a] to [b] along their rank, both included. */
         fun span(a: Square, b: Square): Bitboard {

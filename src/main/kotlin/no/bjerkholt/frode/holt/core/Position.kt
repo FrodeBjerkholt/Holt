@@ -498,70 +498,39 @@ open class DefaultPosition(
     }
 
     /**
-     * [givesCheck] for any move at all, by putting every piece where the move leaves it and looking at the king from
-     * each kind of piece in turn.
+     * [givesCheck] for the two moves that move or take away a second piece. The check can come from the piece that
+     * arrives, the pawn or the rook, or be uncovered through any square the move empties: the capturing pawn's own and
+     * the one it takes the enemy pawn from, or the king's and the rook's. Nothing else of ours can be giving check,
+     * since nothing was before the move, so the pieces are put where the move leaves them and the enemy king is looked
+     * at along its lines, with the pawn that arrives asked directly.
      */
     private fun givesCheckInFull(move: Move): Boolean {
-        val from = move.from
-        // Where the piece that moves ends up, which for castling is where the king lands rather
-        // than the rook it is named by.
-        val to = move.landing
-        val fromBit = from.toBitboard()
-        val toBit = to.toBitboard()
-        val moveType = move.type
+        val king = enemySide.kingSquare
+        val fromBit = move.from.toBitboard()
 
-        var occupiedAfter = (occupied xor fromBit) or toBit
-        var pawns = ownSide.pawns
-        var knights = ownSide.knights
-        var bishopsAndQueens = ownSide.bishopsAndQueens
-        var rooksAndQueens = ownSide.rooksAndQueens
+        if (move.type == MoveType.EN_PASSANT) {
+            val toBit = move.to.toBitboard()
+            val occupiedAfter = ((occupied xor fromBit) or toBit) xor ownSide.enPassantTarget.toBitboard()
 
-        when (getPiece(from).type) {
-            PieceType.PAWN -> pawns = pawns xor fromBit
-            PieceType.KNIGHT -> knights = knights xor fromBit
-            PieceType.BISHOP -> bishopsAndQueens = bishopsAndQueens xor fromBit
-            PieceType.ROOK -> rooksAndQueens = rooksAndQueens xor fromBit
-            PieceType.QUEEN -> {
-                bishopsAndQueens = bishopsAndQueens xor fromBit
-                rooksAndQueens = rooksAndQueens xor fromBit
-            }
-            else -> {}
+            // A pawn of ours attacks the king exactly when it stands on a square an enemy
+            // pawn there would attack.
+            return enemySide.pawnAttacks(king) contains toBit ||
+                (king.bishopAttacks(occupiedAfter) and ownSide.bishopsAndQueens).isNotEmpty() ||
+                (king.rookAttacks(occupiedAfter) and ownSide.rooksAndQueens).isNotEmpty()
         }
 
-        when (if (moveType == MoveType.PROMOTION) move.promoteTo else getPiece(from).type) {
-            PieceType.PAWN -> pawns = pawns or toBit
-            PieceType.KNIGHT -> knights = knights or toBit
-            PieceType.BISHOP -> bishopsAndQueens = bishopsAndQueens or toBit
-            PieceType.ROOK -> rooksAndQueens = rooksAndQueens or toBit
-            PieceType.QUEEN -> {
-                bishopsAndQueens = bishopsAndQueens or toBit
-                rooksAndQueens = rooksAndQueens or toBit
-            }
-            else -> {}
-        }
+        // Castling. The king cannot give check and the rook may from where it lands. Both squares
+        // left are cleared before both arrived at are filled, since in Chess960 the king may land
+        // where the rook stood or the rook where the king did.
+        val kingSide = move.castlesKingSide
+        val rookFrom = if (kingSide) ownSide.kingSideRookSquare else ownSide.queenSideRookSquare
+        val rookTo = if (kingSide) ownSide.castleKingSideRookDestination else ownSide.castleQueenSideRookDestination
+        val occupiedAfter =
+            (occupied and (fromBit or rookFrom.toBitboard()).inv()) or move.landing.toBitboard() or rookTo.toBitboard()
+        val rooksAndQueens = (ownSide.rooksAndQueens xor rookFrom.toBitboard()) or rookTo.toBitboard()
 
-        if (moveType == MoveType.EN_PASSANT) {
-            occupiedAfter = occupiedAfter xor ownSide.enPassantTarget.toBitboard()
-        } else if (moveType == MoveType.CASTLING) {
-            val kingSide = move.castlesKingSide
-            val rookFrom = if (kingSide) ownSide.kingSideRookSquare else ownSide.queenSideRookSquare
-            val rookTo =
-                if (kingSide) ownSide.castleKingSideRookDestination else ownSide.castleQueenSideRookDestination
-
-            // Both squares left are cleared before both arrived at are filled, since in Chess960
-            // the king may land where the rook stood or the rook where the king did.
-            occupiedAfter = (occupied and (fromBit or rookFrom.toBitboard()).inv()) or toBit or rookTo.toBitboard()
-            rooksAndQueens = (rooksAndQueens xor rookFrom.toBitboard()) or rookTo.toBitboard()
-        }
-
-        val enemyKingSquare = enemySide.kingSquare
-
-        // A pawn of ours attacks the king exactly when it stands on a square an enemy pawn there
-        // would attack.
-        return (enemySide.pawnAttacks(enemyKingSquare) and pawns).isNotEmpty() ||
-            (enemyKingSquare.knightMoves() and knights).isNotEmpty() ||
-            (enemyKingSquare.bishopAttacks(occupiedAfter) and bishopsAndQueens).isNotEmpty() ||
-            (enemyKingSquare.rookAttacks(occupiedAfter) and rooksAndQueens).isNotEmpty()
+        return (king.bishopAttacks(occupiedAfter) and ownSide.bishopsAndQueens).isNotEmpty() ||
+            (king.rookAttacks(occupiedAfter) and rooksAndQueens).isNotEmpty()
     }
 
     override fun afterSetup() {

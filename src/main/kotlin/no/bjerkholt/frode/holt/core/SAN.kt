@@ -83,18 +83,61 @@ value class SAN(val move: String) : Comparable<SAN> {
     )
 }
 
-fun Move.toSAN(board: Board): SAN {
-    if (type == MoveType.CASTLING) {
-        return if (castlesKingSide) SAN("0-0") else SAN("0-0-0")
+/**
+ * This move written in standard algebraic notation, as the move it is in [position], the board it is played from.
+ *
+ * Castling is `O-O` or `O-O-O`. Any other move is the piece's letter, a pawn having none, then as much of the square
+ * left as tells the move from another piece of the kind that could go to the same square: the file where that is
+ * enough, the rank where the file is not, both where neither is, and a pawn that takes always gives its file. Then `x`
+ * where something is taken, en passant included, the square gone to, and `=` with the piece a pawn becomes. `+` marks
+ * a check and `#` a mate, found by playing the move and taking it back. [MoveList.get] reads what this writes.
+ */
+fun Move.toSAN(position: Position): SAN {
+    if (type == MoveType.CASTLING) return SAN(if (castlesKingSide) "O-O" else "O-O-O")
+
+    val piece = position.getPiece(from)
+    require(piece != Piece.NONE) { "No piece on $from to write $this from" }
+
+    val text = StringBuilder()
+    val takes = position.getPiece(to) != Piece.NONE || type == MoveType.EN_PASSANT
+
+    if (piece.type == PieceType.PAWN) {
+        if (takes) text.append(from.file)
+    } else {
+        text.append(piece.type)
+
+        // Another piece of the kind that could go to the same square is told from this one by the
+        // file, the rank, or both where it shares each with one of them.
+        var another = false
+        var sameFile = false
+        var sameRank = false
+
+        for (other in position.legalMoves) {
+            if (other.to != to || other.from == from || position.getPiece(other.from) != piece) continue
+
+            another = true
+            if (other.from.file == from.file) sameFile = true
+            if (other.from.rank == from.rank) sameRank = true
+        }
+
+        if (another) {
+            when {
+                !sameFile -> text.append(from.file)
+                !sameRank -> text.append(from.rank)
+                else -> text.append(from.file).append(from.rank)
+            }
+        }
     }
 
-    with(StringBuilder()) {
-        val piece = board.getPiece(from)
-        val pieceType =
-            if (piece != Piece.NONE) piece.type else throw IllegalArgumentException("No piece found at $from square!")
-        append(pieceType.toString())
-        return SAN(this.toString())
-    }
+    if (takes) text.append('x')
+    text.append(to)
+    if (type == MoveType.PROMOTION) text.append('=').append(promoteTo)
+
+    position.make(this)
+    if (position.checkers.isNotEmpty()) text.append(if (position.legalMoves.isEmpty()) '#' else '+')
+    position.unmake()
+
+    return SAN(text.toString())
 }
 
 fun Move.matches(info: SAN.Info, board: Board): Boolean {

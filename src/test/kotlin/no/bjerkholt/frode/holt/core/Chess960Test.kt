@@ -120,7 +120,7 @@ internal class Chess960Test :
             val short = castling.first { it.castlesKingSide }
             short.from shouldEqual Square.g1
             short.to shouldEqual Square.h1
-            short.toSAN(chess).toString() shouldEqual "0-0"
+            short.toSAN(chess).toString() shouldEqual "O-O"
 
             chess.make(short)
             chess.getPiece(Square.g1) shouldEqual Piece.WHITE_KING
@@ -133,7 +133,7 @@ internal class Chess960Test :
 
             val long = castling.first { !it.castlesKingSide }
             long.to shouldEqual Square.a1
-            long.toSAN(chess).toString() shouldEqual "0-0-0"
+            long.toSAN(chess).toString() shouldEqual "O-O-O"
 
             chess.make(long)
             chess.getPiece(Square.c1) shouldEqual Piece.WHITE_KING
