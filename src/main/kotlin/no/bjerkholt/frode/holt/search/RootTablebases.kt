@@ -22,6 +22,7 @@ package no.bjerkholt.frode.holt.search
 
 import kotlin.math.sign
 import no.bjerkholt.frode.holt.core.Chess
+import no.bjerkholt.frode.holt.core.FIFTY_MOVE_PLIES
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.Score
@@ -113,7 +114,8 @@ internal class RootTablebases(
 
     /**
      * The score to report for a root move of this [rank]: a tablebase win or loss where the result is certain, a draw,
-     * and a few centipawns either side for a result the fifty move rule is about to take away.
+     * and for a win the fifty move rule is about to take away half of what its rank stands above [CURSED_FLOOR], a
+     * centipawn at the least so that it still beats a draw; a loss the same way below.
      */
     private fun scoreOf(rank: Int, byDistance: Boolean): Score {
         if (!byDistance) {
@@ -125,10 +127,10 @@ internal class RootTablebases(
         }
 
         return when {
-            rank >= SyzygyProbe.MAX_DTZ - 100 -> TABLEBASE_WIN
-            rank > 0 -> Score(maxOf(3, rank - (SyzygyProbe.MAX_DTZ - 200)) / 2)
+            rank >= SURE_WIN -> TABLEBASE_WIN
+            rank > 0 -> Score(maxOf(3, rank - CURSED_FLOOR) / 2)
             rank == 0 -> DRAW
-            rank > -(SyzygyProbe.MAX_DTZ - 100) -> Score(minOf(-3, rank + (SyzygyProbe.MAX_DTZ - 200)) / 2)
+            rank > -SURE_WIN -> Score(minOf(-3, rank + CURSED_FLOOR) / 2)
             else -> -TABLEBASE_WIN
         }
     }
@@ -136,5 +138,17 @@ internal class RootTablebases(
     companion object {
         /** No tablebase score for the root, the root not being in the tables. */
         val NONE = Score.NONE
+
+        /**
+         * The lowest rank of a win the fifty move rule leaves alone, as [SyzygyProbe.rankRootMoves] counts them: the
+         * top rank less the rule's plies.
+         */
+        private const val SURE_WIN = SyzygyProbe.MAX_DTZ - FIFTY_MOVE_PLIES
+
+        /**
+         * Where a win the rule is taking away begins to be worth centipawns, twice the rule's plies under the top: the
+         * ranks from here up to [SURE_WIN] are worth up to half a pawn.
+         */
+        private const val CURSED_FLOOR = SyzygyProbe.MAX_DTZ - 2 * FIFTY_MOVE_PLIES
     }
 }

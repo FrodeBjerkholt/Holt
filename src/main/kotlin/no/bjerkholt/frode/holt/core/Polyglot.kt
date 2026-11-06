@@ -20,7 +20,11 @@
 
 package no.bjerkholt.frode.holt.core
 
-//// Ref: [Polyglot book format](http://hgm.nubati.net/book_format.html)
+/**
+ * The key of a position as the Polyglot book format lays it down, http://hgm.nubati.net/book_format.html: the random
+ * numbers and what each stands for are the format's own, so that a book written for any engine can be looked up. A key
+ * is kept up to date move by move, by toggling what came and what went.
+ */
 @JvmInline
 value class Polyglot(val key: Long = 0) {
 

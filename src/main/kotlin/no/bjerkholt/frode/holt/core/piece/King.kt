@@ -69,14 +69,21 @@ object King {
 
 inline fun Square.kingMoves() = King.moves[index]
 
-/// Path between King and Enemy including the Enemy. Zero if not a slider
+/**
+ * The squares a pin runs along from this square, the king's, to [enemy]: everything between the two and the enemy's
+ * own square, the king's left out. Empty where the two share no line, since nothing but a slider pins.
+ */
 inline fun Square.pinBetween(enemy: Square) = King.pinBetween[index * 64 + enemy.index]
 
-/// Path between King and Enemy including the Enemy. Zero if not a slider
+/** The same for [enemy] given as the bitboard of its square. */
 inline fun Square.pinBetween(enemy: Bitboard) = King.pinBetween[index * 64 + enemy.index]
 
-/// Path from Enemy to including King + square behind king + excluding enemy
+/**
+ * The squares a check runs along from [enemy] to this square, the king's: everything between the two, the king's own
+ * square and the one behind it, which the king cannot step back to, and not the enemy's. Empty where the two share no
+ * line.
+ */
 inline fun Square.checkBetween(enemy: Square) = King.checkBetween[index * 64 + enemy.index]
 
-/// Path from Enemy to including King + square behind king + excluding enemy
+/** The same for [enemy] given as the bitboard of its square. */
 inline fun Square.checkBetween(enemy: Bitboard) = King.checkBetween[index * 64 + enemy.index]

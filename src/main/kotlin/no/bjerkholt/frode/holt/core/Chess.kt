@@ -166,7 +166,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
     override fun ending(ply: Ply, twofold: Boolean): Ending {
         if (!hasLegalMove()) return if (checkers.isEmpty()) Ending.DRAWN else Ending.MATED
         if (halfMoveClock >= FIFTY_MOVE_PLIES) return Ending.DRAWN
-        if (if (twofold) repeats(ply) else isRepetition(3)) return Ending.DRAWN
+        if (if (twofold) repeats(ply) else isRepetition(THREEFOLD)) return Ending.DRAWN
         if (isInsufficientMaterial()) return Ending.DRAWN
 
         return Ending.ONGOING
@@ -269,7 +269,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
             return DefaultGameState.MOVE_CLOCK_RULE
         }
 
-        if (isRepetition(3)) {
+        if (isRepetition(THREEFOLD)) {
             return DefaultGameState.REPETITION
         }
 
@@ -283,6 +283,12 @@ open class DefaultChess() : DefaultPosition(), Chess {
 
 /** The fewest plies a position can come back in: each side has to move a piece away and then back again. */
 private const val REPETITION_DISTANCE = 4
+
+/**
+ * How many times a position has to come up for the game to be drawn by the rules. The search draws its own line at the
+ * second time, see [Chess.repeats], since a line that comes back to a position it has seen is going nowhere.
+ */
+private const val THREEFOLD = 3
 
 /**
  * The plies of the fifty move rule: a game is drawn once this many have passed without a capture or a pawn move, and
