@@ -158,7 +158,6 @@ class Search(
      */
     internal var multiPv = options.multiPv
 
-    private val checkExtension = options.checkExtension
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
     private val futilityPruning = options.futilityPruning
@@ -206,9 +205,6 @@ class Search(
     // move.
     private val whiteSee = See(position, position.whiteSide, position.blackSide)
     private val blackSee = See(position, position.blackSide, position.whiteSide)
-
-    /** The depth the current iteration was asked for, which is what bounds how far extensions may carry a line. */
-    internal var rootDepth = Depth.ZERO
 
     /**
      * How many moves on the line to the current node were given two plies for standing far alone, so that the second
@@ -637,19 +633,12 @@ class Search(
 
             if (!verifying) rememberTried(ply, move, quiet)
 
-            val singularExtension =
-                if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, kind)
+            val extension = if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, kind)
 
             // Two moves already beat what this node was asked to beat, so it is a cutoff and
             // which of them hardly matters. Nothing is written down, since the score came from a
             // shallow search and is a claim rather than a finding.
-            if (singularExtension.isMultiCut) return singularTarget(entry, depth, ply)
-
-            // One or the other rather than both: a move that stands alone and gives check is worth
-            // one more ply of looking, not two, and one that has had a ply taken off for not
-            // standing alone keeps it off for its check.
-            val extension =
-                if (singularExtension == Extension.NONE) checkExtensionFor(move, checking, ply) else singularExtension
+            if (extension.isMultiCut) return singularTarget(entry, depth, ply)
 
             val reduction = reductionFor(move, ply, depth, searched, quiet, killer, checking, kind)
 
@@ -952,25 +941,6 @@ class Search(
         if (negativeExtension && kind.cutNode) return Extension.NEGATIVE
 
         return Extension.NONE
-    }
-
-    /**
-     * One more ply for a move that gives check without losing material doing it.
-     *
-     * A check is the move the horizon hides worst. It leaves the other side a handful of replies, so looking one ply
-     * further costs little, and the line after it is the kind that decides games: an attack on a king is a run of
-     * checks, and a search that stops two plies short of the mate at the end of one reports the position as quiet. The
-     * quiescence search is no help, since it plays captures and a mating move is usually not one.
-     *
-     * Only checks the exchange does not lose, so that a side cannot push the search deeper with checks that give a
-     * piece away for nothing, and never past twice the depth of the iteration, so that a line of checks going round in
-     * circles still ends.
-     */
-    private fun checkExtensionFor(move: Move, checking: Boolean, ply: Ply): Extension {
-        if (!checkExtension || !checking || ply.index >= 2 * rootDepth.plies) return Extension.NONE
-
-        return if ((if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, 0)) Extension.CHECK
-        else Extension.NONE
     }
 
     /**

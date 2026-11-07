@@ -44,9 +44,6 @@ value class Extension(val plies: Int) {
         /** The move stands alone and is worth a ply of its own. */
         val SINGULAR = Extension(1)
 
-        /** The move gives check without losing material doing it, and is worth a ply of its own. */
-        val CHECK = Extension(1)
-
         /** The move stands far alone and is worth two plies of its own. */
         val DOUBLE = Extension(2)
 

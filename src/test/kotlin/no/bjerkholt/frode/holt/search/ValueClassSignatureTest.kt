@@ -69,7 +69,6 @@ internal class ValueClassSignatureTest :
                     "futilityValue",
                     "reverseFutilityCut",
                     "extensionFor",
-                    "checkExtensionFor",
                     "nullMoveCutoff",
                     "nullMoveAllowed",
                     "lateMoveLimit",

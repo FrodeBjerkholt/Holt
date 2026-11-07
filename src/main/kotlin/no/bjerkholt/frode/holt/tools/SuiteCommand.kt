@@ -61,7 +61,6 @@ private val SWITCHES =
         SwitchWord("wide", "every iteration searched in the widest window there is", saidAbove = true) {
             it.copy(aspiration = false)
         },
-        SwitchWord("nocheckext", "checks not extended") { it.copy(checkExtension = false) },
         SwitchWord("norfp", "no reverse futility pruning") { it.copy(reverseFutility = false) },
         SwitchWord("nolmp", "no late move pruning") { it.copy(lateMovePruning = false) },
         SwitchWord("nofp", "no futility pruning") { it.copy(futilityPruning = false) },

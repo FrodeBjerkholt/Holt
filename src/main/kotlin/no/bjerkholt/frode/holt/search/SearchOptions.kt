@@ -114,8 +114,6 @@ data class SearchOptions(
     val multiPv: Int = 1,
     /** How far below the best a root move may score and still be nearly as good. See [RootSearch.NEAR_BEST_DELTA]. */
     val nearBestDelta: Int = RootSearch.NEAR_BEST_DELTA,
-    /** Turning this off stops a check being searched a ply deeper, which is how the extension is measured. */
-    val checkExtension: Boolean = true,
     /** Turning this off stops a node being given up on from its evaluation alone. See [Search.reverseFutilityCut]. */
     val reverseFutility: Boolean = true,
     /**

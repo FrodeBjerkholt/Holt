@@ -54,7 +54,7 @@ below. Started without it, Holt says so and stops rather than failing later with
   clearly
 - [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions) where the table has
   no move
-- Check extensions and singular extensions with double extensions, negative extensions and multi-cut
+- Singular extensions with double extensions, negative extensions and multi-cut
 - [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
   each side's other pieces, and by the move just played
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur

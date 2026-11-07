@@ -540,33 +540,6 @@ internal class SearchAspirationTest :
         }
     })
 
-internal class CheckExtensionTest :
-    FunSpec({
-        // A ladder: each rook check drives the king up a rank until the last one mates on the back
-        // rank, three checks and five plies in all. Rb6+ Kg7 Ra7+ Kg8 Rb8#.
-        val ladder = "8/8/6k1/R7/1R6/8/8/2K5 w - - 0 1"
-
-        fun search(depth: Int, checkExtension: Boolean): SearchResult {
-            val chess = DefaultChess(FEN(ladder))
-
-            return Search(chess, options = SearchOptions(checkExtension = checkExtension)).search(Depth(depth))
-        }
-
-        test("a mate by checks is seen a ply sooner when the checks are searched deeper") {
-            // Four plies leave the last check to the quiescence search, which only plays captures,
-            // so the mate is out of sight; extending the check in the middle brings it back in.
-            val extended = search(4, checkExtension = true)
-
-            extended.score.isMate shouldEqual true
-            extended.score.matePlies shouldEqual 5
-        }
-
-        test("the same mate is out of sight at that depth without the extension, and in sight one ply deeper") {
-            search(4, checkExtension = false).score.isMate shouldEqual false
-            search(5, checkExtension = false).score.matePlies shouldEqual 5
-        }
-    })
-
 /**
  * Positions of several kinds to measure what a shortcut in the search saves: the opening, a quiet middlegame, a
  * crowded tactical one, and one where Black has no queen and nearly every node is far above any beta a sensible line
@@ -915,7 +888,11 @@ internal class TwofoldDrawTest :
         }
 
         test("a perpetual check is a draw as soon as the line comes back to where it has been") {
-            val result = search(perpetual, 4, twofoldDraws = true)
+            // Five plies: the fifth check brings the line back to the position after the first,
+            // a repetition inside the tree. Four reach only the root again, which is a position of
+            // the game and has to come round a third time; the check extension used to carry a
+            // search of four plies that far.
+            val result = search(perpetual, 5, twofoldDraws = true)
 
             result.bestMove.toString() shouldEqual "h5e8"
             result.score shouldEqual Score.DRAW
@@ -925,7 +902,7 @@ internal class TwofoldDrawTest :
             // How far behind is the network's to say, and each network says it differently:
             // the seventeen generations' one put it below -500, the thirty two generations'
             // one at -442. What matters is that it is a loss, far from the draw found above.
-            search(perpetual, 4, twofoldDraws = false).score.cp shouldBeLessThan -300
+            search(perpetual, 5, twofoldDraws = false).score.cp shouldBeLessThan -300
         }
 
         test("calling the first repetition a draw changes the search") {

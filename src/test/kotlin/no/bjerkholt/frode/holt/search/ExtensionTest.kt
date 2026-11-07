@@ -28,7 +28,7 @@ internal class ExtensionTest :
         test("a cutoff is never read as an extension, not even as the ply taken off a move") {
             Extension.MULTI_CUT.isMultiCut shouldEqual true
 
-            listOf(Extension.NEGATIVE, Extension.NONE, Extension.SINGULAR, Extension.CHECK, Extension.DOUBLE).forEach {
+            listOf(Extension.NEGATIVE, Extension.NONE, Extension.SINGULAR, Extension.DOUBLE).forEach {
                 it.isMultiCut shouldEqual false
             }
         }
@@ -36,7 +36,6 @@ internal class ExtensionTest :
         test("each extension is the plies it adds to the depth the move was given") {
             (Depth(8) - 1 + Extension.NONE.plies) shouldEqual Depth(7)
             (Depth(8) - 1 + Extension.SINGULAR.plies) shouldEqual Depth(8)
-            (Depth(8) - 1 + Extension.CHECK.plies) shouldEqual Depth(8)
             (Depth(8) - 1 + Extension.DOUBLE.plies) shouldEqual Depth(9)
             (Depth(8) - 1 + Extension.NEGATIVE.plies) shouldEqual Depth(6)
         }

@@ -89,7 +89,6 @@ internal class RootSearch(
     private val clock by search::clock
     private var tablebaseHits by search::tablebaseHits
     private var probeLimit by search::probeLimit
-    private var rootDepth by search::rootDepth
     private var doublesOnPath by search::doublesOnPath
     private val multiPv by search::multiPv
     private val nearBest by search::nearBest
@@ -394,7 +393,6 @@ internal class RootSearch(
 
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)
-        rootDepth = depth
         doublesOnPath = 0
 
         // For the nodes two plies down to measure themselves against. See [Search.isImproving].
