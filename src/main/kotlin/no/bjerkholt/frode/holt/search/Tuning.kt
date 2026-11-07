@@ -1,0 +1,159 @@
+/*
+* This file is part of Holt, an UCI chess engine written in Kotlin.
+*
+* Copyright (c) 2026-2026. Frode Bjerkholt &lt;frode.bjerkholt@gmail.com&gt;.
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
+*/
+package no.bjerkholt.frode.holt.search
+
+import no.bjerkholt.frode.holt.core.Depth
+
+/**
+ * A number a tuning run may set: what it is called on the command line, what it is unless set, and the range the run
+ * may try.
+ */
+data class Tunable(val name: String, val default: Int, val min: Int, val max: Int) {
+
+    /** The line `tune` prints for it: the name, the value the engine plays with, and the range. */
+    override fun toString(): String = "$name $default $min $max"
+}
+
+/**
+ * The numbers the search runs on that a tuning run may set, read once when the engine starts from the system
+ * properties `holt.tune.<Name>`, and otherwise the values written here, which are the engine's.
+ *
+ * Each is a `static final` field of this object, which the virtual machine folds into the compiled code as it folds a
+ * constant once the class is loaded, so the search reads them at no cost. A value that could change while the engine
+ * runs would have to be read from memory at every node, which is the percent or two CLAUDE.md warns of, and that is
+ * why they are set on the command line and not with `setoption`: an SPSA run starts the engines afresh for every game
+ * it plays, so a property is all it needs. `tune` on the protocol lists them with their ranges for the driver.
+ *
+ * The set is the twenty four the SPSA run of October 2026 tuned, with the correction history's curve, the time
+ * management's shares and a few depths beside them. Where the search has a flag for a technique and a number for it,
+ * the flag stays on [SearchOptions] and the number is here; the options that carry a number of their own,
+ * [SearchOptions.singularMargin] among them, take it from here as their default.
+ */
+object Tuning {
+
+    /** Every number a run may set, in the order they are declared, for `tune` to list. */
+    private val registry = mutableListOf<Tunable>()
+
+    val all: List<Tunable>
+        get() = registry
+
+    // The null move: its reduction, and how far above beta it is tried from. See
+    // Search.nullMoveCutoff.
+    val NULL_MOVE_REDUCTION = tunable("NullMoveReduction", 2, 1, 5)
+    val NULL_MOVE_DEPTH_DIVISOR = tunable("NullMoveDepthDivisor", 3, 2, 8)
+    val NULL_MOVE_MIN_DEPTH = Depth(tunable("NullMoveMinDepth", 3, 1, 5))
+
+    // Reverse futility. See Search.reverseFutilityCut.
+    val REVERSE_FUTILITY_MARGIN = tunable("ReverseFutilityMargin", 107, 50, 200)
+    val REVERSE_FUTILITY_MAX_DEPTH = Depth(tunable("ReverseFutilityMaxDepth", 6, 3, 12))
+
+    // Late move pruning. See Search.lateMoveLimit.
+    val LATE_MOVE_PRUNING_BASE = tunable("LateMovePruningBase", 3, 1, 8)
+    val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(tunable("LateMovePruningMaxDepth", 5, 3, 10))
+
+    // Futility, a margin for each ply left. See Search.futilityValue.
+    val FUTILITY_MARGIN_1 = tunable("FutilityMargin1", 189, 80, 400)
+    val FUTILITY_MARGIN_2 = tunable("FutilityMargin2", 311, 150, 600)
+    val FUTILITY_MARGIN_3 = tunable("FutilityMargin3", 512, 250, 900)
+
+    // SEE pruning. See Search.givesTooMuchAway.
+    val SEE_CAPTURE_MARGIN = tunable("SeeCaptureMargin", 101, 40, 200)
+    val SEE_QUIET_MARGIN = tunable("SeeQuietMargin", 19, 5, 60)
+    val SEE_PRUNING_MAX_DEPTH = Depth(tunable("SeePruningMaxDepth", 6, 3, 10))
+
+    // Late move reductions: the table in hundredths, and what the history takes off. See
+    // Search.lateMoveReduction.
+    val LMR_BASE_HUNDREDTHS = tunable("LmrBaseHundredths", 76, 30, 150)
+    val LMR_DIVISOR_HUNDREDTHS = tunable("LmrDivisorHundredths", 258, 150, 400)
+    val HISTORY_PER_PLY = tunable("HistoryPerPly", 17538, 6000, 40000)
+    val LATE_MOVE_MIN_DEPTH = Depth(tunable("LateMoveMinDepth", 3, 2, 5))
+    val LATE_MOVE_MIN_MOVES = tunable("LateMoveMinMoves", 3, 1, 5)
+    val DEEPER_MARGIN = tunable("DeeperMargin", 38, 10, 100)
+    val DEEPER_PER_PLY = tunable("DeeperPerPly", 2, 0, 6)
+
+    // Singular and double extensions. See Search.extensionFor.
+    val SINGULAR_MIN_DEPTH = Depth(tunable("SingularMinDepth", 6, 4, 10))
+    val SINGULAR_TABLE_MARGIN = tunable("SingularTableMargin", 3, 1, 6)
+    val SINGULAR_MARGIN = tunable("SingularMargin", 2, 1, 6)
+    val SINGULAR_DEPTH_DIVISOR = tunable("SingularDepthDivisor", 2, 1, 3)
+    val SINGULAR_DOUBLE_MARGIN = tunable("SingularDoubleMargin", 19, 5, 60)
+    val DOUBLE_MIN_DEPTH = Depth(tunable("DoubleMinDepth", 6, 4, 12))
+
+    // Internal iterative reductions and ProbCut. See Search.depthAfterIterativeReduction and
+    // Search.probCut.
+    val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(tunable("IterativeReductionMinDepth", 4, 2, 8))
+    val PROB_CUT_MARGIN = tunable("ProbCutMargin", 200, 80, 400)
+
+    // The history tables. See HistoryHeuristic.bonusFor and MovePicker.
+    val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 306, 100, 800)
+    val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2499, 800, 6000)
+    val CAPTURE_HISTORY_DIVISOR = tunable("CaptureHistoryDivisor", 15, 5, 40)
+
+    // The correction history. See CorrectionHistory.
+    val CORRECTION_LIMIT = tunable("CorrectionLimit", 64, 16, 200)
+    val CORRECTION_MAX_WEIGHT = tunable("CorrectionMaxWeight", 128, 32, 256)
+    val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
+    val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)
+
+    // The aspiration window. See RootSearch.aspirate.
+    val ASPIRATION_DELTA = tunable("AspirationDelta", 24, 8, 60)
+
+    // The clock. See TimePolicy and Limits.
+    val STABILITY_PERCENT_0 = tunable("StabilityPercent0", 225, 100, 400)
+    val STABILITY_PERCENT_1 = tunable("StabilityPercent1", 123, 60, 250)
+    val STABILITY_PERCENT_2 = tunable("StabilityPercent2", 90, 40, 200)
+    val STABILITY_PERCENT_3 = tunable("StabilityPercent3", 80, 40, 200)
+    val STABILITY_PERCENT_4 = tunable("StabilityPercent4", 75, 40, 200)
+    val SCORE_STABILITY_PERCENT_0 = tunable("ScoreStabilityPercent0", 125, 60, 250)
+    val SCORE_STABILITY_PERCENT_1 = tunable("ScoreStabilityPercent1", 115, 60, 250)
+    val SCORE_STABILITY_PERCENT_2 = tunable("ScoreStabilityPercent2", 100, 50, 200)
+    val SCORE_STABILITY_PERCENT_3 = tunable("ScoreStabilityPercent3", 94, 50, 200)
+    val SCORE_STABILITY_PERCENT_4 = tunable("ScoreStabilityPercent4", 88, 40, 200)
+    val SCORE_STABILITY_MARGIN = tunable("ScoreStabilityMargin", 17, 5, 50)
+    val EFFORT_BASE = tunable("EffortBase", 1500, 1000, 2500)
+    val EFFORT_SLOPE = tunable("EffortSlope", 129, 60, 250)
+    val EXPECTED_MOVES = tunable("ExpectedMoves", 30, 15, 60)
+    val SOFT_PERCENT = tunable("SoftPercent", 60, 30, 100)
+    val HARD_SHARES = tunable("HardShares", 3, 2, 6)
+
+    /** Writes [name] down for `tune` and answers what it is set to. */
+    private fun tunable(name: String, default: Int, min: Int, max: Int): Int {
+        registry.add(Tunable(name, default, min, max))
+
+        return valueOf(name, default, min, max)
+    }
+
+    /**
+     * What [name] is set to on the command line, or [default] where it is not. A value that does not read as a number
+     * from [min] to [max] stops the engine rather than being passed over: a run that went on with the default would
+     * measure the engine as it is while seeming to measure it with the value.
+     */
+    internal fun valueOf(name: String, default: Int, min: Int, max: Int): Int {
+        val property = PREFIX + name
+        val given = System.getProperty(property) ?: return default
+        val value = given.toIntOrNull()
+
+        require(value != null && value in min..max) { "$property must be a number from $min to $max, not $given" }
+
+        return value
+    }
+
+    /** What every property is called before the name: `-Dholt.tune.NullMoveReduction=3`. */
+    const val PREFIX = "holt.tune."
+}

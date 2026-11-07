@@ -65,10 +65,10 @@ class HistoryHeuristic(private val linear: Boolean = true) {
         const val MAX_SCORE = 1 shl 14
 
         /** How far a cutoff moves a score for every ply of depth it was found at. */
-        const val BONUS_PER_PLY = 306
+        val BONUS_PER_PLY = Tuning.HISTORY_BONUS_PER_PLY
 
         /** The most one cutoff moves a score, however deep. */
-        const val BONUS_CAP = 2499
+        val BONUS_CAP = Tuning.HISTORY_BONUS_CAP
 
         /**
          * How far a cutoff at [depth] moves a score. Deeper cutoffs say more, so they count for more.

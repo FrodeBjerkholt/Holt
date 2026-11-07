@@ -23,6 +23,7 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.TimePolicy
+import no.bjerkholt.frode.holt.search.Tuning
 
 /**
  * What a `go` command asked the engine to do.
@@ -114,13 +115,13 @@ data class Limits(
         const val OVERHEAD_MILLIS = 30L
 
         /** Moves the game is assumed to have left when the GUI does not say. */
-        const val EXPECTED_MOVES = 30
+        val EXPECTED_MOVES = Tuning.EXPECTED_MOVES
 
         /** How much of a move's share of the clock the move is meant to take, in hundredths. See [softMillisFor]. */
-        const val SOFT_PERCENT = 60
+        val SOFT_PERCENT = Tuning.SOFT_PERCENT
 
         /** How many of its shares of the clock a move may take at the most. See [millisFor]. */
-        const val HARD_SHARES = 3
+        val HARD_SHARES = Tuning.HARD_SHARES
 
         /** What [shareFor] answers for a side with no clock running. */
         private const val NO_CLOCK = -1L

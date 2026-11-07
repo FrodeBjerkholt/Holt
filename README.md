@@ -147,6 +147,11 @@ given) on one thread, each from an emptied 64 MB table, and prints the nodes sea
 the same on every machine for one build and changes with any change to the search, so each commit that touches the
 search records it; the speed is for setting two builds against each other on the same machine.
 
+`tune` lists the numbers the search runs on that a tuning run may set, one a line with its value and its range. A
+run sets them on the command line, `-Dholt.tune.NullMoveReduction=3`, where they are read once as the engine starts,
+so that the search pays nothing for them; a value that is no number, or out of its range, stops the engine rather
+than being passed over.
+
 ## Tools
 
 The jar holds four command-line tools beside the engine, each started by its class name, for example

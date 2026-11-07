@@ -75,7 +75,14 @@ internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val
          * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
          * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120. See [allowance].
          */
-        private val STABILITY_PERCENT = intArrayOf(225, 123, 90, 80, 75)
+        private val STABILITY_PERCENT =
+            intArrayOf(
+                Tuning.STABILITY_PERCENT_0,
+                Tuning.STABILITY_PERCENT_1,
+                Tuning.STABILITY_PERCENT_2,
+                Tuning.STABILITY_PERCENT_3,
+                Tuning.STABILITY_PERCENT_4,
+            )
 
         /**
          * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its score has held
@@ -83,10 +90,17 @@ internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val
          * worth keeps changing is one not yet understood, and less once it has settled. Calvin's figures, not yet
          * tuned here. See [allowance].
          */
-        private val SCORE_STABILITY_PERCENT = intArrayOf(125, 115, 100, 94, 88)
+        private val SCORE_STABILITY_PERCENT =
+            intArrayOf(
+                Tuning.SCORE_STABILITY_PERCENT_0,
+                Tuning.SCORE_STABILITY_PERCENT_1,
+                Tuning.SCORE_STABILITY_PERCENT_2,
+                Tuning.SCORE_STABILITY_PERCENT_3,
+                Tuning.SCORE_STABILITY_PERCENT_4,
+            )
 
         /** How far a score may move from one iteration to the next and still count as holding. */
-        const val SCORE_STABILITY_MARGIN = 17
+        val SCORE_STABILITY_MARGIN = Tuning.SCORE_STABILITY_MARGIN
 
         internal fun scoreStabilityPercent(scoreSteady: Int): Int =
             SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
@@ -108,9 +122,9 @@ internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val
         /** Below this the iterations are too small for the shares of their nodes to say anything. */
         private val EFFORT_MIN_DEPTH = Depth(7)
 
-        private const val EFFORT_BASE = 1500
+        private val EFFORT_BASE = Tuning.EFFORT_BASE
 
-        private const val EFFORT_SLOPE = 129
+        private val EFFORT_SLOPE = Tuning.EFFORT_SLOPE
 
         /**
          * How much of its soft limit a search uses, in hundredths, when [share] parts in [RootEffort.EFFORT_SCALE] of

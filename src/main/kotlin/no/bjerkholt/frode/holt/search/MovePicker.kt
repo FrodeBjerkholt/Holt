@@ -345,7 +345,7 @@ class MovePicker(
          * way, which is more than the attacker's value and so decides among captures of one kind of piece, and less
          * than the sixteen hundred that part a pawn from the next piece up.
          */
-        const val CAPTURE_HISTORY_DIVISOR = 15
+        val CAPTURE_HISTORY_DIVISOR = Tuning.CAPTURE_HISTORY_DIVISOR
 
         // Far enough apart that neither a victim and attacker combination nor the history scores
         // added together can carry a move out of the band it belongs to.

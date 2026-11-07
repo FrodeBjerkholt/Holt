@@ -1467,34 +1467,34 @@ class Search(
         const val MAX_QUIETS = 64
 
         /** The fewest plies a node must have left to be searched a ply shallower for want of a table move. */
-        val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(4)
+        val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
-        val NULL_MOVE_MIN_DEPTH = Depth(3)
+        val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
 
         /**
          * Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. The
          * divisor was six, the usual figure, until the SPSA run of October 2026 halved it: of the constants that run
          * tuned, this is the one that moved furthest, three times as far as noise alone carried any of them.
          */
-        const val NULL_MOVE_REDUCTION = 2
-        const val NULL_MOVE_DEPTH_DIVISOR = 3
+        val NULL_MOVE_REDUCTION = Tuning.NULL_MOVE_REDUCTION
+        val NULL_MOVE_DEPTH_DIVISOR = Tuning.NULL_MOVE_DEPTH_DIVISOR
 
         /**
          * The most plies a node may have left and still be given up on from its evaluation. See [reverseFutilityCut].
          */
-        val REVERSE_FUTILITY_MAX_DEPTH = Depth(6)
+        val REVERSE_FUTILITY_MAX_DEPTH = Tuning.REVERSE_FUTILITY_MAX_DEPTH
 
         /** Centipawns above beta the evaluation must stand for every ply left. See [reverseFutilityCut]. */
-        const val REVERSE_FUTILITY_MARGIN = 107
+        val REVERSE_FUTILITY_MARGIN = Tuning.REVERSE_FUTILITY_MARGIN
 
         /** The most plies a node may have left and still stop searching its late quiet moves. See [lateMoveLimit]. */
-        val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(5)
+        val LATE_MOVE_PRUNING_MAX_DEPTH = Tuning.LATE_MOVE_PRUNING_MAX_DEPTH
 
         /**
          * A node searches this many moves, and as many again as the square of the plies it has left, before it stops
          * searching its quiet ones. See [lateMoveLimit].
          */
-        const val LATE_MOVE_PRUNING_BASE = 3
+        val LATE_MOVE_PRUNING_BASE = Tuning.LATE_MOVE_PRUNING_BASE
 
         /** What [lateMoveLimit] answers where it does not apply: a count of moves no node reaches. */
         private const val NO_LATE_MOVE_LIMIT = Int.MAX_VALUE
@@ -1524,51 +1524,52 @@ class Search(
          * Centipawns allowed for what a quiet move might gain, by plies left: the usual 200, 300 and 500 as the SPSA
          * run of October 2026 tuned them. See [futilityValue].
          */
-        private val FUTILITY_MARGINS = intArrayOf(0, 189, 311, 512)
+        private val FUTILITY_MARGINS =
+            intArrayOf(0, Tuning.FUTILITY_MARGIN_1, Tuning.FUTILITY_MARGIN_2, Tuning.FUTILITY_MARGIN_3)
 
         /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
         private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
 
         /** The most plies a node may have left and still pass over moves that give material away. */
-        val SEE_PRUNING_MAX_DEPTH = Depth(6)
+        val SEE_PRUNING_MAX_DEPTH = Tuning.SEE_PRUNING_MAX_DEPTH
 
         /** Centipawns a capture may lose on its exchange for every ply left and still be searched. */
-        const val SEE_CAPTURE_MARGIN = 101
+        val SEE_CAPTURE_MARGIN = Tuning.SEE_CAPTURE_MARGIN
 
         /** Centipawns a quiet move may lose on its exchange for the square of the plies left and still be searched. */
-        const val SEE_QUIET_MARGIN = 19
+        val SEE_QUIET_MARGIN = Tuning.SEE_QUIET_MARGIN
 
-        val LATE_MOVE_MIN_DEPTH = Depth(3)
-        const val LATE_MOVE_MIN_MOVES = 3
+        val LATE_MOVE_MIN_DEPTH = Tuning.LATE_MOVE_MIN_DEPTH
+        val LATE_MOVE_MIN_MOVES = Tuning.LATE_MOVE_MIN_MOVES
 
         /**
          * How far above alpha a reduced search has to land, over [DEEPER_PER_PLY] for every ply left, before the move
          * is searched a ply deeper than asked. Stockfish's figures, the margin as the SPSA run of October 2026 tuned
          * it from forty. See [searchChild].
          */
-        const val DEEPER_MARGIN = 38
-        const val DEEPER_PER_PLY = 2
+        val DEEPER_MARGIN = Tuning.DEEPER_MARGIN
+        val DEEPER_PER_PLY = Tuning.DEEPER_PER_PLY
 
         /** Depth below which asking whether a move stands alone costs more than the answer is worth. */
-        val SINGULAR_MIN_DEPTH = Depth(6)
+        val SINGULAR_MIN_DEPTH = Tuning.SINGULAR_MIN_DEPTH
 
         /** How much shallower than this node the table entry may have been searched and still be worth doubting. */
-        const val SINGULAR_TABLE_MARGIN = 3
+        val SINGULAR_TABLE_MARGIN = Tuning.SINGULAR_TABLE_MARGIN
 
         /** How far short of what the table believes the rest of the moves must fall, for every ply of depth. */
-        const val SINGULAR_MARGIN = 2
+        val SINGULAR_MARGIN = Tuning.SINGULAR_MARGIN
 
         /** The asking search is a rough one: it only has to fail, not to be right about by how much. */
-        const val SINGULAR_DEPTH_DIVISOR = 2
+        val SINGULAR_DEPTH_DIVISOR = Tuning.SINGULAR_DEPTH_DIVISOR
 
         /** How far short of the target the rest must fall for the move to be worth two plies rather than one. */
-        const val SINGULAR_DOUBLE_MARGIN = 19
+        val SINGULAR_DOUBLE_MARGIN = Tuning.SINGULAR_DOUBLE_MARGIN
 
         /**
          * The depth from which a move that stands far alone is worth the second ply: six since the SPSA run of October
          * 2026, eight before.
          */
-        val DOUBLE_MIN_DEPTH = Depth(6)
+        val DOUBLE_MIN_DEPTH = Tuning.DOUBLE_MIN_DEPTH
 
         /** How many moves on one line may be given the second ply. */
         const val DOUBLE_LIMIT = 1
@@ -1577,7 +1578,7 @@ class Search(
         val PROB_CUT_MIN_DEPTH = Depth(5)
 
         /** How far above beta the shallow look has to land before its word is taken for the whole node. */
-        const val PROB_CUT_MARGIN = 200
+        val PROB_CUT_MARGIN = Tuning.PROB_CUT_MARGIN
 
         /** How much shallower that look is. */
         const val PROB_CUT_REDUCTION = 4
@@ -1605,7 +1606,7 @@ class Search(
          * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
          * until the SPSA run of October 2026 moved it.
          */
-        const val HISTORY_PER_PLY = 17538
+        val HISTORY_PER_PLY = Tuning.HISTORY_PER_PLY
 
         /**
          * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
@@ -1613,11 +1614,17 @@ class Search(
          * move sits. In [REDUCTION_SCALE] parts of a ply. The base and the divisor were 0.75 and 2.25 until the SPSA
          * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less.
          */
+        /** The base and the divisor of [REDUCTIONS], kept on [Tuning] in hundredths since a run sets whole numbers. */
+        private val LMR_BASE = Tuning.LMR_BASE_HUNDREDTHS / 100.0
+        private val LMR_DIVISOR = Tuning.LMR_DIVISOR_HUNDREDTHS / 100.0
+
         private val REDUCTIONS =
             Array(MAX_REDUCTION_INDEX + 1) { depth ->
                 IntArray(MAX_REDUCTION_INDEX + 1) { searched ->
                     if (depth < LATE_MOVE_MIN_DEPTH.plies || searched < LATE_MOVE_MIN_MOVES) 0
-                    else ((0.76 + ln(depth.toDouble()) * ln(searched.toDouble()) / 2.58) * REDUCTION_SCALE).toInt()
+                    else
+                        ((LMR_BASE + ln(depth.toDouble()) * ln(searched.toDouble()) / LMR_DIVISOR) * REDUCTION_SCALE)
+                            .toInt()
                 }
             }
 

@@ -60,7 +60,7 @@ class CorrectionHistory {
 
     companion object {
         /** The most the evaluation is ever moved, in centipawns either way. */
-        const val LIMIT = 64
+        val LIMIT = Tuning.CORRECTION_LIMIT
 
         /** Parts of a centipawn the average is kept in, so that small differences are not rounded away. */
         const val GRAIN = 256
@@ -70,12 +70,21 @@ class CorrectionHistory {
 
         private const val WEIGHT_SCALE = 256
 
-        private const val MAX_WEIGHT = 128
+        private val MAX_WEIGHT = Tuning.CORRECTION_MAX_WEIGHT
 
         /** Past this a difference says the position was tactical rather than that it was misjudged. */
-        private const val MAX_DIFFERENCE = 1024
+        private val MAX_DIFFERENCE = Tuning.CORRECTION_MAX_DIFFERENCE
 
-        /** How much of the average a search to [depth] replaces, out of [WEIGHT_SCALE]. */
-        fun weightOf(depth: Depth): Int = ((depth.plies + 1) * (depth.plies + 1)).coerceAtMost(MAX_WEIGHT)
+        /**
+         * What the square of the depth is scaled by, in sixteenths, so that a run can flatten or steepen the curve.
+         */
+        private val WEIGHT_CURVE = Tuning.CORRECTION_WEIGHT_SCALE
+
+        /**
+         * How much of the average a search to [depth] replaces, out of [WEIGHT_SCALE]: the square of the depth,
+         * scaled.
+         */
+        fun weightOf(depth: Depth): Int =
+            ((depth.plies + 1) * (depth.plies + 1) * WEIGHT_CURVE / 16).coerceAtMost(MAX_WEIGHT)
     }
 }

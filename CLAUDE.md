@@ -36,6 +36,9 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   `nolmp`, `noiir`, `notwofold`, `nocorr`, `noqtt`, ...) that gives the search before it back exactly. Check it: Win
   At Chess to a fixed depth of 10 must visit the same node count with the word as the build before visited without
   the change.
+  Every number the search runs on that a run may tune is a field of `Tuning`, read once at start from
+  `-Dholt.tune.<Name>=<value>` and folded into the compiled code like a constant; `tune` on the protocol lists them
+  with their ranges. A new margin or depth goes there, not in a `const val`.
 - A change to the search is checked for speed as well as for nodes, which say nothing of it. Time Win At Chess to
   depth 10 in CPU seconds, as alternating pairs of the build before and the build after on a machine with nothing
   else running, and report the means and their standard error. A node takes about a microsecond, so a value read from

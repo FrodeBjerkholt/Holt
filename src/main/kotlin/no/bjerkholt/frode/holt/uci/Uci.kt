@@ -41,6 +41,7 @@ import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
+import no.bjerkholt.frode.holt.search.Tuning
 import no.bjerkholt.frode.holt.search.millisSince
 import no.bjerkholt.frode.holt.syzygy.Tablebases
 
@@ -227,6 +228,7 @@ class Uci(
                 "quit" -> return false
                 "ponderhit" -> ponderHit()
                 "bench" -> bench(arguments)
+                "tune" -> listTunables()
                 // Taken and ignored: there is nothing extra to report.
                 "debug" -> Unit
             }
@@ -366,6 +368,12 @@ class Uci(
 
         output("bench depth $depth: $result")
     }
+
+    /**
+     * Answers `tune`, Holt's own word beside the protocol's: every number the search runs on that a tuning run may
+     * set, one a line with its value and its range, for the driver of a run to read. See [Tuning].
+     */
+    private fun listTunables() = Tuning.all.forEach { output("tune $it") }
 
     private fun newGame() {
         // What the searches learned belongs to the game they learned it in, and so does what the
@@ -735,6 +743,7 @@ class Uci(
                 "ponderhit",
                 "quit",
                 "bench",
+                "tune",
             )
     }
 }

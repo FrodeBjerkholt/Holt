@@ -539,7 +539,7 @@ internal class RootSearch(
          * Games asked it in October 2026: an SPSA run over forty two thousand games moved it to twenty four, inside
          * the noise of that run, and it is kept at that with the run's other values, since they were played together.
          */
-        const val ASPIRATION_DELTA = 24
+        val ASPIRATION_DELTA = Tuning.ASPIRATION_DELTA
 
         /**
          * How far below the best a root move may score and still be played in its place, when the engine is asked to
