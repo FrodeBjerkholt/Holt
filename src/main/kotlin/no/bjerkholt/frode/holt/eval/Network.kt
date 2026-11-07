@@ -25,7 +25,6 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import jdk.incubator.vector.IntVector
-import jdk.incubator.vector.LongVector
 import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorOperators
 import jdk.incubator.vector.VectorSpecies
@@ -156,7 +155,15 @@ class Network(
     private fun narrowSum(own: ShortArray, other: ShortArray, offset: Int): Long {
         val bound = LANES.loopBound(hidden)
         val weights = outputWeights
-        var totals = IntVector.zero(INT_LANES)
+
+        // Four running totals rather than one, so that the four products of a step do not queue
+        // up behind each other: each add waits only for the one before it in its own total, and
+        // the processor keeps the four going at once. Added together at the end, they come to
+        // what one total held, since it is all whole numbers.
+        var ownLowTotals = IntVector.zero(INT_LANES)
+        var ownHighTotals = IntVector.zero(INT_LANES)
+        var otherLowTotals = IntVector.zero(INT_LANES)
+        var otherHighTotals = IntVector.zero(INT_LANES)
         var i = 0
 
         // Written out in full, the two sides and the two halves of each vector, since the part has
@@ -176,20 +183,22 @@ class Network(
             val otherLowWeights = otherWeights.convertShape(VectorOperators.S2I, INT_LANES, 0).reinterpretAsInts()
             val otherHighWeights = otherWeights.convertShape(VectorOperators.S2I, INT_LANES, 1).reinterpretAsInts()
 
-            totals =
-                totals
-                    .add(ownLow.mul(ownLow).mul(ownLowWeights))
-                    .add(ownHigh.mul(ownHigh).mul(ownHighWeights))
-                    .add(otherLow.mul(otherLow).mul(otherLowWeights))
-                    .add(otherHigh.mul(otherHigh).mul(otherHighWeights))
+            ownLowTotals = ownLowTotals.add(ownLow.mul(ownLow).mul(ownLowWeights))
+            ownHighTotals = ownHighTotals.add(ownHigh.mul(ownHigh).mul(ownHighWeights))
+            otherLowTotals = otherLowTotals.add(otherLow.mul(otherLow).mul(otherLowWeights))
+            otherHighTotals = otherHighTotals.add(otherHigh.mul(otherHigh).mul(otherHighWeights))
             i += LANES.length()
         }
 
-        // The lanes of ints are widened to lanes of longs before they are added together, in two
-        // halves.
-        val low = totals.convertShape(VectorOperators.I2L, LONG_LANES, 0).reinterpretAsLongs()
-        val high = totals.convertShape(VectorOperators.I2L, LONG_LANES, 1).reinterpretAsLongs()
-        var total = low.add(high).reduceLanes(VectorOperators.ADD)
+        // The lanes are read out one at a time and added together as longs, since the whole does
+        // not always fit thirty two bits where a lane does. This was the lanes widened to longs
+        // as a vector and added together with one instruction, which the profile of November 2026
+        // put at a fifth of the search: on this machine that instruction is not one, and the
+        // virtual machine was adding the lanes up the slow way instead.
+        val totals = ownLowTotals.add(ownHighTotals).add(otherLowTotals).add(otherHighTotals)
+        var total = 0L
+
+        for (lane in 0 ..< INT_LANES.length()) total += totals.lane(lane)
 
         while (i < hidden) {
             val value = minOf(maxOf(own[i].toInt(), 0), FEATURE_SCALE)
@@ -316,9 +325,6 @@ class Network(
 
         /** The same width in ints, which is half as many lanes, so a vector of shorts widens into two of them. */
         private val INT_LANES: VectorSpecies<Int> = IntVector.SPECIES_PREFERRED
-
-        /** And half as many again in longs, for adding the lanes of the totals together. */
-        private val LONG_LANES: VectorSpecies<Long> = LongVector.SPECIES_PREFERRED
 
         /** The clamp's bounds as vectors, made once. */
         private val FLOOR: ShortVector = ShortVector.zero(LANES)
