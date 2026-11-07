@@ -195,10 +195,7 @@ class Network(
         // as a vector and added together with one instruction, which the profile of November 2026
         // put at a fifth of the search: on this machine that instruction is not one, and the
         // virtual machine was adding the lanes up the slow way instead.
-        val totals = ownLowTotals.add(ownHighTotals).add(otherLowTotals).add(otherHighTotals)
-        var total = 0L
-
-        for (lane in 0 ..< INT_LANES.length()) total += totals.lane(lane)
+        var total = sumOfLanes(ownLowTotals.add(ownHighTotals).add(otherLowTotals).add(otherHighTotals))
 
         while (i < hidden) {
             val value = minOf(maxOf(own[i].toInt(), 0), FEATURE_SCALE)
@@ -209,6 +206,28 @@ class Network(
 
         return total
     }
+
+    /**
+     * The lanes of [totals] added together as longs, each asked for by a number written out. Asked for by a counter in
+     * a loop, a lane comes back through a method of the API, which a profile then charges with the time of the loop
+     * above it, a sixth of the search in November 2026, though the search ran no faster once the numbers were written
+     * out: the charge was the loop's. Written out all the same, so that a profile charges the loop and not the API,
+     * and the lane counts a processor has are few.
+     */
+    private fun sumOfLanes(totals: IntVector): Long =
+        when (INT_LANES.length()) {
+            4 -> totals.lane(0).toLong() + totals.lane(1) + totals.lane(2) + totals.lane(3)
+            8 ->
+                totals.lane(0).toLong() +
+                    totals.lane(1) +
+                    totals.lane(2) +
+                    totals.lane(3) +
+                    totals.lane(4) +
+                    totals.lane(5) +
+                    totals.lane(6) +
+                    totals.lane(7)
+            else -> (0 ..< INT_LANES.length()).sumOf { totals.lane(it).toLong() }
+        }
 
     private fun wideSum(sums: ShortArray, offset: Int): Long {
         var total = 0L
