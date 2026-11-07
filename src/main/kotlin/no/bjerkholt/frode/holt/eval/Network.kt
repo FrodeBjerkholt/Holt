@@ -124,6 +124,10 @@ class Network(
      * It was the whole, counted for one side, which a network up to 256 wide passes and a network 512 wide did not: it
      * was then added up one number at a time in sixty four bits, at 376,000 nodes a second where 256 wide ran 650,000.
      * A lane of a 512-wide network is a quarter of that.
+     *
+     * At 1024 wide a lane only just fits, on a machine whose vectors hold sixteen shorts: sixty five vectors, and
+     * bullet keeps every output weight within 127, which comes to 2,147,125,500 where thirty two bits hold
+     * 2,147,483,647. A network with a larger weight is added up the slow way, and answers the same.
      */
     private val narrow: Boolean =
         4L *
@@ -360,7 +364,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen32-512-k4o8.nn"
+        const val EMBEDDED_NAME = "gen32-1024-k4o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -386,9 +390,9 @@ class Network(
 
         /**
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
-         * for and kept: it is three megabytes of whole numbers and every board wants the same one.
+         * for and kept: it is six megabytes of whole numbers and every board wants the same one.
          *
-         * It is 512 wide, with four king buckets and eight output buckets, and was trained on 3,612.3 million
+         * It is 1024 wide, with four king buckets and eight output buckets, and was trained on 3,612.3 million
          * positions of Holt's own play in thirty two generations: the first played by the evaluation that was written
          * down, each later one by the network taught from everything before it. Both halves of that are worth having:
          * at the same number of positions, games the network played make a network 32 Elo stronger than games the
@@ -410,23 +414,25 @@ class Network(
          * weights of its own for it. The held back error favoured it too, 0.024422 against 0.024924, and for once the
          * games agreed.
          *
-         * How wide to make it is a question about the data, not about the shape, and the answer has changed three
-         * times as the pile grew. On the first generation's 37.9 million positions 128 wide fit them by a fraction
-         * more, cost more to ask at every node, and lost by 40 Elo over 663 games; even once the Vector API had paid
-         * most of that cost back it was still 16 Elo behind over 800. On 230.4 million it won by 66 Elo over 334
-         * games, and on 477.5 million 256 wide wins by 37 over 602, at a fifth fewer nodes a second. With the buckets,
-         * and eight generations more, 1,812.2 million positions in all, 512 wide beat 256 by 28 over 693 games, again
-         * at a fifth fewer nodes a second, and the 256-wide network had itself beaten the nine generations' by 56
-         * over 296. So each width stops being able to use what it is given, and that is what more positions paying
-         * less and less has meant each time. A held back error still does not tell which way a width will go: it
-         * favoured the wider network on every pile, including the one where 128 wide lost twice. Ask the games.
+         * How wide to make it is a question about the data, not about the shape, and the answer has changed four times
+         * as the pile grew. On the first generation's 37.9 million positions 128 wide fit them by a fraction more,
+         * cost more to ask at every node, and lost by 40 Elo over 663 games; even once the Vector API had paid most of
+         * that cost back it was still 16 Elo behind over 800. On 230.4 million it won by 66 Elo over 334 games, and on
+         * 477.5 million 256 wide wins by 37 over 602, at a fifth fewer nodes a second. With the buckets, and eight
+         * generations more, 1,812.2 million positions in all, 512 wide beat 256 by 28 over 693 games, again at a fifth
+         * fewer nodes a second, and the 256-wide network had itself beaten the nine generations' by 56 over 296. On
+         * the thirty two generations' 3,612.3 million, 1024 wide beat 512 by 17 over 1,534 games from unbalanced
+         * openings, at a fifth fewer nodes a second once more, and took twice as long to teach, two hours and fifty
+         * minutes. So each width stops being able to use what it is given, and that is what more positions paying less
+         * and less has meant each time. A held back error still does not tell which way a width will go: it favoured
+         * the wider network on every pile, including the one where 128 wide lost twice. Ask the games.
          *
          * A width, once it pays, goes on paying for more of the same. The fifteen generations after the seventeenth,
          * each played by the 512-wide network taught from everything before it, doubled the pile to 3,612.3 million
          * positions, and the network taught from all of it beat the seventeen generations' one, of the same shape and
          * width and taught the same way, by 24 Elo over 946 games from unbalanced openings. That was the first match
-         * to measure what the size of the pile is worth with nothing else changed, and it says this width has not yet
-         * had all it can use.
+         * to measure what the size of the pile is worth with nothing else changed, and it said 512 wide had not yet
+         * had all it could use. This network is the next width up, taught from the same pile.
          *
          * This one, like every network since the sixteenth generation's, was taught by bullet on the GPU rather than
          * by Holt's own trainer, set up to teach as the trainer does. On one pile the two gave networks that played

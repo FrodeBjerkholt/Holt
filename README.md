@@ -76,7 +76,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 
 ### Evaluation
 
-- A `(768x4 -> 512)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
+- A `(768x4 -> 1024)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
   buckets with horizontal mirroring, and eight output buckets chosen by the number of pieces left. It is embedded in
   the jar; the `EvalFile` option loads another
 - The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
@@ -87,8 +87,8 @@ below. Started without it, Holt says so and stops rather than failing later with
   played by the network trained on everything before it. The networks through the fifteenth generation were
   trained by Holt's own trainer, all after them by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as
   Holt's own trainer teaches the same shape; a network trained both ways from the same pile played level. Doubling the
-  pile from seventeen generations to thirty two was worth 24 Elo at the same width. The hand-written evaluation it
-  replaced (PeSTO tables with Texel-tuned terms) was removed in October 2026
+  pile from seventeen generations to thirty two was worth 24 Elo at 512 wide, and 1024 wide on it 17 more. The
+  hand-written evaluation it replaced (PeSTO tables with Texel-tuned terms) was removed in October 2026
 
 ### Variants
 
