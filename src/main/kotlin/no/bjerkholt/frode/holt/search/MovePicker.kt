@@ -187,9 +187,13 @@ class MovePicker(
         if (pending == Move.NONE) generate()
     }
 
-    /** Generates the list and scores it, as the picker always did; the table's move is in it like any other. */
+    /**
+     * Generates the list and scores it, as the picker always did; the table's move is in it like any other. The
+     * tactical list is drawn from the position's own list of the moves that change material, generated without the
+     * quiet moves, which it used to have generated and thrown away.
+     */
     private fun generate() {
-        val legalMoves = position.legalMoves
+        val legalMoves = if (tactical) position.tacticalMoves else position.legalMoves
         val color = position.colorToMove
 
         count = 0
@@ -199,7 +203,6 @@ class MovePicker(
             val move = legalMoves[i]
 
             if (tactical) {
-                if (!position.isTactical(move)) continue
                 if (!see(move, threshold)) continue
 
                 moves[count] = move

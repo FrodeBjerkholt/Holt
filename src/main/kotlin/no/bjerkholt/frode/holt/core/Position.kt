@@ -67,6 +67,11 @@ interface Position : Board, MutableState {
 
     val legalMoves: MoveList
 
+    /**
+     * The legal moves that change material, captures, captures en passant and promotions, as [legalMoves] lists them.
+     */
+    val tacticalMoves: MoveList
+
     fun make(move: Move)
 
     fun unmake()
@@ -122,6 +127,7 @@ class Calculated {
     var diagonalPins: Bitboard = Bitboard()
     var diagonalPinsInv: Bitboard = Bitboard()
     val legalMoves: MoveList = MoveList()
+    val tacticalMoves: MoveList = MoveList()
 
     /**
      * Whether [legalMoves] has been filled in for this position yet.
@@ -132,6 +138,9 @@ class Calculated {
      * list was built twenty million times and read seven million.
      */
     var generated: Boolean = false
+
+    /** Whether [tacticalMoves] has been filled in for this position yet, kept apart since it is a list of its own. */
+    var tacticalGenerated: Boolean = false
 }
 
 class Calculator(private val position: Position, private val ownSide: Side, private val enemySide: Side) {
@@ -151,6 +160,7 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         calculated.diagonalPins = calculateDiagonalPins()
         calculated.diagonalPinsInv = calculated.diagonalPins.inv()
         calculated.generated = false
+        calculated.tacticalGenerated = false
     }
 
     /** Fills in the move list, which [calculate] deliberately left alone. */
@@ -159,6 +169,14 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         legalMoveGenerator.moveList = calculated.legalMoves
         legalMoveGenerator.generate()
         calculated.generated = true
+    }
+
+    /** Fills in the list of moves that change material, which the quiescence search asks for instead of the whole. */
+    fun generateTactical(calculated: Calculated) {
+        calculated.tacticalMoves.clear()
+        legalMoveGenerator.moveList = calculated.tacticalMoves
+        legalMoveGenerator.generateTactical()
+        calculated.tacticalGenerated = true
     }
 
     /**
@@ -316,6 +334,14 @@ open class DefaultPosition(
             if (!calculated.generated) calculator().generate(calculated)
 
             return calculated.legalMoves
+        }
+
+    /** The moves that change material, worked out on the first ask as [legalMoves] is, and apart from it. */
+    final override val tacticalMoves: MoveList
+        get() {
+            if (!calculated.tacticalGenerated) calculator().generateTactical(calculated)
+
+            return calculated.tacticalMoves
         }
 
     /** Whether the side to move has anywhere to go, which is the only thing a game state wants of the moves. */

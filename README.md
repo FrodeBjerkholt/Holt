@@ -106,7 +106,8 @@ below. Started without it, Holt says so and stops rather than failing later with
 
 - [Bitboards](https://www.chessprogramming.org/Bitboards) with
   [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces, the magics found at startup
-- A fully legal move generator built from pin and check masks
+- A fully legal move generator built from pin and check masks, with a generator of the captures and promotions alone
+  for the quiescence search
 - Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the
   [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns and each side's other pieces for the
   correction history

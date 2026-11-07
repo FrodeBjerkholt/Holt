@@ -37,38 +37,58 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         val targetSquares = ownSide.pieces.inv()
 
         if (position.checkers.isMultipleOneBits()) {
-            kingMoves(targetSquares)
+            kingMoves(targetSquares, castling = false)
         } else {
             pawnMoves()
-
-            val moveableSquares = targetSquares and position.checkMask
-
-            if (position.diagonalPins.isNotEmpty()) {
-                normalMoves(ownSide.bishopsAndQueens and position.diagonalPins) {
-                    it.bishopAttacks(position.occupied) and moveableSquares and position.diagonalPins
-                }
-            }
-
-            if (position.straightPins.isNotEmpty()) {
-                normalMoves(ownSide.rooksAndQueens and position.straightPins) {
-                    it.rookAttacks(position.occupied) and moveableSquares and position.straightPins
-                }
-            }
-
-            val notPinned = (position.straightPins or position.diagonalPins).inv()
-
-            if (notPinned.isNotEmpty()) {
-                normalMoves(ownSide.knights and notPinned) { it.knightMoves() and moveableSquares }
-                normalMoves(ownSide.bishops and notPinned) { it.bishopAttacks(position.occupied) and moveableSquares }
-                normalMoves(ownSide.rooks and notPinned) { it.rookAttacks(position.occupied) and moveableSquares }
-                normalMoves(ownSide.queens and notPinned) { it.queenAttacks(position.occupied) and moveableSquares }
-            }
-
-            kingMoves(targetSquares)
+            pieceMoves(targetSquares and position.checkMask)
+            kingMoves(targetSquares, castling = true)
         }
     }
 
-    private fun kingMoves(targetSquares: Bitboard) {
+    /**
+     * The moves that change material alone, captures, captures en passant and promotions, in the order [generate]
+     * lists them among the rest, so that this list and the full one with its quiet moves left out are the same list.
+     * The quiescence search follows these and nothing else, and most of a search's nodes are its, so generating the
+     * quiet moves there to throw them away was a good part of what the generator did.
+     */
+    fun generateTactical() {
+        val targetSquares = enemySide.pieces
+
+        if (position.checkers.isMultipleOneBits()) {
+            kingMoves(targetSquares, castling = false)
+        } else {
+            tacticalPawnMoves()
+            pieceMoves(targetSquares and position.checkMask)
+            kingMoves(targetSquares, castling = false)
+        }
+    }
+
+    /** The moves of the knights, bishops, rooks and queens to [moveableSquares], the pinned ones along their pins. */
+    private fun pieceMoves(moveableSquares: Bitboard) {
+        if (position.diagonalPins.isNotEmpty()) {
+            normalMoves(ownSide.bishopsAndQueens and position.diagonalPins) {
+                it.bishopAttacks(position.occupied) and moveableSquares and position.diagonalPins
+            }
+        }
+
+        if (position.straightPins.isNotEmpty()) {
+            normalMoves(ownSide.rooksAndQueens and position.straightPins) {
+                it.rookAttacks(position.occupied) and moveableSquares and position.straightPins
+            }
+        }
+
+        val notPinned = (position.straightPins or position.diagonalPins).inv()
+
+        if (notPinned.isNotEmpty()) {
+            normalMoves(ownSide.knights and notPinned) { it.knightMoves() and moveableSquares }
+            normalMoves(ownSide.bishops and notPinned) { it.bishopAttacks(position.occupied) and moveableSquares }
+            normalMoves(ownSide.rooks and notPinned) { it.rookAttacks(position.occupied) and moveableSquares }
+            normalMoves(ownSide.queens and notPinned) { it.queenAttacks(position.occupied) and moveableSquares }
+        }
+    }
+
+    /** The king's moves to [targetSquares], and [castling] where it is wanted and open. */
+    private fun kingMoves(targetSquares: Bitboard, castling: Boolean) {
         val enemyKingMoves = enemySide.kingSquare.kingMoves()
         val ownKingMoves = ownSide.kingSquare.kingMoves() and targetSquares and enemyKingMoves.inv()
 
@@ -77,7 +97,8 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         // somewhere to step. Whether it is open at all is settled first, since what the king is
         // banned from costs something to work out.
         val castlingOpen =
-            position.checkers.isEmpty() &&
+            castling &&
+                position.checkers.isEmpty() &&
                 ((ownSide.canCastleKingSide() && (position.occupied and ownSide.castleKingSideOccupied).isEmpty()) ||
                     (ownSide.canCastleQueenSide() &&
                         (position.occupied and ownSide.castleQueenSideOccupied).isEmpty()))
@@ -130,6 +151,18 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
             ownSide.pawnPushDelta,
         )
         pawnMovesAndPromotions(getPawnForwardFromSquares(pawnsThatCanMoveForward), ownSide.pawnForwardDelta)
+
+        pawnCaptures()
+    }
+
+    /** The pawn moves that change material: the promotions by pushing, then the captures as [pawnMoves] lists them. */
+    private fun tacticalPawnMoves() {
+        val pawnsThatCanMoveForward =
+            ownSide.pawns and position.diagonalPinsInv and enemySide.pawnsForward(position.empty)
+        val promotions =
+            getPawnForwardFromSquares(pawnsThatCanMoveForward) and ownSide.pawnsBeforePromotionRank.toBitboard()
+
+        if (promotions.isNotEmpty()) pawnPromotions(promotions, ownSide.pawnForwardDelta)
 
         pawnCaptures()
     }
