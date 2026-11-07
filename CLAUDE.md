@@ -72,7 +72,10 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   Chess960 is played: castling is held as the king's square and its rook's, and FENs carry the castling rooks as
   X-FEN or Shredder-FEN letters.
   `position chess960 N` and `position chess324 N` set numbered starting positions up (`FEN.chess960`,
-  `FEN.chess324`), Holt's own words beside the protocol's.
+  `FEN.chess324`), Holt's own words beside the protocol's, as is `bench [depth]`: sixteen fixed positions to depth 14
+  unless given, one thread, an emptied 64 MB table each, printing the nodes and the speed. The node count is the
+  build's signature and goes in every commit message that touches the search; the speed is a check between two
+  builds on one machine.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the
   switch words.
 - `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`:

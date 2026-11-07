@@ -24,7 +24,9 @@ import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.WHITESPACE
@@ -224,6 +226,7 @@ class Uci(
                 "stop" -> stopSearch()
                 "quit" -> return false
                 "ponderhit" -> ponderHit()
+                "bench" -> bench(arguments)
                 // Taken and ignored: there is nothing extra to report.
                 "debug" -> Unit
             }
@@ -347,6 +350,21 @@ class Uci(
             ParallelSearch(chess, evaluators, table = scratch, threads = 1)
                 .search(SearchBudget(maxMillis = warmUpMillis / WARM_UP_POSITIONS.size))
         }
+    }
+
+    /**
+     * Answers `bench [depth]`, Holt's own word beside the protocol's: the fixed positions searched to the depth given,
+     * [Bench.DEFAULT_DEPTH] unless one is, with a line for each and the totals last. Run on this thread, since whoever
+     * asks is waiting for the number and nothing else is to be searched meanwhile. See [Bench].
+     */
+    private fun bench(arguments: List<String>) {
+        stopSearch()
+
+        val depth =
+            arguments.firstOrNull()?.toIntOrNull()?.let { Depth(it.coerceIn(1, MAX_PLY)) } ?: Bench.DEFAULT_DEPTH
+        val result = Bench(evaluators).run(depth, ::output)
+
+        output("bench depth $depth: $result")
     }
 
     private fun newGame() {
@@ -705,7 +723,19 @@ class Uci(
         const val NO_MOVE = "(none)"
 
         private val COMMANDS =
-            setOf("uci", "debug", "isready", "setoption", "ucinewgame", "position", "go", "stop", "ponderhit", "quit")
+            setOf(
+                "uci",
+                "debug",
+                "isready",
+                "setoption",
+                "ucinewgame",
+                "position",
+                "go",
+                "stop",
+                "ponderhit",
+                "quit",
+                "bench",
+            )
     }
 }
 

@@ -142,6 +142,11 @@ the search is exactly as without the option.
 The first `isready` runs a one-second warm-up, so that a JVM that has just started does not play its first moves at a
 fraction of its speed.
 
+`bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
+given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is
+the same on every machine for one build and changes with any change to the search, so each commit that touches the
+search records it; the speed is for setting two builds against each other on the same machine.
+
 ## Tools
 
 The jar holds four command-line tools beside the engine, each started by its class name, for example
