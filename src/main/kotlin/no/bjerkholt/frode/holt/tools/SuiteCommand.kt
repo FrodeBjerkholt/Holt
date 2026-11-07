@@ -98,6 +98,9 @@ private val SWITCHES =
         SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
         SwitchWord("nocontcorr", "no correction by the move just played") { it.copy(continuationCorrection = false) },
+        SwitchWord("noqscontext", "the correction by the move just played blind to the quiescence search's moves") {
+            it.copy(quiescenceContext = false)
+        },
         SwitchWord("nostaged", "every move generated before the first is tried") { it.copy(stagedPicker = false) },
         SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
         SwitchWord("nokindred", "reductions blind to the kind of node") { it.copy(nodeKindReductions = false) },

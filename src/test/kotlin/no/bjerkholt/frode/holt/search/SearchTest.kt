@@ -1394,6 +1394,52 @@ internal class ContinuationCorrectionTest :
         }
     })
 
+internal class QuiescenceContextTest :
+    FunSpec({
+        fun search(
+            fen: String,
+            depth: Int,
+            quiescenceContext: Boolean,
+            continuationCorrection: Boolean = true,
+        ): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+            val options =
+                SearchOptions(quiescenceContext = quiescenceContext, continuationCorrection = continuationCorrection)
+
+            return Search(chess, options = options).search(Depth(depth))
+        }
+
+        test("writing down what the quiescence search plays changes the search") {
+            // Before the moves were written down, a node two or more captures into the quiescence
+            // search was corrected by whatever move some earlier node of the main search had last
+            // played at its ply. Which way the nodes go on four positions says nothing about it, so
+            // this asks only that it is a different search. See [SHORTCUT_POSITIONS].
+            fun nodes(quiescenceContext: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, quiescenceContext)
+            }
+
+            nodes(quiescenceContext = true) shouldNotEqual nodes(quiescenceContext = false)
+        }
+
+        test("without the correction by the move just played it is the same search either way") {
+            // The only reader of what the quiescence search writes down is that correction: the
+            // main search writes its own move at a ply before any node below it can read it. So
+            // with the correction off, writing or not writing is the same search, node for node.
+            fun nodes(quiescenceContext: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, quiescenceContext, continuationCorrection = false)
+            }
+
+            nodes(quiescenceContext = true) shouldEqual nodes(quiescenceContext = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceContext = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
 internal class StagedPickerTest :
     FunSpec({
         fun search(fen: String, depth: Int, stagedPicker: Boolean): SearchResult {

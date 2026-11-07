@@ -228,6 +228,13 @@ data class SearchOptions(
      */
     val continuationCorrection: Boolean = true,
     /**
+     * Turning this off leaves the moves the quiescence search plays out of what the correction by the move just played
+     * goes by, as they were until November 2026: a capture played there was never written down, so a position two or
+     * more captures into the quiescence search was corrected by whatever move some earlier node of the main search had
+     * last played at that ply, a move from another line altogether. See [Search.quiescence].
+     */
+    val quiescenceContext: Boolean = true,
+    /**
      * Turning this off generates and scores every move of a node before the first is tried, where with it the table's
      * move goes out first and the list is generated only if a second move is wanted. Nearly the same search: the quiet
      * moves are then scored by the history as it stood before the table's move was searched. See [MovePicker].

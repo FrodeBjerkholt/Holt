@@ -176,6 +176,7 @@ class Search(
     private val tableScoreEval = options.tableScoreEval
     private val nonPawnCorrection = options.nonPawnCorrection
     private val continuationCorrection = options.continuationCorrection
+    private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
     private val twofoldDraws = options.twofoldDraws
     private val nodeKindReductions = options.nodeKindReductions
@@ -986,6 +987,10 @@ class Search(
      *
      * Standing pat covers the case where doing nothing is already good enough, which is most of the time; it is not
      * allowed while in check, where the check has to be answered first and every move is searched.
+     *
+     * Each move is written down in [played] before it is made, as the main search writes its own, since the node below
+     * corrects its evaluation by the move just played and would otherwise go by whatever some earlier node of the main
+     * search last played at this ply. See [SearchOptions.quiescenceContext].
      */
     private fun quiescence(ply: Ply, originalAlpha: Score, beta: Score): Score {
         if (checkStopped()) return DRAW
@@ -1044,6 +1049,7 @@ class Search(
             val move = picker.next()
             if (move == Move.NONE) break
 
+            if (quiescenceContext) played[ply] = contextOf(move)
             position.make(move)
             val score = -quiescence(ply + 1, -beta, -alpha)
             position.unmake()
