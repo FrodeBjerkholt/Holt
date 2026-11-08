@@ -875,6 +875,43 @@ internal class IterativeReductionTest :
         }
     })
 
+internal class CaptureFutilityTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, captureFutility: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(captureFutility = captureFutility)).search(Depth(depth))
+        }
+
+        test("leaving out the captures that cannot reach alpha changes the search") {
+            // Four positions cannot weigh what it saves, so this asks only that it is a different
+            // search; the numbers are in the commit that brought it in. See [SHORTCUT_POSITIONS].
+            fun nodes(captureFutility: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, captureFutility) }
+
+            nodes(captureFutility = true) shouldNotEqual nodes(captureFutility = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, captureFutility = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+
+        test("a win of material is still seen through it") {
+            // Black's queen hangs to the rook, which no margin should hide at any depth.
+            val result = search("3q2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - -", 5, captureFutility = true)
+
+            result.bestMove.toString() shouldEqual "d1d8"
+        }
+
+        test("a side with nothing but pawns searches every move") {
+            val fen = "4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - -"
+
+            search(fen, 7, captureFutility = true).nodes shouldEqual search(fen, 7, captureFutility = false).nodes
+        }
+    })
+
 internal class TwofoldDrawTest :
     FunSpec({
         // White is a queen and two rooks down, and has a perpetual check: Qe8+ Kh7, Qh5+ Kg8, and

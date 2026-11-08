@@ -44,7 +44,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
 - Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
   [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),
-  [futility](https://www.chessprogramming.org/Futility_Pruning),
+  [futility](https://www.chessprogramming.org/Futility_Pruning) of quiet moves and of captures,
   [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
   [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
   aware of whether the side to move is "improving"; [ProbCut](https://www.chessprogramming.org/ProbCut) is implemented
@@ -232,8 +232,8 @@ Holt's GPL-3.0-or-later.
   encoding ([`Move.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Move.kt)). The "improving" heuristic (also in
   [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0), probing tablebases no deeper than the root, where
   repetitions are called draws, holding quiet moves against a capture's cutoff, the deeper re-search and its margin,
-  the static evaluation in the transposition table and its score standing in for it, negative extensions, and one
-  double extension per line follow Stockfish
+  the static evaluation in the transposition table and its score standing in for it, negative extensions, futility
+  pruning of the captures, and one double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as

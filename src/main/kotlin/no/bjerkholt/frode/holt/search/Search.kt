@@ -27,6 +27,8 @@ import no.bjerkholt.frode.holt.core.GameState
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveArray
+import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.PieceValues
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
@@ -161,6 +163,7 @@ class Search(
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
     private val futilityPruning = options.futilityPruning
+    private val captureFutility = options.captureFutility
     private val continuationHistory = options.continuationHistory
     private val historyReductions = options.historyReductions
     private val linearHistory = options.linearHistory
@@ -600,6 +603,10 @@ class Search(
         // The most a quiet move can be hoped to bring this node. See [futilityValue].
         val futility = futilityValue(depth, alpha, kind, eval)
 
+        // The most a capture can be hoped to bring this node, before what it takes. See
+        // [captureFutilityValue].
+        val captureFutility = captureFutilityValue(depth, alpha, kind, eval)
+
         // Whether a move giving material away may be passed over here. See [givesTooMuchAway].
         val exchangesPruned = seePruningAllowed(depth, kind)
 
@@ -624,6 +631,17 @@ class Search(
                         bestScore = bestScore max futility
                         continue
                     }
+                }
+
+                // A capture that cannot reach alpha even with what it takes is left out as well.
+                // A promotion is not a capture of anything and is never left out here.
+                if (
+                    !quiet &&
+                        captureFutility != NO_FUTILITY_VALUE &&
+                        move.type != MoveType.PROMOTION &&
+                        captureFutility + PieceValues[position.victimOf(move)] <= alpha
+                ) {
+                    continue
                 }
 
                 // A move whose exchange gives away more than the plies left can hope to win back
@@ -1231,6 +1249,27 @@ class Search(
     }
 
     /**
+     * The most a capture can be hoped to bring this node before what it takes is added, a few plies from the horizon:
+     * futility pruning of the captures.
+     *
+     * A capture is judged as a quiet move is by [futilityValue], with what it takes counted in its favour: where the
+     * evaluation, a margin for the plies left and the piece taken together still do not reach alpha, the capture is
+     * not the move that raises it. The margin grows with the plies left as the quiet one does, and is a larger one,
+     * since a capture changes more than a quiet move. Stockfish and Calvin both prune their captures this way.
+     *
+     * Only off the principal variation; never in check; never while a move's uniqueness is being checked; never
+     * against a mate or tablebase score; never for a side with nothing but pawns; and only within
+     * [CAPTURE_FUTILITY_MAX_DEPTH] plies of the horizon. Anywhere it does not apply, the answer is a value no alpha
+     * reaches, which the caller asks about before adding anything to it.
+     */
+    private fun captureFutilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
+        if (!pruning || !captureFutility || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (depth > CAPTURE_FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
+
+        return eval + CAPTURE_FUTILITY_BASE + CAPTURE_FUTILITY_PER_PLY * depth.plies
+    }
+
+    /**
      * Whether this node may pass over moves that give material away: SEE pruning, after the static exchange evaluation
      * it rests on.
      *
@@ -1499,6 +1538,15 @@ class Search(
 
         /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
         private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
+
+        /** The most plies a node may have left and still pass over the captures that cannot reach alpha. */
+        val CAPTURE_FUTILITY_MAX_DEPTH = Tuning.CAPTURE_FUTILITY_MAX_DEPTH
+
+        /**
+         * Centipawns allowed a capture beyond what it takes, and more for every ply left. See [captureFutilityValue].
+         */
+        val CAPTURE_FUTILITY_BASE = Tuning.CAPTURE_FUTILITY_BASE
+        val CAPTURE_FUTILITY_PER_PLY = Tuning.CAPTURE_FUTILITY_PER_PLY
 
         /** The most plies a node may have left and still pass over moves that give material away. */
         val SEE_PRUNING_MAX_DEPTH = Tuning.SEE_PRUNING_MAX_DEPTH

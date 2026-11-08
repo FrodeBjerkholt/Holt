@@ -140,6 +140,11 @@ data class SearchOptions(
      */
     val futilityPruning: Boolean = true,
     /**
+     * Turning this off searches every capture, however far short of alpha the evaluation and what it takes together
+     * leave it. See [Search.captureFutilityValue].
+     */
+    val captureFutility: Boolean = true,
+    /**
      * Turning this off orders quiet moves by how they have done anywhere, and not by how they have done after the
      * moves played before them. See [ContinuationHistory].
      */
