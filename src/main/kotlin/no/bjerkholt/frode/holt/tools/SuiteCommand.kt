@@ -88,6 +88,10 @@ private val SWITCHES =
         SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },
         SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
         SwitchWord("noqtt", "no table in the quiescence search") { it.copy(quiescenceTable = false) },
+        SwitchWord("noqttscore", "the quiescence search standing on the evaluation alone") {
+            it.copy(quiescenceTableScore = false)
+        },
+        SwitchWord("noqsfut", "no futility pruning in the quiescence search") { it.copy(quiescenceFutility = false) },
         SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
         SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
         // Changes how fast a king's new sums are built, never what they come to, so it leaves the

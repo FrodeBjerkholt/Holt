@@ -204,6 +204,17 @@ data class SearchOptions(
     /** Turning this off leaves the transposition table to the main search alone. See [Search.quiescence]. */
     val quiescenceTable: Boolean = true,
     /**
+     * Turning this off has the quiescence search stand on the evaluation alone, where with it the score the table
+     * holds stands in for the evaluation wherever its bound says it is the better guess, as it does for the pruning of
+     * the main search. See [Search.quiescence].
+     */
+    val quiescenceTableScore: Boolean = true,
+    /**
+     * Turning this off searches every capture the quiescence search generates, however far short of alpha the position
+     * stands even with what the capture takes. See [Search.quiescenceFutilityBase].
+     */
+    val quiescenceFutility: Boolean = true,
+    /**
      * Turning this off takes the evaluation as it comes, without what the search has learnt about the pawn structure
      * added to it. See [CorrectionHistory].
      */

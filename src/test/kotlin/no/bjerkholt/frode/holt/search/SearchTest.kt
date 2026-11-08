@@ -912,6 +912,64 @@ internal class CaptureFutilityTest :
         }
     })
 
+internal class QuiescenceFutilityTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, quiescenceFutility: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(quiescenceFutility = quiescenceFutility)).search(Depth(depth))
+        }
+
+        test("leaving out the captures the quiescence search cannot hope to reach alpha with changes the search") {
+            // Four positions cannot weigh what it saves, so this asks only that it is a different
+            // search; the numbers are in the commit that brought it in. See [SHORTCUT_POSITIONS].
+            fun nodes(quiescenceFutility: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, quiescenceFutility)
+            }
+
+            nodes(quiescenceFutility = true) shouldNotEqual nodes(quiescenceFutility = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceFutility = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+
+        test("a win of material at the end of a line of captures is still seen") {
+            // Rxd8 Rxd8 Rxd8 wins a rook: the recapture is searched whatever the margin says.
+            val result = search("3r2k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - -", 3, quiescenceFutility = true)
+
+            result.bestMove.toString() shouldEqual "d1d8"
+        }
+    })
+
+internal class QuiescenceTableScoreTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, quiescenceTableScore: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+            val options = SearchOptions(quiescenceTableScore = quiescenceTableScore)
+
+            return Search(chess, options = options).search(Depth(depth))
+        }
+
+        test("standing on the table's score in the quiescence search changes the search") {
+            fun nodes(quiescenceTableScore: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, quiescenceTableScore)
+            }
+
+            nodes(quiescenceTableScore = true) shouldNotEqual nodes(quiescenceTableScore = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceTableScore = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
 internal class TwofoldDrawTest :
     FunSpec({
         // White is a queen and two rooks down, and has a perpetual check: Qe8+ Kh7, Qh5+ Kg8, and
@@ -1415,10 +1473,15 @@ internal class QuiescenceContextTest :
             depth: Int,
             quiescenceContext: Boolean,
             continuationCorrection: Boolean = true,
+            quiescenceFutility: Boolean = true,
         ): SearchResult {
             val chess = DefaultChess(FEN(fen))
             val options =
-                SearchOptions(quiescenceContext = quiescenceContext, continuationCorrection = continuationCorrection)
+                SearchOptions(
+                    quiescenceContext = quiescenceContext,
+                    continuationCorrection = continuationCorrection,
+                    quiescenceFutility = quiescenceFutility,
+                )
 
             return Search(chess, options = options).search(Depth(depth))
         }
@@ -1435,12 +1498,13 @@ internal class QuiescenceContextTest :
             nodes(quiescenceContext = true) shouldNotEqual nodes(quiescenceContext = false)
         }
 
-        test("without the correction by the move just played it is the same search either way") {
-            // The only reader of what the quiescence search writes down is that correction: the
-            // main search writes its own move at a ply before any node below it can read it. So
-            // with the correction off, writing or not writing is the same search, node for node.
+        test("without the correction by the move just played and the futility it is the same search either way") {
+            // The readers of what the quiescence search writes down are that correction and the
+            // futility's recapture square: the main search writes its own move at a ply before
+            // any node below it can read it. So with both off, writing or not writing is the same
+            // search, node for node.
             fun nodes(quiescenceContext: Boolean) = shortcutNodes { fen, depth ->
-                search(fen, depth, quiescenceContext, continuationCorrection = false)
+                search(fen, depth, quiescenceContext, continuationCorrection = false, quiescenceFutility = false)
             }
 
             nodes(quiescenceContext = true) shouldEqual nodes(quiescenceContext = false)

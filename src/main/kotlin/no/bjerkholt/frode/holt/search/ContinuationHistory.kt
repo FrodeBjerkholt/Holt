@@ -47,6 +47,10 @@ value class MoveContext(val index: Int) {
     val isNone: Boolean
         get() = index == NONE_INDEX
 
+    /** The square the move went to, or [Square.NONE] where there is no move: the square a recapture would land on. */
+    val to: Square
+        get() = if (isNone) Square.NONE else Square(index and 63)
+
     override fun toString(): String = if (isNone) "none" else "$index"
 
     companion object {

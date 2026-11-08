@@ -39,6 +39,7 @@ import no.bjerkholt.frode.holt.core.Score.Companion.MATE
 import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.ScoreArray
 import no.bjerkholt.frode.holt.core.See
+import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
 import no.bjerkholt.frode.holt.syzygy.Tablebases
@@ -173,6 +174,8 @@ class Search(
     private val trackImproving = options.trackImproving
     private val improvingReductions = options.improvingReductions
     private val quiescenceTable = options.quiescenceTable
+    private val quiescenceTableScore = options.quiescenceTableScore
+    private val quiescenceFutility = options.quiescenceFutility
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
     private val tableScoreEval = options.tableScoreEval
@@ -1018,6 +1021,10 @@ class Search(
             rawEval = rawEvaluation(entry)
             bestScore = rawEval + correctionAt(ply)
 
+            // The table's score stands in for the evaluation where its bound says it is the better
+            // guess, as it does for the pruning of the main search. See [refined].
+            if (quiescenceTableScore) bestScore = refined(entry, bestScore)
+
             if (bestScore >= beta) {
                 if (quiescenceTable) {
                     table.store(key, Move.NONE, bestScore.toTable(ply), Depth.ZERO, Bound.LOWER, staticEval = rawEval)
@@ -1033,9 +1040,25 @@ class Search(
         if (inCheck) picker.reset(transpositionMove = entry.move)
         else picker.resetTactical(transpositionMove = entry.move)
 
+        // The most a capture can be hoped to bring before what it takes, or no such hope, and the
+        // square a recapture lands on. See [quiescenceFutilityBase].
+        val futilityBase = quiescenceFutilityBase(inCheck, bestScore, alpha)
+        val recaptureSquare = if (ply.index >= 1) played[ply - 1].to else Square.NONE
+
         while (true) {
             val move = picker.next()
             if (move == Move.NONE) break
+
+            // A capture that cannot reach alpha even with what it takes is left out, unless it
+            // takes back on the square just taken on or promotes. The hope stands in for the move.
+            if (futilityBase != NO_FUTILITY_VALUE && move.type != MoveType.PROMOTION && move.to != recaptureSquare) {
+                val worth = futilityBase + PieceValues[position.victimOf(move)]
+
+                if (worth <= alpha) {
+                    bestScore = bestScore max worth
+                    continue
+                }
+            }
 
             if (quiescenceContext) played[ply] = contextOf(move)
             position.make(move)
@@ -1064,6 +1087,20 @@ class Search(
 
         return bestScore
     }
+
+    /**
+     * The most a capture in the quiescence search can be hoped to bring before what it takes is added: where the
+     * position stands, [standPat], and a margin, [QUIESCENCE_FUTILITY_MARGIN], for whatever else the capture might do.
+     * Where that and the piece taken together still fall short of alpha, the capture is not the move that raises it
+     * and is not searched, as Stockfish and Calvin have it; one that takes back on the square just taken on is
+     * searched whatever this says, since an exchange half played is no position to judge. Never in check, where the
+     * moves are answers rather than offers, and never against a decisive alpha, which no margin reaches. Anywhere it
+     * does not apply, the answer is a value no alpha reaches, which the caller asks about before adding anything to
+     * it.
+     */
+    private fun quiescenceFutilityBase(inCheck: Boolean, standPat: Score, alpha: Score): Score =
+        if (!pruning || !quiescenceFutility || inCheck || alpha.isDecisive) NO_FUTILITY_VALUE
+        else standPat + QUIESCENCE_FUTILITY_MARGIN
 
     /**
      * Michael Buro's ProbCut, in the shape modern engines use: whether a shallow look at the captures already says
@@ -1547,6 +1584,11 @@ class Search(
          */
         val CAPTURE_FUTILITY_BASE = Tuning.CAPTURE_FUTILITY_BASE
         val CAPTURE_FUTILITY_PER_PLY = Tuning.CAPTURE_FUTILITY_PER_PLY
+
+        /**
+         * Centipawns a capture in the quiescence search may be short of alpha before what it takes, and be searched.
+         */
+        val QUIESCENCE_FUTILITY_MARGIN = Tuning.QUIESCENCE_FUTILITY_MARGIN
 
         /** The most plies a node may have left and still pass over moves that give material away. */
         val SEE_PRUNING_MAX_DEPTH = Tuning.SEE_PRUNING_MAX_DEPTH

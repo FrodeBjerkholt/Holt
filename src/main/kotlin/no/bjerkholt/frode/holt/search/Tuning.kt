@@ -78,6 +78,10 @@ object Tuning {
     val CAPTURE_FUTILITY_PER_PLY = tunable("CaptureFutilityPerPly", 250, 100, 500)
     val CAPTURE_FUTILITY_MAX_DEPTH = Depth(tunable("CaptureFutilityMaxDepth", 6, 2, 10))
 
+    // Futility in the quiescence search, before what a capture takes. See
+    // Search.quiescenceFutilityBase.
+    val QUIESCENCE_FUTILITY_MARGIN = tunable("QuiescenceFutilityMargin", 306, 100, 700)
+
     // SEE pruning. See Search.givesTooMuchAway.
     val SEE_CAPTURE_MARGIN = tunable("SeeCaptureMargin", 101, 40, 200)
     val SEE_QUIET_MARGIN = tunable("SeeQuietMargin", 19, 5, 60)
