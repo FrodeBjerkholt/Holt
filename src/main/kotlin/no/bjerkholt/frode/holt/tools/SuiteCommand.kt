@@ -85,6 +85,7 @@ private val SWITCHES =
         },
         SwitchWord("nopruning", "a plain alpha beta search, guessing at nothing") { it.copy(pruning = false) },
         SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },
+        SwitchWord("nopawnprune", "pruning kept out of the pawn endings") { it.copy(pawnEndingPruning = false) },
         SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },
         SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
         SwitchWord("noqtt", "no table in the quiescence search") { it.copy(quiescenceTable = false) },

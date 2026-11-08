@@ -233,8 +233,8 @@ Holt's GPL-3.0-or-later.
   [Ethereal](https://github.com/AndyGrant/Ethereal), GPL-3.0), probing tablebases no deeper than the root, where
   repetitions are called draws, holding quiet moves against a capture's cutoff, the deeper re-search and its margin,
   the static evaluation in the transposition table and its score standing in for it, negative extensions, futility
-  pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, and one
-  double extension per line follow Stockfish
+  pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, pruning in
+  the pawn endings, and one double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as

@@ -172,6 +172,11 @@ data class SearchOptions(
     /** Turning this off searches every move however much its exchange gives away. See [Search.givesTooMuchAway]. */
     val seePruning: Boolean = true,
     /**
+     * Turning this off keeps the late move, futility and SEE pruning out of positions where the side to move has
+     * nothing but its king and pawns, as it was until November 2026. See [Search.quietPruningAllowed].
+     */
+    val pawnEndingPruning: Boolean = true,
+    /**
      * Turning this off prunes and reduces the same whether or not the side to move is doing better than at its
      * previous move. See [Search.isImproving].
      */

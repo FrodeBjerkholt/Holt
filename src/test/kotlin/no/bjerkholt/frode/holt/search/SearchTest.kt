@@ -618,12 +618,18 @@ internal class LateMovePruningTest :
             result.score shouldEqual Score.MATE - 1
         }
 
-        test("a side with nothing but pawns searches every move") {
-            // Neither side has a piece to move besides its king and pawns, so nothing is left out
-            // and the two searches are the same search.
+        test("kept out of the pawn endings, a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so with the gate kept
+            // nothing is left out and the two searches are the same search.
             val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
 
-            search(fen, 10, lateMovePruning = true).nodes shouldEqual search(fen, 10, lateMovePruning = false).nodes
+            fun nodes(lateMovePruning: Boolean): Long {
+                val options = SearchOptions(lateMovePruning = lateMovePruning, pawnEndingPruning = false)
+
+                return Search(DefaultChess(FEN(fen)), options = options).search(Depth(10)).nodes
+            }
+
+            nodes(lateMovePruning = true) shouldEqual nodes(lateMovePruning = false)
         }
     })
 
@@ -652,12 +658,18 @@ internal class FutilityPruningTest :
             result.score shouldEqual Score.MATE - 1
         }
 
-        test("a side with nothing but pawns searches every move") {
-            // Neither side has a piece to move besides its king and pawns, so nothing is left out
-            // and the two searches are the same search.
+        test("kept out of the pawn endings, a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so with the gate kept
+            // nothing is left out and the two searches are the same search.
             val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
 
-            search(fen, 10, futilityPruning = true).nodes shouldEqual search(fen, 10, futilityPruning = false).nodes
+            fun nodes(futilityPruning: Boolean): Long {
+                val options = SearchOptions(futilityPruning = futilityPruning, pawnEndingPruning = false)
+
+                return Search(DefaultChess(FEN(fen)), options = options).search(Depth(10)).nodes
+            }
+
+            nodes(futilityPruning = true) shouldEqual nodes(futilityPruning = false)
         }
     })
 
@@ -741,12 +753,18 @@ internal class SeePruningTest :
             result.score shouldEqual Score.MATE - 1
         }
 
-        test("a side with nothing but pawns searches every move") {
-            // Neither side has a piece to move besides its king and pawns, so nothing is left out
-            // and the two searches are the same search.
+        test("kept out of the pawn endings, a side with nothing but pawns searches every move") {
+            // Neither side has a piece to move besides its king and pawns, so with the gate kept
+            // nothing is left out and the two searches are the same search.
             val fen = "8/8/8/4k3/8/4K3/4P3/8 w - -"
 
-            search(fen, 10, seePruning = true).nodes shouldEqual search(fen, 10, seePruning = false).nodes
+            fun nodes(seePruning: Boolean): Long {
+                val options = SearchOptions(seePruning = seePruning, pawnEndingPruning = false)
+
+                return Search(DefaultChess(FEN(fen)), options = options).search(Depth(10)).nodes
+            }
+
+            nodes(seePruning = true) shouldEqual nodes(seePruning = false)
         }
     })
 
@@ -964,6 +982,32 @@ internal class QuiescenceTableScoreTest :
 
         test("a mate is still found through it") {
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, quiescenceTableScore = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+internal class PawnEndingPruningTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, pawnEndingPruning: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(pawnEndingPruning = pawnEndingPruning)).search(Depth(depth))
+        }
+
+        test("letting the pruning into a pawn ending changes its search, and leaves a middlegame's alone") {
+            val pawns = "8/pp3k2/2p3p1/3p4/3P1P2/2P3P1/PP3K2/8 w - -"
+            val middlegame = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+
+            search(pawns, 9, pawnEndingPruning = true).nodes shouldNotEqual
+                search(pawns, 9, pawnEndingPruning = false).nodes
+            search(middlegame, 8, pawnEndingPruning = true).nodes shouldEqual
+                search(middlegame, 8, pawnEndingPruning = false).nodes
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, pawnEndingPruning = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Score.MATE - 1
