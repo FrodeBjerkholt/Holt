@@ -116,20 +116,22 @@ class Network(
 
     /**
      * Whether the running totals of [narrowSum] are sure to fit thirty two bits whatever the position. A clamped sum
-     * squared is at most [FEATURE_SCALE] squared, and a lane of the totals takes four terms for every vector of sums,
-     * so it is a matter of how many vectors there are and how large the weights. The lanes are added together in sixty
-     * four bits, so what has to fit is one lane and not the whole.
+     * squared is at most [FEATURE_SCALE] squared, and a lane of one of the four totals takes one term for every vector
+     * of sums, so it is a matter of how many vectors there are and how large the weights. The lanes are read out and
+     * added together in sixty four bits, each total's on its own, so what has to fit is one lane of one total.
      *
      * It was the whole, counted for one side, which a network up to 256 wide passes and a network 512 wide did not: it
      * was then added up one number at a time in sixty four bits, at 376,000 nodes a second where 256 wide ran 650,000.
      * A lane of a 512-wide network is a quarter of that.
      *
-     * At 1024 wide a lane only just fits, on a machine whose vectors hold sixteen shorts: sixty five vectors, and
-     * bullet keeps every output weight within 127, which comes to 2,147,125,500 where thirty two bits hold
-     * 2,147,483,647. A network with a larger weight is added up the slow way, and answers the same.
+     * At 1024 wide a lane of the one total there was only just fit on a machine whose vectors hold sixteen shorts,
+     * sixty five vectors of four terms at bullet's largest weight of 127 coming to 2,147,125,500 where thirty two bits
+     * hold 2,147,483,647, and did not fit at all on one whose vectors hold eight, where the engine fell back to the
+     * slow way, at a fraction of its speed, and answered the same. Four totals read out one by one give a lane a
+     * quarter of that to hold, and the 1024-wide network fits on either machine.
      */
     private val narrow: Boolean =
-        4L *
+        1L *
             (hidden / LANES.length() + 1) *
             FEATURE_SCALE *
             FEATURE_SCALE *
@@ -158,8 +160,8 @@ class Network(
 
         // Four running totals rather than one, so that the four products of a step do not queue
         // up behind each other: each add waits only for the one before it in its own total, and
-        // the processor keeps the four going at once. Added together at the end, they come to
-        // what one total held, since it is all whole numbers.
+        // the processor keeps the four going at once. Each is read out on its own at the end,
+        // since the four together might not fit thirty two bits where each of them does.
         var ownLowTotals = IntVector.zero(INT_LANES)
         var ownHighTotals = IntVector.zero(INT_LANES)
         var otherLowTotals = IntVector.zero(INT_LANES)
@@ -190,12 +192,17 @@ class Network(
             i += LANES.length()
         }
 
-        // The lanes are read out one at a time and added together as longs, since the whole does
-        // not always fit thirty two bits where a lane does. This was the lanes widened to longs
-        // as a vector and added together with one instruction, which the profile of November 2026
-        // put at a fifth of the search: on this machine that instruction is not one, and the
-        // virtual machine was adding the lanes up the slow way instead.
-        var total = sumOfLanes(ownLowTotals.add(ownHighTotals).add(otherLowTotals).add(otherHighTotals))
+        // The lanes are read out one at a time and added together as longs, each total's on its
+        // own, since neither the whole nor the four totals together always fit thirty two bits
+        // where a lane of one total does. This was the lanes widened to longs as a vector and
+        // added together with one instruction, which the profile of November 2026 put at a fifth
+        // of the search: on this machine that instruction is not one, and the virtual machine was
+        // adding the lanes up the slow way instead.
+        var total =
+            sumOfLanes(ownLowTotals) +
+                sumOfLanes(ownHighTotals) +
+                sumOfLanes(otherLowTotals) +
+                sumOfLanes(otherHighTotals)
 
         while (i < hidden) {
             val value = minOf(maxOf(own[i].toInt(), 0), FEATURE_SCALE)
