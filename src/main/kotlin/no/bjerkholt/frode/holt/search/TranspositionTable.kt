@@ -168,6 +168,11 @@ value class TranspositionEntry(val data: Long) {
  * slot takes two writes and a reader can arrive between them; a reader that does will find a key and an entry that
  * were not written together, and the two will not cancel back to the key it asked for. See [store].
  *
+ * The key and the entry of a slot lie next to each other in one array, so that a cluster is one run of forty eight
+ * bytes and a probe walks one or two cache lines rather than the three or four it walked while the keys and the
+ * entries were two arrays apart; a probe is a cache miss nearly every time on a table of any size, and the lines it
+ * touches are most of what it costs. A slot is two longs, the mixed key at an even index and the entry after it.
+ *
  * Nothing else here is guarded. Two threads storing the same position can both decide to write, and the second one
  * wins; that is a result thrown away, not a result corrupted, and paying for a lock on every node to save it would
  * cost more than it is worth. [resize], [clear] and [newSearch] are for a table nobody is searching against.
@@ -177,8 +182,7 @@ value class TranspositionEntry(val data: Long) {
  */
 class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
-    private var keys = LongArray(0)
-    private var entries = LongArray(0)
+    private var table = LongArray(0)
     private var clusterMask = 0
 
     private var generation = 0
@@ -189,7 +193,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
     /** Entries the table holds, [CLUSTER_SIZE] for every position it can index. */
     val slots: Int
-        get() = keys.size
+        get() = table.size / LONGS_PER_SLOT
 
     /** Positions the table can index, always a power of two. */
     val clusters: Int
@@ -207,15 +211,13 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         val wanted = (bytes / BYTES_PER_CLUSTER).coerceIn(1L, MAX_CLUSTERS.toLong()).toInt()
         val clusters = wanted.takeHighestOneBit()
 
-        keys = LongArray(clusters * CLUSTER_SIZE)
-        entries = LongArray(clusters * CLUSTER_SIZE)
+        table = LongArray(clusters * LONGS_PER_CLUSTER)
         clusterMask = clusters - 1
         generation = 0
     }
 
     fun clear() {
-        keys.fill(0)
-        entries.fill(0)
+        table.fill(0)
         generation = 0
     }
 
@@ -231,11 +233,11 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     fun probe(key: Polyglot): TranspositionEntry {
         val start = clusterFor(key)
 
-        for (slot in start ..< start + CLUSTER_SIZE) {
+        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
             // Read once each. Reading a slot twice would let the two halves come from either side
             // of another thread's write, which is the very thing the check is here to catch.
-            val stamp = keys[slot]
-            val data = entries[slot]
+            val stamp = table[slot]
+            val data = table[slot + 1]
 
             if ((stamp xor data) == key.key) {
                 val entry = TranspositionEntry(data)
@@ -273,7 +275,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         if (!samePosition) index = leastValuableIn(clusterFor(key))
 
-        val stored = TranspositionEntry(entries[index])
+        val stored = TranspositionEntry(table[index + 1])
 
         if (samePosition && !replaces(stored, depth, bound)) return
 
@@ -290,25 +292,25 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal, eval).data
 
-        keys[index] = key.key xor fresh
-        entries[index] = fresh
+        table[index] = key.key xor fresh
+        table[index + 1] = fresh
     }
 
-    /** The slot in [key]'s cluster already holding it, or -1 if none does. */
+    /** Where in the array the slot in [key]'s cluster already holding it starts, or -1 if none does. */
     private fun slotHolding(key: Polyglot): Int {
         val start = clusterFor(key)
 
-        for (slot in start ..< start + CLUSTER_SIZE) {
-            val data = entries[slot]
+        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
+            val data = table[slot + 1]
 
-            if ((keys[slot] xor data) == key.key && TranspositionEntry(data).present) return slot
+            if ((table[slot] xor data) == key.key && TranspositionEntry(data).present) return slot
         }
 
         return -1
     }
 
     /**
-     * The slot in the cluster starting at [start] that a position new to it should take.
+     * Where in the array the slot in the cluster starting at [start] that a position new to it should take starts.
      *
      * An empty slot goes first. Otherwise the entry worth least gives way, worth being what it would cost to find the
      * result again: depth, less what the entry has lost by sitting through searches since.
@@ -323,8 +325,8 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         var protectedVictim = start
         var protectedWorst = Int.MAX_VALUE
 
-        for (slot in start ..< start + CLUSTER_SIZE) {
-            val entry = TranspositionEntry(entries[slot])
+        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
+            val entry = TranspositionEntry(table[slot + 1])
 
             if (!entry.present) return slot
 
@@ -356,7 +358,8 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     private inline fun agedBy(entryGeneration: Int): Int =
         (generation - entryGeneration) and TranspositionEntry.GENERATION_MASK
 
-    private inline fun clusterFor(key: Polyglot): Int = (key.key and clusterMask.toLong()).toInt() * CLUSTER_SIZE
+    /** Where in the array [key]'s cluster starts. */
+    private inline fun clusterFor(key: Polyglot): Int = (key.key and clusterMask.toLong()).toInt() * LONGS_PER_CLUSTER
 
     companion object {
         const val DEFAULT_MEGABYTES = 16
@@ -365,7 +368,10 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         const val CLUSTER_SIZE = 3
 
         /** A long for the key and a long for the entry. */
-        const val BYTES_PER_SLOT = 16
+        const val LONGS_PER_SLOT = 2
+        const val BYTES_PER_SLOT = 8 * LONGS_PER_SLOT
+
+        private const val LONGS_PER_CLUSTER = LONGS_PER_SLOT * CLUSTER_SIZE
 
         const val BYTES_PER_CLUSTER = BYTES_PER_SLOT * CLUSTER_SIZE
 
