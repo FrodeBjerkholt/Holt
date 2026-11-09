@@ -152,7 +152,7 @@ search records it; the speed is for setting two builds against each other on the
 `tune` lists the numbers the search runs on that a tuning run may set, one a line with its value and its range. A
 run sets them on the command line, `-Dholt.tune.NullMoveReduction=3`, where they are read once as the engine starts,
 so that the search pays nothing for them; a value that is no number, or out of its range, stops the engine rather
-than being passed over.
+than being passed over. [`tools/spsa`](tools/spsa) is the tuner that sets them by playing games.
 
 ## Tools
 
@@ -182,6 +182,10 @@ The jar holds four command-line tools beside the engine, each started by its cla
 
 [`tools/nnue`](tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
 records for the tuner of the old hand-written evaluation.
+
+[`tools/spsa`](tools/spsa) holds the SPSA tuner, outside the build too: it steps the numbers `tune` lists to either
+side, plays the two sides against each other with fastchess, and moves each number towards the side that won, on
+fishtest's schedule. A run is kept in a folder, can be stopped and gone on with, and can be tried out without games.
 
 ## Code layout
 
@@ -242,8 +246,8 @@ Holt's GPL-3.0-or-later.
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as
   the [nnue-pytorch documentation](https://official-stockfish.github.io/docs/nnue-pytorch-wiki/docs/nnue.html)
   describes them ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
-  The SPSA tuning follows [fishtest](https://github.com/official-stockfish/fishtest)'s schedule; the driver is Holt's
-  own and no code was taken.
+  The SPSA tuning follows [fishtest](https://github.com/official-stockfish/fishtest)'s schedule; the driver,
+  [`tools/spsa`](tools/spsa), is Holt's own and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — from Calvin: linear history bonuses with a
   cap, the capture history and its indexing, node-type and capture reductions, time scaling by score stability (with
   his factors) and by best-move effort, the non-pawn and continuation correction tables, the double extension,
