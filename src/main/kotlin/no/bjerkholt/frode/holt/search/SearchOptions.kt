@@ -208,6 +208,13 @@ data class SearchOptions(
      */
     val partialIterations: Boolean = true,
     /**
+     * Turning this off keeps an interrupted iteration only where its move is the one the search already had or scored
+     * above what that move was worth the iteration before, and forgets the move that broke the window high once its
+     * re-search is cut short, as until November 2026. With it, a move that came out ahead of the old best at the
+     * greater depth is kept whatever the old score was. See [TimePolicy.worthKeeping] and [RootSearch.aspirate].
+     */
+    val overtakingKept: Boolean = true,
+    /**
      * Turning this off searches a position with one legal move for as long as any other. See
      * [RootSearch.hasOnlyMoveToPlay].
      */

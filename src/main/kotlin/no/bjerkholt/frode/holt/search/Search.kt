@@ -76,6 +76,19 @@ data class SearchResult(
      * asked for more than one line. The first line is [bestMove] and [score]. See [Search.multiPv].
      */
     val otherLines: List<RootLine> = emptyList(),
+    /**
+     * Whether [score] is [bestMove]'s own, found above the floor of the window the root was searched in, rather than a
+     * bound from under it. A move that stands best with nothing but a bound has beaten nothing: every move under the
+     * floor fails low alike, and the one that comes out ahead of the others has only been looked at first. See
+     * [TimePolicy.worthKeeping].
+     */
+    val aboveFloor: Boolean = true,
+    /**
+     * Whether the root move the search was told to watch came back with a score before the clock stopped it. Only
+     * [RootSearch.aspirate] watches one, the move that broke the window high in the pass before, and false where none
+     * was watched. See [RootSearch.stoppedPass].
+     */
+    val watchedScored: Boolean = false,
 )
 
 /** A root move and what a search that left out the better ones scored it. See [SearchResult.otherLines]. */

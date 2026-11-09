@@ -59,6 +59,7 @@ internal class RootSearch(
     private val aspirationDelta = options.aspirationDelta
     private val nearBestDelta = options.nearBestDelta
     private val partialIterations = options.partialIterations
+    private val overtakingKept = options.overtakingKept
     private val oneMoveShortcut = options.oneMoveShortcut
 
     /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
@@ -68,7 +69,7 @@ internal class RootSearch(
     private val effort = RootEffort()
 
     /** How much of the clock the search spends. */
-    private val policy = TimePolicy(options.scoreStabilityTiming, options.effortTiming)
+    private val policy = TimePolicy(options.scoreStabilityTiming, options.effortTiming, options.overtakingKept)
 
     /**
      * The root moves the lines already found by the iteration under way have taken, which the next line leaves out.
@@ -162,7 +163,7 @@ internal class RootSearch(
             // the honest answer, unless what it did look at is better. See
             // [TimePolicy.worthKeeping].
             if (stopped && best.bestMove != Move.NONE) {
-                if (partialIterations && TimePolicy.worthKeeping(result, best)) {
+                if (partialIterations && policy.worthKeeping(result, best)) {
                     best = result
                     onIteration(reported(best))
                 }
@@ -332,7 +333,9 @@ internal class RootSearch(
      * Losing it downwards is the expensive direction and the dangerous one. A fail low says only that nothing reached
      * the window, so no move has been shown to be best and there is nothing here worth playing; the re-search is not
      * an optimisation but the only way to get an answer. Losing it upwards costs a re-search too, but whatever caused
-     * it is real and the move that did it is already known.
+     * it is real and the move that did it is already known. So known that a re-search cut short before anything has
+     * overtaken the old best, and before it has got to that move again, gives the move that broke the window as the
+     * answer, not the old best. See [stoppedPass].
      */
     private fun aspirate(depth: Depth, previousBest: Move, previousScore: Score): SearchResult {
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
@@ -345,13 +348,17 @@ internal class RootSearch(
         var alpha = (previousScore - delta).coerceAtLeast(-INFINITE)
         var beta = (previousScore + delta).coerceAtMost(INFINITE)
 
+        // The last pass that came back above its window, while none has come back below it since,
+        // and the move that broke it, which the next pass watches for. See [stoppedPass].
+        var failedHigh: SearchResult? = null
+
         while (true) {
-            val result = searchRoot(depth, previousBest, alpha, beta)
+            val result = searchRoot(depth, previousBest, alpha, beta, watched = failedHigh?.bestMove ?: Move.NONE)
 
             // An answer from inside the window is the answer. One from a window that was already
             // as wide as it goes is too, and saying so here is what stops this looping over a
             // position that somehow scores at the very edge of what a score can be.
-            if (stopped) return result
+            if (stopped) return stoppedPass(result, failedHigh, previousBest, overtakingKept)
             if (alpha == -INFINITE && beta == INFINITE) return result
             if (result.score.isBetween(alpha, beta)) return result
 
@@ -360,8 +367,10 @@ internal class RootSearch(
                 // re-search is still narrow enough to be worth having.
                 beta = alpha midway beta
                 alpha = result.score - delta
+                failedHigh = null
             } else {
                 beta = result.score + delta
+                failedHigh = result
             }
 
             delta += delta / 2
@@ -386,8 +395,17 @@ internal class RootSearch(
      * nothing about how far below the best a move really is. A move further below fails low on the cheap scout as it
      * always did. The best move, its score and the line are what they would have been either way: a move scoring under
      * the best does not raise the window, whatever its exact score is known to be.
+     *
+     * Given a move to watch, it says in [SearchResult.watchedScored] whether that move's search came back before the
+     * clock stopped the pass, which is what [aspirate] needs to judge a re-search cut short. See [stoppedPass].
      */
-    private fun searchRoot(depth: Depth, previousBest: Move, originalAlpha: Score, beta: Score): SearchResult {
+    private fun searchRoot(
+        depth: Depth,
+        previousBest: Move,
+        originalAlpha: Score,
+        beta: Score,
+        watched: Move = Move.NONE,
+    ): SearchResult {
         val state = position.gameState
         if (state.finished) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
 
@@ -404,6 +422,7 @@ internal class RootSearch(
         var bestMove = Move.NONE
         var bestScore = -INFINITE
         var searched = 0
+        var watchedScored = false
         exactCount = 0
 
         while (true) {
@@ -436,6 +455,7 @@ internal class RootSearch(
             if (stopped) break
 
             searched++
+            if (move == watched) watchedScored = true
 
             // A score from inside the window is the move's own; one from outside only bounds it.
             if (nearBest && score > floor && score < beta) {
@@ -456,7 +476,15 @@ internal class RootSearch(
             if (bestScore >= beta) break
         }
 
-        return SearchResult(bestMove, bestScore, depth, nodes, nearBest = nearlyAsGood(bestMove, bestScore))
+        return SearchResult(
+            bestMove,
+            bestScore,
+            depth,
+            nodes,
+            nearBest = nearlyAsGood(bestMove, bestScore),
+            aboveFloor = bestScore > originalAlpha,
+            watchedScored = watchedScored,
+        )
     }
 
     /**
@@ -482,6 +510,38 @@ internal class RootSearch(
     }
 
     companion object {
+        /**
+         * What a pass of [aspirate] that the clock stopped, [result], leaves as the iteration's answer, given the last
+         * pass before it that came back above its window, [failedHigh], if there was one and no pass has failed low
+         * since.
+         *
+         * The re-search after a fail high tries the old best, [previousBest], first, as every pass does, so a
+         * re-search stopped before anything else has come out ahead still holds the old best, or nothing it scored at
+         * all. The pass before it showed another move to be worth more than the window allowed, which is more than the
+         * old best has shown at this depth, and that move is the better answer, but only while the re-search has not
+         * got to it yet, which is what [SearchResult.watchedScored] says. Where it has, and the move came back no
+         * better than the old best, the search has changed its mind about it at this depth, as a search sometimes
+         * does, and its latest word stands: the stopped pass. Where the re-search has itself found a move other than
+         * the old best, that is fresher and stands too; and with [overtakingKept] off the stopped pass stands whatever
+         * it holds, as it always did.
+         */
+        internal fun stoppedPass(
+            result: SearchResult,
+            failedHigh: SearchResult?,
+            previousBest: Move,
+            overtakingKept: Boolean,
+        ): SearchResult =
+            if (
+                overtakingKept &&
+                    failedHigh != null &&
+                    !result.watchedScored &&
+                    (result.bestMove == previousBest || result.score == -INFINITE)
+            ) {
+                failedHigh.copy(nodes = result.nodes)
+            } else {
+                result
+            }
+
         /**
          * Depth below which the last iteration's score is not worth searching around.
          *

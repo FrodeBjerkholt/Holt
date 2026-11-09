@@ -63,7 +63,8 @@ below. Started without it, Holt says so and stops rather than failing later with
 - [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
 - [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
   scaled by how stable the best move and score are and by the share of the work spent on the best move; an
-  interrupted iteration is kept when it found a better move, and a single legal move is played at once
+  interrupted iteration is kept when its best move overtook the old one with a score of its own, or broke the window
+  high before its re-search was cut short, and a single legal move is played at once
 - Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
   +35.5 ± 20 Elo over 491 games against the hand-set values
 
@@ -166,7 +167,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
   `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
   `nosee`, `nocorr`, `nosingular`, `nopruning`, ...) that gives back the search as it was before that technique, and
   a few that turn optional ones on (`probcut`, `wide`, `nearbest`). Two change only how fast the network's sums are
-  kept, never a node count: `nofinny` and `noaccstack`. `RunSuite help` lists them all; an unknown word
+  kept, never a node count: `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a
+  node count but never one to a depth: `nopartial` and `noovertake`. `RunSuite help` lists them all; an unknown word
   stops the run.
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
@@ -240,7 +242,7 @@ Holt's GPL-3.0-or-later.
   the static evaluation in the transposition table and its score standing in for it, negative extensions, futility
   pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, pruning in
   the pawn endings, the futility and SEE pruning of the quiet moves by the depth they are searched to once reduced,
-  and one double extension per line follow Stockfish
+  playing the best root move so far of an interrupted iteration, and one double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as

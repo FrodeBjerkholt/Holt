@@ -76,7 +76,7 @@ internal class RootEffortTest :
 
 internal class TimePolicyTest :
     FunSpec({
-        val plain = TimePolicy(scoreStabilityTiming = false, effortTiming = false)
+        val plain = TimePolicy(scoreStabilityTiming = false, effortTiming = false, overtakingKept = true)
 
         test("a best move that has just changed is given more of the soft limit, and one that has held less") {
             val changed = plain.allowance(1_000, Steadiness(move = 0), Depth(5), RootEffort.UNKNOWN_SHARE)
@@ -93,7 +93,7 @@ internal class TimePolicyTest :
         }
 
         test("the score's stability counts only where it is turned on") {
-            val timed = TimePolicy(scoreStabilityTiming = true, effortTiming = false)
+            val timed = TimePolicy(scoreStabilityTiming = true, effortTiming = false, overtakingKept = true)
 
             val off = plain.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
             val on = timed.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
@@ -102,7 +102,7 @@ internal class TimePolicyTest :
         }
 
         test("the effort counts only where it is turned on, deep enough, and with the best move's share known") {
-            val timed = TimePolicy(scoreStabilityTiming = false, effortTiming = true)
+            val timed = TimePolicy(scoreStabilityTiming = false, effortTiming = true, overtakingKept = true)
             val share = 900
             val off = plain.allowance(1_000, Steadiness(move = 2), Depth(10), share)
 

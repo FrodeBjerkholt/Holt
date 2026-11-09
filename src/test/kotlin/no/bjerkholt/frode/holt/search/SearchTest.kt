@@ -1403,6 +1403,50 @@ internal class EffortTimingTest :
         }
     })
 
+internal class StoppedPassTest :
+    FunSpec({
+        val e4 = Move(Square.e2, Square.e4)
+        val d4 = Move(Square.d2, Square.d4)
+        val c4 = Move(Square.c2, Square.c4)
+        val failedHigh = SearchResult(d4, Score(80), Depth(9), 1500)
+
+        fun stopped(move: Move, score: Score, watchedScored: Boolean) =
+            SearchResult(move, score, Depth(9), 2000, watchedScored = watchedScored)
+
+        fun answer(result: SearchResult, overtakingKept: Boolean = true) =
+            RootSearch.stoppedPass(result, failedHigh, previousBest = e4, overtakingKept)
+
+        test("a re-search stopped before it got to the move that failed high gives that move, with its own nodes") {
+            answer(stopped(e4, Score(30), watchedScored = false)) shouldEqual failedHigh.copy(nodes = 2000)
+            answer(stopped(e4, -Score.INFINITE, watchedScored = false)) shouldEqual failedHigh.copy(nodes = 2000)
+        }
+
+        test("a re-search that scored the move that failed high again, and found it no better, stands") {
+            val result = stopped(e4, Score(30), watchedScored = true)
+
+            answer(result) shouldEqual result
+        }
+
+        test("a re-search stopped holding a move other than the old best stands") {
+            val result = stopped(c4, Score(40), watchedScored = false)
+
+            answer(result) shouldEqual result
+        }
+
+        test("without the overtaking kept, the stopped re-search stands whatever it holds") {
+            val result = stopped(e4, Score(30), watchedScored = false)
+
+            answer(result, overtakingKept = false) shouldEqual result
+        }
+
+        test("a pass stopped with no fail high before it stands") {
+            val result = stopped(e4, Score(30), watchedScored = false)
+
+            RootSearch.stoppedPass(result, failedHigh = null, previousBest = e4, overtakingKept = true) shouldEqual
+                result
+        }
+    })
+
 internal class ScoreStabilityTest :
     FunSpec({
         test("a search whose score keeps moving is given more time, and one whose score has settled less") {
@@ -1421,20 +1465,46 @@ internal class PartialIterationTest :
         val e4 = Move(Square.e2, Square.e4)
         val d4 = Move(Square.d2, Square.d4)
         val before = SearchResult(e4, Score(30), Depth(8), 1000)
+        val overtaking = TimePolicy(scoreStabilityTiming = false, effortTiming = false, overtakingKept = true)
+        val scoring = TimePolicy(scoreStabilityTiming = false, effortTiming = false, overtakingKept = false)
 
         test("an iteration that scored none of its moves is thrown away") {
-            TimePolicy.worthKeeping(SearchResult(e4, -Score.INFINITE, Depth(9), 2000), before) shouldEqual false
+            for (policy in listOf(overtaking, scoring)) {
+                policy.worthKeeping(SearchResult(e4, -Score.INFINITE, Depth(9), 2000), before) shouldEqual false
+            }
         }
 
         test("an iteration that holds the move the search already had is kept, whatever it scored it") {
-            TimePolicy.worthKeeping(SearchResult(e4, Score(10), Depth(9), 2000), before) shouldEqual true
-            TimePolicy.worthKeeping(SearchResult(e4, Score(50), Depth(9), 2000), before) shouldEqual true
+            for (policy in listOf(overtaking, scoring)) {
+                policy.worthKeeping(SearchResult(e4, Score(10), Depth(9), 2000), before) shouldEqual true
+                policy.worthKeeping(SearchResult(e4, Score(50), Depth(9), 2000), before) shouldEqual true
+                policy.worthKeeping(
+                    SearchResult(e4, Score(10), Depth(9), 2000, aboveFloor = false),
+                    before,
+                ) shouldEqual true
+            }
         }
 
-        test("an iteration that found another move is kept only where that move beat the old score") {
-            TimePolicy.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
-            TimePolicy.worthKeeping(SearchResult(d4, Score(30), Depth(9), 2000), before) shouldEqual false
-            TimePolicy.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual false
+        test("a move that overtook the old best above the floor is kept, even below the old best's old score") {
+            overtaking.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual true
+            overtaking.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
+        }
+
+        test("without the overtaking kept, another move is kept only where it beat the old score") {
+            scoring.worthKeeping(SearchResult(d4, Score(31), Depth(9), 2000), before) shouldEqual true
+            scoring.worthKeeping(SearchResult(d4, Score(30), Depth(9), 2000), before) shouldEqual false
+            scoring.worthKeeping(SearchResult(d4, Score(10), Depth(9), 2000), before) shouldEqual false
+        }
+
+        test("another move standing best under the floor of its window is never kept") {
+            overtaking.worthKeeping(
+                SearchResult(d4, Score(10), Depth(9), 2000, aboveFloor = false),
+                before,
+            ) shouldEqual false
+            overtaking.worthKeeping(
+                SearchResult(d4, Score(31), Depth(9), 2000, aboveFloor = false),
+                before,
+            ) shouldEqual false
         }
     })
 

@@ -52,7 +52,11 @@ internal class Steadiness(move: Int = 0, score: Int = 0) {
  * find, where one that the work kept being drawn away from is worth more time. Each can be turned off, which is how
  * its worth was measured.
  */
-internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val effortTiming: Boolean) {
+internal class TimePolicy(
+    private val scoreStabilityTiming: Boolean,
+    private val effortTiming: Boolean,
+    private val overtakingKept: Boolean,
+) {
 
     /**
      * How long, in milliseconds, a search aiming at [softMillis] may go on for, given how [steady] its answer has been
@@ -68,6 +72,28 @@ internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val
 
         return softMillis * stability / 100 * scoreStability / 100 * effort / 100
     }
+
+    /**
+     * Whether what an interrupted iteration found, [result], is a better answer than the iteration before it gave,
+     * [best].
+     *
+     * It is where the iteration scored at least its first move, and the move it then holds best is either the move the
+     * search already had, now with a fresher score, or another that came out ahead of it. Every pass over the root
+     * tries the old best first, so a move standing best after it has been measured against the old best at the greater
+     * depth and beaten it, and is the better bet even where its score is under what the old best was worth the
+     * iteration before: the old best has fallen, and is worth less now than the move that passed it. The rest of the
+     * moves were never looked at, but each of them had its chance at the depth before and did not take it. Only a
+     * score above the floor of the window counts, [SearchResult.aboveFloor]: under it every move fails low alike, and
+     * the one left standing has overtaken nothing.
+     *
+     * With [overtakingKept] off another move is kept only where it scored above the old best's score of the iteration
+     * before, as until November 2026. Without either, the whole of the last iteration is thrown away, which on a clock
+     * is most of the time the move was given.
+     */
+    fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
+        result.score != -INFINITE &&
+            (result.bestMove == best.bestMove ||
+                (if (overtakingKept) result.aboveFloor else result.score > best.score))
 
     companion object {
         /**
@@ -104,20 +130,6 @@ internal class TimePolicy(private val scoreStabilityTiming: Boolean, private val
 
         internal fun scoreStabilityPercent(scoreSteady: Int): Int =
             SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
-
-        /**
-         * Whether what an interrupted iteration found, [result], is a better answer than the iteration before it gave,
-         * [best].
-         *
-         * It is where the iteration scored at least its first move, and the move it then holds best is either the move
-         * the search already had, now with a fresher score, or one it found scoring above what the old best was worth:
-         * a move that has beaten the old best's mark at a greater depth is the better bet even though the rest of the
-         * moves were never looked at, since each of them had its chance to beat that mark at the depth before and did
-         * not. Without this the whole of the last iteration is thrown away, which on a clock is most of the time the
-         * move was given.
-         */
-        fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
-            result.score != -INFINITE && (result.bestMove == best.bestMove || result.score > best.score)
 
         /** Below this the iterations are too small for the shares of their nodes to say anything. */
         private val EFFORT_MIN_DEPTH = Depth(7)

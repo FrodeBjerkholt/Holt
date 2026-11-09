@@ -51,9 +51,10 @@ private class SwitchWord(
 /**
  * The switch words, in the order a run tells of the ones it was given, and `RunSuite help` lists them.
  *
- * Four of them bear on the clock alone, and so change nothing in a run to a depth or a node count: `noeffort`,
- * `noscorestab`, `nopartial` and `noonemove`. `nofinny` and `noaccstack` change how fast the search goes, never what
- * it finds.
+ * Five of them bear on the clock alone, and so change nothing in a run to a depth: `noeffort`, `noscorestab`,
+ * `nopartial`, `noovertake` and `noonemove`. Two of those, `nopartial` and `noovertake`, judge an iteration cut short,
+ * and a run to a node count is cut short as a clock cuts it, so they do change what such a run finds. `nofinny` and
+ * `noaccstack` change how fast the search goes, never what it finds.
  */
 private val SWITCHES =
     listOf(
@@ -123,6 +124,9 @@ private val SWITCHES =
             it.copy(scoreStabilityTiming = false)
         },
         SwitchWord("nopartial", "an interrupted iteration thrown away whole") { it.copy(partialIterations = false) },
+        SwitchWord("noovertake", "an interrupted iteration's new move kept only above the old score") {
+            it.copy(overtakingKept = false)
+        },
         SwitchWord("noonemove", "one legal move searched like any position") { it.copy(oneMoveShortcut = false) },
     )
 
