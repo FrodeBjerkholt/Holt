@@ -140,6 +140,12 @@ data class SearchOptions(
      */
     val futilityPruning: Boolean = true,
     /**
+     * Turning this off judges a quiet move's futility by the three fixed margins of the plies left and its exchange by
+     * the plies left, as it was until November 2026, in place of the depth the move is searched to once its reduction
+     * is taken off. See [Search.reducedFutilityFloor].
+     */
+    val reducedDepthPruning: Boolean = true,
+    /**
      * Turning this off searches every capture, however far short of alpha the evaluation and what it takes together
      * leave it. See [Search.captureFutilityValue].
      */

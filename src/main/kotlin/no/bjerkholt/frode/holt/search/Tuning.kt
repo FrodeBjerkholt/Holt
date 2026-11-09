@@ -67,10 +67,19 @@ object Tuning {
     val LATE_MOVE_PRUNING_BASE = tunable("LateMovePruningBase", 3, 1, 8)
     val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(tunable("LateMovePruningMaxDepth", 5, 3, 10))
 
-    // Futility, a margin for each ply left. See Search.futilityValue.
+    // Futility, a margin for each ply left, where a quiet move is judged by the plies left. See
+    // Search.futilityValue.
     val FUTILITY_MARGIN_1 = tunable("FutilityMargin1", 189, 80, 400)
     val FUTILITY_MARGIN_2 = tunable("FutilityMargin2", 311, 150, 600)
     val FUTILITY_MARGIN_3 = tunable("FutilityMargin3", 512, 250, 900)
+
+    // Futility where a quiet move is judged by the depth it is searched to once reduced: a margin,
+    // more for every ply of that depth, more again where the evaluation already stands above
+    // alpha, and how deep it reaches. See Search.reducedFutilityFloor.
+    val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 120, 0, 400)
+    val REDUCED_FUTILITY_PER_PLY = tunable("ReducedFutilityPerPly", 125, 50, 300)
+    val REDUCED_FUTILITY_ABOVE_ALPHA = tunable("ReducedFutilityAboveAlpha", 60, 0, 200)
+    val REDUCED_FUTILITY_MAX_DEPTH = Depth(tunable("ReducedFutilityMaxDepth", 8, 3, 12))
 
     // Futility for the captures, with what the capture takes added. See
     // Search.captureFutilityValue.

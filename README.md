@@ -47,7 +47,8 @@ below. Started without it, Holt says so and stops rather than failing later with
   [futility](https://www.chessprogramming.org/Futility_Pruning) of quiet moves and of captures,
   [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
   [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
-  aware of whether the side to move is "improving", and futility pruning of the captures in the quiescence search; [ProbCut](https://www.chessprogramming.org/ProbCut) is implemented
+  aware of whether the side to move is "improving", a quiet move's futility and exchange judged by the depth it is
+  searched to once reduced, and futility pruning of the captures in the quiescence search; [ProbCut](https://www.chessprogramming.org/ProbCut) is implemented
   but off by default
 - [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions) in fractions of a ply, adjusted by
   history, improving, node type, captures and killers, with a deeper re-search for a reduced move that beats alpha
@@ -234,7 +235,8 @@ Holt's GPL-3.0-or-later.
   repetitions are called draws, holding quiet moves against a capture's cutoff, the deeper re-search and its margin,
   the static evaluation in the transposition table and its score standing in for it, negative extensions, futility
   pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, pruning in
-  the pawn endings, and one double extension per line follow Stockfish
+  the pawn endings, the futility and SEE pruning of the quiet moves by the depth they are searched to once reduced,
+  and one double extension per line follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as
