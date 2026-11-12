@@ -99,7 +99,8 @@ internal class TimePolicy(
         /**
          * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
          * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
-         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120. See [allowance].
+         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120, the first a point higher
+         * since the second run, of November 2026. See [allowance].
          */
         private val STABILITY_PERCENT =
             intArrayOf(
@@ -148,7 +149,8 @@ internal class TimePolicy(
          * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
          * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
          * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
-         * from 115 to 129, which gives a move about an eighth more time at the average share.
+         * from 115 to 129, which gives a move about an eighth more time at the average share, and the second, of
+         * November 2026, to 135, about a twentieth more again.
          */
         internal fun effortPercent(share: Int): Int =
             if (share == RootEffort.UNKNOWN_SHARE) 100

@@ -66,7 +66,8 @@ below. Started without it, Holt says so and stops rather than failing later with
   interrupted iteration is kept when its best move overtook the old one with a score of its own, or broke the window
   high before its re-search was cut short, and a single legal move is played at once
 - Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
-  +35.5 ± 20 Elo over 491 games against the hand-set values
+  +35.5 ± 20 Elo over 491 games against the hand-set values; twenty one of them, with the margins added since,
+  tuned again over 20,000 game pairs: +8.0 ± 6.0 Elo over 4,006 games against the values before
 
 ### Move ordering
 

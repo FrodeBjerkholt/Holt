@@ -41,9 +41,11 @@ data class Tunable(val name: String, val default: Int, val min: Int, val max: In
  * it plays, so a property is all it needs. `tune` on the protocol lists them with their ranges for the driver.
  *
  * The set is the twenty four the SPSA run of October 2026 tuned, with the correction history's curve, the time
- * management's shares and a few depths beside them. Where the search has a flag for a technique and a number for it,
- * the flag stays on [SearchOptions] and the number is here; the options that carry a number of their own,
- * [SearchOptions.singularMargin] among them, take it from here as their default.
+ * management's shares and a few depths beside them. The second run, of November 2026, over 20,000 pairs of games at
+ * 8+0.08, tuned twenty one of them again together with the margins added since, and the values written here are its.
+ * Where the search has a flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is
+ * here; the options that carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as
+ * their default.
  */
 object Tuning {
 
@@ -60,7 +62,7 @@ object Tuning {
     val NULL_MOVE_MIN_DEPTH = Depth(tunable("NullMoveMinDepth", 3, 1, 5))
 
     // Reverse futility. See Search.reverseFutilityCut.
-    val REVERSE_FUTILITY_MARGIN = tunable("ReverseFutilityMargin", 107, 50, 200)
+    val REVERSE_FUTILITY_MARGIN = tunable("ReverseFutilityMargin", 114, 50, 200)
     val REVERSE_FUTILITY_MAX_DEPTH = Depth(tunable("ReverseFutilityMaxDepth", 6, 3, 12))
 
     // Late move pruning. See Search.lateMoveLimit.
@@ -76,20 +78,20 @@ object Tuning {
     // Futility where a quiet move is judged by the depth it is searched to once reduced: a margin,
     // more for every ply of that depth, more again where the evaluation already stands above
     // alpha, and how deep it reaches. See Search.reducedFutilityFloor.
-    val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 120, 0, 400)
-    val REDUCED_FUTILITY_PER_PLY = tunable("ReducedFutilityPerPly", 125, 50, 300)
-    val REDUCED_FUTILITY_ABOVE_ALPHA = tunable("ReducedFutilityAboveAlpha", 60, 0, 200)
+    val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 116, 0, 400)
+    val REDUCED_FUTILITY_PER_PLY = tunable("ReducedFutilityPerPly", 123, 50, 300)
+    val REDUCED_FUTILITY_ABOVE_ALPHA = tunable("ReducedFutilityAboveAlpha", 57, 0, 200)
     val REDUCED_FUTILITY_MAX_DEPTH = Depth(tunable("ReducedFutilityMaxDepth", 8, 3, 12))
 
     // Futility for the captures, with what the capture takes added. See
     // Search.captureFutilityValue.
-    val CAPTURE_FUTILITY_BASE = tunable("CaptureFutilityBase", 200, 50, 500)
-    val CAPTURE_FUTILITY_PER_PLY = tunable("CaptureFutilityPerPly", 250, 100, 500)
+    val CAPTURE_FUTILITY_BASE = tunable("CaptureFutilityBase", 212, 50, 500)
+    val CAPTURE_FUTILITY_PER_PLY = tunable("CaptureFutilityPerPly", 252, 100, 500)
     val CAPTURE_FUTILITY_MAX_DEPTH = Depth(tunable("CaptureFutilityMaxDepth", 6, 2, 10))
 
     // Futility in the quiescence search, before what a capture takes. See
     // Search.quiescenceFutilityBase.
-    val QUIESCENCE_FUTILITY_MARGIN = tunable("QuiescenceFutilityMargin", 306, 100, 700)
+    val QUIESCENCE_FUTILITY_MARGIN = tunable("QuiescenceFutilityMargin", 318, 100, 700)
 
     // SEE pruning. See Search.givesTooMuchAway.
     val SEE_CAPTURE_MARGIN = tunable("SeeCaptureMargin", 101, 40, 200)
@@ -98,12 +100,12 @@ object Tuning {
 
     // Late move reductions: the table in hundredths, and what the history takes off. See
     // Search.lateMoveReduction.
-    val LMR_BASE_HUNDREDTHS = tunable("LmrBaseHundredths", 76, 30, 150)
-    val LMR_DIVISOR_HUNDREDTHS = tunable("LmrDivisorHundredths", 258, 150, 400)
-    val HISTORY_PER_PLY = tunable("HistoryPerPly", 17538, 6000, 40000)
+    val LMR_BASE_HUNDREDTHS = tunable("LmrBaseHundredths", 74, 30, 150)
+    val LMR_DIVISOR_HUNDREDTHS = tunable("LmrDivisorHundredths", 264, 150, 400)
+    val HISTORY_PER_PLY = tunable("HistoryPerPly", 17728, 6000, 40000)
     val LATE_MOVE_MIN_DEPTH = Depth(tunable("LateMoveMinDepth", 3, 2, 5))
     val LATE_MOVE_MIN_MOVES = tunable("LateMoveMinMoves", 3, 1, 5)
-    val DEEPER_MARGIN = tunable("DeeperMargin", 38, 10, 100)
+    val DEEPER_MARGIN = tunable("DeeperMargin", 35, 10, 100)
     val DEEPER_PER_PLY = tunable("DeeperPerPly", 2, 0, 6)
 
     // Singular and double extensions. See Search.extensionFor.
@@ -120,21 +122,21 @@ object Tuning {
     val PROB_CUT_MARGIN = tunable("ProbCutMargin", 200, 80, 400)
 
     // The history tables. See HistoryHeuristic.bonusFor and MovePicker.
-    val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 306, 100, 800)
-    val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2499, 800, 6000)
+    val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 319, 100, 800)
+    val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2599, 800, 6000)
     val CAPTURE_HISTORY_DIVISOR = tunable("CaptureHistoryDivisor", 15, 5, 40)
 
     // The correction history. See CorrectionHistory.
-    val CORRECTION_LIMIT = tunable("CorrectionLimit", 64, 16, 200)
+    val CORRECTION_LIMIT = tunable("CorrectionLimit", 67, 16, 200)
     val CORRECTION_MAX_WEIGHT = tunable("CorrectionMaxWeight", 128, 32, 256)
     val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
     val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)
 
     // The aspiration window. See RootSearch.aspirate.
-    val ASPIRATION_DELTA = tunable("AspirationDelta", 24, 8, 60)
+    val ASPIRATION_DELTA = tunable("AspirationDelta", 22, 8, 60)
 
     // The clock. See TimePolicy and Limits.
-    val STABILITY_PERCENT_0 = tunable("StabilityPercent0", 225, 100, 400)
+    val STABILITY_PERCENT_0 = tunable("StabilityPercent0", 226, 100, 400)
     val STABILITY_PERCENT_1 = tunable("StabilityPercent1", 123, 60, 250)
     val STABILITY_PERCENT_2 = tunable("StabilityPercent2", 90, 40, 200)
     val STABILITY_PERCENT_3 = tunable("StabilityPercent3", 80, 40, 200)
@@ -146,9 +148,9 @@ object Tuning {
     val SCORE_STABILITY_PERCENT_4 = tunable("ScoreStabilityPercent4", 88, 40, 200)
     val SCORE_STABILITY_MARGIN = tunable("ScoreStabilityMargin", 17, 5, 50)
     val EFFORT_BASE = tunable("EffortBase", 1500, 1000, 2500)
-    val EFFORT_SLOPE = tunable("EffortSlope", 129, 60, 250)
-    val EXPECTED_MOVES = tunable("ExpectedMoves", 30, 15, 60)
-    val SOFT_PERCENT = tunable("SoftPercent", 60, 30, 100)
+    val EFFORT_SLOPE = tunable("EffortSlope", 135, 60, 250)
+    val EXPECTED_MOVES = tunable("ExpectedMoves", 29, 15, 60)
+    val SOFT_PERCENT = tunable("SoftPercent", 65, 30, 100)
     val HARD_SHARES = tunable("HardShares", 3, 2, 6)
 
     /** Writes [name] down for `tune` and answers what it is set to. */

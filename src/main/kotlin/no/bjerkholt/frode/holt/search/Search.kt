@@ -1692,8 +1692,8 @@ class Search(
 
         /**
          * How far above alpha a reduced search has to land, over [DEEPER_PER_PLY] for every ply left, before the move
-         * is searched a ply deeper than asked. Stockfish's figures, the margin as the SPSA run of October 2026 tuned
-         * it from forty. See [searchChild].
+         * is searched a ply deeper than asked. Stockfish's figures, the margin as the second SPSA run, of November
+         * 2026, tuned it from the first run's thirty eight, which had it from forty. See [searchChild].
          */
         val DEEPER_MARGIN = Tuning.DEEPER_MARGIN
         val DEEPER_PER_PLY = Tuning.DEEPER_PER_PLY
@@ -1752,7 +1752,7 @@ class Search(
         /**
          * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
          * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
-         * until the SPSA run of October 2026 moved it.
+         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026.
          */
         val HISTORY_PER_PLY = Tuning.HISTORY_PER_PLY
 
@@ -1760,7 +1760,8 @@ class Search(
          * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
          * both: there is more to give away when the subtree is large, and less to lose the further down the list a
          * move sits. In [REDUCTION_SCALE] parts of a ply. The base and the divisor were 0.75 and 2.25 until the SPSA
-         * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less.
+         * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less, and the
+         * second run, of November 2026, 0.74 and 2.64, a little less again.
          */
         /** The base and the divisor of [REDUCTIONS], kept on [Tuning] in hundredths since a run sets whole numbers. */
         private val LMR_BASE = Tuning.LMR_BASE_HUNDREDTHS / 100.0
