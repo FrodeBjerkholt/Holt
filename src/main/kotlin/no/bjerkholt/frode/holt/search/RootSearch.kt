@@ -24,6 +24,7 @@ import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.GameState
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveArray
 import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
@@ -61,6 +62,8 @@ internal class RootSearch(
     private val partialIterations = options.partialIterations
     private val overtakingKept = options.overtakingKept
     private val oneMoveShortcut = options.oneMoveShortcut
+    private val failHighReduction = options.failHighReduction
+    private val rootNodeOrdering = options.rootNodeOrdering
 
     /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
     private val rootTablebases = RootTablebases(position, tablebases, prober)
@@ -81,6 +84,11 @@ internal class RootSearch(
     private val exactMoves = MoveList(MoveList.MAX_MOVES)
     private val exactScores = ScoreArray(MoveList.MAX_MOVES)
     private var exactCount = 0
+
+    /** The root moves of a pass after its first, in the order the root takes them in. See [nextRootMove]. */
+    private val laterMoves = MoveArray(MoveList.MAX_MOVES)
+    private var laterCount = 0
+    private var laterIndex = 0
 
     // What the root reads and sets of the search below it, by the names the search has them.
     private var nodes by search::nodes
@@ -132,6 +140,7 @@ internal class RootSearch(
         if (threads <= 1) table.newSearch()
 
         excludedRootMoveCount = 0
+        effort.reset()
         rankRoot()
 
         var best = SearchResult(Move.NONE, terminalOrEvaluated(), Depth.ZERO, 0)
@@ -336,6 +345,11 @@ internal class RootSearch(
      * it is real and the move that did it is already known. So known that a re-search cut short before anything has
      * overtaken the old best, and before it has got to that move again, gives the move that broke the window as the
      * answer, not the old best. See [stoppedPass].
+     *
+     * Each pass that fails high has the re-search after it run a ply shallower, and a fail low gives the full depth
+     * back. See [FailsHigh]. Every pass reports the iteration's own depth, the one a pass that the clock stopped
+     * leaves behind as the answer among them: the iteration is the iteration to that depth however deep its passes
+     * went, and the pass that failed high and is kept in place of a stopped one is a pass of it like the others.
      */
     private fun aspirate(depth: Depth, previousBest: Move, previousScore: Score): SearchResult {
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
@@ -352,8 +366,20 @@ internal class RootSearch(
         // and the move that broke it, which the next pass watches for. See [stoppedPass].
         var failedHigh: SearchResult? = null
 
+        // How many passes in a row have failed high, which the next is searched that much shallower
+        // for. See [FailsHigh].
+        var failsHigh = FailsHigh.NONE
+
         while (true) {
-            val result = searchRoot(depth, previousBest, alpha, beta, watched = failedHigh?.bestMove ?: Move.NONE)
+            val result =
+                searchRoot(
+                    depth,
+                    previousBest,
+                    alpha,
+                    beta,
+                    watched = failedHigh?.bestMove ?: Move.NONE,
+                    searchedTo = failsHigh.depthFor(depth),
+                )
 
             // An answer from inside the window is the answer. One from a window that was already
             // as wide as it goes is too, and saying so here is what stops this looping over a
@@ -368,9 +394,11 @@ internal class RootSearch(
                 beta = alpha midway beta
                 alpha = result.score - delta
                 failedHigh = null
+                failsHigh = FailsHigh.NONE
             } else {
                 beta = result.score + delta
                 failedHigh = result
+                if (failHighReduction) failsHigh = failsHigh.more()
             }
 
             delta += delta / 2
@@ -398,6 +426,10 @@ internal class RootSearch(
      *
      * Given a move to watch, it says in [SearchResult.watchedScored] whether that move's search came back before the
      * clock stopped the pass, which is what [aspirate] needs to judge a re-search cut short. See [stoppedPass].
+     *
+     * The moves are searched to [searchedTo], which is [depth] unless [aspirate] has a re-search run shallower, and
+     * the result is the iteration's to [depth] either way. Where one line is asked for, the moves after the first come
+     * in the order of the nodes they took the iteration before. See [nextRootMove].
      */
     private fun searchRoot(
         depth: Depth,
@@ -405,6 +437,7 @@ internal class RootSearch(
         originalAlpha: Score,
         beta: Score,
         watched: Move = Move.NONE,
+        searchedTo: Depth = depth,
     ): SearchResult {
         val state = position.gameState
         if (state.finished) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
@@ -425,8 +458,13 @@ internal class RootSearch(
         var watchedScored = false
         exactCount = 0
 
+        // Several lines each leave out the moves of those above, and the counts are of every line
+        // together, so they order only a search for one.
+        val byNodes = rootNodeOrdering && multiPv == 1 && effort.knowsLastIteration
+        var handedOut = 0
+
         while (true) {
-            val move = picker.next()
+            val move = nextRootMove(picker, handedOut++, byNodes)
             if (move == Move.NONE) break
 
             // A root in the tables is searched only among the moves they allow. See [rankRoot].
@@ -447,7 +485,7 @@ internal class RootSearch(
             played[Ply.ROOT] = contextOf(move)
             position.make(move)
             val score =
-                searchChild(depth - 1, Ply(1), floor, beta, first = searched == 0, reduction = 0, cutNode = false)
+                searchChild(searchedTo - 1, Ply(1), floor, beta, first = searched == 0, reduction = 0, cutNode = false)
             position.unmake()
 
             effort.credit(move, nodes - before)
@@ -485,6 +523,35 @@ internal class RootSearch(
             aboveFloor = bestScore > originalAlpha,
             watchedScored = watchedScored,
         )
+    }
+
+    /**
+     * The next root move of a pass that has handed out [handedOut] so far: the picker's, or with [byNodes] the
+     * picker's first, the last best, and then the rest of what it holds in the order of the nodes they took the
+     * iteration before. See [RootEffort.orderByLastIteration].
+     *
+     * The rest are drawn from the picker when the second move is asked for, which is when the picker would have
+     * generated and scored them by itself, so that the order they are drawn in, and the order left where the counts
+     * are equal, is the one it would have handed them out in.
+     */
+    private fun nextRootMove(picker: MovePicker, handedOut: Int, byNodes: Boolean): Move {
+        if (!byNodes || handedOut == 0) return picker.next()
+
+        if (handedOut == 1) {
+            laterCount = 0
+            laterIndex = 0
+
+            while (true) {
+                val move = picker.next()
+                if (move == Move.NONE) break
+
+                laterMoves[laterCount++] = move
+            }
+
+            effort.orderByLastIteration(laterMoves, laterCount)
+        }
+
+        return if (laterIndex < laterCount) laterMoves[laterIndex++] else Move.NONE
     }
 
     /**

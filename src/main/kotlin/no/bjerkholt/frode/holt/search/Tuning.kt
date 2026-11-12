@@ -135,6 +135,10 @@ object Tuning {
     // The aspiration window. See RootSearch.aspirate.
     val ASPIRATION_DELTA = tunable("AspirationDelta", 22, 8, 60)
 
+    // The plies each pass of the window that fails high takes off the re-search after it. See
+    // FailsHigh.
+    val FAIL_HIGH_REDUCTION = tunable("FailHighReduction", 1, 0, 3)
+
     // The clock. See TimePolicy and Limits.
     val STABILITY_PERCENT_0 = tunable("StabilityPercent0", 226, 100, 400)
     val STABILITY_PERCENT_1 = tunable("StabilityPercent1", 123, 60, 250)

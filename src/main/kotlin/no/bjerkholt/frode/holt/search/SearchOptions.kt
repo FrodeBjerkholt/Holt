@@ -219,6 +219,19 @@ data class SearchOptions(
      * [RootSearch.hasOnlyMoveToPlay].
      */
     val oneMoveShortcut: Boolean = true,
+    /**
+     * Turning this off searches every pass of an iteration's aspiration window to the iteration's own depth, where
+     * with it each pass that came back above its window has the re-search after it run a ply shallower, until a pass
+     * comes back below one. See [RootSearch.aspirate] and [FailsHigh].
+     */
+    val failHighReduction: Boolean = true,
+    /**
+     * Turning this off hands the root moves out in the order the move picker gives them, the last best first, where
+     * with it the moves after the first are taken in the order of the nodes their searches took in the iteration
+     * before, the most first. Only where one line is asked for. See [RootSearch.nextRootMove] and
+     * [RootEffort.orderByLastIteration].
+     */
+    val rootNodeOrdering: Boolean = true,
     /** Turning this off leaves the transposition table to the main search alone. See [Search.quiescence]. */
     val quiescenceTable: Boolean = true,
     /**

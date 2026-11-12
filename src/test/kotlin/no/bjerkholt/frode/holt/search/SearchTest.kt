@@ -1768,3 +1768,63 @@ internal class NegativeExtensionTest :
             result.bestMove.toString().endsWith("d5") shouldEqual true
         }
     })
+
+internal class FailHighReductionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, failHighReduction: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(failHighReduction = failHighReduction)).search(Depth(depth))
+        }
+
+        test("searching the re-search after a fail high a ply shallower changes the search") {
+            fun nodes(failHighReduction: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, failHighReduction)
+            }
+
+            nodes(failHighReduction = true) shouldNotEqual nodes(failHighReduction = false)
+        }
+
+        test("the iteration still counts as its own depth") {
+            val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+            search(fen, 9, failHighReduction = true).depth shouldEqual Depth(9)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, failHighReduction = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+internal class RootNodeOrderingTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, rootNodeOrdering: Boolean, multiPv: Int = 1): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(rootNodeOrdering = rootNodeOrdering, multiPv = multiPv))
+                .search(Depth(depth))
+        }
+
+        test("ordering the root moves by the nodes they took the iteration before changes the search") {
+            fun nodes(rootNodeOrdering: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, rootNodeOrdering) }
+
+            nodes(rootNodeOrdering = true) shouldNotEqual nodes(rootNodeOrdering = false)
+        }
+
+        test("a search for several lines is left as it was") {
+            val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
+
+            search(fen, 8, rootNodeOrdering = true, multiPv = 3) shouldEqual
+                search(fen, 8, rootNodeOrdering = false, multiPv = 3)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, rootNodeOrdering = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })

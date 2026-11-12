@@ -24,6 +24,8 @@ import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveArray
+import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 
@@ -71,6 +73,90 @@ internal class RootEffortTest :
             effort.begin(nodes = 1_000)
 
             effort.shareOf(e4, nodes = 2_000) shouldEqual RootEffort.UNKNOWN_SHARE
+        }
+
+        val c4 = Move(Square.c2, Square.c4)
+        val nf3 = Move(Square.g1, Square.f3)
+
+        fun movesOf(moves: List<Move>): MoveArray {
+            val array = MoveArray(MoveList.MAX_MOVES)
+            moves.forEachIndexed { i, move -> array[i] = move }
+
+            return array
+        }
+
+        fun MoveArray.first(count: Int): List<Move> = (0 ..< count).map { this[it] }
+
+        test("the iteration before is kept when a new one begins, and nothing is known of it in the first") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.knowsLastIteration shouldEqual false
+            effort.credit(e4, 500)
+            effort.credit(e4, 100)
+            effort.begin(nodes = 1_000)
+
+            effort.knowsLastIteration shouldEqual true
+            effort.lastNodesOf(e4) shouldEqual 600
+            effort.lastNodesOf(d4) shouldEqual 0
+        }
+
+        test("a new search forgets the iterations of the last") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.credit(e4, 500)
+            effort.reset()
+            effort.begin(nodes = 0)
+
+            effort.knowsLastIteration shouldEqual false
+        }
+
+        test("the root moves are put in the order of the nodes they took, the most first") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.credit(e4, 100)
+            effort.credit(d4, 900)
+            effort.credit(c4, 400)
+            effort.begin(nodes = 1_400)
+
+            val moves = movesOf(listOf(e4, d4, c4))
+            effort.orderByLastIteration(moves, 3)
+
+            moves.first(3) shouldEqual listOf(d4, c4, e4)
+        }
+
+        test("moves that took the same, or that the iteration before never reached, keep the order they came in") {
+            val effort = RootEffort()
+
+            effort.begin(nodes = 0)
+            effort.credit(e4, 300)
+            effort.credit(c4, 300)
+            effort.credit(d4, 700)
+            effort.begin(nodes = 1_300)
+
+            val moves = movesOf(listOf(nf3, c4, Move(Square.b1, Square.c3), e4, d4))
+            effort.orderByLastIteration(moves, 5)
+
+            moves.first(5) shouldEqual listOf(d4, c4, e4, nf3, Move(Square.b1, Square.c3))
+        }
+    })
+
+internal class FailsHighTest :
+    FunSpec({
+        test("with no fail high a pass is searched to the iteration's depth") {
+            FailsHigh.NONE.depthFor(Depth(10), plies = 1) shouldEqual Depth(10)
+        }
+
+        test("each fail high takes the plies off the next pass") {
+            FailsHigh.NONE.more().depthFor(Depth(10), plies = 1) shouldEqual Depth(9)
+            FailsHigh.NONE.more().more().more().depthFor(Depth(10), plies = 1) shouldEqual Depth(7)
+            FailsHigh.NONE.more().more().depthFor(Depth(10), plies = 2) shouldEqual Depth(6)
+        }
+
+        test("never below a ply, however often the window fails high") {
+            FailsHigh(12).depthFor(Depth(5), plies = 1) shouldEqual Depth(1)
         }
     })
 

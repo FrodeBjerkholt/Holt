@@ -128,6 +128,12 @@ private val SWITCHES =
             it.copy(overtakingKept = false)
         },
         SwitchWord("noonemove", "one legal move searched like any position") { it.copy(oneMoveShortcut = false) },
+        SwitchWord("nofhreduce", "every pass of the aspiration window searched to the iteration's depth") {
+            it.copy(failHighReduction = false)
+        },
+        SwitchWord("norootnodes", "the root moves in the move picker's order, not by the last iteration's nodes") {
+            it.copy(rootNodeOrdering = false)
+        },
     )
 
 /** Builds a king's new bucket from nothing instead of from the cache of the last one. See [Evaluators.of]. */
