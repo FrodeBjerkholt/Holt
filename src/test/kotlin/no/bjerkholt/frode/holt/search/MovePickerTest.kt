@@ -28,6 +28,7 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
+import no.bjerkholt.frode.holt.core.PawnKey
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.See
@@ -344,6 +345,38 @@ internal class MovePickerTest :
 
             picker.next().toString() shouldEqual "e4e7"
             picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("a quiet move that has done well with these pawns comes first among the quiet moves") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val pawns = PawnHistory()
+            pawns.reward(PawnHistory.bucketOf(position.pawnKey), Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
+
+            val picker = MovePicker(position, HistoryHeuristic(), pawns = pawns)
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4e7" // the winning capture still leads
+            picker.next().toString() shouldEqual "e4h4"
+        }
+
+        test("what was learnt with other pawns leaves the order as it was") {
+            val position = DefaultPosition()
+            position.load(FEN("4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val baseline = position.pickAll().map { it.toString() }
+
+            val elsewhere = PawnKey(position.pawnKey.key + 1)
+            val pawns = PawnHistory()
+            pawns.reward(PawnHistory.bucketOf(elsewhere), Piece.WHITE_ROOK, position.moveFor("e4h4"), Depth(8))
+
+            val picker = MovePicker(position, HistoryHeuristic(), pawns = pawns)
+            picker.reset()
+
+            generateSequence { picker.next().takeIf { move -> move != Move.NONE } }
+                .map { it.toString() }
+                .toList() shouldEqual baseline
         }
 
         test("an answer to some other move leaves the order as it was") {

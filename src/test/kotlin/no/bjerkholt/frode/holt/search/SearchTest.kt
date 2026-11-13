@@ -30,6 +30,7 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
@@ -483,13 +484,23 @@ internal class SearchAspirationTest :
             // enough for the drift and nowhere near loose enough for the fault.
             //
             // The bound was a hundred while the evaluation that was written down judged these
-            // positions. The
-            // network that took its place disagrees with it most in endgames, and the drift here
-            // went to 120, so
-            // the bound is two hundred: still far under what the fault costs and still nowhere near
-            // it.
+            // positions. The network that took its place disagrees with it most in endgames, and
+            // the drift here went to 120, so the bound became two hundred.
+            //
+            // Two hundred is still right for a position that is in the balance, but not for one a
+            // queen up, where the drift grows with the score. Since the re-search after a fail high
+            // went a ply shallower, a windowed answer can be a ply shallower than its iteration,
+            // and a ply moves a won score a long way: with the pawn history the free queen reads
+            // 1151 windowed against 1359 wide at seven plies, the move the same, and 1327 when the
+            // re-search keeps its depth. Measured at six to nine plies with the table and without,
+            // the worst drift in the free queen was 208 of 1359, 191 of 1457 and 183 of 1574, never
+            // a sixth of the score; in the other two it was 184 (the quiet position without the
+            // table, 261 against 445) and 99. So the bound is two hundred or a fifth of the wide
+            // score, whichever is more. The fault still lands outside it here: from the six-ply
+            // score of 1035, a window returning its own edge at seven would answer 1013 or 1057,
+            // some three hundred under the wide search's 1359, and the bound there is 271.
             windowed.depth shouldEqual wide.depth
-            abs(windowed.score - wide.score) shouldBeLessThan 200
+            abs(windowed.score - wide.score) shouldBeLessThan maxOf(200, abs(wide.score.cp) / 5)
         }
 
         test("a window round the last score does not cost much more than no window") {
@@ -1920,3 +1931,69 @@ internal class RootNodeOrderingTest :
             result.score shouldEqual Score.MATE - 1
         }
     })
+
+internal class PawnHistorySearchTest :
+    FunSpec({
+        fun searchOf(fen: String, pawnHistory: Boolean): Search =
+            Search(DefaultChess(FEN(fen)), options = SearchOptions(pawnHistory = pawnHistory))
+
+        fun search(fen: String, depth: Int, pawnHistory: Boolean): SearchResult =
+            searchOf(fen, pawnHistory).search(Depth(depth))
+
+        test("ordering and reducing the quiet moves by the pawn structure changes the search") {
+            // Recorded for the record: see the commit that brought the table in for Win At Chess
+            // to depth 10 with it and without. Which way four positions go says little.
+            fun nodes(pawnHistory: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, pawnHistory) }
+
+            nodes(pawnHistory = true) shouldNotEqual nodes(pawnHistory = false)
+        }
+
+        test("the search teaches the table what it learns about the quiet moves") {
+            val search = searchOf(SHORTCUT_FEN, pawnHistory = true)
+
+            search.search(Depth(8))
+
+            search.pawnHistoryTable.isEmpty() shouldEqual false
+        }
+
+        test("without it the table is neither taught nor read, which gives the search before it back") {
+            val untouched = searchOf(SHORTCUT_FEN, pawnHistory = false)
+            val nodes = untouched.search(Depth(8)).nodes
+
+            untouched.pawnHistoryTable.isEmpty() shouldEqual true
+
+            // A table full of opinions on every move with the root's pawns, which a search that
+            // read
+            // it would be steered by.
+            val primed = searchOf(SHORTCUT_FEN, pawnHistory = false)
+            val bucket = PawnHistory.bucketOf(DefaultChess(FEN(SHORTCUT_FEN)).pawnKey)
+            for (from in 0 ..< 64) {
+                for (to in 0 ..< 64) {
+                    if (from == to) continue
+                    val move = Move(Square(from), Square(to))
+                    for (piece in PIECES) {
+                        if ((from + to + piece.index) % 2 == 0) {
+                            primed.pawnHistoryTable.reward(bucket, piece, move, Depth(10))
+                        } else {
+                            primed.pawnHistoryTable.penalize(bucket, piece, move, Depth(10))
+                        }
+                    }
+                }
+            }
+
+            primed.search(Depth(8)).nodes shouldEqual nodes
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, pawnHistory = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+/** A middlegame with quiet moves enough for the pawn history to learn from. */
+private const val SHORTCUT_FEN = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+
+/** The twelve pieces. */
+private val PIECES = (0 ..< 12).map { Piece(it) }

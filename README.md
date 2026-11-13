@@ -80,7 +80,8 @@ below. Started without it, Holt says so and stops rather than failing later with
 - At the root, the moves after the best in the order of the nodes their searches took in the iteration before
 - Captures by victim and attacker, with a capture history, and SEE to send the losing ones last
 - Two killer moves per ply
-- [History](https://www.chessprogramming.org/History_Heuristic) and continuation history for the quiet moves
+- [History](https://www.chessprogramming.org/History_Heuristic), continuation history and a pawn history (by pawn
+  structure, piece and square) for the quiet moves, all three read in the order and in the reductions
 - History tables and killers are kept between the moves of a game, and cleared by `ucinewgame`
 
 ### Evaluation
@@ -174,11 +175,11 @@ The jar holds four command-line tools beside the engine, each started by its cla
   `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
   `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
   technique, and a few that turn optional ones on (`wide`, `nearbest`). Each correction table but the pawns' has one:
-  `nominorcorr`, `nonpcorr`, `nocontcorr` and `nocont2corr`. Two change only how fast the network's sums are
-  kept, never a node count: `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a
-  node count but never one to a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every
-  pass of the aspiration window to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's
-  order. `RunSuite help` lists them all; an unknown word stops the run.
+  `nominorcorr`, `nonpcorr`, `nocontcorr` and `nocont2corr`; `nopawnhist` leaves out the pawn history. Two change
+  only how fast the network's sums are kept, never a node count: `nofinny` and `noaccstack`. Two judge an iteration
+  cut short, so they change a run to a node count but never one to a depth: `nopartial` and `noovertake`. Two are
+  the root's: `nofhreduce` searches every pass of the aspiration window to the iteration's depth, and `norootnodes`
+  keeps the root moves in the move picker's order. `RunSuite help` lists them all; an unknown word stops the run.
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
   [bullet](https://github.com/jw1912/bullet)'s tools read. Moves are drawn among those within `vary` centipawns of the
@@ -253,10 +254,12 @@ Holt's GPL-3.0-or-later.
   the pawn endings, the futility and SEE pruning of the quiet moves by the depth they are searched to once reduced,
   playing the best root move so far of an interrupted iteration, the re-search after a fail high of the aspiration
   window a ply shallower for each in a row (its `failedHighCnt`), one double extension per line, the correction tables
-  by the minor pieces and kings and by the last two moves together and the weights each table is read at, and
-  ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced one, the table's
-  move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it) follow Stockfish
-  ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
+  by the minor pieces and kings and by the last two moves together and the weights each table is read at, the pawn
+  history (a quiet move's history by pawn structure, piece and destination square, read in the move order and the
+  reductions), and ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced
+  one, the table's move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it)
+  follow Stockfish ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
+  [`PawnHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/PawnHistory.kt),
   [`RootSearch.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/RootSearch.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as

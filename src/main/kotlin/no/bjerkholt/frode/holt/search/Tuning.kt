@@ -130,6 +130,15 @@ object Tuning {
     val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2599, 800, 6000)
     val CAPTURE_HISTORY_DIVISOR = tunable("CaptureHistoryDivisor", 15, 5, 40)
 
+    // The pawn history: how far a cutoff moves it, and what it is read at where the move picker
+    // orders the quiet moves and where the reductions ask about one, each out of
+    // PawnHistory.UNIT_WEIGHT. It starts at the unit everywhere, counting as the history by from
+    // and to square does in both sums, until a tuning run says otherwise. See PawnHistory,
+    // MovePicker and Search.quietHistory.
+    val PAWN_HISTORY_BONUS_SCALE = tunable("PawnHistoryBonusScale", 128, 32, 256)
+    val PAWN_HISTORY_ORDER_WEIGHT = tunable("PawnHistoryOrderWeight", 128, 0, 256)
+    val PAWN_HISTORY_REDUCTION_WEIGHT = tunable("PawnHistoryReductionWeight", 128, 0, 256)
+
     // The correction history. See CorrectionHistory.
     val CORRECTION_LIMIT = tunable("CorrectionLimit", 67, 16, 200)
     val CORRECTION_MAX_WEIGHT = tunable("CorrectionMaxWeight", 128, 32, 256)

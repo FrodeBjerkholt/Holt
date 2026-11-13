@@ -48,7 +48,8 @@ fun Position.victimOf(move: Move): PieceType =
 /**
  * Hands out the legal moves of a position in the order a search wants to try them: the transposition table's move,
  * then captures that win material, then the killers of this ply, then the remaining quiet moves ordered by how well
- * they have done elsewhere in the search and after the moves that led here, and last the captures that lose material.
+ * they have done elsewhere in the search, after the moves that led here and with the pawns as they stand, and last the
+ * captures that lose material.
  *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first, with how the
  * capture has done in the search so far added where there is a [CaptureHistory] to ask. Whether a capture counts as
@@ -80,6 +81,8 @@ class MovePicker(
     private val continuation: ContinuationHistory? = null,
     /** Shared the same way, or none at all to order the captures by what they take alone. */
     private val captures: CaptureHistory? = null,
+    /** Shared the same way, or none at all to order the quiet moves without asking where the pawns stand. */
+    private val pawns: PawnHistory? = null,
     /** Whether the transposition table's move goes out before the list is generated. */
     private val staged: Boolean = true,
 ) {
@@ -105,6 +108,9 @@ class MovePicker(
     // The moves played one and two plies before this position, as ContinuationHistory knows them.
     private var previous = MoveContext.NONE
     private var beforeThat = MoveContext.NONE
+
+    // The bucket the pawn structure is filed under in PawnHistory, worked out once a list.
+    private var pawnBucket = PawnBucket(0)
 
     // What the list is to be generated from, when it is: the table's move and the threshold the
     // captures are classified against, and whether only the tactical moves are wanted.
@@ -195,6 +201,8 @@ class MovePicker(
     private fun generate() {
         val legalMoves = if (tactical) position.tacticalMoves else position.legalMoves
         val color = position.colorToMove
+
+        if (pawns != null && !tactical) pawnBucket = PawnHistory.bucketOf(position.pawnKey)
 
         count = 0
         index = 0
@@ -294,7 +302,7 @@ class MovePicker(
             return when (move) {
                 firstKiller -> KILLER + 1
                 secondKiller -> KILLER
-                else -> history.score(color, move) + continuationScore(move)
+                else -> history.score(color, move) + continuationScore(move) + pawnScore(move)
             }
         }
 
@@ -309,6 +317,17 @@ class MovePicker(
         val piece = position.getPiece(move.from)
 
         return table.score(previous, piece, move) + table.score(beforeThat, piece, move)
+    }
+
+    /**
+     * How well a quiet [move] has done with the pawns standing as they stand, read at [PAWN_HISTORY_ORDER_WEIGHT]:
+     * nought with no table to ask.
+     */
+    private fun pawnScore(move: Move): Int {
+        val table = pawns ?: return 0
+
+        return table.score(pawnBucket, position.getPiece(move.from), move) * PAWN_HISTORY_ORDER_WEIGHT /
+            PawnHistory.UNIT_WEIGHT
     }
 
     /**
@@ -350,11 +369,17 @@ class MovePicker(
          */
         val CAPTURE_HISTORY_DIVISOR = Tuning.CAPTURE_HISTORY_DIVISOR
 
+        /** What [PawnHistory] is read at among the quiet moves' scores, out of [PawnHistory.UNIT_WEIGHT]. */
+        val PAWN_HISTORY_ORDER_WEIGHT = Tuning.PAWN_HISTORY_ORDER_WEIGHT
+
         // Far enough apart that neither a victim and attacker combination nor the history scores
-        // added together can carry a move out of the band it belongs to.
+        // added together can carry a move out of the band it belongs to. The killers sat at 1 shl
+        // 16 until the pawn history came, when four quiet tables, the pawns' read at up to twice
+        // the unit, could add up to more; no quiet move ever reached the old band, so the order
+        // is the same with the table off.
         const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
-        const val KILLER = 1 shl 16
+        const val KILLER = 1 shl 17
         const val LOSING = -(1 shl 20)
     }
 }

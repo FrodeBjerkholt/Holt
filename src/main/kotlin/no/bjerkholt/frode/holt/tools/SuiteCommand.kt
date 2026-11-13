@@ -73,6 +73,9 @@ private val SWITCHES =
         SwitchWord("nohistred", "reductions without history") { it.copy(historyReductions = false) },
         SwitchWord("nolinhist", "history moved by the square of the depth") { it.copy(linearHistory = false) },
         SwitchWord("nocapthist", "captures ordered by what they take alone") { it.copy(captureHistory = false) },
+        SwitchWord("nopawnhist", "quiet moves ordered and reduced blind to the pawn structure") {
+            it.copy(pawnHistory = false)
+        },
         SwitchWord("nocutmalus", "quiet moves not held against after a capture cuts off") {
             it.copy(captureCutoffMalus = false)
         },

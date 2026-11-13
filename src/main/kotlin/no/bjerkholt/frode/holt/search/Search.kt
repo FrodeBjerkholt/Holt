@@ -183,6 +183,7 @@ class Search(
     private val historyReductions = options.historyReductions
     private val linearHistory = options.linearHistory
     private val captureHistory = options.captureHistory
+    private val pawnHistory = options.pawnHistory
     private val captureCutoffMalus = options.captureCutoffMalus
     private val seePruning = options.seePruning
     private val pawnEndingPruning = options.pawnEndingPruning
@@ -213,6 +214,9 @@ class Search(
     private val history = HistoryHeuristic(linearHistory)
     private val continuation = ContinuationHistory(linearHistory)
     private val captures = CaptureHistory(linearHistory)
+
+    /** How the quiet moves have done by pawn structure. Neither read nor taught without [pawnHistory]. */
+    internal val pawnHistoryTable = PawnHistory(linearHistory)
     private val corrections = CorrectionHistory()
     private val whiteNonPawnCorrections = CorrectionHistory()
     private val blackNonPawnCorrections = CorrectionHistory()
@@ -223,8 +227,11 @@ class Search(
     /** The pickers order the captures by their history only where the search keeps one. */
     private val pickerCaptures = if (captureHistory) captures else null
 
+    /** And the quiet moves by the pawn structure only where the search keeps that table. */
+    private val pickerPawns = if (pawnHistory) pawnHistoryTable else null
+
     internal val pickers =
-        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
+        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker) }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
@@ -244,7 +251,7 @@ class Search(
      * the node asking is halfway through.
      */
     private val verifyingPickers =
-        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, stagedPicker) }
+        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker) }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = MoveArray(MAX_PLY + 1)
@@ -1533,15 +1540,23 @@ class Search(
         captures.score(position.getPiece(move.from), move.to, position.victimOf(move))
 
     /**
-     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, and after
-     * each of the two moves before it. The same sum the move picker orders the quiet moves by.
+     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, after each of
+     * the two moves before it, and with the pawns as they stand. The same sum the move picker orders the quiet moves
+     * by, but for the weight the pawn structure's table is read at, which is a number of its own here, since what
+     * orders the moves well need not be what reduces them well.
      */
     private fun quietHistory(move: Move, ply: Ply): Int {
         val piece = position.getPiece(move.from)
+        val sum =
+            history.score(position.colorToMove, move) +
+                continuation.score(earlier(ply, 1), piece, move) +
+                continuation.score(earlier(ply, 2), piece, move)
 
-        return history.score(position.colorToMove, move) +
-            continuation.score(earlier(ply, 1), piece, move) +
-            continuation.score(earlier(ply, 2), piece, move)
+        if (!pawnHistory) return sum
+
+        return sum +
+            pawnHistoryTable.score(PawnHistory.bucketOf(position.pawnKey), piece, move) *
+                PAWN_HISTORY_REDUCTION_WEIGHT / PawnHistory.UNIT_WEIGHT
     }
 
     /**
@@ -1562,11 +1577,11 @@ class Search(
     /**
      * Credits the move that cut the search off, and holds the moves tried before it against them.
      *
-     * A quiet move is credited anywhere and after each of the two moves before this node, and the quiet moves that did
-     * not cut off are held against the same way. A capture is credited in [CaptureHistory] and the captures tried
-     * before it held against there; with [captureCutoffMalus], the quiet moves tried before it are held against as
-     * they would have been had a quiet move cut off, since they were searched and found wanting either way, and before
-     * this was done a quiet move only ever lost history to another quiet move.
+     * A quiet move is credited anywhere, after each of the two moves before this node and under its pawn structure,
+     * and the quiet moves that did not cut off are held against the same way. A capture is credited in
+     * [CaptureHistory] and the captures tried before it held against there; with [captureCutoffMalus], the quiet moves
+     * tried before it are held against as they would have been had a quiet move cut off, since they were searched and
+     * found wanting either way, and before this was done a quiet move only ever lost history to another quiet move.
      */
     private fun rewardCutoff(ply: Ply, move: Move, quiet: Boolean, depth: Depth) {
         if (quiet) {
@@ -1582,23 +1597,26 @@ class Search(
         }
     }
 
-    /** Credits a quiet [move] anywhere, and after each of the two moves before this node. */
+    /** Credits a quiet [move] anywhere, after each of the two moves before this node, and under its pawn structure. */
     private fun rewardQuiet(ply: Ply, move: Move, depth: Depth) {
         val piece = position.getPiece(move.from)
 
         history.reward(position.colorToMove, move, depth)
         continuation.reward(earlier(ply, 1), piece, move, depth)
         continuation.reward(earlier(ply, 2), piece, move, depth)
+
+        if (pawnHistory) pawnHistoryTable.reward(PawnHistory.bucketOf(position.pawnKey), piece, move, depth)
     }
 
     /**
-     * Holds every quiet move tried at [ply.index] but [move] against: anywhere, and after the two moves before this
-     * node.
+     * Holds every quiet move tried at [ply.index] but [move] against: anywhere, after the two moves before this node,
+     * and under its pawn structure.
      */
     private fun penalizeQuiets(ply: Ply, move: Move, depth: Depth) {
         val color = position.colorToMove
         val previous = earlier(ply, 1)
         val beforeThat = earlier(ply, 2)
+        val bucket = PawnHistory.bucketOf(position.pawnKey)
         val tried = quietsTried[ply]
 
         for (i in 0 ..< quietCounts[ply]) {
@@ -1610,6 +1628,8 @@ class Search(
             history.penalize(color, failed, depth)
             continuation.penalize(previous, piece, failed, depth)
             continuation.penalize(beforeThat, piece, failed, depth)
+
+            if (pawnHistory) pawnHistoryTable.penalize(bucket, piece, failed, depth)
         }
     }
 
@@ -1660,6 +1680,9 @@ class Search(
         val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
         val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
+
+        /** What [PawnHistory] is read at in [quietHistory], out of [PawnHistory.UNIT_WEIGHT]. */
+        val PAWN_HISTORY_REDUCTION_WEIGHT = Tuning.PAWN_HISTORY_REDUCTION_WEIGHT
 
         /** What each correction table is read at, out of [CorrectionHistory.UNIT_WEIGHT]. See [correctionAt]. */
         val CORRECTION_PAWN_WEIGHT = Tuning.CORRECTION_PAWN_WEIGHT
@@ -1864,7 +1887,9 @@ class Search(
         /**
          * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
          * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
-         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026.
+         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026. It
+         * was tuned before [PawnHistory] joined the sum, which a fourth table makes larger by about a third; the
+         * tuning run that follows the table is to set the two again together.
          */
         val HISTORY_PER_PLY = Tuning.HISTORY_PER_PLY
 

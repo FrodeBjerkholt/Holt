@@ -74,6 +74,7 @@ internal class RunSuiteTest :
                     "norootnodes",
                     "nominorcorr",
                     "nocont2corr",
+                    "nopawnhist",
                 )
                 .forEach { usage shouldContain it }
             usage shouldContain "every iteration searched in the widest window there is"

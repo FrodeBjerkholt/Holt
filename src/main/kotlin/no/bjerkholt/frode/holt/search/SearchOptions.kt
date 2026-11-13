@@ -171,6 +171,11 @@ data class SearchOptions(
      */
     val captureHistory: Boolean = true,
     /**
+     * Turning this off orders and reduces the quiet moves without asking how they have done with the pawns standing as
+     * they stand, and teaches that table nothing. See [PawnHistory].
+     */
+    val pawnHistory: Boolean = true,
+    /**
      * Turning this off lets the quiet moves tried before a capture cut the node off go unremarked, where before a
      * quiet move did they are held against. See [Search.rewardCutoff].
      */
