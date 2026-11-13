@@ -42,6 +42,8 @@ import no.bjerkholt.frode.holt.search.INTO_THE_TABLES
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.SearchOptions
+import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
 
@@ -351,18 +353,34 @@ internal class UciSearchTest :
             // length only while every position along it is still held. A search deep enough to
             // fill the table used to lose one or two of them, and report a line that stopped
             // short of the score beside it.
+            //
+            // How deep the search that found a line went is not on the wire. An iteration whose
+            // window fails high runs the re-search a ply shallower for each time it did (see
+            // FailsHigh), and reports what that shallower pass found under the iteration's own
+            // depth, so a line one or more plies short of its depth is what the engine promises
+            // there, not a position lost. Turning ProbCut on was enough for the eleventh iteration
+            // here, searched through the engine, to report a line of ten. Which iterations fail
+            // high
+            // turns on the position and on every change to the search, so no allowance of a ply
+            // or two would say what is promised. The table's part is tested where it can be told
+            // apart: with the re-search left at full depth, every pass of an iteration goes as
+            // deep as its number, and its line, read back with the engine's own table and
+            // reporter, has to run the whole way.
             val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
-            val engine = TestEngine().send("position fen $fen")
+            val board = DefaultChess(FEN(fen))
+            val table = TranspositionTable()
+            val info = UciInfo(board, table)
+            val search = Search(board, table = table, options = SearchOptions(failHighReduction = false))
+            val lengths = mutableListOf<Pair<Int, Int>>()
 
-            val output = engine.think("go depth 12")
+            search.search(Depth(12)) { result ->
+                val line = info.lines(result, millis = 1, multiPv = 1, tablebases = false).single()
 
-            output
-                .filter { it.contains(" pv ") }
-                .forEach { info ->
-                    val depth = info.substringAfter("info depth ").substringBefore(" ").toInt()
+                lengths += result.depth.plies to line.substringAfter(" pv ").split(" ").size
+            }
 
-                    info.substringAfter(" pv ").split(" ").size shouldEqual depth
-                }
+            lengths.size shouldEqual 12
+            lengths.forEach { (depth, length) -> length shouldEqual depth }
         }
 
         test("a mate is reported in moves rather than plies") {

@@ -66,6 +66,7 @@ internal class RunSuiteTest :
                     "net=FILE",
                     "wide",
                     "nonegext",
+                    "noprobcut",
                     "nopruning",
                     "nofinny",
                     "noonemove",

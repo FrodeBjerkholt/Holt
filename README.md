@@ -49,8 +49,11 @@ below. Started without it, Holt says so and stops rather than failing later with
   [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
   [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
   aware of whether the side to move is "improving", a quiet move's futility and exchange judged by the depth it is
-  searched to once reduced, and futility pruning of the captures in the quiescence search; [ProbCut](https://www.chessprogramming.org/ProbCut) is implemented
-  but off by default
+  searched to once reduced, and futility pruning of the captures in the quiescence search
+- [ProbCut](https://www.chessprogramming.org/ProbCut), off the principal variation from a depth of five: a capture
+  whose exchange can bridge the gap, tried with the table's move first, that clears beta by a margin (less for an
+  improving side) in the quiescence search and then three plies shallower (five for an improving side) ends the node,
+  and the lower bound it found goes into the transposition table a ply deeper than it was searched
 - [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions) in fractions of a ply, adjusted by
   history, improving, node type, captures and killers, with a deeper re-search for a reduced move that beats alpha
   clearly
@@ -168,8 +171,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
   [Eigenmann Rapid Engine Test](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test) (the default), the
   [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
   `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
-  `nosee`, `nocorr`, `nosingular`, `nopruning`, ...) that gives back the search as it was before that technique, and
-  a few that turn optional ones on (`probcut`, `wide`, `nearbest`). Two change only how fast the network's sums are
+  `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
+  technique, and a few that turn optional ones on (`wide`, `nearbest`). Two change only how fast the network's sums are
   kept, never a node count: `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a
   node count but never one to a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every
   pass of the aspiration window to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's
@@ -247,7 +250,9 @@ Holt's GPL-3.0-or-later.
   pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, pruning in
   the pawn endings, the futility and SEE pruning of the quiet moves by the depth they are searched to once reduced,
   playing the best root move so far of an interrupted iteration, the re-search after a fail high of the aspiration
-  window a ply shallower for each in a row (its `failedHighCnt`), and one double extension per line follow Stockfish
+  window a ply shallower for each in a row (its `failedHighCnt`), one double extension per line, and ProbCut's shape
+  (its margin less for an improving side, the quiescence search before the reduced one, the table's move first, and
+  the lower bound it writes a ply deeper than its look with the evaluation beside it) follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`RootSearch.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/RootSearch.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
@@ -284,7 +289,8 @@ Holt's GPL-3.0-or-later.
   [`TablebaseFile.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/TablebaseFile.kt),
   [`Tablebases.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/Tablebases.kt) and
   [`SyzygyProbe.kt`](src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyProbe.kt).
-- **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — ProbCut, in the form modern engines use
+- **[Michael Buro](https://www.chessprogramming.org/ProbCut)** — ProbCut, in the form modern engines use, after his
+  ProbCut for Othello; Holt follows Stockfish's shape of it without its code, and its depths are Holt's own
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 - **Root move ordering** — taking the root moves after the best in the order of the nodes their searches took the
   iteration before is an old idea, as the Chess Programming Wiki's page on root move ordering describes; Holt orders by

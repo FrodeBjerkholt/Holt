@@ -119,7 +119,11 @@ object Tuning {
     // Internal iterative reductions and ProbCut. See Search.depthAfterIterativeReduction and
     // Search.probCut.
     val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(tunable("IterativeReductionMinDepth", 4, 2, 8))
-    val PROB_CUT_MARGIN = tunable("ProbCutMargin", 200, 80, 400)
+    val PROB_CUT_MARGIN = tunable("ProbCutMargin", 241, 80, 400)
+    val PROB_CUT_IMPROVING = tunable("ProbCutImproving", 64, 0, 150)
+    val PROB_CUT_MIN_DEPTH = Depth(tunable("ProbCutMinDepth", 5, 2, 8))
+    val PROB_CUT_REDUCTION = tunable("ProbCutReduction", 3, 2, 6)
+    val PROB_CUT_IMPROVING_REDUCTION = tunable("ProbCutImprovingReduction", 2, 0, 3)
 
     // The history tables. See HistoryHeuristic.bonusFor and MovePicker.
     val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 319, 100, 800)

@@ -84,8 +84,8 @@ private val SWITCHES =
         },
         SwitchWord("nosingular", "no asking whether a move stands alone") { it.copy(singular = false) },
         SwitchWord("nomulticut", "a node given up on only when a move stands alone") { it.copy(multiCut = false) },
-        SwitchWord("probcut", "a shallow look at the captures before the node is searched") {
-            it.copy(probCut = true)
+        SwitchWord("noprobcut", "no shallow look at the captures before the node is searched") {
+            it.copy(probCut = false)
         },
         SwitchWord("nopruning", "a plain alpha beta search, guessing at nothing") { it.copy(pruning = false) },
         SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },

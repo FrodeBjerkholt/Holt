@@ -385,6 +385,31 @@ internal class SearchTest :
             run(probCut = true).nodes shouldEqual run(probCut = false).nodes
         }
 
+        test("the shallow look at the captures is on unless turned off, and turning it off changes the search") {
+            fun run(probCut: Boolean): SearchResult {
+                val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+                return Search(chess, options = SearchOptions(probCut = probCut)).search(Depth(9))
+            }
+
+            SearchOptions().probCut shouldEqual true
+            run(probCut = true).nodes shouldNotEqual run(probCut = false).nodes
+        }
+
+        test("the shallow look aims a margin above beta, and a little less for a side that is improving") {
+            Search.probCutBeta(Score(10), improving = false) shouldEqual Score(10 + Search.PROB_CUT_MARGIN)
+            Search.probCutBeta(Score(10), improving = true) shouldEqual
+                Score(10 + Search.PROB_CUT_MARGIN - Search.PROB_CUT_IMPROVING)
+            Search.probCutBeta(Score(-50), improving = false, margin = 100) shouldEqual Score(50)
+        }
+
+        test("the shallow look searches a few plies shallower, and more for a side that is improving") {
+            Search.probCutDepth(Depth(10), improving = false) shouldEqual Depth(10 - Search.PROB_CUT_REDUCTION)
+            Search.probCutDepth(Depth(10), improving = true) shouldEqual
+                Depth(10 - Search.PROB_CUT_REDUCTION - Search.PROB_CUT_IMPROVING_REDUCTION)
+            Search.probCutDepth(Search.PROB_CUT_MIN_DEPTH, improving = true) shouldBeLessThan Search.PROB_CUT_MIN_DEPTH
+        }
+
         test("searching deeper returns a legal move and visits more nodes") {
             val fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
 
@@ -502,8 +527,10 @@ internal class SearchAspirationTest :
             // not reached the move. What a window must not do is return the edge of itself as
             // though it were a score, and a score this close to the full window's is the evidence
             // that it did not. Two hundred rather than the hundred that stood while the written
-            // evaluation judged
-            // this position: the network disagrees with it more, and the drift here went to 120.
+            // evaluation judged this position: the network disagrees with it more, and the drift
+            // here went to 120. In November 2026, with ProbCut on, the five windows drift 74, 74,
+            // 4, 124 and 0 from the full window's -282, exactly as they do with it off: at depth 7
+            // it saves nodes here and changes no score.
             abs(windowed.score - wide.score) shouldBeLessThan 200
         }
 

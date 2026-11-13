@@ -78,20 +78,20 @@ data class SearchOptions(
      */
     val negativeExtension: Boolean = true,
     /**
-     * Whether to take the shallow look at the captures described on [Search.probCut].
+     * Turning this off gives up the shallow look at the captures described on [Search.probCut].
      *
-     * Off, and not because it does not work but because it did not pay. Tried as a replacement for [multiCut] and
-     * measured the same way, over node budgets, it came to 367 of the 545 positions in the three suites where the
-     * shortcut it was to replace comes to 382 and neither of them comes to 380. Raising the margin only walks it back
-     * towards doing nothing: at 300 it reaches 372, and at 400 it stops firing.
-     *
-     * That was with the evaluation written by hand, built on piece squares with a little mobility, which the likeliest
-     * reason was taken to be: ProbCut rests on a shallow score predicting a deep one to within a margin. The engine
-     * judges by a network now. Beside multi-cut rather than in its place, on Win At Chess to depth 10 in October 2026,
-     * it took seven percent off the nodes and found six answers of three hundred fewer; it has not been played in
-     * games with the network.
+     * It was off until November 2026, and not because it did not work but because it did not pay. Tried as a
+     * replacement for [multiCut] with the evaluation written by hand, over node budgets, it came to 367 of the 545
+     * positions in the three suites where the shortcut it was to replace comes to 382; ProbCut rests on a shallow
+     * score predicting a deep one to within a margin, and an evaluation of piece squares and a little mobility
+     * predicts poorly. Beside multi-cut with the network it took seven percent off the nodes on Win At Chess to depth
+     * 10, but it still worked an evaluation out afresh rather than take the node's own and never wrote what it found
+     * into the table. Both were put right when it was turned on, in Stockfish's shape, at [Search.probCutBeta] and to
+     * [Search.probCutDepth], though from depth five rather than its three. Win At Chess still finds fewer answers with
+     * it, 266 of 300 at 100,000 nodes a position against 275 and 283 against 286 at 400,000; games are to say whether
+     * the nodes it saves elsewhere pay for that.
      */
-    val probCut: Boolean = false,
+    val probCut: Boolean = true,
     /** How far above beta that look has to land. See [Search.PROB_CUT_MARGIN]. */
     val probCutMargin: Int = Search.PROB_CUT_MARGIN,
     /** Turning this off gives every iteration the widest window there is. See [RootSearch.aspirate]. */

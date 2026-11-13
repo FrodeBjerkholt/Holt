@@ -555,7 +555,7 @@ class Search(
         // Before the move list is built, since it borrows the same picker to run through the
         // captures.
         if (!verifying) {
-            val cut = probCut(depth, ply, beta, kind, entry)
+            val cut = probCut(depth, ply, beta, kind, entry, eval, rawEval)
 
             if (cut != NO_CUT) return cut
         }
@@ -1141,24 +1141,43 @@ class Search(
      * and only a capture that clears the mark on those terms is worth a search. The result is a handful of moves
      * looked at instead of a subtree.
      *
-     * Answers [NO_CUT] where it has nothing to say, which is the usual case.
+     * The exchange is judged against the node's own evaluation, [eval], corrected and refined by the table as the
+     * other shortcuts judge by it; the look used to work one out afresh, which cost an evaluation and judged by the
+     * bare one. What it finds is written into the table as a lower bound, a ply deeper than the look was searched,
+     * with the capture as the table's move, as Stockfish writes it. A visit to the position with no more depth left
+     * than that takes the cutoff from the table; one with more, the next iteration's among them, still looks, but
+     * tries that capture first, and its subtree is in the table from the last time.
+     *
+     * A look the clock stopped answers [NO_CUT] and writes nothing, since the score it came back with is not one.
+     *
+     * Never on the principal variation, in check, while a move's uniqueness is being checked (the caller keeps it out
+     * of those), against a decisive beta, nor where an entry searched as deep as the look would be already says the
+     * position falls short of the mark. Answers [NO_CUT] where it has nothing to say, which is the usual case.
      */
-    private fun probCut(depth: Depth, ply: Ply, beta: Score, kind: NodeKind, entry: TranspositionEntry): Score {
+    private fun probCut(
+        depth: Depth,
+        ply: Ply,
+        beta: Score,
+        kind: NodeKind,
+        entry: TranspositionEntry,
+        eval: Score,
+        rawEval: Score,
+    ): Score {
         if (!pruning || !probCut || kind.principal || kind.inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
         // A margin added to a mate or tablebase score is not a number worth searching towards.
         if (beta.isDecisive) return NO_CUT
 
-        val target = beta + probCutMargin
+        val improving = trackImproving && kind.improving
+        val target = probCutBeta(beta, improving, probCutMargin)
+        val searchDepth = probCutDepth(depth, improving)
 
-        // An entry searched nearly this deep, saying the position falls short of the target, knows
-        // better than the shallow search about to be run.
-        if (entry.present && entry.depth >= depth - PROB_CUT_REDUCTION && entry.score.fromTable(ply) < target) {
-            return NO_CUT
-        }
+        // An entry searched as deep as the look would write itself, saying the position falls short
+        // of the target, knows better than the shallow search about to be run.
+        if (entry.present && entry.depth > searchDepth && entry.score.fromTable(ply) < target) return NO_CUT
 
         val picker = pickers[ply]
-        picker.resetTactical(target - evaluate())
+        picker.resetTactical(target - eval, entry.move)
 
         while (true) {
             val move = picker.next()
@@ -1169,22 +1188,27 @@ class Search(
 
             var score = -quiescence(ply + 1, -target, -target + 1)
 
-            if (score >= target) {
+            if (score >= target && searchDepth > Depth.ZERO) {
                 score =
-                    -alphaBeta(
-                        depth - PROB_CUT_REDUCTION,
-                        ply + 1,
-                        -target,
-                        -target + 1,
-                        allowNull = true,
-                        cutNode = !kind.cutNode,
-                    )
+                    -alphaBeta(searchDepth, ply + 1, -target, -target + 1, allowNull = true, cutNode = !kind.cutNode)
             }
 
             position.unmake()
 
             if (stopped) return NO_CUT
-            if (score >= target) return score
+
+            if (score >= target) {
+                table.store(
+                    position.zobristKey,
+                    move,
+                    score.toTable(ply),
+                    (searchDepth + 1).coerceAtLeast(Depth(1)),
+                    Bound.LOWER,
+                    staticEval = rawEval,
+                )
+
+                return score
+            }
         }
 
         return NO_CUT
@@ -1722,14 +1746,42 @@ class Search(
         /** How many moves on one line may be given the second ply. */
         const val DOUBLE_LIMIT = 1
 
-        /** Depth below which a shallow look at the captures is not shallow enough to be worth taking. */
-        val PROB_CUT_MIN_DEPTH = Depth(5)
+        /**
+         * Depth below which a shallow look at the captures is not shallow enough to be worth taking: five, as it was
+         * while ProbCut was off. Stockfish's three cost Win At Chess at 100,000 nodes a position 13 of the 266 answers
+         * five finds, and 7 of 283 at 400,000.
+         */
+        val PROB_CUT_MIN_DEPTH = Tuning.PROB_CUT_MIN_DEPTH
 
-        /** How far above beta the shallow look has to land before its word is taken for the whole node. */
+        /**
+         * How far above beta the shallow look has to land before its word is taken for the whole node, and how much
+         * less that is for a side that is improving. Stockfish's 241 and 64 to begin with. See [probCutBeta].
+         */
         val PROB_CUT_MARGIN = Tuning.PROB_CUT_MARGIN
+        val PROB_CUT_IMPROVING = Tuning.PROB_CUT_IMPROVING
 
-        /** How much shallower that look is. */
-        const val PROB_CUT_REDUCTION = 4
+        /**
+         * How much shallower that look is, and how much shallower again for a side that is improving. See
+         * [probCutDepth].
+         */
+        val PROB_CUT_REDUCTION = Tuning.PROB_CUT_REDUCTION
+        val PROB_CUT_IMPROVING_REDUCTION = Tuning.PROB_CUT_IMPROVING_REDUCTION
+
+        /**
+         * The score a capture has to reach for ProbCut to end a node asked to beat [beta]: a [margin] above it, less
+         * [PROB_CUT_IMPROVING] where the side to move is [improving], since a position getting better is the likelier
+         * to hold its lead the rest of the way down.
+         */
+        fun probCutBeta(beta: Score, improving: Boolean, margin: Int = PROB_CUT_MARGIN): Score =
+            beta + margin - (if (improving) PROB_CUT_IMPROVING else 0)
+
+        /**
+         * The depth ProbCut searches a capture to at a node with [depth] plies left: [PROB_CUT_REDUCTION] plies
+         * shallower, and [PROB_CUT_IMPROVING_REDUCTION] more where the side to move is [improving]. Nought or less
+         * means the quiescence search that comes first is all there is to it.
+         */
+        fun probCutDepth(depth: Depth, improving: Boolean): Depth =
+            depth - PROB_CUT_REDUCTION - (if (improving) PROB_CUT_IMPROVING_REDUCTION else 0)
 
         /**
          * No cutoff: what [probCut], [tableCutoff], [tablebaseCutoff] and [nullMoveCutoff] answer where they found
