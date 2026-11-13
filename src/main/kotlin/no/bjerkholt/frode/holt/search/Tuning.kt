@@ -136,6 +136,16 @@ object Tuning {
     val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
     val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)
 
+    // What each correction table is read at, out of CorrectionHistory.UNIT_WEIGHT. The tables the
+    // search had before November 2026 are read at the unit, which is what they were; the minor
+    // pieces' table and the one by the last two moves start where Stockfish's weights put them
+    // beside its pawn table: 9512 and 7885 against 13806.
+    val CORRECTION_PAWN_WEIGHT = tunable("CorrectionPawnWeight", 128, 0, 256)
+    val CORRECTION_MINOR_WEIGHT = tunable("CorrectionMinorWeight", 88, 0, 256)
+    val CORRECTION_NON_PAWN_WEIGHT = tunable("CorrectionNonPawnWeight", 128, 0, 256)
+    val CORRECTION_CONTINUATION_WEIGHT = tunable("CorrectionContinuationWeight", 128, 0, 256)
+    val CORRECTION_CONTINUATION_2_WEIGHT = tunable("CorrectionContinuation2Weight", 73, 0, 256)
+
     // The aspiration window. See RootSearch.aspirate.
     val ASPIRATION_DELTA = tunable("AspirationDelta", 22, 8, 60)
 

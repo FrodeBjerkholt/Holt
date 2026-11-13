@@ -61,3 +61,26 @@ value class NonPawnKey(val key: Long = 0L) {
         private val RANDOM = LongArray(768) { index -> if (index / 64 >= 2) Polyglot.RANDOM_PIECE[index] else 0L }
     }
 }
+
+/**
+ * A key for the knights, the bishops and the kings of both colours, kept the way [PawnKey] is and from the same random
+ * numbers, so that what the search learns about an evaluation can be filed under where the minor pieces stand and whom
+ * they stand around. The kings are in it as they are in Stockfish's minor-piece key: a knight on f5 is a different
+ * piece with the enemy king on g8 than with it on c8. See `CorrectionHistory`.
+ */
+@JvmInline
+value class MinorKey(val key: Long = 0L) {
+
+    /** This key with [piece] on [square] come or gone, which is the same thing to an exclusive or. */
+    fun toggle(piece: Piece, square: Square): MinorKey = MinorKey(key xor RANDOM[piece.index * 64 + square.index])
+
+    companion object {
+        private val RANDOM =
+            LongArray(768) { index ->
+                val type = PieceType[index / 128]
+                if (type == PieceType.KNIGHT || type == PieceType.BISHOP || type == PieceType.KING) {
+                    Polyglot.RANDOM_PIECE[index]
+                } else 0L
+            }
+    }
+}

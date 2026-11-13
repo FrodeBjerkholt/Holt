@@ -99,6 +99,9 @@ interface Board {
     /** A key for black's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
     val blackNonPawnKey: NonPawnKey
 
+    /** A key for the knights, bishops and kings of both colours, kept the same way. See [MinorKey]. */
+    val minorKey: MinorKey
+
     fun getPiece(square: Square): Piece
 
     fun placePiece(piece: Piece, square: Square)
@@ -181,6 +184,9 @@ open class DefaultBoard : Board {
         private set
 
     final override var blackNonPawnKey = NonPawnKey()
+        private set
+
+    final override var minorKey = MinorKey()
         private set
 
     final override val white: Bitboard
@@ -270,6 +276,7 @@ open class DefaultBoard : Board {
         pieces[square.index] = piece
         pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
+        minorKey = minorKey.toggle(piece, square)
         accumulator?.add(piece, square)
     }
 
@@ -282,6 +289,7 @@ open class DefaultBoard : Board {
         pieces[square.index] = Piece.NONE
         pawnKey = pawnKey.toggle(piece, square)
         toggleNonPawnKey(piece, square)
+        minorKey = minorKey.toggle(piece, square)
         accumulator?.remove(piece, square)
     }
 

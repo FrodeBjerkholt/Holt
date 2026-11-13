@@ -273,10 +273,20 @@ data class SearchOptions(
      */
     val continuationCorrection: Boolean = true,
     /**
-     * Turning this off leaves the moves the quiescence search plays out of what the correction by the move just played
-     * goes by, as they were until November 2026: a capture played there was never written down, so a position two or
-     * more captures into the quiescence search was corrected by whatever move some earlier node of the main search had
-     * last played at that ply, a move from another line altogether. See [Search.quiescence].
+     * Turning this off leaves out the table that files what the search learns about the evaluation under the knights,
+     * the bishops and the kings of both colours. See [CorrectionHistory] and [no.bjerkholt.frode.holt.core.MinorKey].
+     */
+    val minorCorrection: Boolean = true,
+    /**
+     * Turning this off leaves out the table that files what the search learns about the evaluation under the move just
+     * played together with the move before it, the side to move's own. See [CorrectionHistory].
+     */
+    val continuation2Correction: Boolean = true,
+    /**
+     * Turning this off leaves the moves the quiescence search plays out of what the corrections by the moves played go
+     * by, as they were until November 2026: a capture played there was never written down, so a position two or more
+     * captures into the quiescence search was corrected by whatever move some earlier node of the main search had last
+     * played at that ply, a move from another line altogether. See [Search.quiescence].
      */
     val quiescenceContext: Boolean = true,
     /**

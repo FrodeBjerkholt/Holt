@@ -61,7 +61,8 @@ below. Started without it, Holt says so and stops rather than failing later with
   no move
 - Singular extensions with double extensions, negative extensions and multi-cut
 - [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
-  each side's other pieces, and by the move just played
+  the minor pieces and kings, by each side's other pieces, by the move just played, and by that move together with
+  the one before it, each table read at a weight of its own
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
   twice
 - [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
@@ -117,8 +118,8 @@ below. Started without it, Holt says so and stops rather than failing later with
 - A fully legal move generator built from pin and check masks, with a generator of the captures and promotions alone
   for the quiescence search
 - Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the
-  [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns and each side's other pieces for the
-  correction history
+  [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns, for the minor pieces and kings, and
+  for each side's other pieces for the correction history
 - FEN, [EPD](https://www.chessprogramming.org/Extended_Position_Description) and SAN reading and writing; the move
   generator is checked by perft tests, in Chess960 too
 
@@ -172,7 +173,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
   [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
   `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
   `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
-  technique, and a few that turn optional ones on (`wide`, `nearbest`). Two change only how fast the network's sums are
+  technique, and a few that turn optional ones on (`wide`, `nearbest`). Each correction table but the pawns' has one:
+  `nominorcorr`, `nonpcorr`, `nocontcorr` and `nocont2corr`. Two change only how fast the network's sums are
   kept, never a node count: `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a
   node count but never one to a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every
   pass of the aspiration window to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's
@@ -250,9 +252,10 @@ Holt's GPL-3.0-or-later.
   pruning of the captures, the quiescence search's futility pruning and its standing on the table's score, pruning in
   the pawn endings, the futility and SEE pruning of the quiet moves by the depth they are searched to once reduced,
   playing the best root move so far of an interrupted iteration, the re-search after a fail high of the aspiration
-  window a ply shallower for each in a row (its `failedHighCnt`), one double extension per line, and ProbCut's shape
-  (its margin less for an improving side, the quiescence search before the reduced one, the table's move first, and
-  the lower bound it writes a ply deeper than its look with the evaluation beside it) follow Stockfish
+  window a ply shallower for each in a row (its `failedHighCnt`), one double extension per line, the correction tables
+  by the minor pieces and kings and by the last two moves together and the weights each table is read at, and
+  ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced one, the table's
+  move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it) follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`RootSearch.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/RootSearch.kt),
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the

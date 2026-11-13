@@ -30,34 +30,35 @@ internal class CorrectionHistoryTest :
     FunSpec({
         val pawns = 0x1234_5678_9ABC_DEF0L
         val others = 0x0FED_CBA9_8765_4321L
+        val full = CorrectionHistory.UNIT_WEIGHT
 
         test("pawns nothing is known about are not corrected") {
-            CorrectionHistory().correction(Color.WHITE, pawns) shouldEqual 0
+            CorrectionHistory().correction(Color.WHITE, pawns, full) shouldEqual 0
         }
 
         test("a search that finds more than the evaluation saw raises it, and one that finds less lowers it") {
             val corrections = CorrectionHistory()
 
             corrections.update(Color.WHITE, pawns, Depth(8), 40)
-            corrections.correction(Color.WHITE, pawns) shouldBeGreaterThan 0
+            corrections.correction(Color.WHITE, pawns, full) shouldBeGreaterThan 0
 
             corrections.update(Color.BLACK, others, Depth(8), -40)
-            corrections.correction(Color.BLACK, others) shouldBeLessThan 0
+            corrections.correction(Color.BLACK, others, full) shouldBeLessThan 0
         }
 
         test("a correction belongs to the pawns and the side to move it was learnt for") {
             val corrections = CorrectionHistory()
             corrections.update(Color.WHITE, pawns, Depth(8), 40)
 
-            corrections.correction(Color.BLACK, pawns) shouldEqual 0
-            corrections.correction(Color.WHITE, others) shouldEqual 0
+            corrections.correction(Color.BLACK, pawns, full) shouldEqual 0
+            corrections.correction(Color.WHITE, others, full) shouldEqual 0
         }
 
         test("a deeper search counts for more") {
             val shallow = CorrectionHistory().also { it.update(Color.WHITE, pawns, Depth(1), 40) }
             val deep = CorrectionHistory().also { it.update(Color.WHITE, pawns, Depth(8), 40) }
 
-            deep.correction(Color.WHITE, pawns) shouldBeGreaterThan shallow.correction(Color.WHITE, pawns)
+            deep.correction(Color.WHITE, pawns, full) shouldBeGreaterThan shallow.correction(Color.WHITE, pawns, full)
             CorrectionHistory.weightOf(Depth(30)) shouldEqual CorrectionHistory.weightOf(Depth(60))
         }
 
@@ -65,16 +66,16 @@ internal class CorrectionHistoryTest :
             val corrections = CorrectionHistory()
             repeat(50) { corrections.update(Color.WHITE, pawns, Depth(6), 30) }
 
-            corrections.correction(Color.WHITE, pawns) shouldBeInRange 28..30
+            corrections.correction(Color.WHITE, pawns, full) shouldBeInRange 28..30
         }
 
         test("no difference, however large or often, moves the evaluation past the limit") {
             val corrections = CorrectionHistory()
             repeat(50) { corrections.update(Color.WHITE, pawns, Depth(20), 30_000) }
-            corrections.correction(Color.WHITE, pawns) shouldEqual CorrectionHistory.LIMIT
+            corrections.correction(Color.WHITE, pawns, full) shouldEqual CorrectionHistory.LIMIT
 
             repeat(50) { corrections.update(Color.WHITE, pawns, Depth(20), -30_000) }
-            corrections.correction(Color.WHITE, pawns) shouldEqual -CorrectionHistory.LIMIT
+            corrections.correction(Color.WHITE, pawns, full) shouldEqual -CorrectionHistory.LIMIT
         }
 
         test("clearing forgets") {
@@ -82,6 +83,31 @@ internal class CorrectionHistoryTest :
             corrections.update(Color.WHITE, pawns, Depth(8), 40)
             corrections.clear()
 
-            corrections.correction(Color.WHITE, pawns) shouldEqual 0
+            corrections.correction(Color.WHITE, pawns, full) shouldEqual 0
+        }
+        test("read at the unit weight a table gives its average divided by the grain, rounded as it always was") {
+            // The tables the search had before they were weighed are read at the unit, and their
+            // search must stay what it was to the node, so the reading must round as the plain
+            // division by the grain did, towards nought on both sides.
+            for (difference in listOf(-517, -300, -41, -7, -1, 1, 7, 41, 300, 517)) {
+                val corrections = CorrectionHistory().also { it.update(Color.WHITE, pawns, Depth(5), difference) }
+                val weight = CorrectionHistory.weightOf(Depth(5))
+                val average =
+                    (difference * CorrectionHistory.GRAIN * weight / 256).coerceIn(
+                        -CorrectionHistory.LIMIT * CorrectionHistory.GRAIN,
+                        CorrectionHistory.LIMIT * CorrectionHistory.GRAIN,
+                    )
+
+                corrections.correction(Color.WHITE, pawns, full) shouldEqual average / CorrectionHistory.GRAIN
+            }
+        }
+
+        test("a table read at a lesser weight moves the evaluation the less, and at nought not at all") {
+            val corrections = CorrectionHistory()
+            repeat(50) { corrections.update(Color.WHITE, pawns, Depth(6), 40) }
+
+            corrections.correction(Color.WHITE, pawns, full / 2) shouldBeInRange 19..20
+            corrections.correction(Color.WHITE, pawns, 0) shouldEqual 0
+            corrections.correction(Color.WHITE, pawns, 2 * full) shouldBeInRange 78..80
         }
     })

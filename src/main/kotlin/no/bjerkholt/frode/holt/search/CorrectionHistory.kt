@@ -23,7 +23,8 @@ import no.bjerkholt.frode.holt.core.Depth
 
 /**
  * What the search has learnt about how far out the evaluation is, filed under a key the caller chooses: [Search] keeps
- * one of these by pawn structure, one by what each side has besides its pawns, and one by the move just played.
+ * one of these by pawn structure, one by the minor pieces and the kings, one by what each side has besides its pawns,
+ * one by the move just played, and one by that move together with the move before it.
  *
  * The evaluation judges a position without looking ahead, and the search then looks ahead and finds what it came to.
  * Where the two disagree the same way time after time in positions that share a key, that is something the evaluation
@@ -33,13 +34,24 @@ import no.bjerkholt.frode.holt.core.Depth
  * Kept for each side to move as a running average of the difference, in [GRAIN]ths of a centipawn, in which a deeper
  * search counts for more. Two keys may share a slot and nothing checks, since the worst a stranger's average does is
  * move an evaluation by [LIMIT] centipawns. Every search thread has a table of its own.
+ *
+ * Each table is read at a weight of its own, out of [UNIT_WEIGHT], since some keys say more about the evaluation than
+ * others; Stockfish weighs its tables so. Every table learns the whole difference, and the weight is applied as the
+ * average is read, so that a table read at the unit weight gives exactly what it gave before tables had weights.
  */
 class CorrectionHistory {
 
     private val entries = ShortArray(2 * SIZE)
 
-    /** What to add to the evaluation of a position filed under [key] with [color] to move, in centipawns. */
-    fun correction(color: Color, key: Long): Int = entries[indexOf(color, key)] / GRAIN
+    /**
+     * What to add to the evaluation of a position filed under [key] with [color] to move, in centipawns, with the
+     * average taken at [weight] out of [UNIT_WEIGHT].
+     *
+     * One division by the grain and the unit together, not two, so that at the unit weight this is the average divided
+     * by the grain and rounded the same way, to the bit.
+     */
+    fun correction(color: Color, key: Long, weight: Int): Int =
+        entries[indexOf(color, key)] * weight / (GRAIN * UNIT_WEIGHT)
 
     /**
      * Takes note that a search to [depth] found a position filed under [key] with [color] to move to be worth
@@ -64,6 +76,9 @@ class CorrectionHistory {
 
         /** Parts of a centipawn the average is kept in, so that small differences are not rounded away. */
         const val GRAIN = 256
+
+        /** The weight a table is read at to take its average as it stands. See [correction]. */
+        const val UNIT_WEIGHT = 128
 
         /** Keys told apart for each side to move, a power of two. */
         private const val SIZE = 1 shl 14

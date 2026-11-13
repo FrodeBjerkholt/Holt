@@ -262,7 +262,20 @@ internal class SearchTest :
         test("what the asking search found is not left behind as the answer") {
             // It is a different question about the same board: what is left once one move is taken
             // away. Stored as that board's score, the next search through would read it back and
-            // believe it.
+            // believe it, and play some other move than the one that stands alone.
+            //
+            // Only the move is asked after, not the score. A second search through a table the
+            // first has filled reads that table's deeper entries and comes to a score of its own,
+            // the asking search or not: here the first reads c3d5 at 287 and the second c3d5 at
+            // 314, and still 314 with every correction table and move history the first left
+            // emptied before it, so it is the table and not what was learnt; without the minor
+            // pieces' table the two read 252 and 252, without asking 249 and 249, both by chance.
+            // Over the first sixty Win At Chess positions and three of these to depths 7 to 10,
+            // 181 of 252 second searches came to another score. Letting the asking search store
+            // its answer changed none of them from same to different, nor this one: the node that
+            // asked writes its own entry over it before anything reads it back, unless a multi-cut
+            // returns first with a bound the stored one agrees with, so no search result here
+            // catches that fault, and this guards the move alone (November 2026).
             val chess = DefaultChess(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
 
             val search = Search(chess)
@@ -270,7 +283,6 @@ internal class SearchTest :
             val second = search.search(Depth(8))
 
             second.bestMove shouldEqual first.bestMove
-            second.score shouldEqual first.score
         }
 
         withTests(nameFn = { "a move is still found, and a legal one, at depth $it" }, listOf(6, 7, 8, 9)) { depth ->
@@ -1664,6 +1676,57 @@ internal class ContinuationCorrectionTest :
         }
     })
 
+internal class MinorCorrectionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, minorCorrection: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(minorCorrection = minorCorrection)).search(Depth(depth))
+        }
+
+        test("correcting the evaluation by the minor pieces and the kings changes the search") {
+            // Which way the nodes go on four positions says nothing of a table read at a weight
+            // below the others, so this asks only that it is a different search; with the word
+            // nominorcorr Win At Chess to depth 10 visits b911869's 4,561,780 nodes again
+            // together with nocont2corr. See [SHORTCUT_POSITIONS].
+            fun nodes(minorCorrection: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, minorCorrection) }
+
+            nodes(minorCorrection = true) shouldNotEqual nodes(minorCorrection = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, minorCorrection = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+internal class Continuation2CorrectionTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, continuation2Correction: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(continuation2Correction = continuation2Correction))
+                .search(Depth(depth))
+        }
+
+        test("correcting the evaluation by the last two moves together changes the search") {
+            fun nodes(continuation2Correction: Boolean) = shortcutNodes { fen, depth ->
+                search(fen, depth, continuation2Correction)
+            }
+
+            nodes(continuation2Correction = true) shouldNotEqual nodes(continuation2Correction = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, continuation2Correction = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
 internal class QuiescenceContextTest :
     FunSpec({
         fun search(
@@ -1678,6 +1741,7 @@ internal class QuiescenceContextTest :
                 SearchOptions(
                     quiescenceContext = quiescenceContext,
                     continuationCorrection = continuationCorrection,
+                    continuation2Correction = continuationCorrection,
                     quiescenceFutility = quiescenceFutility,
                 )
 
@@ -1696,9 +1760,10 @@ internal class QuiescenceContextTest :
             nodes(quiescenceContext = true) shouldNotEqual nodes(quiescenceContext = false)
         }
 
-        test("without the correction by the move just played and the futility it is the same search either way") {
-            // The readers of what the quiescence search writes down are that correction and the
-            // futility's recapture square: the main search writes its own move at a ply before
+        test("without the corrections by the moves played and the futility it is the same search either way") {
+            // The readers of what the quiescence search writes down are the two corrections by the
+            // moves above a node, the one by the move just played and the one by the last two, and
+            // the futility's recapture square: the main search writes its own move at a ply before
             // any node below it can read it. So with both off, writing or not writing is the same
             // search, node for node.
             fun nodes(quiescenceContext: Boolean) = shortcutNodes { fen, depth ->

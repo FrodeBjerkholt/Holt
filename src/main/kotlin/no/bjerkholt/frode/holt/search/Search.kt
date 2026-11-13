@@ -196,6 +196,8 @@ class Search(
     private val tableScoreEval = options.tableScoreEval
     private val nonPawnCorrection = options.nonPawnCorrection
     private val continuationCorrection = options.continuationCorrection
+    private val minorCorrection = options.minorCorrection
+    private val continuation2Correction = options.continuation2Correction
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
     private val twofoldDraws = options.twofoldDraws
@@ -215,6 +217,8 @@ class Search(
     private val whiteNonPawnCorrections = CorrectionHistory()
     private val blackNonPawnCorrections = CorrectionHistory()
     private val continuationCorrections = CorrectionHistory()
+    private val minorCorrections = CorrectionHistory()
+    private val continuation2Corrections = CorrectionHistory()
 
     /** The pickers order the captures by their history only where the search keeps one. */
     private val pickerCaptures = if (captureHistory) captures else null
@@ -378,23 +382,43 @@ class Search(
 
     /**
      * What the search has learnt the evaluation to be out by in positions like this one, added up over the tables it
-     * keeps: by the pawns, by what each side has besides its pawns, and by the move just played at [ply.index]. See
+     * keeps, each at its weight: by the pawns, by the minor pieces and the kings, by what each side has besides its
+     * pawns, by the move just played at [ply.index], and by that move together with the one before it. See
      * [CorrectionHistory].
+     *
+     * The quiescence search reads this too, so the moves above a node it reaches must be the moves of its own line,
+     * which is what [SearchOptions.quiescenceContext] sees to for both continuation tables.
      */
     private fun correctionAt(ply: Ply): Int {
         if (!correctionHistory) return 0
 
         val color = position.colorToMove
-        var total = corrections.correction(color, position.pawnKey.key)
+        var total = corrections.correction(color, position.pawnKey.key, CORRECTION_PAWN_WEIGHT)
+
+        if (minorCorrection) {
+            total += minorCorrections.correction(color, position.minorKey.key, CORRECTION_MINOR_WEIGHT)
+        }
 
         if (nonPawnCorrection) {
-            total += whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey.key)
-            total += blackNonPawnCorrections.correction(color, position.blackNonPawnKey.key)
+            total +=
+                whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
+            total +=
+                blackNonPawnCorrections.correction(color, position.blackNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
         }
 
         if (continuationCorrection) {
             val previous = earlier(ply, 1)
-            if (!previous.isNone) total += continuationCorrections.correction(color, previous.index.toLong())
+            if (!previous.isNone) {
+                total +=
+                    continuationCorrections.correction(color, previous.index.toLong(), CORRECTION_CONTINUATION_WEIGHT)
+            }
+        }
+
+        if (continuation2Correction) {
+            val pair = continuationPairAt(ply)
+            if (pair != NO_PAIR) {
+                total += continuation2Corrections.correction(color, pair, CORRECTION_CONTINUATION_2_WEIGHT)
+            }
         }
 
         return total
@@ -405,6 +429,8 @@ class Search(
         val color = position.colorToMove
         corrections.update(color, position.pawnKey.key, depth, difference)
 
+        if (minorCorrection) minorCorrections.update(color, position.minorKey.key, depth, difference)
+
         if (nonPawnCorrection) {
             whiteNonPawnCorrections.update(color, position.whiteNonPawnKey.key, depth, difference)
             blackNonPawnCorrections.update(color, position.blackNonPawnKey.key, depth, difference)
@@ -414,6 +440,27 @@ class Search(
             val previous = earlier(ply, 1)
             if (!previous.isNone) continuationCorrections.update(color, previous.index.toLong(), depth, difference)
         }
+
+        if (continuation2Correction) {
+            val pair = continuationPairAt(ply)
+            if (pair != NO_PAIR) continuation2Corrections.update(color, pair, depth, difference)
+        }
+    }
+
+    /**
+     * The key of the move just played above the node at [ply.index] together with the move before it, or [NO_PAIR]
+     * where either is missing: at the root and the ply below it, and below a null move.
+     *
+     * There are some six hundred thousand pairs and a table has sixteen thousand slots a side, so the pair is mixed by
+     * a multiplication and the high half kept, to spread the pairs a search meets over the slots rather than have the
+     * low bits of one move decide where they all go.
+     */
+    private fun continuationPairAt(ply: Ply): Long {
+        val latest = earlier(ply, 1)
+        val before = earlier(ply, 2)
+        if (latest.isNone || before.isNone) return NO_PAIR
+
+        return ((before.index * MoveContext.COUNT + latest.index).toLong() * PAIR_MIXER) ushr 32
     }
 
     /**
@@ -1613,6 +1660,19 @@ class Search(
         val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
         val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
+
+        /** What each correction table is read at, out of [CorrectionHistory.UNIT_WEIGHT]. See [correctionAt]. */
+        val CORRECTION_PAWN_WEIGHT = Tuning.CORRECTION_PAWN_WEIGHT
+        val CORRECTION_MINOR_WEIGHT = Tuning.CORRECTION_MINOR_WEIGHT
+        val CORRECTION_NON_PAWN_WEIGHT = Tuning.CORRECTION_NON_PAWN_WEIGHT
+        val CORRECTION_CONTINUATION_WEIGHT = Tuning.CORRECTION_CONTINUATION_WEIGHT
+        val CORRECTION_CONTINUATION_2_WEIGHT = Tuning.CORRECTION_CONTINUATION_2_WEIGHT
+
+        /** What [continuationPairAt] answers where there are not two moves above the node. */
+        private const val NO_PAIR = -1L
+
+        /** The golden ratio's 64-bit multiplier, which spreads a pair of moves over the bits. */
+        private const val PAIR_MIXER = -0x61c8864680b583ebL
 
         /**
          * Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. The
