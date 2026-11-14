@@ -180,6 +180,17 @@ data class SearchOptions(
      * quiet move did they are held against. See [Search.rewardCutoff].
      */
     val captureCutoffMalus: Boolean = true,
+    /**
+     * Turning this off teaches the quiet tables nothing where a node fails low, where otherwise the quiet move that
+     * led to it is credited for the side that played it. See [Search.rewardParentOfFailLow].
+     */
+    val failLowBonus: Boolean = true,
+    /**
+     * Turning this off teaches the quiet tables nothing where the transposition table cuts a node off, where otherwise
+     * a quiet table move is credited and the quiet move that led to the node, if it came early, held against. See
+     * [Search.learnFromTableCutoff].
+     */
+    val tableCutoffLearning: Boolean = true,
     /** Turning this off searches every move however much its exchange gives away. See [Search.givesTooMuchAway]. */
     val seePruning: Boolean = true,
     /**

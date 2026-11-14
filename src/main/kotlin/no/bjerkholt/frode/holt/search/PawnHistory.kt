@@ -66,6 +66,10 @@ class PawnHistory(private val linear: Boolean = true) {
     fun reward(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth) =
         update(indexOf(bucket, piece, move), bonusFor(depth, linear))
 
+    /** Records that [move] did well with the pawns as [bucket] has them on some lesser occasion, at [weight]. */
+    fun reward(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth, weight: HistoryWeight) =
+        update(indexOf(bucket, piece, move), weight.of(bonusFor(depth, linear)))
+
     /** Records that [move] was searched at [depth] with the pawns as [bucket] has them without causing a cutoff. */
     fun penalize(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth) =
         update(indexOf(bucket, piece, move), -bonusFor(depth, linear))

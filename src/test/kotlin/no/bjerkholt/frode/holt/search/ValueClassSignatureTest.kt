@@ -55,6 +55,8 @@ internal class ValueClassSignatureTest :
                 MoveContextArray::class.java,
                 MoveArray::class.java,
                 NodeKind::class.java,
+                HistoryWeight::class.java,
+                PawnBucket::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
@@ -74,6 +76,10 @@ internal class ValueClassSignatureTest :
                     "lateMoveLimit",
                     "seePruningAllowed",
                     "reductionFor",
+                    "rewardParentOfFailLow",
+                    "learnFromTableCutoff",
+                    "rewardQuietAt",
+                    "notePlayed",
                 )
                 .forEach { name ->
                     val methods = Search::class.java.declaredMethods.filter { it.name.startsWith(name) }
@@ -88,6 +94,7 @@ internal class ValueClassSignatureTest :
                     TranspositionTable::class.java,
                     HistoryHeuristic::class.java,
                     ContinuationHistory::class.java,
+                    PawnHistory::class.java,
                     CorrectionHistory::class.java,
                 )
                 .flatMap { it.declaredMethods.toList() }

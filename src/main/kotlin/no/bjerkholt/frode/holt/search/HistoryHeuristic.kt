@@ -24,6 +24,27 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
 
 /**
+ * How much an occasion that is not a cutoff teaches a history table, in percent of what a cutoff at the same depth
+ * teaches it.
+ *
+ * The search teaches its quiet tables at a cutoff, and on a few lesser occasions besides: a node that failed low says
+ * the move that led to it was a good one, and a cutoff taken from the transposition table says its move still is. Each
+ * of those counts at a weight of its own, which a tuning run may set. A type of its own rather than a number, so that
+ * a weight cannot be handed to a table where a depth or a bonus was meant.
+ */
+@JvmInline
+value class HistoryWeight(val percent: Int) {
+
+    /** [bonus] at this weight. */
+    fun of(bonus: Int): Int = bonus * percent / FULL_PERCENT
+
+    companion object {
+        /** What a weight is out of: at a hundred percent an occasion teaches what a cutoff does. */
+        const val FULL_PERCENT = 100
+    }
+}
+
+/**
  * Remembers which quiet moves have been working, so that a move that cut the search off elsewhere is tried early here
  * too. Unlike killers, which belong to one ply, this is worth sharing across the whole search.
  *
@@ -42,6 +63,10 @@ class HistoryHeuristic(private val linear: Boolean = true) {
 
     /** Records that [move] caused a cutoff at [depth]. Deeper cutoffs say more, so they count for more. */
     fun reward(color: Color, move: Move, depth: Depth) = update(color, move, bonusFor(depth, linear))
+
+    /** Records that [move] did well at [depth] on some lesser occasion than a cutoff, which counts at [weight]. */
+    fun reward(color: Color, move: Move, depth: Depth, weight: HistoryWeight) =
+        update(color, move, weight.of(bonusFor(depth, linear)))
 
     /**
      * Records that [move] was searched at [depth] without causing a cutoff.

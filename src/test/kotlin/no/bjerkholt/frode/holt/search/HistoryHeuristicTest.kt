@@ -26,6 +26,7 @@ import io.kotest.matchers.ints.shouldBeInRange
 import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Square
 
 internal class HistoryHeuristicTest :
@@ -45,6 +46,34 @@ internal class HistoryHeuristicTest :
 
             history.penalize(Color.WHITE, other, Depth(6))
             history.score(Color.WHITE, other) shouldBeLessThan 0
+        }
+
+        test("a lesser occasion at its full weight teaches what a cutoff does, and at half weight half as much") {
+            val cutoff = HistoryHeuristic()
+            val full = HistoryHeuristic()
+            val half = HistoryHeuristic()
+
+            cutoff.reward(Color.WHITE, move, Depth(6))
+            full.reward(Color.WHITE, move, Depth(6), HistoryWeight(HistoryWeight.FULL_PERCENT))
+            half.reward(Color.WHITE, move, Depth(6), HistoryWeight(50))
+
+            full.score(Color.WHITE, move) shouldEqual cutoff.score(Color.WHITE, move)
+            half.score(Color.WHITE, move) shouldEqual HistoryHeuristic.bonusFor(Depth(6)) / 2
+        }
+
+        test("the continuation table takes a weighted malus as far down as the bonus goes up") {
+            val table = ContinuationHistory()
+            val previous = MoveContext.of(Piece(0), Square.e4)
+            val piece = Piece(3)
+
+            table.penalize(previous, piece, move, Depth(5), HistoryWeight(HistoryWeight.FULL_PERCENT))
+
+            table.score(previous, piece, move) shouldEqual -HistoryHeuristic.bonusFor(Depth(5))
+        }
+
+        test("a move context knows the piece that made it") {
+            MoveContext.of(Piece(7), Square.f3).piece shouldEqual Piece(7)
+            MoveContext.NONE.piece shouldEqual Piece.NONE
         }
 
         test("a deeper cutoff counts for more than a shallow one") {

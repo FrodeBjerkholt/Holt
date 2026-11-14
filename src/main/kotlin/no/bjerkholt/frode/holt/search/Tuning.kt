@@ -130,6 +130,18 @@ object Tuning {
     val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2599, 800, 6000)
     val CAPTURE_HISTORY_DIVISOR = tunable("CaptureHistoryDivisor", 15, 5, 40)
 
+    // The lesser occasions the quiet tables are taught on, each in percent of what a cutoff at the
+    // same depth teaches: the move that led to a node that failed low, from the depth given, and
+    // the table's move where the table cuts a node off, with a malus to the move before it where
+    // that came among the first few its node searched. Each starts where a cutoff counts, until a
+    // tuning run says otherwise. See Search.rewardParentOfFailLow and
+    // Search.learnFromTableCutoff.
+    val FAIL_LOW_BONUS_PERCENT = tunable("FailLowBonusPercent", 100, 0, 300)
+    val FAIL_LOW_BONUS_MIN_DEPTH = Depth(tunable("FailLowBonusMinDepth", 1, 1, 8))
+    val TABLE_CUTOFF_BONUS_PERCENT = tunable("TableCutoffBonusPercent", 100, 0, 300)
+    val TABLE_CUTOFF_MALUS_PERCENT = tunable("TableCutoffMalusPercent", 100, 0, 300)
+    val TABLE_CUTOFF_MALUS_MOVES = tunable("TableCutoffMalusMoves", 5, 1, 20)
+
     // The pawn history: how far a cutoff moves it, and what it is read at where the move picker
     // orders the quiet moves and where the reductions ask about one, each out of
     // PawnHistory.UNIT_WEIGHT. It starts at the unit everywhere, counting as the history by from

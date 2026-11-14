@@ -79,6 +79,12 @@ private val SWITCHES =
         SwitchWord("nocutmalus", "quiet moves not held against after a capture cuts off") {
             it.copy(captureCutoffMalus = false)
         },
+        SwitchWord("nofaillowbonus", "the quiet move leading to a node that fails low not credited") {
+            it.copy(failLowBonus = false)
+        },
+        SwitchWord("nottcutlearn", "the history taught nothing where the table cuts a node off") {
+            it.copy(tableCutoffLearning = false)
+        },
         SwitchWord("nodoubleext", "a move standing alone extended one ply at most") {
             it.copy(doubleExtension = false)
         },

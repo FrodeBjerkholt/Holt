@@ -102,14 +102,11 @@ internal class RootSearch(
     private val multiPv by search::multiPv
     private val nearBest by search::nearBest
     private val pickers by search::pickers
-    private val played by search::played
     private val staticEvals by search::staticEvals
 
     private fun evaluate(): Score = search.evaluate()
 
     private fun terminalScore(state: GameState, ply: Ply): Score = search.terminalScore(state, ply)
-
-    private fun contextOf(move: Move): MoveContext = search.contextOf(move)
 
     private fun searchChild(
         depth: Depth,
@@ -482,7 +479,7 @@ internal class RootSearch(
             val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
             val before = nodes
 
-            played[Ply.ROOT] = contextOf(move)
+            search.notePlayed(Ply.ROOT, move, !position.isTactical(move), searched + 1)
             position.make(move)
             val score =
                 searchChild(searchedTo - 1, Ply(1), floor, beta, first = searched == 0, reduction = 0, cutNode = false)

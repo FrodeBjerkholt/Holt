@@ -51,6 +51,13 @@ value class MoveContext(val index: Int) {
     val to: Square
         get() = if (isNone) Square.NONE else Square(index and 63)
 
+    /**
+     * The piece that made the move, which is [Piece.NONE] where there is no move: what a later node needs to teach the
+     * tables about the move that led to it, after the piece has left its square.
+     */
+    val piece: Piece
+        get() = if (isNone) Piece.NONE else Piece(index shr 6)
+
     override fun toString(): String = if (isNone) "none" else "$index"
 
     companion object {
@@ -112,6 +119,14 @@ class ContinuationHistory(private val linear: Boolean = true) {
     /** Records that [move] was searched at [depth] after [previous] without causing a cutoff. */
     fun penalize(previous: MoveContext, piece: Piece, move: Move, depth: Depth) =
         update(previous, piece, move, -HistoryHeuristic.bonusFor(depth, linear))
+
+    /** Records that [move] did well after [previous] on some lesser occasion than a cutoff, at [weight]. */
+    fun reward(previous: MoveContext, piece: Piece, move: Move, depth: Depth, weight: HistoryWeight) =
+        update(previous, piece, move, weight.of(HistoryHeuristic.bonusFor(depth, linear)))
+
+    /** Records that [move] did poorly after [previous] on some lesser occasion than a failed search, at [weight]. */
+    fun penalize(previous: MoveContext, piece: Piece, move: Move, depth: Depth, weight: HistoryWeight) =
+        update(previous, piece, move, -weight.of(HistoryHeuristic.bonusFor(depth, linear)))
 
     fun clear() = entries.fill(0)
 

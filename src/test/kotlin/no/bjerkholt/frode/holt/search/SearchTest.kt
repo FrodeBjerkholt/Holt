@@ -26,6 +26,7 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import kotlin.math.abs
+import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
@@ -445,11 +446,13 @@ internal class SearchAspirationTest :
             depth: Int,
             aspiration: Boolean = true,
             delta: Int = RootSearch.ASPIRATION_DELTA,
+            failHighReduction: Boolean = true,
         ): SearchResult {
             val chess = DefaultChess(FEN(fen))
+            val options =
+                SearchOptions(aspiration = aspiration, aspirationDelta = delta, failHighReduction = failHighReduction)
 
-            return Search(chess, options = SearchOptions(aspiration = aspiration, aspirationDelta = delta))
-                .search(Depth(depth))
+            return Search(chess, options = options).search(Depth(depth))
         }
 
         // One quiet, one with a queen hanging and one where the score moves about as the search
@@ -462,7 +465,7 @@ internal class SearchAspirationTest :
             nameFn = { "a window round the last score arrives near where no window arrives, from $it" },
             listOf(quiet, freeQueen, tactical),
         ) { fen ->
-            val windowed = search(fen, 7)
+            val windowed = search(fen, 7, failHighReduction = false)
             val wide = search(fen, 7, aspiration = false)
 
             // Near, and no nearer than that. Nothing a search returns under a window is the same
@@ -488,17 +491,26 @@ internal class SearchAspirationTest :
             // the drift here went to 120, so the bound became two hundred.
             //
             // Two hundred is still right for a position that is in the balance, but not for one a
-            // queen up, where the drift grows with the score. Since the re-search after a fail high
-            // went a ply shallower, a windowed answer can be a ply shallower than its iteration,
-            // and a ply moves a won score a long way: with the pawn history the free queen reads
-            // 1151 windowed against 1359 wide at seven plies, the move the same, and 1327 when the
-            // re-search keeps its depth. Measured at six to nine plies with the table and without,
-            // the worst drift in the free queen was 208 of 1359, 191 of 1457 and 183 of 1574, never
-            // a sixth of the score; in the other two it was 184 (the quiet position without the
-            // table, 261 against 445) and 99. So the bound is two hundred or a fifth of the wide
-            // score, whichever is more. The fault still lands outside it here: from the six-ply
-            // score of 1035, a window returning its own edge at seven would answer 1013 or 1057,
-            // some three hundred under the wide search's 1359, and the bound there is 271.
+            // queen up, where the drift grows with the score, so the bound is two hundred or a
+            // fifth of the wide score, whichever is more.
+            //
+            // The windowed search here keeps the re-search after a fail high at its full depth, for
+            // the reason the test of the line's length in UciTest does. Since that re-search went a
+            // ply shallower for each fail high (see FailsHigh), the score an iteration reports
+            // under a window can come from a search a ply or more short of its number, and a ply
+            // moves a won score a long way. Set against a wide search to the full depth, that is a
+            // shallower search against a deeper one, and what it measures is the reduction, not the
+            // window: which iterations fail high turns on every change to the search. With the
+            // fail-low bonus and the learning from the table's cutoffs, the free queen read 1083
+            // windowed against 1385 wide at seven plies, a drift of 302 over a bound of 277, though
+            // 132 at eight and 35 at nine; without the reduction it reads 1329. The wide search
+            // never fails high and is the same either way. Like for like, measured in November 2026
+            // at seven plies, the drift is 54 in the quiet position, 56 in the free queen and 47 in
+            // the tactical one, against bounds of 200, 277 and 200; at six to nine plies it is
+            // never
+            // more than 64, 168 (1553 against 1385 at nine) and 71. The fault still lands outside
+            // the bound: from the six-ply score of 880, a window returning its own edge at seven
+            // would answer 858 or 902, some five hundred under the wide search's 1385.
             windowed.depth shouldEqual wide.depth
             abs(windowed.score - wide.score) shouldBeLessThan maxOf(200, abs(wide.score.cp) / 5)
         }
@@ -1997,3 +2009,142 @@ private const val SHORTCUT_FEN = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2
 
 /** The twelve pieces. */
 private val PIECES = (0 ..< 12).map { Piece(it) }
+
+internal class HistoryTeachingSearchTest :
+    FunSpec({
+        fun searchOf(fen: String, failLowBonus: Boolean = true, tableCutoffLearning: Boolean = true): Search =
+            Search(
+                DefaultChess(FEN(fen)),
+                options = SearchOptions(failLowBonus = failLowBonus, tableCutoffLearning = tableCutoffLearning),
+            )
+
+        /** Plays [moves] from [SHORTCUT_FEN] the way the search plays them, each quiet or not as said. */
+        fun playedTo(search: Search, chess: DefaultChess, vararg moves: Pair<String, Boolean>) {
+            moves.forEachIndexed { ply, (text, quiet) ->
+                val move = Move.parse(text)
+
+                search.notePlayed(Ply(ply), move, quiet, number = 1)
+                chess.make(move)
+            }
+        }
+
+        fun position(): Pair<DefaultChess, Search> {
+            val chess = DefaultChess(FEN(SHORTCUT_FEN))
+
+            return chess to Search(chess)
+        }
+
+        test("crediting the move that led to a node that failed low changes the search") {
+            // Recorded for the record: see the commit that brought it in for Win At Chess to depth
+            // 10 with it and without. Which way four positions go says little.
+            fun nodes(failLowBonus: Boolean) = shortcutNodes { fen, depth ->
+                searchOf(fen, failLowBonus = failLowBonus).search(Depth(depth))
+            }
+
+            nodes(failLowBonus = true) shouldNotEqual nodes(failLowBonus = false)
+        }
+
+        test("learning where the table cuts a node off changes the search") {
+            fun nodes(tableCutoffLearning: Boolean) = shortcutNodes { fen, depth ->
+                searchOf(fen, tableCutoffLearning = tableCutoffLearning).search(Depth(depth))
+            }
+
+            nodes(tableCutoffLearning = true) shouldNotEqual nodes(tableCutoffLearning = false)
+        }
+
+        test("a node that failed low credits the quiet move that led to it for the side that played it") {
+            val (chess, search) = position()
+            val rook = chess.getPiece(Square["f1"])
+            playedTo(search, chess, "a1b1" to true, "a8b8" to true, "f1e1" to true)
+
+            search.rewardParentOfFailLow(Ply(3), Depth(6))
+
+            val move = Move.parse("f1e1")
+            val bonus = HistoryHeuristic.bonusFor(Depth(6))
+            search.history.score(Color.WHITE, move) shouldEqual bonus
+            search.history.score(Color.BLACK, move) shouldEqual 0
+            // By the two moves before it, as the node it was played from would have taught it.
+            search.continuation.score(search.played[Ply(1)], rook, move) shouldEqual bonus
+            search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
+            // A rook move leaves the pawns as they stood where it was played.
+            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                PawnHistory.bonusFor(Depth(6))
+        }
+
+        test("a pawn's move is credited everywhere but under the pawns it has changed") {
+            val (chess, search) = position()
+            playedTo(search, chess, "a1b1" to true, "a8b8" to true, "h2h3" to true)
+
+            search.rewardParentOfFailLow(Ply(3), Depth(6))
+
+            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual HistoryHeuristic.bonusFor(Depth(6))
+            search.pawnHistoryTable.isEmpty() shouldEqual true
+        }
+
+        test("a capture or a null move before a node that failed low is credited with nothing") {
+            val (chess, search) = position()
+            playedTo(search, chess, "a1b1" to true, "a8b8" to true, "c4f7" to false)
+
+            search.rewardParentOfFailLow(Ply(3), Depth(6))
+
+            search.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            search.pawnHistoryTable.isEmpty() shouldEqual true
+        }
+
+        test("a cutoff by the table credits its quiet move as a cutoff would") {
+            val (chess, search) = position()
+            playedTo(search, chess, "a1b1" to true, "a8b8" to true)
+            val move = Move.parse("f1e1")
+            val rook = chess.getPiece(move.from)
+
+            search.learnFromTableCutoff(move, Ply(2), Depth(5))
+
+            val bonus = HistoryHeuristic.bonusFor(Depth(5))
+            search.history.score(Color.WHITE, move) shouldEqual bonus
+            search.continuation.score(search.played[Ply(1)], rook, move) shouldEqual bonus
+            search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
+            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                PawnHistory.bonusFor(Depth(5))
+        }
+
+        test("a cutoff by the table credits neither a capture nor a move of the other side's") {
+            val (chess, search) = position()
+            playedTo(search, chess, "a1b1" to true, "a8b8" to true)
+
+            search.learnFromTableCutoff(Move.parse("c4f7"), Ply(2), Depth(5))
+            search.learnFromTableCutoff(Move.parse("f8e8"), Ply(2), Depth(5))
+
+            search.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            search.history.score(Color.WHITE, Move.parse("f8e8")) shouldEqual 0
+            search.history.score(Color.BLACK, Move.parse("f8e8")) shouldEqual 0
+            search.pawnHistoryTable.isEmpty() shouldEqual true
+        }
+
+        test("a cutoff by the table holds an early quiet move before it against, and a late one not") {
+            fun malusAfter(number: Int): Int {
+                val (chess, search) = position()
+                val first = Move.parse("a1b1")
+                search.notePlayed(Ply(0), first, quiet = true, number = 1)
+                chess.make(first)
+                val previous = Move.parse("a8b8")
+                val rook = chess.getPiece(previous.from)
+                search.notePlayed(Ply(1), previous, quiet = true, number = number)
+                chess.make(previous)
+
+                search.learnFromTableCutoff(Move.NONE, Ply(2), Depth(5))
+
+                return search.continuation.score(search.played[Ply(0)], rook, previous)
+            }
+
+            malusAfter(2) shouldEqual -HistoryHeuristic.bonusFor(Depth(5))
+            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES - 1) shouldEqual -HistoryHeuristic.bonusFor(Depth(5))
+            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES) shouldEqual 0
+        }
+
+        test("a mate is still found through both") {
+            val result = searchOf("6k1/5ppp/8/8/8/8/8/R6K w - -").search(Depth(6))
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
