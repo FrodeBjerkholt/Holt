@@ -130,6 +130,24 @@ class Calculated {
     val tacticalMoves: MoveList = MoveList()
 
     /**
+     * The squares a pawn, a knight, a bishop and a rook of the side to move would give check from, the enemy king's
+     * lines as the board stands, and the pieces of the side to move that stand alone between that king and a slider of
+     * theirs, which uncover a check by moving off the line. Worked out on the first [DefaultPosition.givesCheck] asked
+     * of the position, once for all its moves, rather than once for every move. See [checksKnown].
+     */
+    var pawnChecks: Bitboard = Bitboard()
+    var knightChecks: Bitboard = Bitboard()
+    var bishopChecks: Bitboard = Bitboard()
+    var rookChecks: Bitboard = Bitboard()
+    var discoverers: Bitboard = Bitboard()
+
+    /**
+     * Whether the squares to check from and the [discoverers] have been worked out for this position yet. A node cut
+     * off before its first move, by the table, by reverse futility, by a null move or by standing pat, never asks.
+     */
+    var checksKnown: Boolean = false
+
+    /**
      * Whether [legalMoves] has been filled in for this position yet.
      *
      * The moves are worked out when somebody asks for them rather than when the position arrives. Two thirds of the
@@ -150,7 +168,8 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
      * Works out what is true of the position without working out the moves.
      *
      * Checkers and pins are wanted by nearly everything and cost little. The move list is wanted by rather less than
-     * half of the positions a search makes, and costs a great deal, so it waits until [generate] is asked for.
+     * half of the positions a search makes, and costs a great deal, so it waits until [generate] is asked for, and the
+     * squares its moves give check from wait for [findChecks].
      */
     fun calculate(calculated: Calculated) {
         calculated.checkers = calculateCheckers()
@@ -161,6 +180,38 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         calculated.diagonalPinsInv = calculated.diagonalPins.inv()
         calculated.generated = false
         calculated.tacticalGenerated = false
+        calculated.checksKnown = false
+    }
+
+    /**
+     * Works out where each kind of piece of the side to move would give check from, and which of its pieces would
+     * uncover one by moving, for [DefaultPosition.givesCheck] to read for every move rather than look along the enemy
+     * king's lines for each. The squares are the enemy king's own attacks as the board stands, before any move: a
+     * piece arriving on one of them gives check whatever it left behind, since the square it left can lie between it
+     * and the king only where it stood on the same line as the king with nothing between, which would have been a
+     * check already, on the side that has the move.
+     */
+    fun findChecks(calculated: Calculated) {
+        val king = enemySide.kingSquare
+        val occupied = position.occupied
+
+        calculated.pawnChecks = enemySide.pawnAttacks(king)
+        calculated.knightChecks = king.knightMoves()
+        calculated.bishopChecks = king.bishopAttacks(occupied)
+        calculated.rookChecks = king.rookAttacks(occupied)
+
+        val snipers =
+            (king.bishopMoves() and ownSide.bishopsAndQueens) or (king.rookMoves() and ownSide.rooksAndQueens)
+
+        calculated.discoverers =
+            if (snipers.isEmpty()) Bitboard()
+            else
+                snipers.merge { sniper ->
+                    val between = (king.pinBetween(sniper) and occupied) xor sniper
+                    if (!between.isMultipleOneBits()) between and ownSide.pieces else Bitboard()
+                }
+
+        calculated.checksKnown = true
     }
 
     /** Fills in the move list, which [calculate] deliberately left alone. */
@@ -323,6 +374,14 @@ open class DefaultPosition(
     final override inline val diagonalPinsInv: Bitboard
         inline get() = calculated.diagonalPinsInv
 
+    /** What has been worked out of the position, the squares its moves give check from among it. */
+    private inline fun checks(): Calculated {
+        val calculated = calculated
+        if (!calculated.checksKnown) calculator().findChecks(calculated)
+
+        return calculated
+    }
+
     /**
      * The legal moves, worked out on the first ask rather than when the position arrived.
      *
@@ -460,11 +519,39 @@ open class DefaultPosition(
     /**
      * Whether [move] leaves the enemy king attacked, without playing it.
      *
-     * Asked of every move the search plays, so it looks only where a check can come from: the square the piece arrives
-     * on, and the lines through the king that the square it left was on, for a check it uncovers. En passant and
-     * castling move a second piece, and are rare enough to be worked out in full; see [givesCheckInFull].
+     * Asked of every move the search plays, so an ordinary move is answered from what the position has worked out once
+     * for all its moves: the squares each kind of piece gives check from and the pieces that uncover one, see
+     * [Calculator.findChecks]. A piece that uncovers a check unless it stays on the line, and the moves that put a
+     * piece on the board or move two, are rare, and are worked out from the move itself; see [givesCheckFromScratch].
      */
     override fun givesCheck(move: Move): Boolean {
+        if (move.type != MoveType.NORMAL) return givesCheckFromScratch(move)
+
+        val checks = checks()
+        val from = move.from
+        val to = move.to
+
+        val direct =
+            when (getPiece(from).type) {
+                PieceType.PAWN -> checks.pawnChecks contains to
+                PieceType.KNIGHT -> checks.knightChecks contains to
+                PieceType.BISHOP -> checks.bishopChecks contains to
+                PieceType.ROOK -> checks.rookChecks contains to
+                PieceType.QUEEN -> (checks.bishopChecks or checks.rookChecks) contains to
+                else -> false
+            }
+
+        return direct || (checks.discoverers contains from && givesCheckFromScratch(move))
+    }
+
+    /**
+     * [givesCheck] worked out from the move alone, without what the position worked out for all its moves.
+     *
+     * It looks only where a check can come from: the square the piece arrives on, and the lines through the king that
+     * the square it left was on, for a check it uncovers. En passant and castling move a second piece, and are worked
+     * out in full; see [givesCheckInFull].
+     */
+    internal fun givesCheckFromScratch(move: Move): Boolean {
         val moveType = move.type
 
         // En passant and castling move a second piece, and are rare enough to be worked out in

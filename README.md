@@ -120,7 +120,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 - [Bitboards](https://www.chessprogramming.org/Bitboards) with
   [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces, the magics found at startup
 - A fully legal move generator built from pin and check masks, with a generator of the captures and promotions alone
-  for the quiescence search
+  for the quiescence search, and a test of whether a move gives check read from squares worked out once a position
 - Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the
   [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns, for the minor pieces and kings, and
   for each side's other pieces for the correction history
@@ -270,7 +270,10 @@ Holt's GPL-3.0-or-later.
   [`TranspositionTable.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/TranspositionTable.kt)), as does the
   "Finny table" accumulator refresh and the accumulators kept by ply and brought up to date only when evaluated, as
   the [nnue-pytorch documentation](https://official-stockfish.github.io/docs/nnue-pytorch-wiki/docs/nnue.html)
-  describes them ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
+  describes them ([`Accumulator.kt`](src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)), and the test of
+  whether a move gives check by the squares each kind of piece checks from and the pieces that uncover a check, worked
+  out once a position for all its moves (its `checkSquares` and `blockersForKing`;
+  [`Position.kt`](src/main/kotlin/no/bjerkholt/frode/holt/core/Position.kt)).
   The SPSA tuning follows [fishtest](https://github.com/official-stockfish/fishtest)'s schedule; the driver,
   [`tools/spsa`](tools/spsa), is Holt's own and no code was taken.
 - **[Dan Kelsey](https://github.com/kelseyde/calvin-chess-engine)** (MIT) — from Calvin: linear history bonuses with a

@@ -569,7 +569,7 @@ class Search(
             Ending.DRAWN -> return DRAW
         }
 
-        if (wanted <= Depth.ZERO) return quiescence(ply, originalAlpha, beta)
+        if (wanted <= Depth.ZERO) return quiescenceOngoing(ply, originalAlpha, beta)
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
@@ -1098,6 +1098,15 @@ class Search(
             Ending.DRAWN -> return DRAW
         }
 
+        return quiescenceOngoing(ply, originalAlpha, beta)
+    }
+
+    /**
+     * [quiescence] at a node already known to be still in play, which is where [alphaBeta] hands over at the horizon:
+     * it has asked [Chess.ending] of the same position at the same ply a moment before, and the answer cannot have
+     * changed, nor the clock, since no node has been counted in between.
+     */
+    private fun quiescenceOngoing(ply: Ply, originalAlpha: Score, beta: Score): Score {
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
