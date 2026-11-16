@@ -22,11 +22,13 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
+import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.DefaultPosition
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.PawnKey
 import no.bjerkholt.frode.holt.core.Piece
@@ -550,5 +552,50 @@ internal class MovePickerTacticalTest :
             picker.isKiller(first) shouldEqual false
             picker.isKiller(second) shouldEqual true
             picker.isKiller(third) shouldEqual true
+        }
+
+        test("the scan for the highest score hands the moves out as comparing the scores one by one handed them out") {
+            // The selection the picker made before the scores and places were packed into longs:
+            // the first place of the highest score, swapped to the front of what is left.
+            fun firstHighestByComparing(scores: IntArray, from: Int, until: Int): Int {
+                var best = from
+                for (i in from + 1 ..< until) if (scores[i] > scores[best]) best = i
+                return best
+            }
+
+            // The places picked, in turn, and where every move stands at the end.
+            fun handedOut(scores: IntArray, pick: (IntArray, Int, Int) -> Int): List<Int> {
+                val left = scores.copyOf()
+                val places = IntArray(left.size) { it }
+                val order = mutableListOf<Int>()
+
+                for (index in left.indices) {
+                    val best = pick(left, index, left.size)
+                    order.add(best)
+                    left[index] = left[best].also { left[best] = left[index] }
+                    places[index] = places[best].also { places[best] = places[index] }
+                }
+
+                return order + places.toList()
+            }
+
+            val random = Random(29)
+            val extremes = intArrayOf(Int.MIN_VALUE, Int.MAX_VALUE, -(1 shl 20), 1 shl 24, -1, 0, 1)
+
+            repeat(5000) {
+                val size = 1 + random.nextInt(MoveList.MAX_MOVES)
+                // Few distinct values, so that most scores share theirs with others.
+                val spread = 1 + random.nextInt(8)
+                val scores =
+                    IntArray(size) {
+                        if (random.nextInt(10) == 0) extremes[random.nextInt(extremes.size)]
+                        else random.nextInt(spread) - spread / 2
+                    }
+
+                withClue(scores.toList()) {
+                    handedOut(scores) { s, from, until -> s.firstHighest(from, until) } shouldEqual
+                        handedOut(scores, ::firstHighestByComparing)
+                }
+            }
         }
     })
