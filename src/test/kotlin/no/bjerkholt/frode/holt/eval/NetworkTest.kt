@@ -65,7 +65,9 @@ internal class NetworkTest :
             // formula with nothing vectorised in it. 512 wide is the case that was added up one
             // number at a time because its whole could overflow thirty two bits, which its lanes
             // cannot; the extremes, every sum at the top and every weight as large as the trainers
-            // let it be, are where a lane would overflow first.
+            // let it be, are where a lane would overflow first. 52 and 100 leave half a vector of
+            // eight shorts over, or a quarter of sixteen, which the loop reads half a vector at a
+            // time and must leave to the plain loop below it.
             fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int {
                 val hidden = network.shape.hidden
                 val offset = bucket * 2 * hidden
@@ -99,7 +101,7 @@ internal class NetworkTest :
 
             val random = Random(11)
 
-            for (hidden in listOf(48, 128, 256, 400, 512, 1024)) {
+            for (hidden in listOf(48, 52, 100, 128, 256, 400, 512, 1024)) {
                 val mixed = network(hidden) { it.nextInt(-127, 128) }
                 val largest = network(hidden) { 127 }
                 val smallest = network(hidden) { -127 }

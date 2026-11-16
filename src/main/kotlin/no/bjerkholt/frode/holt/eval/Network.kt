@@ -16,6 +16,8 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
+@file:Suppress("NOTHING_TO_INLINE")
+
 package no.bjerkholt.frode.holt.eval
 
 import java.io.DataOutputStream
@@ -27,6 +29,7 @@ import java.nio.ByteOrder
 import jdk.incubator.vector.IntVector
 import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorOperators
+import jdk.incubator.vector.VectorShape
 import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Board
@@ -138,8 +141,8 @@ class Network(
             (outputWeights.maxOfOrNull { abs(it.toInt()) } ?: 0) <= Int.MAX_VALUE
 
     /**
-     * Both sides' squashed sums, weighed and added up, a vector at a time: a vector of sums is clamped as shorts, then
-     * widened to two vectors of ints, since a clamped sum squared does not fit a short, and squared and weighed there
+     * Both sides' squashed sums, weighed and added up, a vector at a time: a vector of sums is clamped as shorts,
+     * widened to a vector of ints, since a clamped sum squared does not fit a short, and squared and weighed there
      * into running totals a lane each, which are added together at the end, in sixty four bits. A width that is not a
      * whole number of vectors leaves a few for the loop below. It is all whole numbers, so the order they are added in
      * does not matter, and this answers exactly what the plain loop answered: the search it feeds does not change.
@@ -156,39 +159,27 @@ class Network(
      */
     private fun narrowSum(own: ShortArray, other: ShortArray, offset: Int): Long {
         val bound = LANES.loopBound(hidden)
+        val half = HALF_LANES.length()
         val weights = outputWeights
+        val otherOffset = offset + hidden
 
         // Four running totals rather than one, so that the four products of a step do not queue
         // up behind each other: each add waits only for the one before it in its own total, and
         // the processor keeps the four going at once. Each is read out on its own at the end,
-        // since the four together might not fit thirty two bits where each of them does.
+        // since the four together might not fit thirty two bits where each of them does. A
+        // step takes a whole vector of each side's sums, as wide as the processor's, in two
+        // halves, so a lane of a total takes as many terms as [narrow] counted.
         var ownLowTotals = IntVector.zero(INT_LANES)
         var ownHighTotals = IntVector.zero(INT_LANES)
         var otherLowTotals = IntVector.zero(INT_LANES)
         var otherHighTotals = IntVector.zero(INT_LANES)
         var i = 0
 
-        // Written out in full, the two sides and the two halves of each vector, since the part has
-        // to be a constant for the widening to become an instruction.
         while (i < bound) {
-            val ownClamped = ShortVector.fromArray(LANES, own, i).max(FLOOR).min(CEILING)
-            val ownWeights = ShortVector.fromArray(LANES, weights, offset + i)
-            val ownLow = ownClamped.convertShape(VectorOperators.S2I, INT_LANES, 0).reinterpretAsInts()
-            val ownHigh = ownClamped.convertShape(VectorOperators.S2I, INT_LANES, 1).reinterpretAsInts()
-            val ownLowWeights = ownWeights.convertShape(VectorOperators.S2I, INT_LANES, 0).reinterpretAsInts()
-            val ownHighWeights = ownWeights.convertShape(VectorOperators.S2I, INT_LANES, 1).reinterpretAsInts()
-
-            val otherClamped = ShortVector.fromArray(LANES, other, i).max(FLOOR).min(CEILING)
-            val otherWeights = ShortVector.fromArray(LANES, weights, offset + hidden + i)
-            val otherLow = otherClamped.convertShape(VectorOperators.S2I, INT_LANES, 0).reinterpretAsInts()
-            val otherHigh = otherClamped.convertShape(VectorOperators.S2I, INT_LANES, 1).reinterpretAsInts()
-            val otherLowWeights = otherWeights.convertShape(VectorOperators.S2I, INT_LANES, 0).reinterpretAsInts()
-            val otherHighWeights = otherWeights.convertShape(VectorOperators.S2I, INT_LANES, 1).reinterpretAsInts()
-
-            ownLowTotals = ownLowTotals.add(ownLow.mul(ownLow).mul(ownLowWeights))
-            ownHighTotals = ownHighTotals.add(ownHigh.mul(ownHigh).mul(ownHighWeights))
-            otherLowTotals = otherLowTotals.add(otherLow.mul(otherLow).mul(otherLowWeights))
-            otherHighTotals = otherHighTotals.add(otherHigh.mul(otherHigh).mul(otherHighWeights))
+            ownLowTotals = ownLowTotals.add(squaredAndWeighed(own, i, weights, offset + i))
+            ownHighTotals = ownHighTotals.add(squaredAndWeighed(own, i + half, weights, offset + i + half))
+            otherLowTotals = otherLowTotals.add(squaredAndWeighed(other, i, weights, otherOffset + i))
+            otherHighTotals = otherHighTotals.add(squaredAndWeighed(other, i + half, weights, otherOffset + i + half))
             i += LANES.length()
         }
 
@@ -213,6 +204,37 @@ class Network(
 
         return total
     }
+
+    /**
+     * The sums of [sums] from [index], as many as a vector of ints has lanes, clamped, squared and multiplied by the
+     * weights of [weights] from [weightIndex].
+     *
+     * The shorts are read as half a vector and widened whole. They were read as a whole vector and widened in two
+     * halves, the upper by asking [ShortVector.convertShape] for its part 1, which the virtual machine did not make
+     * one instruction of on the processor of November 2026, whose vectors are 128 bits wide: the profile put the
+     * network's last step at a third of the search, and an evaluation took 415 nanoseconds where it takes 219 this
+     * way, for the same reads and products.
+     *
+     * Inline, and with no type written for what it hands back, for the reason [narrowSum] gives for not casting: a
+     * type written out puts a null check on the vector, the vector is made an object, and an evaluation took 955
+     * nanoseconds.
+     */
+    private inline fun squaredAndWeighed(sums: ShortArray, index: Int, weights: ShortArray, weightIndex: Int) =
+        clampedAndWidened(sums, index).let { it.mul(it) }.mul(widened(weights, weightIndex))
+
+    /** Half a vector of [sums] from [index], clamped and widened to ints. See [squaredAndWeighed]. */
+    private inline fun clampedAndWidened(sums: ShortArray, index: Int) =
+        ShortVector.fromArray(HALF_LANES, sums, index)
+            .max(FLOOR)
+            .min(CEILING)
+            .convertShape(VectorOperators.S2I, INT_LANES, 0)
+            .reinterpretAsInts()
+
+    /** Half a vector of [shorts] from [index], widened to ints. See [squaredAndWeighed]. */
+    private inline fun widened(shorts: ShortArray, index: Int) =
+        ShortVector.fromArray(HALF_LANES, shorts, index)
+            .convertShape(VectorOperators.S2I, INT_LANES, 0)
+            .reinterpretAsInts()
 
     /**
      * The lanes of [totals] added together as longs, each asked for by a number written out. Asked for by a counter in
@@ -349,13 +371,16 @@ class Network(
          */
         private val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
 
-        /** The same width in ints, which is half as many lanes, so a vector of shorts widens into two of them. */
+        /** The same width in ints, which is half as many lanes. */
         private val INT_LANES: VectorSpecies<Int> = IntVector.SPECIES_PREFERRED
 
-        /** The clamp's bounds as vectors, made once. */
-        private val FLOOR: ShortVector = ShortVector.zero(LANES)
+        /** Half the width in shorts, as many as [INT_LANES] has lanes, so that it widens into one vector of ints. */
+        private val HALF_LANES: VectorSpecies<Short> =
+            VectorSpecies.of(Short::class.javaPrimitiveType, VectorShape.forBitSize(LANES.vectorBitSize() / 2))
 
-        private val CEILING: ShortVector = ShortVector.broadcast(LANES, FEATURE_SCALE.toShort())
+        /** The clamp's bounds as vectors, made once. */
+        private val FLOOR: ShortVector = ShortVector.zero(HALF_LANES)
+        private val CEILING: ShortVector = ShortVector.broadcast(HALF_LANES, FEATURE_SCALE.toShort())
 
         /**
          * Reads a network as the bullet trainer writes a `(768 -> hidden)x2 -> 1` one: sixteen bit numbers, low byte
