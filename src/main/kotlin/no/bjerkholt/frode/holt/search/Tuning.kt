@@ -142,6 +142,25 @@ object Tuning {
     val TABLE_CUTOFF_MALUS_PERCENT = tunable("TableCutoffMalusPercent", 100, 0, 300)
     val TABLE_CUTOFF_MALUS_MOVES = tunable("TableCutoffMalusMoves", 5, 1, 20)
 
+    // What the quiet move that led to a node is taught by how the evaluation moved across it, for
+    // the side that played it: the fall in its evaluation, held between the floor and the ceiling,
+    // with the offset added, times the scale for the history by from and to square and the pawn
+    // scale for the pawn history. Stockfish's numbers are -189 to 194, +60, times 11 and 13; its
+    // evaluation is in units of about half Holt's centipawn (a pawn's material is 208 of them), so
+    // the floor, the ceiling and the offset here are half its own, and its main history holds
+    // scores to 7,183 where Holt's go to 16,384, so the scale is set to move the table as far
+    // against the bonus a cutoff gives as Stockfish's moves its own: a level evaluation teaches
+    // about what a cutoff four plies deep does. The pawn history is left untaught here unless a
+    // run sets its scale: on Win At Chess to depth 10 the history by square alone took 12.5
+    // percent off the nodes and solved 235, and both tables together, at Stockfish's proportion
+    // of 51, took 10.3 percent off and solved 225, against 234 without either. See
+    // Search.learnFromEvalDifference.
+    val EVAL_DIFFERENCE_FLOOR = tunable("EvalDifferenceFloor", -94, -300, -20)
+    val EVAL_DIFFERENCE_CEILING = tunable("EvalDifferenceCeiling", 97, 20, 300)
+    val EVAL_DIFFERENCE_OFFSET = tunable("EvalDifferenceOffset", 30, 0, 100)
+    val EVAL_DIFFERENCE_SCALE = tunable("EvalDifferenceScale", 43, 0, 100)
+    val EVAL_DIFFERENCE_PAWN_SCALE = tunable("EvalDifferencePawnScale", 0, 0, 100)
+
     // The pawn history: how far a cutoff moves it, and what it is read at where the move picker
     // orders the quiet moves and where the reductions ask about one, each out of
     // PawnHistory.UNIT_WEIGHT. It starts at the unit everywhere, counting as the history by from

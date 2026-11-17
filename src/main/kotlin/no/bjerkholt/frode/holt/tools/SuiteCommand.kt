@@ -85,6 +85,9 @@ private val SWITCHES =
         SwitchWord("nottcutlearn", "the history taught nothing where the table cuts a node off") {
             it.copy(tableCutoffLearning = false)
         },
+        SwitchWord("noevaldiff", "the history not taught by how the evaluation moved across the move before") {
+            it.copy(evalDifferenceHistory = false)
+        },
         SwitchWord("nodoubleext", "a move standing alone extended one ply at most") {
             it.copy(doubleExtension = false)
         },

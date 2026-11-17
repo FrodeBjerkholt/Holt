@@ -74,6 +74,13 @@ class PawnHistory(private val linear: Boolean = true) {
     fun penalize(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth) =
         update(indexOf(bucket, piece, move), -bonusFor(depth, linear))
 
+    /**
+     * Moves the score of [move] with the pawns as [bucket] has them by [bonus], for an occasion whose bonus is not
+     * worked out from a depth. Kept within [MAX_SCORE], which also keeps the score inside its [Short].
+     */
+    fun adjust(bucket: PawnBucket, piece: Piece, move: Move, bonus: Int) =
+        update(indexOf(bucket, piece, move), bonus.coerceIn(-MAX_SCORE, MAX_SCORE))
+
     fun clear() = entries.fill(0)
 
     /** Whether nothing has been learnt since the table was made or cleared. */

@@ -191,6 +191,12 @@ data class SearchOptions(
      * [Search.learnFromTableCutoff].
      */
     val tableCutoffLearning: Boolean = true,
+    /**
+     * Turning this off leaves the quiet tables untaught by how the evaluation moved across the quiet move that led to
+     * a node, where otherwise that move is credited or held against for the side that played it by how far the
+     * evaluation fell or rose for that side. See [Search.learnFromEvalDifference].
+     */
+    val evalDifferenceHistory: Boolean = true,
     /** Turning this off searches every move however much its exchange gives away. See [Search.givesTooMuchAway]. */
     val seePruning: Boolean = true,
     /**

@@ -75,6 +75,13 @@ class HistoryHeuristic(private val linear: Boolean = true) {
      */
     fun penalize(color: Color, move: Move, depth: Depth) = update(color, move, -bonusFor(depth, linear))
 
+    /**
+     * Moves the score of [move] by [bonus] as a cutoff moves it by its own, for an occasion whose bonus is not worked
+     * out from a depth. A bonus is kept within [MAX_SCORE] either way, past which an update would carry the score away
+     * from the limit rather than towards it.
+     */
+    fun adjust(color: Color, move: Move, bonus: Int) = update(color, move, bonus.coerceIn(-MAX_SCORE, MAX_SCORE))
+
     fun clear() = entries.fill(0)
 
     private fun update(color: Color, move: Move, bonus: Int) {

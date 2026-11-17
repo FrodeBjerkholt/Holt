@@ -190,6 +190,7 @@ class Search(
     private val captureCutoffMalus = options.captureCutoffMalus
     private val failLowBonus = options.failLowBonus
     private val tableCutoffLearning = options.tableCutoffLearning
+    private val evalDifferenceHistory = options.evalDifferenceHistory
     private val seePruning = options.seePruning
     private val pawnEndingPruning = options.pawnEndingPruning
     private val trackImproving = options.trackImproving
@@ -614,6 +615,10 @@ class Search(
         val eval = if (evaluated) refined(entry, staticEval) else DRAW
 
         if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
+
+        // The evaluation of the node above is read from the stack the line above keeps, so only
+        // where it is kept. See [learnFromEvalDifference].
+        if (evalDifferenceHistory && trackImproving && evaluated) learnFromEvalDifference(ply, staticEval)
 
         // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
@@ -1753,6 +1758,52 @@ class Search(
     }
 
     /**
+     * Teaches the quiet move that led to the node at [ply.index] by how the static evaluation moved across it, now
+     * that the node has its own, [staticEval]: credited for the side that played it as far as its evaluation fell for
+     * the side to move here, and held against as far as it rose. One table write a node, against the many a cutoff
+     * makes, and it reaches the moves a node searched that never cut anything off, which the other occasions say
+     * nothing of.
+     *
+     * The two evaluations are each from the side to move's point of view, so their sum is what the move did for the
+     * side that played it, taken negatively: a move that left the opponent worse off than its player stood before it
+     * was a good one, whatever the search makes of it in the end. The sum is held between [EVAL_DIFFERENCE_FLOOR] and
+     * [EVAL_DIFFERENCE_CEILING], so that a move into a tactic the evaluation misread teaches no more than a good
+     * positional move, and [EVAL_DIFFERENCE_OFFSET] is added, so that a move that kept the evaluation level counts as
+     * a little good: the quiet moves a search plays are mostly sound, and an evaluation that never moves is what most
+     * of them leave behind. The pawn history is taught too, at [EVAL_DIFFERENCE_PAWN_SCALE], which is nought until a
+     * run says otherwise, and only where the move was not a pawn's, since only then are the pawns here as they stood
+     * where it was played.
+     *
+     * Nothing is taught where the move was a capture, a promotion or a null move, whose effect on the evaluation is
+     * what they took or made rather than how well they were chosen, nor where either node was in check, which has no
+     * evaluation worth comparing. Stockfish teaches its main and pawn histories this way, as do Calvin (its "dynamic
+     * policy") and others; Holt follows the technique without its code.
+     */
+    internal fun learnFromEvalDifference(ply: Ply, staticEval: Score) {
+        if (ply.index < 1) return
+
+        val move = quietPlayed[ply - 1]
+        if (move == Move.NONE) return
+
+        val before = staticEvals[ply - 1]
+        if (before == NO_STATIC_EVAL) return
+
+        val bonus = evalDifferenceBonus(before, staticEval)
+        val piece = played[ply - 1].piece
+
+        history.adjust(Color(position.colorToMove.index xor 1), move, bonus * EVAL_DIFFERENCE_SCALE)
+
+        if (pawnHistory && EVAL_DIFFERENCE_PAWN_SCALE != 0 && piece.type != PieceType.PAWN) {
+            pawnHistoryTable.adjust(
+                PawnHistory.bucketOf(position.pawnKey),
+                piece,
+                move,
+                bonus * EVAL_DIFFERENCE_PAWN_SCALE,
+            )
+        }
+    }
+
+    /**
      * Credits a quiet [move] by [piece] of [color] on one of the lesser occasions, at [weight]: anywhere, after
      * [previous] and [beforeThat], and under the pawn structure of the node it is asked at where [pawnsAsPlayed].
      */
@@ -1832,6 +1883,22 @@ class Search(
         val TABLE_CUTOFF_BONUS_WEIGHT = HistoryWeight(Tuning.TABLE_CUTOFF_BONUS_PERCENT)
         val TABLE_CUTOFF_MALUS_WEIGHT = HistoryWeight(Tuning.TABLE_CUTOFF_MALUS_PERCENT)
         val TABLE_CUTOFF_MALUS_MOVES = Tuning.TABLE_CUTOFF_MALUS_MOVES
+
+        /** See [learnFromEvalDifference]. */
+        val EVAL_DIFFERENCE_FLOOR = Tuning.EVAL_DIFFERENCE_FLOOR
+        val EVAL_DIFFERENCE_CEILING = Tuning.EVAL_DIFFERENCE_CEILING
+        val EVAL_DIFFERENCE_OFFSET = Tuning.EVAL_DIFFERENCE_OFFSET
+        val EVAL_DIFFERENCE_SCALE = Tuning.EVAL_DIFFERENCE_SCALE
+        val EVAL_DIFFERENCE_PAWN_SCALE = Tuning.EVAL_DIFFERENCE_PAWN_SCALE
+
+        /**
+         * What the quiet move between two nodes evaluated at [before] and [after], each from its own side to move's
+         * point of view, is taught for the side that played it, before a table's scale: how far the evaluation fell
+         * for the side to move after it, held between [EVAL_DIFFERENCE_FLOOR] and [EVAL_DIFFERENCE_CEILING], with
+         * [EVAL_DIFFERENCE_OFFSET] added. See [learnFromEvalDifference].
+         */
+        fun evalDifferenceBonus(before: Score, after: Score): Int =
+            (-(before.cp + after.cp)).coerceIn(EVAL_DIFFERENCE_FLOOR, EVAL_DIFFERENCE_CEILING) + EVAL_DIFFERENCE_OFFSET
 
         /** What each correction table is read at, out of [CorrectionHistory.UNIT_WEIGHT]. See [correctionAt]. */
         val CORRECTION_PAWN_WEIGHT = Tuning.CORRECTION_PAWN_WEIGHT

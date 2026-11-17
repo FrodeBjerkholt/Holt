@@ -2148,3 +2148,103 @@ internal class HistoryTeachingSearchTest :
             result.score shouldEqual Score.MATE - 1
         }
     })
+
+internal class EvalDifferenceHistoryTest :
+    FunSpec({
+        /** A search of [SHORTCUT_FEN] with [moves] played the way the search plays them, each quiet or not as said. */
+        fun playedTo(vararg moves: Pair<String, Boolean>): Pair<DefaultChess, Search> {
+            val chess = DefaultChess(FEN(SHORTCUT_FEN))
+            val search = Search(chess)
+
+            moves.forEachIndexed { ply, (text, quiet) ->
+                val move = Move.parse(text)
+
+                search.notePlayed(Ply(ply), move, quiet, number = 1)
+                chess.make(move)
+            }
+
+            return chess to search
+        }
+
+        test("teaching the history by how the evaluation moved changes the search") {
+            // Recorded for the record: see the commit that brought it in for Win At Chess to depth
+            // 10 with it and without. Which way four positions go says little.
+            fun nodes(evalDifferenceHistory: Boolean) = shortcutNodes { fen, depth ->
+                Search(DefaultChess(FEN(fen)), options = SearchOptions(evalDifferenceHistory = evalDifferenceHistory))
+                    .search(Depth(depth))
+            }
+
+            nodes(evalDifferenceHistory = true) shouldNotEqual nodes(evalDifferenceHistory = false)
+        }
+
+        test("a quiet move that left the side to move worse off is credited for the side that played it") {
+            val (chess, search) = playedTo("a1b1" to true, "a8b8" to true, "f1e1" to true)
+            val move = Move.parse("f1e1")
+            val rook = chess.getPiece(move.to)
+            // White stood 20 up before the move, and Black stands 50 down after it.
+            search.staticEvals[Ply(2)] = Score(20)
+
+            search.learnFromEvalDifference(Ply(3), Score(-50))
+
+            val bonus = Search.evalDifferenceBonus(Score(20), Score(-50))
+            bonus shouldEqual 30 + Search.EVAL_DIFFERENCE_OFFSET
+            search.history.score(Color.WHITE, move) shouldEqual bonus * Search.EVAL_DIFFERENCE_SCALE
+            search.history.score(Color.BLACK, move) shouldEqual 0
+            // A rook move leaves the pawns as they stood where it was played, so the pawn history
+            // is
+            // taught at its own scale, nought unless a run sets it.
+            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                bonus * Search.EVAL_DIFFERENCE_PAWN_SCALE
+        }
+
+        test("a quiet move that left the side to move better off is held against") {
+            val (_, search) = playedTo("a1b1" to true, "a8b8" to true, "f1e1" to true)
+            search.staticEvals[Ply(2)] = Score(20)
+
+            search.learnFromEvalDifference(Ply(3), Score(150))
+
+            search.history.score(Color.WHITE, Move.parse("f1e1")) shouldBeLessThan 0
+        }
+
+        test("how far the evaluation moved is held between the floor and the ceiling") {
+            Search.evalDifferenceBonus(Score(900), Score(900)) shouldEqual
+                Search.EVAL_DIFFERENCE_FLOOR + Search.EVAL_DIFFERENCE_OFFSET
+            Search.evalDifferenceBonus(Score(-900), Score(-900)) shouldEqual
+                Search.EVAL_DIFFERENCE_CEILING + Search.EVAL_DIFFERENCE_OFFSET
+            Search.evalDifferenceBonus(Score(40), Score(-40)) shouldEqual Search.EVAL_DIFFERENCE_OFFSET
+        }
+
+        test("a pawn's move is taught everywhere but under the pawns it has changed") {
+            val (_, search) = playedTo("a1b1" to true, "a8b8" to true, "h2h3" to true)
+            search.staticEvals[Ply(2)] = Score(0)
+
+            search.learnFromEvalDifference(Ply(3), Score(0))
+
+            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
+                Search.EVAL_DIFFERENCE_OFFSET * Search.EVAL_DIFFERENCE_SCALE
+            search.pawnHistoryTable.isEmpty() shouldEqual true
+        }
+
+        test("a capture, or a move made in check, teaches nothing") {
+            val (_, capturing) = playedTo("a1b1" to true, "a8b8" to true, "c4f7" to false)
+            capturing.staticEvals[Ply(2)] = Score(0)
+            capturing.learnFromEvalDifference(Ply(3), Score(-50))
+
+            capturing.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            capturing.pawnHistoryTable.isEmpty() shouldEqual true
+
+            val (_, checked) = playedTo("a1b1" to true, "a8b8" to true, "f1e1" to true)
+            checked.staticEvals[Ply(2)] = Search.NO_STATIC_EVAL
+            checked.learnFromEvalDifference(Ply(3), Score(-50))
+
+            checked.history.score(Color.WHITE, Move.parse("f1e1")) shouldEqual 0
+            checked.pawnHistoryTable.isEmpty() shouldEqual true
+        }
+
+        test("a mate is still found") {
+            val result = Search(DefaultChess(FEN("6k1/5ppp/8/8/8/8/8/R6K w - -"))).search(Depth(6))
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
