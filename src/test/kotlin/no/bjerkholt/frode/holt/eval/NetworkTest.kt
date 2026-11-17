@@ -49,6 +49,42 @@ internal fun randomNetwork(hidden: Int = 16, seed: Long = 1): Network {
     )
 }
 
+/**
+ * The score of [network] for the sums [own] and [other] in [bucket] by the plain formula, with nothing vectorised in
+ * it: the sums clamped to nought and 255, squared and weighed, and added up one at a time in sixty four bits.
+ */
+private fun plainEvaluation(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int {
+    val hidden = network.shape.hidden
+    val offset = bucket * 2 * hidden
+    var sum = 0L
+
+    for (i in 0 ..< hidden) {
+        val a = own[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
+        val b = other[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
+        sum += a.toLong() * a * network.outputWeights[offset + i]
+        sum += b.toLong() * b * network.outputWeights[offset + hidden + i]
+    }
+
+    return ((sum / Network.FEATURE_SCALE + network.outputBiases[bucket]) * Network.SCORE_SCALE /
+            (Network.FEATURE_SCALE * Network.OUTPUT_SCALE))
+        .toInt()
+}
+
+/** A network of four king buckets and eight output buckets whose last weights are drawn by [weight]. */
+private fun bucketedNetwork(hidden: Int, weight: (Random) -> Int): Network {
+    val random = Random(hidden)
+
+    val shape = Shape(hidden, kingBuckets = 4, outputBuckets = 8)
+
+    return Network(
+        shape,
+        ShortArray(shape.featureWeightCount),
+        ShortArray(hidden),
+        ShortArray(shape.outputWeightCount) { weight(random).toShort() },
+        ShortArray(8) { random.nextInt(-2000, 2001).toShort() },
+    )
+}
+
 internal class NetworkTest :
     FunSpec({
         val kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"
@@ -61,43 +97,15 @@ internal class NetworkTest :
         }
 
         test("the last step is the sum it was written as at every width, the wide ones and the extremes included") {
-            // The sums of a position clamped to nought and 255, squared and weighed, by the plain
-            // formula with nothing vectorised in it. 512 wide is the case that was added up one
-            // number at a time because its whole could overflow thirty two bits, which its lanes
-            // cannot; the extremes, every sum at the top and every weight as large as the trainers
-            // let it be, are where a lane would overflow first. 52 and 100 leave half a vector of
-            // eight shorts over, or a quarter of sixteen, which the loop reads half a vector at a
-            // time and must leave to the plain loop below it.
-            fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int {
-                val hidden = network.shape.hidden
-                val offset = bucket * 2 * hidden
-                var sum = 0L
+            // 512 wide is the case that was added up one number at a time because its whole could
+            // overflow thirty two bits, which its lanes cannot; the extremes, every sum at the top
+            // and every weight as large as the trainers let it be, are where a lane would overflow
+            // first. 52 and 100 leave half a vector of eight shorts over, or a quarter of sixteen,
+            // which the loop must leave to the plain loop below it.
+            fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int =
+                plainEvaluation(network, own, other, bucket)
 
-                for (i in 0 ..< hidden) {
-                    val a = own[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
-                    val b = other[i].toInt().coerceIn(0, Network.FEATURE_SCALE)
-                    sum += a.toLong() * a * network.outputWeights[offset + i]
-                    sum += b.toLong() * b * network.outputWeights[offset + hidden + i]
-                }
-
-                return ((sum / Network.FEATURE_SCALE + network.outputBiases[bucket]) * Network.SCORE_SCALE /
-                        (Network.FEATURE_SCALE * Network.OUTPUT_SCALE))
-                    .toInt()
-            }
-
-            fun network(hidden: Int, weight: (Random) -> Int): Network {
-                val random = Random(hidden)
-
-                val shape = Shape(hidden, kingBuckets = 4, outputBuckets = 8)
-
-                return Network(
-                    shape,
-                    ShortArray(shape.featureWeightCount),
-                    ShortArray(hidden),
-                    ShortArray(shape.outputWeightCount) { weight(random).toShort() },
-                    ShortArray(8) { random.nextInt(-2000, 2001).toShort() },
-                )
-            }
+            fun network(hidden: Int, weight: (Random) -> Int): Network = bucketedNetwork(hidden, weight)
 
             val random = Random(11)
 
@@ -114,6 +122,32 @@ internal class NetworkTest :
 
                         net.evaluate(own, other, bucket) shouldEqual reference(net, own, other, bucket)
                         net.evaluate(top, top, bucket) shouldEqual reference(net, top, top, bucket)
+                    }
+                }
+            }
+        }
+
+        test("the last step answers as the plain formula for any sums, and for weights it cannot take in shorts") {
+            // The step takes a clamped sum times its weight in a short, which holds for weights up
+            // to 128 either way: 128 and -128 are the edge, and 129 and 250 are past it, where the
+            // network must fall back to adding up one number at a time and still answer the same.
+            // The sums are drawn from the whole range a short holds, and from around the clamp's
+            // bounds, where a sum is most often found and an even or odd place mixed up would show.
+            val random = Random(23)
+
+            for (hidden in listOf(8, 16, 24, 52, 1024)) {
+                for (largest in listOf(1, 127, 128, 129, 250)) {
+                    val net = bucketedNetwork(hidden) { it.nextInt(-largest, largest + 1) }
+                    val edge = bucketedNetwork(hidden) { if (it.nextBoolean()) largest else -largest }
+
+                    repeat(20) {
+                        val bucket = random.nextInt(8)
+                        val own = ShortArray(hidden) { random.nextInt(Short.MIN_VALUE.toInt(), 32768).toShort() }
+                        val other = ShortArray(hidden) { random.nextInt(-20, 280).toShort() }
+
+                        net.evaluate(own, other, bucket) shouldEqual plainEvaluation(net, own, other, bucket)
+                        net.evaluate(other, own, bucket) shouldEqual plainEvaluation(net, other, own, bucket)
+                        edge.evaluate(other, other, bucket) shouldEqual plainEvaluation(edge, other, other, bucket)
                     }
                 }
             }
