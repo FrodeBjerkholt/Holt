@@ -155,6 +155,34 @@ value class TranspositionEntry(val data: Long) {
 }
 
 /**
+ * The check keys of a cluster's three slots, sixteen bits each in one long, the slot's place in the cluster counting
+ * up from the low bits, and the top sixteen bits spare.
+ *
+ * A check is the low sixteen bits of a position's key. The cluster was found by the high bits, so the check is what of
+ * the key is left to tell apart the positions that share a cluster, and nothing the cluster already says.
+ */
+@JvmInline
+private value class ClusterChecks(val data: Long) {
+
+    /** The check held for [slot]. */
+    inline fun at(slot: Int): Int = ((data ushr (slot * CHECK_BITS)) and CHECK_MASK).toInt()
+
+    /** These checks with [slot]'s made [check], the other two left as they are. */
+    inline fun with(slot: Int, check: Int): ClusterChecks {
+        val shift = slot * CHECK_BITS
+        return ClusterChecks((data and (CHECK_MASK shl shift).inv()) or (check.toLong() shl shift))
+    }
+
+    companion object {
+        const val CHECK_BITS = 16
+        const val CHECK_MASK = 0xFFFFL
+
+        /** The check a position is held under: the bits of its key that do not choose its cluster. */
+        inline fun of(key: Polyglot): Int = (key.key and CHECK_MASK).toInt()
+    }
+}
+
+/**
  * Remembers what earlier searches found out about positions, so that reaching one again by a different move order
  * costs a lookup instead of another search.
  *
@@ -162,20 +190,31 @@ value class TranspositionEntry(val data: Long) {
  * its cluster full takes the slot of whichever neighbour is worth least rather than of whichever happened to hash
  * alongside it, which is what keeps a deep result from being thrown out by a shallow one that merely arrived later.
  *
- * Keys are stored beside the packed entry and checked on the way out, so a slot holding a different position is
- * reported as a miss rather than as somebody else's score. What is actually written into the key slot is the key with
- * the entry mixed into it, which is what makes the table safe to share between threads without locking any of it. A
- * slot takes two writes and a reader can arrive between them; a reader that does will find a key and an entry that
- * were not written together, and the two will not cancel back to the key it asked for. See [store].
+ * A cluster is four longs, thirty two bytes: one holding the three slots' check keys, sixteen bits each, and then the
+ * three packed entries. The cluster is chosen by the high bits of the key, scaled onto however many clusters there are
+ * by the high half of a multiplication, so a table of any size is used whole and need not be a power of two; the check
+ * is the low sixteen bits, which the choice of cluster leaves free. That is how Stockfish's table is laid out, three
+ * entries of ten bytes, a sixteen bit check in each, to a cluster of thirty two. Holt kept the whole key beside each
+ * entry before, sixteen bytes a slot and forty eight a cluster, and rounded the clusters down to a power of two so
+ * that a key could be masked into one; the same memory now holds twice the entries at most sizes and half again as
+ * many at worst. And thirty two bytes lie in one cache line far more often than forty eight did, where a probe is a
+ * miss in every cache nearly every time on a table of any size and the lines it touches are most of what it costs.
  *
- * The key and the entry of a slot lie next to each other in one array, so that a cluster is one run of forty eight
- * bytes and a probe walks one or two cache lines rather than the three or four it walked while the keys and the
- * entries were two arrays apart; a probe is a cache miss nearly every time on a table of any size, and the lines it
- * touches are most of what it costs. A slot is two longs, the mixed key at an even index and the entry after it.
+ * Sixteen bits tell apart the few positions that share a cluster, not every position there is, so now and then a probe
+ * finds another position's entry under its own check and takes it for its own. A score from such an entry is a wrong
+ * answer at one node, which the search shrugs off as Stockfish's does; a move from one may not even be legal on the
+ * board, so nothing takes the table's move without asking the position first: the move picker has the position vouch
+ * for it or finds it among the moves it generates, and the line and the ponder move read back out of the table are
+ * checked against the legal moves.
  *
- * Nothing else here is guarded. Two threads storing the same position can both decide to write, and the second one
- * wins; that is a result thrown away, not a result corrupted, and paying for a lock on every node to save it would
- * cost more than it is worth. [resize], [clear] and [newSearch] are for a table nobody is searching against.
+ * Nothing here is locked. A slot is written as its entry and then its check, two writes, and the check long is shared
+ * by three slots, so storing into it means reading it, changing sixteen bits and writing it back. A reader that comes
+ * between the two writes, or two threads storing into one cluster at once, one of whose checks the other writes back
+ * over, can leave a check over an entry it was not written with. What that costs is a result lost or a position
+ * answered with another's entry, the same as a check that matches by chance, and the same care covers it. What it
+ * never does is tear a value: every read and write here is of a whole long, which the language leaves the virtual
+ * machine free to split in two but which a 64-bit HotSpot always makes in one. [resize], [clear] and [newSearch] are
+ * for a table nobody is searching against.
  *
  * Scores that mention mate are relative to the ply they were found at, so a search must shift them towards the root
  * before storing and back again after probing. This table stores whatever it is given.
@@ -183,7 +222,7 @@ value class TranspositionEntry(val data: Long) {
 class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
     private var table = LongArray(0)
-    private var clusterMask = 0
+    private var clusterCount = 0L
 
     private var generation = 0
 
@@ -191,26 +230,25 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         resize(megabytes)
     }
 
-    /** Entries the table holds, [CLUSTER_SIZE] for every position it can index. */
+    /** Entries the table holds, [CLUSTER_SIZE] for every cluster. */
     val slots: Int
-        get() = table.size / LONGS_PER_SLOT
+        get() = clusters * CLUSTER_SIZE
 
-    /** Positions the table can index, always a power of two. */
+    /** Clusters the table holds, as many as fit in the size it was given. */
     val clusters: Int
-        get() = clusterMask + 1
+        get() = clusterCount.toInt()
 
     /**
-     * Throws away everything and sizes the table to roughly [megabytes].
-     *
-     * The cluster count is rounded down to a power of two so that a key can be turned into one by masking, which
-     * leaves a table of three slot clusters using three quarters of what was asked for at worst, and all of it
-     * wherever the request is itself three times a power of two.
+     * Throws away everything and sizes the table to [megabytes], or as near below it as a whole number of clusters
+     * comes.
      */
     fun resize(megabytes: Int) {
         val clusters = clustersFor(megabytes)
 
+        // Allocated before anything is changed, so that a size there is no memory for leaves the
+        // table as it was.
         table = LongArray(clusters * LONGS_PER_CLUSTER)
-        clusterMask = clusters - 1
+        clusterCount = clusters.toLong()
         generation = 0
     }
 
@@ -227,18 +265,19 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         generation = (generation + 1) and TranspositionEntry.GENERATION_MASK
     }
 
-    /** What is known about [key], or [TranspositionEntry.NONE] if the table holds nothing for it. */
+    /**
+     * What is known about [key], or [TranspositionEntry.NONE] if the table holds nothing for it.
+     *
+     * Now and then what comes back belongs to another position whose key has the same check; see the class.
+     */
     fun probe(key: Polyglot): TranspositionEntry {
         val start = clusterFor(key)
+        val checks = ClusterChecks(table[start])
+        val check = ClusterChecks.of(key)
 
-        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
-            // Read once each. Reading a slot twice would let the two halves come from either side
-            // of another thread's write, which is the very thing the check is here to catch.
-            val stamp = table[slot]
-            val data = table[slot + 1]
-
-            if ((stamp xor data) == key.key) {
-                val entry = TranspositionEntry(data)
+        for (slot in 0 ..< CLUSTER_SIZE) {
+            if (checks.at(slot) == check) {
+                val entry = TranspositionEntry(table[start + 1 + slot])
 
                 if (entry.present) return entry
             }
@@ -248,8 +287,8 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     }
 
     /**
-     * Reads the first long of [key]'s cluster and answers it, for a search that will [probe] the key a little later
-     * and wants the cache line on its way by then.
+     * Reads the long of [key]'s cluster that [probe] reads first, the checks, and answers it, for a search that will
+     * probe the key a little later and wants the cache line on its way by then.
      *
      * A probe is a miss in every cache nearly every time on a table of any size, and the processor has to wait for it.
      * Between the move that makes a key and the probe of it, though, a node does a good deal that does not need the
@@ -268,10 +307,9 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * of the search: the line is read back out of the table one position at a time, and a position that has been given
      * away ends the line there however much of it was actually searched.
      *
-     * The key is written with the entry mixed into it rather than on its own. A probe asks whether the two cancel back
-     * to the key it wants, so the pair has to have been written together to be believed, and a reader that catches a
-     * slot halfway through this is told the position is not there. It is worth being exact about what that buys: not
-     * that the table never loses a result to a race, but that it never hands one position another position's score.
+     * The entry is written before its check, and the checks are read again just before they are written back, so that
+     * the window in which another thread's store into the same cluster can be lost is as short as it can be made; it
+     * is not closed, and need not be. See the class.
      */
     fun store(
         key: Polyglot,
@@ -282,12 +320,15 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         principal: Boolean = false,
         staticEval: Score = TranspositionEntry.NO_EVAL,
     ) {
-        var index = slotHolding(key)
-        val samePosition = index >= 0
+        val start = clusterFor(key)
+        val check = ClusterChecks.of(key)
 
-        if (!samePosition) index = leastValuableIn(clusterFor(key))
+        var slot = slotHolding(start, check)
+        val samePosition = slot >= 0
 
-        val stored = TranspositionEntry(table[index + 1])
+        if (!samePosition) slot = leastValuableIn(start)
+
+        val stored = TranspositionEntry(table[start + 1 + slot])
 
         if (samePosition && !replaces(stored, depth, bound)) return
 
@@ -302,27 +343,23 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         // Nor should one that had no evaluation to offer throw away the one already known.
         val eval = if (staticEval == TranspositionEntry.NO_EVAL && samePosition) stored.staticEval else staticEval
 
-        val fresh = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal, eval).data
-
-        table[index] = key.key xor fresh
-        table[index + 1] = fresh
+        table[start + 1 + slot] = TranspositionEntry.of(best, score, depth, bound, generation, onPrincipal, eval).data
+        if (!samePosition) table[start] = ClusterChecks(table[start]).with(slot, check).data
     }
 
-    /** Where in the array the slot in [key]'s cluster already holding it starts, or -1 if none does. */
-    private fun slotHolding(key: Polyglot): Int {
-        val start = clusterFor(key)
+    /** Which slot of the cluster starting at [start] already holds a position under [check], or -1 if none does. */
+    private fun slotHolding(start: Int, check: Int): Int {
+        val checks = ClusterChecks(table[start])
 
-        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
-            val data = table[slot + 1]
-
-            if ((table[slot] xor data) == key.key && TranspositionEntry(data).present) return slot
+        for (slot in 0 ..< CLUSTER_SIZE) {
+            if (checks.at(slot) == check && TranspositionEntry(table[start + 1 + slot]).present) return slot
         }
 
         return -1
     }
 
     /**
-     * Where in the array the slot in the cluster starting at [start] that a position new to it should take starts.
+     * Which slot of the cluster starting at [start] a position new to it should take.
      *
      * An empty slot goes first. Otherwise the entry worth least gives way, worth being what it would cost to find the
      * result again: depth, less what the entry has lost by sitting through searches since.
@@ -334,11 +371,11 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     private fun leastValuableIn(start: Int): Int {
         var victim = -1
         var worst = Int.MAX_VALUE
-        var protectedVictim = start
+        var protectedVictim = 0
         var protectedWorst = Int.MAX_VALUE
 
-        for (slot in start ..< start + LONGS_PER_CLUSTER step LONGS_PER_SLOT) {
-            val entry = TranspositionEntry(table[slot + 1])
+        for (slot in 0 ..< CLUSTER_SIZE) {
+            val entry = TranspositionEntry(table[start + 1 + slot])
 
             if (!entry.present) return slot
 
@@ -370,8 +407,16 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     private inline fun agedBy(entryGeneration: Int): Int =
         (generation - entryGeneration) and TranspositionEntry.GENERATION_MASK
 
-    /** Where in the array [key]'s cluster starts. */
-    private inline fun clusterFor(key: Polyglot): Int = (key.key and clusterMask.toLong()).toInt() * LONGS_PER_CLUSTER
+    /**
+     * Where in the array [key]'s cluster starts: the key read as a fraction of the whole range of keys, times the
+     * clusters, which is the high half of the key multiplied by their count. It is decided by the key's high bits and
+     * leaves the low ones, the check, to tell the positions in it apart.
+     */
+    private inline fun clusterFor(key: Polyglot): Int =
+        Math.unsignedMultiplyHigh(key.key, clusterCount).toInt() * LONGS_PER_CLUSTER
+
+    /** The cluster [key] lands in, for the tests to find keys that share one. */
+    internal fun clusterOf(key: Polyglot): Int = clusterFor(key) / LONGS_PER_CLUSTER
 
     companion object {
         const val DEFAULT_MEGABYTES = 16
@@ -379,32 +424,26 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         /** Slots a key may be held in, any one of which a probe will look at. */
         const val CLUSTER_SIZE = 3
 
-        /** A long for the key and a long for the entry. */
-        const val LONGS_PER_SLOT = 2
-        const val BYTES_PER_SLOT = 8 * LONGS_PER_SLOT
+        /** A long for the three checks and a long for each entry. */
+        private const val LONGS_PER_CLUSTER = 1 + CLUSTER_SIZE
 
-        private const val LONGS_PER_CLUSTER = LONGS_PER_SLOT * CLUSTER_SIZE
-
-        const val BYTES_PER_CLUSTER = BYTES_PER_SLOT * CLUSTER_SIZE
+        const val BYTES_PER_CLUSTER = 8 * LONGS_PER_CLUSTER
 
         /**
          * The most clusters a table holds: the table is one array of longs, which the virtual machine lets hold fewer
-         * than two to the thirty first, and six longs a cluster leave room for two to the twenty eighth, 12 GB of
-         * table, which is what asking for [MAX_MEGABYTES] gives.
+         * than two to the thirty first, a few fewer still on some, so this keeps to the length the class library
+         * itself holds safe, eight short of it. Four longs a cluster make that three short of two to the twenty ninth
+         * clusters, 96 bytes short of 16 GB of table, which is what asking for [MAX_MEGABYTES] gives.
          */
-        const val MAX_CLUSTERS = 1 shl 28
+        const val MAX_CLUSTERS = (Int.MAX_VALUE - 8) / LONGS_PER_CLUSTER
 
-        /** The largest size worth asking for: anything above it gives the same [MAX_CLUSTERS]. */
+        /** The largest size worth asking for, the least that reaches [MAX_CLUSTERS]: anything above gives the same. */
         const val MAX_MEGABYTES = 16384
 
-        /**
-         * Clusters a table asked to be [megabytes] large holds: the largest power of two that fits, at least one
-         * megabyte's.
-         */
+        /** Clusters a table asked to be [megabytes] large holds: as many as fit, at least one megabyte's. */
         fun clustersFor(megabytes: Int): Int {
             val bytes = megabytes.coerceAtLeast(1).toLong() * 1024L * 1024L
-            val wanted = (bytes / BYTES_PER_CLUSTER).coerceIn(1L, MAX_CLUSTERS.toLong()).toInt()
-            return wanted.takeHighestOneBit()
+            return (bytes / BYTES_PER_CLUSTER).coerceAtMost(MAX_CLUSTERS.toLong()).toInt()
         }
 
         /** Depth an entry is reckoned to lose for every search it has sat through unused. */

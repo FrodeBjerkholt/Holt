@@ -26,6 +26,7 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import kotlin.math.abs
+import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
@@ -2248,5 +2249,57 @@ internal class EvalDifferenceHistoryTest :
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+/**
+ * A table whose checks are sixteen bits now and then hands a node another position's entry, and with it a move that
+ * may not be legal on the board, or even possible. The search has to treat such a move as a suggestion it checks.
+ */
+internal class ForeignTableEntryTest :
+    FunSpec({
+        test("a search fed moves that are not legal where the table hands them out neither plays nor trips on them") {
+            val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+            val board = DefaultChess(FEN(fen))
+            val table = TranspositionTable(16)
+            val random = Random(20261120)
+            var planted = 0
+
+            // Every position two plies from the root and nearer gets an entry under its own key
+            // with a move drawn at random among those that are not legal there: from empty squares,
+            // with the wrong side's pieces, onto its own, captures of nothing, castling and en
+            // passant out of nowhere. Shallow, so that some cut the nodes off where they are read
+            // and the rest are offered to the move ordering, the main search's and the quiescence
+            // search's both.
+            fun plant() {
+                val legal = board.legalMoves.toList()
+                var foreign: Move
+                do foreign = Move(random.nextInt(0x1_0000).toUShort()) while (
+                    foreign == Move.NONE || foreign == Move.NULL || foreign in legal
+                )
+
+                val depth = Depth(random.nextInt(2))
+                val bound = if (random.nextBoolean()) Bound.LOWER else Bound.UPPER
+                table.store(board.zobristKey, foreign, Score(random.nextInt(-50, 50)), depth, bound)
+                planted++
+            }
+
+            plant()
+            for (first in board.legalMoves.toList()) {
+                board.make(first)
+                plant()
+                for (second in board.legalMoves.toList()) {
+                    board.make(second)
+                    plant()
+                    board.unmake()
+                }
+                board.unmake()
+            }
+
+            val result = Search(board, table = table).search(Depth(8))
+
+            (planted > 1000) shouldEqual true
+            (result.bestMove in board.legalMoves.toList()) shouldEqual true
+            board.zobristKey shouldEqual DefaultChess(FEN(fen)).zobristKey
         }
     })

@@ -39,9 +39,11 @@ below. Started without it, Holt says so and stops rather than failing later with
   after each fail high of the window a ply shallower
 - [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) that reads and writes the transposition
   table as the main search does
-- A shared, lockless [transposition table](https://www.chessprogramming.org/Transposition_Table) with clustered slots
-  and depth/age replacement that protects principal-variation entries; entries also keep the static evaluation, and
-  the stored score stands in for it where the bound allows, in the quiescence search as well
+- A shared, lockless [transposition table](https://www.chessprogramming.org/Transposition_Table) of 32-byte clusters,
+  three entries of eight bytes and a long holding a 16-bit check key for each, found by multiplying the key's high
+  bits onto any number of clusters, with depth/age replacement that protects principal-variation entries; entries
+  also keep the static evaluation, and the stored score stands in for it where the bound allows, in the quiescence
+  search as well
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
 - Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
   [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),
@@ -136,7 +138,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `Hash` | 16 | Transposition table size in MB, 1 to 16384; the Java heap (`-Xmx`) has to have room for it |
+| `Hash` | 16 | Transposition table size in MB, 1 to 16384, all of it used; the Java heap (`-Xmx`) has to have room for it |
 | `Threads` | 1 | Search threads |
 | `Clear Hash` | | Empties the transposition table |
 | `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |
@@ -271,7 +273,9 @@ Holt's GPL-3.0-or-later.
   table (its quiet move credited, and the move before it held against where it came early), teaching the quiet move
   that led to a node by how the static evaluation moved across it (its numbers brought over into Holt's units), and
   ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced one, the table's
-  move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it) follow Stockfish
+  move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it), and the
+  transposition table's layout (a 16-bit check from the key's low bits for each entry, three to a 32-byte cluster,
+  the cluster found by multiplying the key's high bits onto the cluster count) follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`PawnHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/PawnHistory.kt),
   [`RootSearch.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/RootSearch.kt),

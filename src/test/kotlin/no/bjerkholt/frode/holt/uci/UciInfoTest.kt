@@ -23,7 +23,9 @@ import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.search.Bound
 import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.SearchResult
@@ -83,6 +85,21 @@ internal class UciInfoTest :
             val line = info.lines(result(Score(10)), 100, 1, false).single()
 
             line.substringAfter(" pv ") shouldEqual "e2e4 e7e5"
+            board.zobristKey shouldEqual before
+        }
+
+        test("the line stops at a move the table holds that is not legal there, as another position's would be") {
+            val table = TranspositionTable(1)
+            val board = DefaultChess(FEN.STARTING_POSITION)
+
+            board.make(board.moveFor("e2e4"))
+            table.store(board.zobristKey, Move(Square.e2, Square.e4), Score(0), Depth(5), Bound.EXACT)
+            board.unmake()
+
+            val before = board.zobristKey
+            val line = UciInfo(board, table).lines(result(Score(10)), 100, 1, false).single()
+
+            line.substringAfter(" pv ") shouldEqual "e2e4"
             board.zobristKey shouldEqual before
         }
 

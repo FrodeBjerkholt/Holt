@@ -153,9 +153,12 @@ internal class TranspositionTableTest :
             entry.bound shouldEqual Bound.UPPER
         }
 
-        // Keys a whole number of clusters apart land in the same one.
+        // Keys that differ only in their lowest bits land in the same cluster, which the high bits
+        // choose, under checks of their own.
         fun TranspositionTable.sharingACluster(key: Long, count: Int): List<Long> =
-            (0 ..< count).map { key + it.toLong() * clusters }
+            (0 ..< count)
+                .map { key + it }
+                .also { keys -> keys.map { clusterOf(Polyglot(it)) }.toSet().size shouldEqual 1 }
 
         test("positions sharing a cluster are all held at once") {
             val table = TranspositionTable(1)
@@ -260,18 +263,48 @@ internal class TranspositionTableTest :
             table.probe(Polyglot(0x70L)).present shouldEqual false
         }
 
-        test("the table holds a power of two clusters, three slots each") {
+        test("the table holds as many thirty two byte clusters as fit in the size asked for, three slots each") {
             listOf(1, 3, 16, 0).forEach { megabytes ->
                 val table = TranspositionTable(megabytes)
 
-                table.clusters shouldEqual table.clusters.takeHighestOneBit()
+                table.clusters.toLong() * TranspositionTable.BYTES_PER_CLUSTER shouldEqual
+                    megabytes.coerceAtLeast(1) * 1024L * 1024L
                 table.slots shouldEqual table.clusters * TranspositionTable.CLUSTER_SIZE
             }
 
-            TranspositionTable(1).slots shouldEqual 49152 // 16384 clusters, three quarters of the megabyte asked for
-            TranspositionTable(16).slots shouldEqual 786432
-            TranspositionTable(3).slots shouldEqual 196608 // three times a power of two, so all of it is used
-            TranspositionTable(0).slots shouldEqual 49152 // clamped to at least a megabyte
+            TranspositionTable(1).slots shouldEqual 98304 // 32768 clusters, the whole megabyte
+            TranspositionTable(16).slots shouldEqual 1572864
+            TranspositionTable(3).slots shouldEqual 294912 // not a power of two, and all of it used all the same
+            TranspositionTable(0).slots shouldEqual 98304 // clamped to at least a megabyte
+        }
+
+        test("the high bits of a key choose its cluster, over the whole table") {
+            val table = TranspositionTable(3)
+
+            table.clusterOf(Polyglot(0L)) shouldEqual 0
+            table.clusterOf(Polyglot(-1L)) shouldEqual table.clusters - 1
+            table.clusterOf(Polyglot(Long.MIN_VALUE)) shouldEqual table.clusters / 2
+
+            // The low sixteen bits are the check, and whatever they are the cluster stays.
+            listOf(0L, 1L, 0x8000L, 0xFFFFL)
+                .map { table.clusterOf(Polyglot(0x5DEE_CE66_D000_0000L + it)) }
+                .toSet()
+                .size shouldEqual 1
+        }
+
+        test("another position under the same check in the same cluster is taken for the one stored") {
+            // The price of a short check, and why nothing takes the table's move without asking the
+            // board first: the two keys differ only above the check and below what chooses the
+            // cluster.
+            val table = TranspositionTable(1)
+            val stored = 0x1234L
+            val other = stored + 0x1_0000L
+
+            table.clusterOf(Polyglot(other)) shouldEqual table.clusterOf(Polyglot(stored))
+
+            table.store(Polyglot(stored), move, Score(100), Depth(4), Bound.EXACT)
+
+            table.probe(Polyglot(other)).score shouldEqual Score(100)
         }
 
         test("a position on the principal variation keeps its slot while the deeper ones around it do not") {
@@ -377,40 +410,57 @@ internal class TranspositionTableTest :
 
 internal class TranspositionTableThreadTest :
     FunSpec({
-        // A score and a move worked out from the key, so that any entry can be checked against the
-        // key it came back for. Nothing but a slot read halfway through somebody else's write can
-        // break the arithmetic.
-        fun scoreFor(key: Long): Int = (key % 30_011L).toInt()
+        // Positions numbered from one, each with a key spread over the whole range of keys and an
+        // entry whose every part is worked out from its number: the score is the number, and the
+        // move, in the low half of the entry, and the evaluation, in the high half, follow from it.
+        fun keyFor(id: Int): Long = id * -0x61C8_8646_80B5_83EBL
 
-        fun moveFor(key: Long): Move = Move(((key shr 13) and 0xFFFFL).toUShort())
+        fun moveFor(id: Int): Move = Move(((id * 40_503L) and 0xFFFFL).toUShort())
 
-        test("a table written by several threads at once never answers with another position's entry") {
-            // Small, so that the keys are forever landing in each other's clusters, which is where
-            // two threads writing at once have to meet.
+        fun evalFor(id: Int): Int = id % 16_000 - 8_000
+
+        test("a table written by several threads at once hands out whole entries, though not always the right one") {
+            // Small, so that the positions are forever landing in each other's clusters, which is
+            // where two threads writing at once have to meet.
             val table = TranspositionTable(1)
-            val keys = 1L..40_000L
-            val wrong = java.util.concurrent.atomic.AtomicLong(0)
+            val ids = 1..30_000
+            val torn = java.util.concurrent.atomic.AtomicLong(0)
+            val failed = java.util.concurrent.atomic.AtomicReference<Throwable>(null)
 
             val threads =
                 (0 ..< 4).map { index ->
                     thread(isDaemon = true) {
-                        repeat(60_000) { round ->
-                            val key = keys.first + (round * 7 + index * 13) % (keys.last - keys.first)
+                        try {
+                            repeat(60_000) { round ->
+                                val id = ids.first + (round * 7 + index * 13) % ids.last
 
-                            table.store(
-                                Polyglot(key),
-                                moveFor(key),
-                                Score(scoreFor(key)),
-                                Depth(round and 0xFF),
-                                Bound.EXACT,
-                            )
+                                table.store(
+                                    Polyglot(keyFor(id)),
+                                    moveFor(id),
+                                    Score(id),
+                                    Depth(round and 0xFF),
+                                    Bound.EXACT,
+                                    staticEval = Score(evalFor(id)),
+                                )
 
-                            val other = keys.first + (round * 11 + index) % (keys.last - keys.first)
-                            val entry = table.probe(Polyglot(other))
+                                val other = ids.first + (round * 11 + index) % ids.last
+                                val entry = table.probe(Polyglot(keyFor(other)))
+                                val owner = entry.score.cp
 
-                            if (entry.present && (entry.score.cp != scoreFor(other) || entry.move != moveFor(other))) {
-                                wrong.incrementAndGet()
+                                // Another position's entry is allowed, as a check matching by
+                                // chance
+                                // would give one; an entry put together from two writes is not.
+                                if (
+                                    entry.present &&
+                                        (owner !in ids ||
+                                            entry.move != moveFor(owner) ||
+                                            entry.staticEval != Score(evalFor(owner)))
+                                ) {
+                                    torn.incrementAndGet()
+                                }
                             }
+                        } catch (thrown: Throwable) {
+                            failed.set(thrown)
                         }
                     }
                 }
@@ -418,9 +468,9 @@ internal class TranspositionTableThreadTest :
             threads.forEach { it.join() }
 
             // This can only ever fail, never prove: a race that is not caught in a few hundred
-            // thousand tries has not been shown to be absent. What it does do is fail loudly for
-            // anyone who takes the key and the entry apart again.
-            wrong.get() shouldEqual 0L
+            // thousand tries has not been shown to be absent.
+            failed.get() shouldEqual null
+            torn.get() shouldEqual 0L
         }
 
         test("what one thread stores another thread can read") {
@@ -443,7 +493,9 @@ internal class TranspositionTableEdgeTest :
         val move = Move(Square.g1, Square.f3)
 
         fun TranspositionTable.sharingACluster(key: Long, count: Int): List<Long> =
-            (0 ..< count).map { key + it.toLong() * clusters }
+            (0 ..< count)
+                .map { key + it }
+                .also { keys -> keys.map { clusterOf(Polyglot(it)) }.toSet().size shouldEqual 1 }
 
         test("an exact bound holds either of the others, and neither of them holds the other") {
             (Bound.EXACT holds Bound.LOWER) shouldEqual true
@@ -491,24 +543,26 @@ internal class TranspositionTableEdgeTest :
             table.probe(Polyglot(keys[3])).depth shouldEqual Depth(1)
         }
 
-        test("a table is sized to the largest power of two clusters that fit, and to at least one megabyte") {
+        test("a table is sized to the clusters that fit, and to at least one megabyte") {
             TranspositionTable(1).let {
-                it.clusters shouldEqual 16384
-                it.slots shouldEqual 16384 * TranspositionTable.CLUSTER_SIZE
+                it.clusters shouldEqual 32768
+                it.slots shouldEqual 32768 * TranspositionTable.CLUSTER_SIZE
             }
-            // Three megabytes is exactly 65536 clusters of 48 bytes, so none of it goes to waste.
-            TranspositionTable(3).clusters shouldEqual 65536
-            TranspositionTable(0).clusters shouldEqual 16384
-            TranspositionTable(-5).clusters shouldEqual 16384
+            TranspositionTable(3).clusters shouldEqual 98304
+            TranspositionTable(0).clusters shouldEqual 32768
+            TranspositionTable(-5).clusters shouldEqual 32768
         }
 
         test("the largest table asked for is the most clusters one array holds, and more gives no more") {
             TranspositionTable.clustersFor(TranspositionTable.MAX_MEGABYTES) shouldEqual
                 TranspositionTable.MAX_CLUSTERS
             TranspositionTable.clustersFor(Int.MAX_VALUE) shouldEqual TranspositionTable.MAX_CLUSTERS
-            // Half of it is still short of the cap: 8 GB asked for is 6 GB of table.
-            TranspositionTable.clustersFor(TranspositionTable.MAX_MEGABYTES / 2) shouldEqual
-                TranspositionTable.MAX_CLUSTERS / 2
+            // One megabyte less is still short of the cap, and all of it is used.
+            TranspositionTable.clustersFor(TranspositionTable.MAX_MEGABYTES - 1) shouldEqual
+                (TranspositionTable.MAX_MEGABYTES - 1) * 32768
+            // The cap is the array's: four longs a cluster, and a length the virtual machine
+            // allows.
+            (TranspositionTable.MAX_CLUSTERS.toLong() * 4) shouldEqual Int.MAX_VALUE - 11L
         }
 
         test("resizing throws everything away and starts the generations again") {
@@ -518,7 +572,7 @@ internal class TranspositionTableEdgeTest :
 
             table.resize(2)
 
-            table.clusters shouldEqual 32768
+            table.clusters shouldEqual 65536
             table.probe(Polyglot(0x1234L)).present shouldEqual false
 
             table.store(Polyglot(0x1234L), move, Score(50), Depth(5), Bound.EXACT)
@@ -557,6 +611,8 @@ internal class TranspositionTableEdgeTest :
 
             table.probe(Polyglot(0L)).present shouldEqual true
             table.probe(Polyglot(0L)).score shouldEqual Score(7)
-            table.probe(Polyglot(table.clusters.toLong())).present shouldEqual false
+            // Its cluster's other two slots hold the check nought too, empty, and say nothing for a
+            // neighbour.
+            table.probe(Polyglot(1L)).present shouldEqual false
         }
     })
