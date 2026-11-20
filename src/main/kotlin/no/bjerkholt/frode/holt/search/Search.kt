@@ -320,6 +320,12 @@ class Search(
     internal var stopped = false
 
     /**
+     * What the last [TranspositionTable.touch] read, kept only so that the read is not thrown away as unused. Each
+     * thread has its own search, so writing it costs a store into a line that thread owns.
+     */
+    private var touched = 0L
+
+    /**
      * How many nodes this search has visited so far, for another thread to add up while it runs.
      *
      * Not synchronised with anything, since a counter written at every node is the last place to put a fence: what a
@@ -771,7 +777,7 @@ class Search(
             if (extension.isMultiCut) return singularTarget(entry, depth, ply)
 
             notePlayed(ply, move, quiet, searched + 1)
-            position.make(move)
+            play(move)
             if (extension == Extension.DOUBLE) doublesOnPath++
             val score =
                 searchChild(
@@ -952,6 +958,15 @@ class Search(
         else wanted
 
     /**
+     * Plays [move] on the board and starts the read of the table the node below will probe first, so that the line is
+     * on its way while that node works out whether the game is over. See [TranspositionTable.touch].
+     */
+    private fun play(move: Move) {
+        position.make(move)
+        touched = table.touch(position.zobristKey)
+    }
+
+    /**
      * The score a null move search gives a node outright, or [NO_CUT] where passing is not allowed or does not reach
      * beta. See [nullMoveAllowed].
      *
@@ -966,6 +981,7 @@ class Search(
         played[ply] = MoveContext.NONE
         quietPlayed[ply] = Move.NONE
         position.makeNull()
+        touched = table.touch(position.zobristKey)
         val score =
             -alphaBeta(depth - 1 - reduction, ply + 1, -beta, -beta + 1, allowNull = false, cutNode = !kind.cutNode)
         position.unmakeNull()
@@ -1180,7 +1196,7 @@ class Search(
             }
 
             if (quiescenceContext) played[ply] = contextOf(move)
-            position.make(move)
+            play(move)
             val score = -quiescence(ply + 1, -beta, -alpha)
             position.unmake()
 
@@ -1279,7 +1295,7 @@ class Search(
             // Only captures are looked at here, so the node below has no quiet move to teach about.
             played[ply] = contextOf(move)
             quietPlayed[ply] = Move.NONE
-            position.make(move)
+            play(move)
 
             var score = -quiescence(ply + 1, -target, -target + 1)
 

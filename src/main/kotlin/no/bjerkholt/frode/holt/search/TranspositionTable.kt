@@ -250,6 +250,20 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     }
 
     /**
+     * Reads the first long of [key]'s cluster and answers it, for a search that will [probe] the key a little later
+     * and wants the cache line on its way by then.
+     *
+     * A probe is a miss in every cache nearly every time on a table of any size, and the processor has to wait for it.
+     * Between the move that makes a key and the probe of it, though, a node does a good deal that does not need the
+     * table: it asks whether the side to move has a move at all, and whether the line repeats. Read here, as soon as
+     * the key is known, the line comes from memory while that goes on, and the probe finds it in the nearest cache.
+     * The virtual machine has no way to ask for a line without reading it, so this is an ordinary read, and the caller
+     * has to keep what it answers somewhere the compiler cannot prove nobody looks, or the read is thrown away with
+     * it.
+     */
+    fun touch(key: Polyglot): Long = table[clusterFor(key)]
+
+    /**
      * Writes down what a search found out about [key].
      *
      * [principal] says the position stood on the principal variation, which buys it a slot in its cluster for the rest
