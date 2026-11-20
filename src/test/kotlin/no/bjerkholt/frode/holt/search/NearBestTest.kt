@@ -52,10 +52,20 @@ internal class NearBestTest :
             // and the reductions that tell the kinds of node apart sit it further under the first
             // still, so ten or thirty often name the best alone here while a hundred names several.
             val result = search(opening, 6, delta = 100)
+            val moves = result.nearBest.map { it.move }
 
-            result.nearBest.size shouldBeGreaterThan 1
-            result.nearBest.contains(result.bestMove) shouldEqual true
-            result.nearBest.toSet().size shouldEqual result.nearBest.size
+            moves.size shouldBeGreaterThan 1
+            moves.contains(result.bestMove) shouldEqual true
+            moves.toSet().size shouldEqual moves.size
+        }
+
+        test(
+            "each move named comes with its own score, the best's the search's and none further below it than asked"
+        ) {
+            val result = search(opening, 6, delta = 100)
+
+            result.nearBest.single { it.move == result.bestMove }.score shouldEqual result.score
+            result.nearBest.forEach { (it.score.cp >= result.score.cp - 100) shouldEqual true }
         }
 
         test("given room for every move, every move is named") {
@@ -65,14 +75,14 @@ internal class NearBestTest :
             val result =
                 Search(chess, options = SearchOptions(nearBest = true, nearBestDelta = 10_000)).search(Depth(3))
 
-            result.nearBest.toSet() shouldEqual chess.legalMoves.toList().toSet()
+            result.nearBest.map { it.move }.toSet() shouldEqual chess.legalMoves.toList().toSet()
         }
 
         test("a move that stands alone is named alone, and is still the move") {
             val result = search(freeQueen, 4)
 
             result.bestMove.toString() shouldEqual "e4d5"
-            result.nearBest shouldEqual listOf(result.bestMove)
+            result.nearBest.map { it.move } shouldEqual listOf(result.bestMove)
         }
 
         test("not asked, the search names none, and is the search it always was") {
@@ -98,7 +108,7 @@ internal class NearBestTest :
             val ten = search(kiwipete, 6, delta = 10)
             val wide = search(kiwipete, 6, delta = 100)
 
-            none.nearBest.contains(none.bestMove) shouldEqual true
+            none.nearBest.any { it.move == none.bestMove } shouldEqual true
             ten.nearBest.size shouldBeGreaterThanOrEqualTo none.nearBest.size
             wide.nearBest.size shouldBeGreaterThanOrEqualTo ten.nearBest.size
         }

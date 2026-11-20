@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt.search
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.equals.shouldEqual
+import java.math.BigInteger
 import kotlin.concurrent.thread
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
@@ -602,6 +603,41 @@ internal class TranspositionTableEdgeTest :
             table.probe(Polyglot(0x1234L)).move shouldEqual Move(Square.e2, Square.e4)
         }
 
+        test("an empty table is reported as holding nothing") { TranspositionTable(1).hashfull() shouldEqual 0 }
+
+        test("a table whose sampled clusters the search under way has filled is reported full") {
+            val table = TranspositionTable(1)
+            table.newSearch()
+
+            table.fillClusters(TranspositionTable.HASHFULL_CLUSTERS)
+
+            table.hashfull() shouldEqual 1000
+        }
+
+        test("only the clusters sampled count, a thousandth of the sample for every three slots") {
+            val table = TranspositionTable(1)
+            table.newSearch()
+
+            table.fillClusters(TranspositionTable.HASHFULL_CLUSTERS + 50)
+
+            table.hashfull() shouldEqual 1000
+
+            val partly = TranspositionTable(1)
+            partly.fillClusters(10)
+
+            partly.hashfull() shouldEqual 10
+        }
+
+        test("entries an earlier search left are counted as room, since the next store may take their slots") {
+            val table = TranspositionTable(1)
+            table.newSearch()
+            table.fillClusters(TranspositionTable.HASHFULL_CLUSTERS)
+
+            table.newSearch()
+
+            table.hashfull() shouldEqual 0
+        }
+
         test("the key nought is a position like any other, and an empty slot is not mistaken for it") {
             val table = TranspositionTable(1)
 
@@ -616,3 +652,24 @@ internal class TranspositionTableEdgeTest :
             table.probe(Polyglot(1L)).present shouldEqual false
         }
     })
+
+/**
+ * Stores an entry in every slot of the first [count] clusters of the table. A key lands in the cluster that its high
+ * half times the cluster count picks, so the first key of cluster c is c times two to the sixty four over the count,
+ * rounded up, and the two after it land there too under checks of their own.
+ */
+internal fun TranspositionTable.fillClusters(count: Int) {
+    val whole = BigInteger.ONE.shiftLeft(64)
+    val clusters = BigInteger.valueOf(clusters.toLong())
+
+    for (cluster in 0 ..< count) {
+        val first = (BigInteger.valueOf(cluster.toLong()) * whole + clusters - BigInteger.ONE) / clusters
+
+        for (slot in 0 ..< TranspositionTable.CLUSTER_SIZE) {
+            val key = Polyglot(first.toLong() + slot)
+
+            check(clusterOf(key) == cluster) { "key ${key.key} is not in cluster $cluster" }
+            store(key, Move(Square.g1, Square.f3), Score(0), Depth(1), Bound.EXACT)
+        }
+    }
+}

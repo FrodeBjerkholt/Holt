@@ -20,45 +20,93 @@ package no.bjerkholt.frode.holt.uci
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.string.shouldContain
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.search.Bound
 import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.SearchResult
 import no.bjerkholt.frode.holt.search.TranspositionTable
+import no.bjerkholt.frode.holt.search.fillClusters
 
 internal class UciInfoTest :
     FunSpec({
         val start = DefaultChess(FEN.STARTING_POSITION)
 
-        fun result(score: Score, tablebaseHits: Long = 0, others: List<RootLine> = emptyList()) =
-            SearchResult(start.moveFor("e2e4"), score, Depth(7), nodes = 5000, tablebaseHits, otherLines = others)
+        fun result(
+            score: Score,
+            tablebaseHits: Long = 0,
+            others: List<RootLine> = emptyList(),
+            bound: Bound = Bound.EXACT,
+        ) =
+            SearchResult(
+                start.moveFor("e2e4"),
+                score,
+                Depth(7),
+                nodes = 5000,
+                tablebaseHits,
+                otherLines = others,
+                selectiveDepth = Ply(12),
+                bound = bound,
+            )
 
-        test("a line is written with its depth, score, nodes, speed and time, and no tablebase hits without tables") {
+        test(
+            "a line is written with its depths, score, nodes, speed, table and time, and no tablebase hits without tables"
+        ) {
             val info = UciInfo(start, TranspositionTable(1))
 
             info.lines(result(Score(35)), millis = 100, multiPv = 1, tablebases = false) shouldEqual
-                listOf("info depth 7 score cp 35 nodes 5000 nps 50000 time 100 pv e2e4")
+                listOf("info depth 7 seldepth 12 score cp 35 nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4")
+        }
+
+        test("a score that is only a bound says which, after the score and on the first line alone") {
+            val info = UciInfo(start, TranspositionTable(1))
+            val others = listOf(RootLine(start.moveFor("d2d4"), Score(20)))
+
+            info.lines(result(Score(35), bound = Bound.LOWER), 100, 1, false).single() shouldEqual
+                "info depth 7 seldepth 12 score cp 35 lowerbound nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4"
+            info.lines(result(Score(-35), bound = Bound.UPPER, others = others), 100, 2, false) shouldEqual
+                listOf(
+                    "info depth 7 seldepth 12 multipv 1 score cp -35 upperbound nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4",
+                    "info depth 7 seldepth 12 multipv 2 score cp 20 nodes 5000 nps 50000 hashfull 0 time 100 pv d2d4",
+                )
+        }
+
+        test("how full the table is is told in thousandths of its slots holding the search's own entries") {
+            val table = TranspositionTable(1)
+            val info = UciInfo(start, table)
+            table.newSearch()
+
+            // A key lands in the cluster its high half times the cluster count picks, so the keys
+            // of the first thousand clusters are the multiples of two to the sixty four over that
+            // count, rounded up; each is stored three times over with its check changed, filling
+            // the cluster's three slots.
+            table.fillClusters(500)
+
+            info.lines(result(Score(0)), 100, 1, false).single() shouldContain " hashfull 500 "
         }
 
         test("the tablebase hits are told once there are tables") {
             val info = UciInfo(start, TranspositionTable(1))
 
             info.lines(result(Score(0), tablebaseHits = 12), millis = 100, multiPv = 1, tablebases = true) shouldEqual
-                listOf("info depth 7 score cp 0 nodes 5000 nps 50000 time 100 tbhits 12 pv e2e4")
+                listOf(
+                    "info depth 7 seldepth 12 score cp 0 nodes 5000 nps 50000 hashfull 0 tbhits 12 time 100 pv e2e4"
+                )
         }
 
         test("a mate is told in moves, and negative for the side being mated") {
             val info = UciInfo(start, TranspositionTable(1))
 
             info.lines(result(Score(Score.MATE.cp - 5)), 100, 1, false).single() shouldEqual
-                "info depth 7 score mate 3 nodes 5000 nps 50000 time 100 pv e2e4"
+                "info depth 7 seldepth 12 score mate 3 nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4"
             info.lines(result(Score(-Score.MATE.cp + 4)), 100, 1, false).single() shouldEqual
-                "info depth 7 score mate -2 nodes 5000 nps 50000 time 100 pv e2e4"
+                "info depth 7 seldepth 12 score mate -2 nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4"
         }
 
         test("with several lines each is numbered, the first too, and written with a line of its own") {
@@ -67,8 +115,8 @@ internal class UciInfoTest :
 
             info.lines(result(Score(35), others = others), 100, multiPv = 2, tablebases = false) shouldEqual
                 listOf(
-                    "info depth 7 multipv 1 score cp 35 nodes 5000 nps 50000 time 100 pv e2e4",
-                    "info depth 7 multipv 2 score cp 20 nodes 5000 nps 50000 time 100 pv d2d4",
+                    "info depth 7 seldepth 12 multipv 1 score cp 35 nodes 5000 nps 50000 hashfull 0 time 100 pv e2e4",
+                    "info depth 7 seldepth 12 multipv 2 score cp 20 nodes 5000 nps 50000 hashfull 0 time 100 pv d2d4",
                 )
         }
 

@@ -22,6 +22,7 @@ import kotlin.concurrent.thread
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
+import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.follow
 import no.bjerkholt.frode.holt.core.replica
@@ -161,19 +162,25 @@ class ParallelSearch(
      * of finishing anyway, and waiting for them would leave a caller that asked for a mate in three listening to three
      * threads prove it again.
      *
-     * [onIteration] is handed the iterations of the first thread alone, with the node count of the whole group, and is
-     * called from that thread with its board back at the root. A search is not reproducible: the threads race for the
-     * table, so the same position searched twice under the same limits may answer differently.
+     * [onIteration] is handed the iterations of the first thread alone, with the node count of the whole group and the
+     * furthest any thread has reached, and is called from that thread with its board back at the root. [onBound] is
+     * handed the first thread's failed aspiration passes the same way; see [Search.search]. A search is not
+     * reproducible: the threads race for the table, so the same position searched twice under the same limits may
+     * answer differently.
      *
      * The budget's soft limit is the first thread's alone as well. It is the one whose answer is reported, so it is
      * the one to say when enough time has gone, and the others stop when it does. See [Search.search].
      */
-    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult {
+    fun search(
+        budget: SearchBudget,
+        onBound: (SearchResult) -> Unit = {},
+        onIteration: (SearchResult) -> Unit = {},
+    ): SearchResult {
         failure = null
 
         // On one thread there is no group to co-ordinate, and running it here rather than somewhere
         // else keeps a single threaded search exactly the search it was.
-        if (searches.size == 1) return searches[0].search(budget, onIteration)
+        if (searches.size == 1) return searches[0].search(budget, onBound, onIteration)
 
         // Before any of them start, since a thread that began writing while the table still
         // counted the last search as the current one would have its entries taken for stale.
@@ -200,8 +207,7 @@ class ParallelSearch(
             }
 
         try {
-            answers[0] =
-                searches[0].search(budget) { onIteration(it.copy(nodes = visited(), tablebaseHits = probed())) }
+            answers[0] = searches[0].search(budget, onBound = { onBound(group(it)) }) { onIteration(group(it)) }
         } finally {
             // Whatever happened on this thread, the others are searching a question nobody is
             // waiting on the answer to any more.
@@ -214,12 +220,20 @@ class ParallelSearch(
         // found without.
         val answer = if (searches[0].multiPv > 1) answers[0] ?: best(answers) else best(answers)
 
-        return answer.copy(nodes = visited(), tablebaseHits = probed())
+        return group(answer)
     }
 
     /** Searches to [depth] on every thread, however long it takes. See [search]. */
     fun search(depth: Depth, onIteration: (SearchResult) -> Unit = {}): SearchResult =
-        search(SearchBudget(depth), onIteration)
+        search(SearchBudget(depth), onIteration = onIteration)
+
+    /** [result] with what the whole group has counted: its nodes, its tablebase hits and the furthest it reached. */
+    private fun group(result: SearchResult): SearchResult =
+        result.copy(
+            nodes = visited(),
+            tablebaseHits = probed(),
+            selectiveDepth = maxOf(result.selectiveDepth, reached()),
+        )
 
     /**
      * Nodes the whole group has visited.
@@ -231,6 +245,13 @@ class ParallelSearch(
 
     /** Positions the whole group has looked up in the tablebases, read the same way as [visited]. */
     private fun probed(): Long = searches.sumOf { it.probed }
+
+    /**
+     * The furthest from the root any thread has reached in the iteration it is on, read the same way as [visited]. The
+     * threads are on iterations of their own, a helper often a ply further on than the first thread, and what is told
+     * is how far the group's search has gone.
+     */
+    private fun reached(): Ply = searches.maxOf { it.reached }
 
     /** The best of what the threads came back with, threads that came back with nothing passed over. */
     private fun best(answers: Array<SearchResult?>): SearchResult {

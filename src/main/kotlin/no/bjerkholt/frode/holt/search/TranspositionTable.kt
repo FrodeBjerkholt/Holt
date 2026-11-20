@@ -301,6 +301,34 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
     fun touch(key: Polyglot): Long = table[clusterFor(key)]
 
     /**
+     * How full the table is, in thousandths: the share of the slots of the first [HASHFULL_CLUSTERS] clusters, or of
+     * all of them in a table that has fewer, that hold an entry the search under way has written, as Stockfish counts
+     * it for the `hashfull` of an info line.
+     *
+     * The clusters a key lands in are spread evenly over the table, so a thousand of them are as good a sample as all,
+     * and reading three thousand longs costs a few microseconds, against the many milliseconds it would take to read a
+     * large table through. An entry left by an earlier search is counted as free, since the next store that wants its
+     * slot takes it before a current one. The search itself never asks; only a line being written does. The longs are
+     * read while other threads may be storing, and a count that is a moment out of date is all it claims.
+     */
+    fun hashfull(): Int {
+        val sampled = clusters.coerceAtMost(HASHFULL_CLUSTERS)
+        if (sampled == 0) return 0
+
+        var current = 0
+
+        for (cluster in 0 ..< sampled) {
+            for (slot in 0 ..< CLUSTER_SIZE) {
+                val entry = TranspositionEntry(table[cluster * LONGS_PER_CLUSTER + 1 + slot])
+
+                if (entry.present && entry.generation == generation) current++
+            }
+        }
+
+        return current * PERMILLE / (sampled * CLUSTER_SIZE)
+    }
+
+    /**
      * Writes down what a search found out about [key].
      *
      * [principal] says the position stood on the principal variation, which buys it a slot in its cluster for the rest
@@ -448,5 +476,11 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         /** Depth an entry is reckoned to lose for every search it has sat through unused. */
         private const val AGE_PENALTY = 8
+
+        /** How many clusters [hashfull] reads, Stockfish's thousand. */
+        const val HASHFULL_CLUSTERS = 1000
+
+        /** What [hashfull] counts in: thousandths, as the protocol has it. */
+        private const val PERMILLE = 1000
     }
 }

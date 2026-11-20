@@ -160,6 +160,15 @@ is never chosen. Turn it off for matches or test suites that need the same answe
 With `MultiPV` above one, each line is reported as `info ... multipv N`, and the first line's move is played. At one,
 the search is exactly as without the option.
 
+Each iteration is reported in Stockfish's order of fields:
+`info depth D seldepth S [multipv N] score cp X|mate M [lowerbound|upperbound] nodes N nps N hashfull H [tbhits T]
+time T pv ...`. `seldepth` is the furthest from the root any node of the iteration reached, quiescence included, the
+most of any thread; `hashfull` is the thousandths of the transposition table's first thousand clusters that hold an
+entry of the search under way; `tbhits` is told only where tablebases are loaded. Once a search has run three seconds,
+a pass of the aspiration window that fails is told as it fails, its score marked `lowerbound` or `upperbound`. The last
+line before `bestmove` is always an exact score for the move played: where that is a move drawn by
+`RandomizeRootMoves`, a helper thread's answer, or the move after a bound, a line for it is written first.
+
 The first `isready` runs a one-second warm-up, so that a JVM that has just started does not play its first moves at a
 fraction of its speed.
 
@@ -275,7 +284,9 @@ Holt's GPL-3.0-or-later.
   ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced one, the table's
   move first, and the lower bound it writes a ply deeper than its look with the evaluation beside it), and the
   transposition table's layout (a 16-bit check from the key's low bits for each entry, three to a 32-byte cluster,
-  the cluster found by multiplying the key's high bits onto the cluster count) follow Stockfish
+  the cluster found by multiplying the key's high bits onto the cluster count) and what an `info` line reports (the
+  order of its fields, `seldepth`, `hashfull` counted over the first thousand clusters, and aspiration bounds told
+  only after three seconds) follow Stockfish
   ([`Search.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
   [`PawnHistory.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/PawnHistory.kt),
   [`RootSearch.kt`](src/main/kotlin/no/bjerkholt/frode/holt/search/RootSearch.kt),

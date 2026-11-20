@@ -34,7 +34,9 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
+import no.bjerkholt.frode.holt.search.Bound
 import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchBudget
@@ -150,6 +152,13 @@ class Uci(
 
     /** The thread searching, or holding a book move back until a pondering is over. Null when the engine is idle. */
     private var worker: Thread? = null
+
+    /**
+     * The move the last exact `info` line of the search under way began its line with, or none where nothing has been
+     * written yet or the last line was a bound. What is played is told again before `bestmove` wherever it is not
+     * this, see [tellPlayed]. Written and read only on the thread that searches.
+     */
+    private var shown = Move.NONE
 
     /** Held while writing, since a search reports from its own thread while commands are answered from another. */
     private val pen = Any()
@@ -603,7 +612,14 @@ class Uci(
                 // Whatever went by between the `go` and here was on the GUI's clock.
                 val budget = request.budget.late(millisSince(request.started))
 
-                chosen(searching.search(budget) { report(it, request.started) })
+                shown = Move.NONE
+                val result =
+                    searching.search(budget, onBound = { report(it, request.started) }) { report(it, request.started) }
+                val played = chosen(result)
+
+                tellPlayed(result, played, request.started)
+
+                played.move
             } catch (e: Exception) {
                 output("info string search failed: ${e.message ?: e}")
                 Move.NONE
@@ -661,25 +677,43 @@ class Uci(
     private fun varying(): Boolean = randomizeRootMoves && position.fullMoveCount <= randomizeUntilMove
 
     /**
-     * The move to play: the best, or with `RandomizeRootMoves` on, one drawn among the moves the search found nearly
-     * as good as it, the best included. Nothing the search reported is touched: the score and the line shown are the
-     * best move's, and only the move sent is drawn. A list the search could not vouch for is empty, and the best move
-     * is then played as it always was.
+     * The move to play, with its score: the best, or with `RandomizeRootMoves` on, one drawn among the moves the
+     * search found nearly as good as it, the best included, each with its own exact score. A list the search could not
+     * vouch for is empty, and the best move is then played as it always was.
      */
-    private fun chosen(result: SearchResult): Move {
+    private fun chosen(result: SearchResult): RootLine {
+        val best = RootLine(result.bestMove, result.score)
         val near = result.nearBest
 
-        if (!varying() || near.size < 2) return result.bestMove
+        if (!varying() || near.size < 2) return best
 
-        val move = near[random.nextInt(near.size)]
+        val line = near[random.nextInt(near.size)]
 
-        if (move != result.bestMove) {
+        if (line.move != result.bestMove) {
             output(
-                "info string playing ${uci(move)}, one of ${near.size} moves within $rootMoveDelta of ${uci(result.bestMove)}"
+                "info string playing ${uci(line.move)}, one of ${near.size} moves within $rootMoveDelta of ${uci(result.bestMove)}"
             )
         }
 
-        return move
+        return line
+    }
+
+    /**
+     * Writes an `info` line for the move about to be played, [played], where the last line written was not one for it:
+     * the GUI takes the last line as the engine's word on the move it plays, the score it adjudicates on and the line
+     * it shows, and fastchess warns of a `bestmove` that its last line does not begin with.
+     *
+     * Three things leave the last line saying something else. A move drawn among those nearly as good as the best is
+     * not the best that was reported; see [chosen]. A group of threads answers with whichever thread searched deepest,
+     * where the lines written are the first thread's; see [ParallelSearch.search]. And a line marking a bound, written
+     * when an aspiration pass failed, is a passing word that a GUI reading the final score passes over, and is not to
+     * be the last; see [RootSearch.aspirate]. The line written here has [result]'s depth and count, the played move's
+     * own exact score, and the line the table holds after it, as every line does.
+     */
+    private fun tellPlayed(result: SearchResult, played: RootLine, started: Long) {
+        if (played.move == Move.NONE || played.move == shown) return
+
+        report(result.copy(bestMove = played.move, score = played.score, bound = Bound.EXACT), started)
     }
 
     /** Asks a running search to stop, and waits for it, since the GUI is owed a move before anything else happens. */
@@ -698,6 +732,8 @@ class Uci(
 
     private fun report(result: SearchResult, started: Long) {
         val millis = millisSince(started)
+
+        shown = if (result.bound == Bound.EXACT) result.bestMove else Move.NONE
 
         info.lines(result, millis, multiPv, tablebases != null).forEach(::output)
     }

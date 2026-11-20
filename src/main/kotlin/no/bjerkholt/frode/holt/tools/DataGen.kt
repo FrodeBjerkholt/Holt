@@ -189,7 +189,7 @@ class DataGen(
     private fun chosen(found: SearchResult, random: Random): Move {
         val near = found.nearBest
 
-        return if (near.size < 2) found.bestMove else near[random.nextInt(near.size)]
+        return if (near.size < 2) found.bestMove else near[random.nextInt(near.size)].move
     }
 
     private fun worthKeeping(chess: DefaultChess, move: Move, score: Score): Boolean =

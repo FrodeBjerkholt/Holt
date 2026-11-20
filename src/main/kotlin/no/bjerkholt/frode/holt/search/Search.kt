@@ -71,9 +71,10 @@ data class SearchResult(
      * The root moves found to be within [SearchOptions.nearBestDelta] of the best, the best among them, for an engine
      * that would rather not play the same game twice. Empty unless the search was asked to find them, and empty too
      * where it could not say for certain, which is what keeps a worse move from ever being chosen. See
-     * [RootSearch.searchRoot].
+     * [RootSearch.searchRoot]. Each comes with its own exact score, so that a move played in place of the best can be
+     * reported with what it is worth.
      */
-    val nearBest: List<Move> = emptyList(),
+    val nearBest: List<RootLine> = emptyList(),
     /**
      * The second best root move and the ones after it, each with the score of its own search, where the search was
      * asked for more than one line. The first line is [bestMove] and [score]. See [Search.multiPv].
@@ -92,6 +93,17 @@ data class SearchResult(
      * was watched. See [RootSearch.stoppedPass].
      */
     val watchedScored: Boolean = false,
+    /**
+     * The furthest from the root any node of the iteration reached, quiescence included, which the extensions and the
+     * captures played out past the horizon take well beyond [depth]. Only reported; see [Search.selectiveDepth].
+     */
+    val selectiveDepth: Ply = Ply.ROOT,
+    /**
+     * What [score] is: [Bound.EXACT] for an iteration's answer, or [Bound.LOWER] and [Bound.UPPER] for the passing
+     * word that a pass of the aspiration window has failed high or low and is to be searched again. See
+     * [RootSearch.aspirate].
+     */
+    val bound: Bound = Bound.EXACT,
 )
 
 /** A root move and what a search that left out the better ones scored it. See [SearchResult.otherLines]. */
@@ -176,6 +188,12 @@ class Search(
      * [SearchOptions.multiPv].
      */
     internal var multiPv = options.multiPv
+
+    /**
+     * How long the search runs before a failed aspiration pass is told, [RootSearch.BOUND_REPORT_MILLIS] but for a
+     * test, which sets it to nought to see the bounds of a search that takes a fraction of a second.
+     */
+    internal var boundReportMillis = RootSearch.BOUND_REPORT_MILLIS
 
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
@@ -320,6 +338,15 @@ class Search(
     internal var stopped = false
 
     /**
+     * The furthest ply from the root that a node of the iteration under way has reached, the main search's and the
+     * quiescence search's alike, which the root sets back to nought as each iteration begins. Only reported, as the
+     * `seldepth` of an info line: it says how far past the iteration's depth the extensions and the captures took the
+     * search. Kept beside [nodes], which every node writes already, so that keeping it costs a compare and now and
+     * then a store into the same line.
+     */
+    internal var selectiveDepth = 0
+
+    /**
      * What the last [TranspositionTable.touch] read, kept only so that the read is not thrown away as unused. Each
      * thread has its own search, so writing it costs a store into a line that thread owns.
      */
@@ -338,6 +365,10 @@ class Search(
     /** Positions this search has looked up in the tablebases, read the same way as [visited]. */
     val probed: Long
         get() = tablebaseHits
+
+    /** How far from the root this search has reached in its iteration under way, read the same way as [visited]. */
+    val reached: Ply
+        get() = Ply(selectiveDepth)
 
     /** Written by whoever wants the search to give up, read by the thread running it. */
     @Volatile internal var aborted = false
@@ -381,14 +412,19 @@ class Search(
      * last one learned, and so that there is always a usable move if the search is cut short.
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
-     * position back at the root.
+     * position back at the root. [onBound] is handed a pass of the aspiration window that failed, with its score
+     * marked as the bound it is, once the search has run long enough for that to be worth telling. See
+     * [RootSearch.aspirate].
      */
-    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult =
-        root.search(budget, onIteration)
+    fun search(
+        budget: SearchBudget,
+        onBound: (SearchResult) -> Unit = {},
+        onIteration: (SearchResult) -> Unit = {},
+    ): SearchResult = root.search(budget, onBound, onIteration)
 
     /** Searches to [depth], however long it takes. See [search]. */
     fun search(depth: Depth, onIteration: (SearchResult) -> Unit = {}): SearchResult =
-        search(SearchBudget(depth), onIteration)
+        search(SearchBudget(depth), onIteration = onIteration)
 
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
     internal fun shareOf(move: Move): Int = root.shareOf(move)
@@ -580,6 +616,7 @@ class Search(
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
+        if (ply.index > selectiveDepth) selectiveDepth = ply.index
 
         val key = position.zobristKey
         val entry = table.probe(key)
@@ -1131,6 +1168,7 @@ class Search(
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
+        if (ply.index > selectiveDepth) selectiveDepth = ply.index
 
         var alpha = originalAlpha
 

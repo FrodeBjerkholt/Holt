@@ -47,6 +47,12 @@ import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
 
+/** The first move of the line an `info` line shows. */
+internal fun String.firstMove(): String = substringAfter(" pv ").substringBefore(" ")
+
+/** The depth an `info` line is for. */
+internal fun String.depthOf(): Int = substringAfter("info depth ").substringBefore(" ").toInt()
+
 /** An engine fed commands one at a time, with everything it says back collected. */
 internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {
 
@@ -154,7 +160,7 @@ internal class UciCommandTest :
             engine.lines.none { it.startsWith("info string playing") } shouldEqual true
         }
 
-        test("turned on, the opening is not always answered with the same move, and the line shown stays the best's") {
+        test("turned on, the opening is not always answered with the same move, and a move drawn is shown last") {
             // Twelve tries at a delta of a whole pawn, which at this depth names a dozen first
             // moves whatever network is in the jar, where the engine's ten often names the best
             // alone and thirty named it alone for the 256-wide network: with two or more to draw
@@ -168,17 +174,50 @@ internal class UciCommandTest :
                 val played = engine.bestMove
                 moves.add(played)
 
-                // A move drawn in place of the best is said so, and the line reported begins with
-                // the best rather than with it.
+                // A move drawn in place of the best is said so. The iteration's own line begins
+                // with the best, and a line for the move drawn, which a GUI takes for the engine's
+                // last word on the move it plays, comes after it, before the move.
                 val drawn = said.firstOrNull { it.startsWith("info string playing") }
+                val lines = said.filter { it.startsWith("info depth") && " pv " in it }
                 if (drawn != null) {
                     drawn.startsWith("info string playing $played,") shouldEqual true
-                    val line = said.last { it.startsWith("info depth") && " pv " in it }
-                    line.substringAfter(" pv ").substringBefore(" ") shouldNotEqual played
+                    lines[lines.size - 2].firstMove() shouldNotEqual played
+                    lines[lines.size - 2].depthOf() shouldEqual lines.last().depthOf()
                 }
+                lines.last().firstMove() shouldEqual played
             }
 
             moves.size shouldBeGreaterThan 1
+        }
+
+        test("whatever move is played, the last line before it begins with it, on one thread or several") {
+            // Two ways the move played could differ from the last line written: a move drawn among
+            // those nearly as good, and a group of threads answering with a helper's move, the one
+            // that searched deepest, where the lines written are the first thread's. Before the
+            // engine told the move played, a short search from the book's kind of opening ended on
+            // a line for another move about one time in thirty on one thread and one in ten on
+            // four. A dozen positions, a dozen short searches each.
+            val positions =
+                listOf(
+                    "rnb1kbnr/ppp1pppp/8/4q3/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 2 4",
+                    "rnbqkbnr/pp2pppp/2p5/8/2pP4/4P3/PP3PPP/RNBQKBNR w KQkq - 0 4",
+                    "rnbqk1nr/pppp1ppp/3b4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
+                    "rnbqkbnr/p1pp1ppp/1p2p3/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+                    "r1bqk2r/pppp1ppp/2n2n2/8/2P5/2P2N2/P3PPPP/R1BQKB1R b KQkq - 0 6",
+                    "rnbqk2r/pp1p1ppp/4pn2/8/1b1PP3/2NB4/PP3PPP/R1BQK1NR b KQkq - 1 5",
+                )
+
+            for (threads in listOf(1, 4)) {
+                val engine =
+                    TestEngine(random = Random(3))
+                        .send("setoption name Threads value $threads", "setoption name RootMoveDelta value 30")
+
+                for (fen in positions) repeat(2) {
+                    val said = engine.send("ucinewgame", "position fen $fen").think("go movetime 40")
+
+                    said.last { it.startsWith("info depth") && " pv " in it }.firstMove() shouldEqual engine.bestMove
+                }
+            }
         }
 
         test("past the move a game is varied until, the search's own move is played") {
@@ -318,8 +357,12 @@ internal class UciSearchTest :
 
             val output = engine.think("go depth 4")
 
-            output.count { it.startsWith("info depth ") } shouldEqual 4
-            output.first() shouldMatch Regex("info depth 1 score cp -?\\d+ nodes \\d+ nps \\d+ time \\d+ pv .*")
+            // An iteration a line, and one more after the last where the move drawn among those
+            // nearly as good is not the best. See [Uci.tellPlayed].
+            output.filter { it.startsWith("info depth ") }.map { it.depthOf() }.distinct() shouldEqual
+                listOf(1, 2, 3, 4)
+            output.first() shouldMatch
+                Regex("info depth 1 seldepth \\d+ score cp -?\\d+ nodes \\d+ nps \\d+ hashfull \\d+ time \\d+ pv .*")
             output.last() shouldMatch Regex("bestmove [a-h][1-8][a-h][1-8][nbrq]?")
         }
 

@@ -68,6 +68,9 @@ internal class RootSearch(
     /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
     private val rootTablebases = RootTablebases(position, tablebases, prober)
 
+    /** Where the passes that fail are told, as the search under way was given it. See [aspirate]. */
+    private var onBound: (SearchResult) -> Unit = {}
+
     /** What each root move has taken of the iteration under way, for the clock. See [TimePolicy]. */
     private val effort = RootEffort()
 
@@ -97,9 +100,11 @@ internal class RootSearch(
     private val aborted by search::aborted
     private val clock by search::clock
     private var tablebaseHits by search::tablebaseHits
+    private var selectiveDepth by search::selectiveDepth
     private var probeLimit by search::probeLimit
     private var doublesOnPath by search::doublesOnPath
     private val multiPv by search::multiPv
+    private val boundReportMillis by search::boundReportMillis
     private val nearBest by search::nearBest
     private val pickers by search::pickers
     private val staticEvals by search::staticEvals
@@ -124,9 +129,15 @@ internal class RootSearch(
      * budget are kept by [TimePolicy], which stretches and shortens the mark to aim at; see [SearchBudget].
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
-     * position back at the root.
+     * position back at the root, and [onBound] each pass of an aspiration window that fails once the search has run
+     * for [BOUND_REPORT_MILLIS]. See [aspirate].
      */
-    fun search(budget: SearchBudget, onIteration: (SearchResult) -> Unit = {}): SearchResult {
+    fun search(
+        budget: SearchBudget,
+        onBound: (SearchResult) -> Unit = {},
+        onIteration: (SearchResult) -> Unit = {},
+    ): SearchResult {
+        this.onBound = onBound
         nodes = 0
         nodeLimit = budget.nodes
         clock.start(maxMillis = budget.maxMillis, softMillis = budget.softMillis)
@@ -153,6 +164,7 @@ internal class RootSearch(
         for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
             val depth = Depth(iteration)
             effort.begin(nodes)
+            selectiveDepth = 0
 
             // A stop given between two iterations ends the search here, with the last whole one as
             // the answer, rather than some way into the next: the clock and the flag are polled
@@ -238,13 +250,18 @@ internal class RootSearch(
     }
 
     /**
-     * [result] as it is reported: with the tablebase hits so far, and with the tables' score where the root is in
-     * them.
+     * [result] as it is reported: with the tablebase hits so far and how far the iteration has reached, and with the
+     * tables' score where the root is in them.
      */
-    private fun reported(result: SearchResult): SearchResult =
-        if (rootTablebases.score != RootTablebases.NONE && !result.score.isMate)
-            result.copy(score = rootTablebases.score, tablebaseHits = tablebaseHits)
-        else result.copy(tablebaseHits = tablebaseHits)
+    private fun reported(result: SearchResult): SearchResult {
+        val tabled = rootTablebases.score != RootTablebases.NONE && !result.score.isMate
+
+        return result.copy(
+            score = if (tabled) rootTablebases.score else result.score,
+            tablebaseHits = tablebaseHits,
+            selectiveDepth = Ply(selectiveDepth),
+        )
+    }
 
     private fun excludedAtRoot(move: Move): Boolean {
         for (i in 0 ..< excludedRootMoveCount) if (excludedRootMoves[i] == move) return true
@@ -347,6 +364,14 @@ internal class RootSearch(
      * back. See [FailsHigh]. Every pass reports the iteration's own depth, the one a pass that the clock stopped
      * leaves behind as the answer among them: the iteration is the iteration to that depth however deep its passes
      * went, and the pass that failed high and is kept in place of a stopped one is a pass of it like the others.
+     *
+     * A pass that fails is told as it fails, its score marked as the bound it is, but only once the search has run for
+     * [BOUND_REPORT_MILLIS], as Stockfish does it: in a fast game the re-search is over in moments and the lines would
+     * only crowd the GUI's log. A fail high is told under the move that broke the window, and a fail low under the old
+     * best, since no move has shown itself better and that is still the move the search would play. Only a search for
+     * one line tells them; the lines of a search for several are each searched against the others. Every bound told is
+     * followed by an iteration's answer, or, where the clock stops the re-search, by the answer the engine sends the
+     * GUI; see [SearchResult.bound].
      */
     private fun aspirate(depth: Depth, previousBest: Move, previousScore: Score): SearchResult {
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
@@ -385,6 +410,8 @@ internal class RootSearch(
             if (alpha == -INFINITE && beta == INFINITE) return result
             if (result.score.isBetween(alpha, beta)) return result
 
+            tellBound(result, previousBest, failedLow = result.score <= alpha)
+
             if (result.score <= alpha) {
                 // Down, but not the whole way down: the other side comes in to meet it, so the
                 // re-search is still narrow enough to be worth having.
@@ -408,6 +435,20 @@ internal class RootSearch(
             alpha = alpha.coerceAtLeast(-INFINITE)
             beta = beta.coerceAtMost(INFINITE)
         }
+    }
+
+    /**
+     * Hands [onBound] the pass [result] that has failed, high or low as [failedLow] says, where the search has run
+     * long enough for it to be told. See [aspirate].
+     */
+    private fun tellBound(result: SearchResult, previousBest: Move, failedLow: Boolean) {
+        if (multiPv > 1 || clock.millisSoFar() < boundReportMillis) return
+
+        val bound =
+            if (failedLow) result.copy(bestMove = previousBest, bound = Bound.UPPER)
+            else result.copy(bound = Bound.LOWER)
+
+        onBound(reported(bound))
     }
 
     /**
@@ -557,16 +598,16 @@ internal class RootSearch(
      * rather than a score to be within a few centipawns of, and where the best move's own score is only a bound, since
      * a list the best move is missing from would be a list of worse moves.
      */
-    private fun nearlyAsGood(bestMove: Move, bestScore: Score): List<Move> {
+    private fun nearlyAsGood(bestMove: Move, bestScore: Score): List<RootLine> {
         if (!nearBest || stopped || bestScore.isDecisive) return emptyList()
 
-        val near = ArrayList<Move>(exactCount)
+        val near = ArrayList<RootLine>(exactCount)
         var bestIncluded = false
 
         for (i in 0 ..< exactCount) {
             if (exactScores[i] < bestScore - nearBestDelta) continue
 
-            near.add(exactMoves[i])
+            near.add(RootLine(exactMoves[i], exactScores[i]))
             if (exactMoves[i] == bestMove) bestIncluded = true
         }
 
@@ -673,5 +714,12 @@ internal class RootSearch(
 
         /** Wider than this and the guess has plainly failed, so the window is opened all the way instead. */
         const val ASPIRATION_MAX_DELTA = 1000
+
+        /**
+         * How long a search runs, in milliseconds, before a pass of the aspiration window that fails is told as a
+         * bound: three seconds, Stockfish's figure. Before that a re-search is a matter of moments, and a line for
+         * every pass would only crowd the GUI's log. See [aspirate].
+         */
+        const val BOUND_REPORT_MILLIS = 3000L
     }
 }

@@ -24,6 +24,7 @@ import no.bjerkholt.frode.holt.core.Ending
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.search.Bound
 import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
@@ -60,25 +61,45 @@ class UciInfo(
      * The `info` lines that report [result], reached after [millis] of searching: one, or one for each of the
      * [multiPv] lines the search was asked for, each written under its number where there is more than one, the first
      * of them too. `tbhits` is told only where [tablebases] says there are tables to have hit.
+     *
+     * The fields come in the order Stockfish writes them, which is what a GUI written against it is most likely to
+     * read without trouble: the depth and how far past it the search reached, the line's number, the score and whether
+     * it is only a bound, the nodes, the speed, how full the table is, the tablebase hits, the time and the line
+     * itself. A bound is told on the first line alone, the one a pass of the aspiration window is about; see
+     * [SearchResult.bound].
      */
     fun lines(result: SearchResult, millis: Long, multiPv: Int, tablebases: Boolean): List<String> {
         val nps = result.nodes * 1000 / millis.coerceAtLeast(1)
+
+        // Read once for all the lines, and only here, where a line is being written: never by the
+        // search. See [TranspositionTable.hashfull].
+        val hashfull = table.hashfull()
 
         val lines = listOf(RootLine(result.bestMove, result.score)) + result.otherLines
 
         return lines.mapIndexed { index, line ->
             val info =
-                "info depth ${result.depth}" +
+                "info depth ${result.depth} seldepth ${result.selectiveDepth}" +
                     (if (multiPv > 1) " multipv ${index + 1}" else "") +
-                    " score ${score(line.score)} " +
-                    "nodes ${result.nodes} nps $nps time $millis" +
-                    (if (tablebases) " tbhits ${result.tablebaseHits}" else "")
+                    " score ${score(line.score)}" +
+                    (if (index == 0) bound(result.bound) else "") +
+                    " nodes ${result.nodes} nps $nps hashfull $hashfull" +
+                    (if (tablebases) " tbhits ${result.tablebaseHits}" else "") +
+                    " time $millis"
 
             val principalVariation = principalVariation(line.move, result.depth)
 
             if (principalVariation.isEmpty()) info else "$info pv $principalVariation"
         }
     }
+
+    /** What follows the score of a line whose score is only a bound: the word for it, or nothing for an exact one. */
+    private fun bound(bound: Bound): String =
+        when (bound) {
+            Bound.LOWER -> " lowerbound"
+            Bound.UPPER -> " upperbound"
+            else -> ""
+        }
 
     /** A mate is reported in moves rather than plies, and negative when the engine is the side being mated. */
     private fun score(score: Score): String {
