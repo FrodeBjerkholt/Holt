@@ -160,9 +160,13 @@ class Uci(
      */
     private val options =
         listOf(
-            UciOption.spin("Hash", TranspositionTable.DEFAULT_MEGABYTES, MIN_HASH_MEGABYTES, MAX_HASH_MEGABYTES) {
-                table.resize(it)
-            },
+            UciOption.spin(
+                "Hash",
+                TranspositionTable.DEFAULT_MEGABYTES,
+                MIN_HASH_MEGABYTES,
+                MAX_HASH_MEGABYTES,
+                ::resizeTable,
+            ),
             UciOption.spin("Threads", 1, 1, ParallelSearch.MAX_THREADS) { wanted -> dropGroup { threads = wanted } },
             UciOption.button("Clear Hash") { table.clear() },
             UciOption.string("SyzygyPath", ::useTablebases),
@@ -282,6 +286,18 @@ class Uci(
         val found = Tablebases.open(path)
         tablebases = found
         output("info string found $found")
+    }
+
+    /**
+     * Sizes the table to [megabytes]. A size the virtual machine was not started with the memory for is said and the
+     * table left as it was, since a table of many gigabytes can be asked of an engine started with a small heap.
+     */
+    private fun resizeTable(megabytes: Int) {
+        try {
+            table.resize(megabytes)
+        } catch (_: OutOfMemoryError) {
+            output("info string no memory for a table of $megabytes MB, start the engine with a larger -Xmx")
+        }
     }
 
     /**
@@ -709,7 +725,9 @@ class Uci(
         const val AUTHOR = "Frode Bjerkholt"
 
         const val MIN_HASH_MEGABYTES = 1
-        const val MAX_HASH_MEGABYTES = 1024
+
+        /** As large as the table can be made; the default and the least are Stockfish's, 16 and 1. */
+        const val MAX_HASH_MEGABYTES = TranspositionTable.MAX_MEGABYTES
 
         /** The Chess960 number of the ordinary starting position, which `position chess960` without one sets up. */
         const val CHESS960_STANDARD = 518

@@ -136,7 +136,7 @@ below. Started without it, Holt says so and stops rather than failing later with
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `Hash` | 16 | Transposition table size in MB |
+| `Hash` | 16 | Transposition table size in MB, 1 to 16384; the Java heap (`-Xmx`) has to have room for it |
 | `Threads` | 1 | Search threads |
 | `Clear Hash` | | Empties the transposition table |
 | `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |

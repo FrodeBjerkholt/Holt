@@ -502,6 +502,15 @@ internal class TranspositionTableEdgeTest :
             TranspositionTable(-5).clusters shouldEqual 16384
         }
 
+        test("the largest table asked for is the most clusters one array holds, and more gives no more") {
+            TranspositionTable.clustersFor(TranspositionTable.MAX_MEGABYTES) shouldEqual
+                TranspositionTable.MAX_CLUSTERS
+            TranspositionTable.clustersFor(Int.MAX_VALUE) shouldEqual TranspositionTable.MAX_CLUSTERS
+            // Half of it is still short of the cap: 8 GB asked for is 6 GB of table.
+            TranspositionTable.clustersFor(TranspositionTable.MAX_MEGABYTES / 2) shouldEqual
+                TranspositionTable.MAX_CLUSTERS / 2
+        }
+
         test("resizing throws everything away and starts the generations again") {
             val table = TranspositionTable(1)
             table.newSearch()

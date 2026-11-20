@@ -207,9 +207,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * wherever the request is itself three times a power of two.
      */
     fun resize(megabytes: Int) {
-        val bytes = megabytes.coerceAtLeast(1).toLong() * 1024L * 1024L
-        val wanted = (bytes / BYTES_PER_CLUSTER).coerceIn(1L, MAX_CLUSTERS.toLong()).toInt()
-        val clusters = wanted.takeHighestOneBit()
+        val clusters = clustersFor(megabytes)
 
         table = LongArray(clusters * LONGS_PER_CLUSTER)
         clusterMask = clusters - 1
@@ -389,7 +387,25 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         const val BYTES_PER_CLUSTER = BYTES_PER_SLOT * CLUSTER_SIZE
 
-        const val MAX_CLUSTERS = 1 shl 24
+        /**
+         * The most clusters a table holds: the table is one array of longs, which the virtual machine lets hold fewer
+         * than two to the thirty first, and six longs a cluster leave room for two to the twenty eighth, 12 GB of
+         * table, which is what asking for [MAX_MEGABYTES] gives.
+         */
+        const val MAX_CLUSTERS = 1 shl 28
+
+        /** The largest size worth asking for: anything above it gives the same [MAX_CLUSTERS]. */
+        const val MAX_MEGABYTES = 16384
+
+        /**
+         * Clusters a table asked to be [megabytes] large holds: the largest power of two that fits, at least one
+         * megabyte's.
+         */
+        fun clustersFor(megabytes: Int): Int {
+            val bytes = megabytes.coerceAtLeast(1).toLong() * 1024L * 1024L
+            val wanted = (bytes / BYTES_PER_CLUSTER).coerceIn(1L, MAX_CLUSTERS.toLong()).toInt()
+            return wanted.takeHighestOneBit()
+        }
 
         /** Depth an entry is reckoned to lose for every search it has sat through unused. */
         private const val AGE_PENALTY = 8

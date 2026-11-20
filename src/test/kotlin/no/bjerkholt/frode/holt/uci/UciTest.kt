@@ -89,7 +89,7 @@ internal class UciCommandTest :
             engine.lines shouldContain "id author ${Uci.AUTHOR}"
             engine.lines shouldContain "option name Clear Hash type button"
             engine.lines.last() shouldEqual "uciok"
-            engine.lines.any { it.startsWith("option name Hash type spin") } shouldEqual true
+            engine.lines shouldContain "option name Hash type spin default 16 min 1 max 16384"
             engine.lines shouldContain
                 "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
             engine.lines shouldContain "option name UCI_Chess960 type check default false"
