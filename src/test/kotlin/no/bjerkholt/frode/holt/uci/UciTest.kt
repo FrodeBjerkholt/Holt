@@ -612,7 +612,8 @@ internal class UciSyzygyTest :
 
             val said = engine.think("go depth 6")
 
-            engine.bestMove shouldEqual "e1d2"
+            // Taking the rook now, or after a check: either wins it. See SyzygySearchTest.
+            setOf("e1d2", "c4e4") shouldContain engine.bestMove
             said.any { Regex(" tbhits [1-9]").containsMatchIn(it) } shouldEqual true
         }
 

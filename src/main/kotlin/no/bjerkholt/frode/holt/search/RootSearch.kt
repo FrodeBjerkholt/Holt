@@ -661,7 +661,7 @@ internal class RootSearch(
          * Games asked it in October 2026: an SPSA run over forty two thousand games moved it to twenty four, inside
          * the noise of that run, and it is kept at that with the run's other values, since they were played together.
          * The second run, of November 2026, over twenty thousand pairs of games, moved it to twenty two, and it is
-         * kept at that for the same reason.
+         * kept at that for the same reason, as it is at twenty one, where the third run left it later that month.
          */
         val ASPIRATION_DELTA = Tuning.ASPIRATION_DELTA
 

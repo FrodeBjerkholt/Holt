@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt.search
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.math.sign
@@ -90,7 +91,9 @@ internal class SyzygySearchTest :
 
             val result = ParallelSearch(chess, tablebases = tablebases, threads = 2).search(Depth(6))
 
-            result.bestMove.toString() shouldEqual "e1d2"
+            // The king takes the rook at once, or the rook checks first and the king takes it
+            // a move later; either wins it, and the search has the tables to tell it so.
+            setOf("e1d2", "c4e4") shouldContain result.bestMove.toString()
             result.tablebaseHits shouldBeGreaterThan 0L
         }
 

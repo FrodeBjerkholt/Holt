@@ -2054,7 +2054,8 @@ class Search(
 
         /**
          * How far above beta the shallow look has to land before its word is taken for the whole node, and how much
-         * less that is for a side that is improving. Stockfish's 241 and 64 to begin with. See [probCutBeta].
+         * less that is for a side that is improving. Stockfish's 241 and 64 to begin with, the second 63 since the
+         * third tuning run, of November 2026. See [probCutBeta].
          */
         val PROB_CUT_MARGIN = Tuning.PROB_CUT_MARGIN
         val PROB_CUT_IMPROVING = Tuning.PROB_CUT_IMPROVING
@@ -2103,9 +2104,9 @@ class Search(
         /**
          * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
          * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
-         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026. It
-         * was tuned before [PawnHistory] joined the sum, which a fourth table makes larger by about a third; the
-         * tuning run that follows the table is to set the two again together.
+         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026. That
+         * was before [PawnHistory] joined the sum, which a fourth table makes larger by about a third; the third run,
+         * later that month, set the two together and raised this by about a thirtieth.
          */
         val HISTORY_PER_PLY = Tuning.HISTORY_PER_PLY
 
@@ -2114,7 +2115,8 @@ class Search(
          * both: there is more to give away when the subtree is large, and less to lose the further down the list a
          * move sits. In [REDUCTION_SCALE] parts of a ply. The base and the divisor were 0.75 and 2.25 until the SPSA
          * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less, and the
-         * second run, of November 2026, 0.74 and 2.64, a little less again.
+         * second run, of November 2026, 0.74 and 2.64, a little less again. The third, later that month, made them
+         * 0.73 and 2.81, which takes about a twentieth more off a late move's reduction.
          */
         /** The base and the divisor of [REDUCTIONS], kept on [Tuning] in hundredths since a run sets whole numbers. */
         private val LMR_BASE = Tuning.LMR_BASE_HUNDREDTHS / 100.0

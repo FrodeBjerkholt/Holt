@@ -42,10 +42,11 @@ data class Tunable(val name: String, val default: Int, val min: Int, val max: In
  *
  * The set is the twenty four the SPSA run of October 2026 tuned, with the correction history's curve, the time
  * management's shares and a few depths beside them. The second run, of November 2026, over 20,000 pairs of games at
- * 8+0.08, tuned twenty one of them again together with the margins added since, and the values written here are its.
- * Where the search has a flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is
- * here; the options that carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as
- * their default.
+ * 8+0.08, tuned twenty one of them again together with the margins added since. The third, later in November 2026,
+ * over as many pairs, tuned thirty nine together, the history's new occasions to learn, the pawn history and the
+ * correction tables' weights among them, and moved thirty two; the values written here are its. Where the search has a
+ * flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is here; the options that
+ * carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as their default.
  */
 object Tuning {
 
@@ -62,7 +63,7 @@ object Tuning {
     val NULL_MOVE_MIN_DEPTH = Depth(tunable("NullMoveMinDepth", 3, 1, 5))
 
     // Reverse futility. See Search.reverseFutilityCut.
-    val REVERSE_FUTILITY_MARGIN = tunable("ReverseFutilityMargin", 114, 50, 200)
+    val REVERSE_FUTILITY_MARGIN = tunable("ReverseFutilityMargin", 118, 50, 200)
     val REVERSE_FUTILITY_MAX_DEPTH = Depth(tunable("ReverseFutilityMaxDepth", 6, 3, 12))
 
     // Late move pruning. See Search.lateMoveLimit.
@@ -78,31 +79,31 @@ object Tuning {
     // Futility where a quiet move is judged by the depth it is searched to once reduced: a margin,
     // more for every ply of that depth, more again where the evaluation already stands above
     // alpha, and how deep it reaches. See Search.reducedFutilityFloor.
-    val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 116, 0, 400)
-    val REDUCED_FUTILITY_PER_PLY = tunable("ReducedFutilityPerPly", 123, 50, 300)
-    val REDUCED_FUTILITY_ABOVE_ALPHA = tunable("ReducedFutilityAboveAlpha", 57, 0, 200)
+    val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 105, 0, 400)
+    val REDUCED_FUTILITY_PER_PLY = tunable("ReducedFutilityPerPly", 118, 50, 300)
+    val REDUCED_FUTILITY_ABOVE_ALPHA = tunable("ReducedFutilityAboveAlpha", 56, 0, 200)
     val REDUCED_FUTILITY_MAX_DEPTH = Depth(tunable("ReducedFutilityMaxDepth", 8, 3, 12))
 
     // Futility for the captures, with what the capture takes added. See
     // Search.captureFutilityValue.
-    val CAPTURE_FUTILITY_BASE = tunable("CaptureFutilityBase", 212, 50, 500)
-    val CAPTURE_FUTILITY_PER_PLY = tunable("CaptureFutilityPerPly", 252, 100, 500)
+    val CAPTURE_FUTILITY_BASE = tunable("CaptureFutilityBase", 210, 50, 500)
+    val CAPTURE_FUTILITY_PER_PLY = tunable("CaptureFutilityPerPly", 259, 100, 500)
     val CAPTURE_FUTILITY_MAX_DEPTH = Depth(tunable("CaptureFutilityMaxDepth", 6, 2, 10))
 
     // Futility in the quiescence search, before what a capture takes. See
     // Search.quiescenceFutilityBase.
-    val QUIESCENCE_FUTILITY_MARGIN = tunable("QuiescenceFutilityMargin", 318, 100, 700)
+    val QUIESCENCE_FUTILITY_MARGIN = tunable("QuiescenceFutilityMargin", 335, 100, 700)
 
     // SEE pruning. See Search.givesTooMuchAway.
     val SEE_CAPTURE_MARGIN = tunable("SeeCaptureMargin", 101, 40, 200)
-    val SEE_QUIET_MARGIN = tunable("SeeQuietMargin", 19, 5, 60)
+    val SEE_QUIET_MARGIN = tunable("SeeQuietMargin", 18, 5, 60)
     val SEE_PRUNING_MAX_DEPTH = Depth(tunable("SeePruningMaxDepth", 6, 3, 10))
 
     // Late move reductions: the table in hundredths, and what the history takes off. See
     // Search.lateMoveReduction.
-    val LMR_BASE_HUNDREDTHS = tunable("LmrBaseHundredths", 74, 30, 150)
-    val LMR_DIVISOR_HUNDREDTHS = tunable("LmrDivisorHundredths", 264, 150, 400)
-    val HISTORY_PER_PLY = tunable("HistoryPerPly", 17728, 6000, 40000)
+    val LMR_BASE_HUNDREDTHS = tunable("LmrBaseHundredths", 73, 30, 150)
+    val LMR_DIVISOR_HUNDREDTHS = tunable("LmrDivisorHundredths", 281, 150, 400)
+    val HISTORY_PER_PLY = tunable("HistoryPerPly", 18285, 6000, 40000)
     val LATE_MOVE_MIN_DEPTH = Depth(tunable("LateMoveMinDepth", 3, 2, 5))
     val LATE_MOVE_MIN_MOVES = tunable("LateMoveMinMoves", 3, 1, 5)
     val DEEPER_MARGIN = tunable("DeeperMargin", 35, 10, 100)
@@ -120,26 +121,26 @@ object Tuning {
     // Search.probCut.
     val ITERATIVE_REDUCTION_MIN_DEPTH = Depth(tunable("IterativeReductionMinDepth", 4, 2, 8))
     val PROB_CUT_MARGIN = tunable("ProbCutMargin", 241, 80, 400)
-    val PROB_CUT_IMPROVING = tunable("ProbCutImproving", 64, 0, 150)
+    val PROB_CUT_IMPROVING = tunable("ProbCutImproving", 63, 0, 150)
     val PROB_CUT_MIN_DEPTH = Depth(tunable("ProbCutMinDepth", 5, 2, 8))
     val PROB_CUT_REDUCTION = tunable("ProbCutReduction", 3, 2, 6)
     val PROB_CUT_IMPROVING_REDUCTION = tunable("ProbCutImprovingReduction", 2, 0, 3)
 
     // The history tables. See HistoryHeuristic.bonusFor and MovePicker.
-    val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 319, 100, 800)
-    val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2599, 800, 6000)
+    val HISTORY_BONUS_PER_PLY = tunable("HistoryBonusPerPly", 340, 100, 800)
+    val HISTORY_BONUS_CAP = tunable("HistoryBonusCap", 2550, 800, 6000)
     val CAPTURE_HISTORY_DIVISOR = tunable("CaptureHistoryDivisor", 15, 5, 40)
 
     // The lesser occasions the quiet tables are taught on, each in percent of what a cutoff at the
     // same depth teaches: the move that led to a node that failed low, from the depth given, and
     // the table's move where the table cuts a node off, with a malus to the move before it where
-    // that came among the first few its node searched. Each starts where a cutoff counts, until a
-    // tuning run says otherwise. See Search.rewardParentOfFailLow and
+    // that came among the first few its node searched. Each started where a cutoff counts, and the
+    // third tuning run left them within a few percent of it. See Search.rewardParentOfFailLow and
     // Search.learnFromTableCutoff.
-    val FAIL_LOW_BONUS_PERCENT = tunable("FailLowBonusPercent", 100, 0, 300)
+    val FAIL_LOW_BONUS_PERCENT = tunable("FailLowBonusPercent", 94, 0, 300)
     val FAIL_LOW_BONUS_MIN_DEPTH = Depth(tunable("FailLowBonusMinDepth", 1, 1, 8))
-    val TABLE_CUTOFF_BONUS_PERCENT = tunable("TableCutoffBonusPercent", 100, 0, 300)
-    val TABLE_CUTOFF_MALUS_PERCENT = tunable("TableCutoffMalusPercent", 100, 0, 300)
+    val TABLE_CUTOFF_BONUS_PERCENT = tunable("TableCutoffBonusPercent", 103, 0, 300)
+    val TABLE_CUTOFF_MALUS_PERCENT = tunable("TableCutoffMalusPercent", 101, 0, 300)
     val TABLE_CUTOFF_MALUS_MOVES = tunable("TableCutoffMalusMoves", 5, 1, 20)
 
     // What the quiet move that led to a node is taught by how the evaluation moved across it, for
@@ -150,44 +151,48 @@ object Tuning {
     // the floor, the ceiling and the offset here are half its own, and its main history holds
     // scores to 7,183 where Holt's go to 16,384, so the scale is set to move the table as far
     // against the bonus a cutoff gives as Stockfish's moves its own: a level evaluation teaches
-    // about what a cutoff four plies deep does. The pawn history is left untaught here unless a
-    // run sets its scale: on Win At Chess to depth 10 the history by square alone took 12.5
+    // about what a cutoff four plies deep does. The pawn history was left untaught here for a run
+    // to set its scale: on Win At Chess to depth 10 the history by square alone took 12.5
     // percent off the nodes and solved 235, and both tables together, at Stockfish's proportion
-    // of 51, took 10.3 percent off and solved 225, against 234 without either. See
-    // Search.learnFromEvalDifference.
-    val EVAL_DIFFERENCE_FLOOR = tunable("EvalDifferenceFloor", -94, -300, -20)
-    val EVAL_DIFFERENCE_CEILING = tunable("EvalDifferenceCeiling", 97, 20, 300)
+    // of 51, took 10.3 percent off and solved 225, against 234 without either. The third tuning
+    // run gave it a scale of one, next to nothing, and moved the floor and the ceiling out to
+    // -82 and 102. See Search.learnFromEvalDifference.
+    val EVAL_DIFFERENCE_FLOOR = tunable("EvalDifferenceFloor", -82, -300, -20)
+    val EVAL_DIFFERENCE_CEILING = tunable("EvalDifferenceCeiling", 102, 20, 300)
     val EVAL_DIFFERENCE_OFFSET = tunable("EvalDifferenceOffset", 30, 0, 100)
     val EVAL_DIFFERENCE_SCALE = tunable("EvalDifferenceScale", 43, 0, 100)
-    val EVAL_DIFFERENCE_PAWN_SCALE = tunable("EvalDifferencePawnScale", 0, 0, 100)
+    val EVAL_DIFFERENCE_PAWN_SCALE = tunable("EvalDifferencePawnScale", 1, 0, 100)
 
     // The pawn history: how far a cutoff moves it, and what it is read at where the move picker
     // orders the quiet moves and where the reductions ask about one, each out of
-    // PawnHistory.UNIT_WEIGHT. It starts at the unit everywhere, counting as the history by from
-    // and to square does in both sums, until a tuning run says otherwise. See PawnHistory,
-    // MovePicker and Search.quietHistory.
-    val PAWN_HISTORY_BONUS_SCALE = tunable("PawnHistoryBonusScale", 128, 32, 256)
-    val PAWN_HISTORY_ORDER_WEIGHT = tunable("PawnHistoryOrderWeight", 128, 0, 256)
-    val PAWN_HISTORY_REDUCTION_WEIGHT = tunable("PawnHistoryReductionWeight", 128, 0, 256)
+    // PawnHistory.UNIT_WEIGHT. It started at the unit everywhere, counting as the history by from
+    // and to square does in both sums, and the third tuning run kept the bonus and the ordering
+    // within a point of it and raised its say in the reductions by a sixteenth. See PawnHistory,
+    // MovePicker and
+    // Search.quietHistory.
+    val PAWN_HISTORY_BONUS_SCALE = tunable("PawnHistoryBonusScale", 127, 32, 256)
+    val PAWN_HISTORY_ORDER_WEIGHT = tunable("PawnHistoryOrderWeight", 129, 0, 256)
+    val PAWN_HISTORY_REDUCTION_WEIGHT = tunable("PawnHistoryReductionWeight", 136, 0, 256)
 
     // The correction history. See CorrectionHistory.
-    val CORRECTION_LIMIT = tunable("CorrectionLimit", 67, 16, 200)
+    val CORRECTION_LIMIT = tunable("CorrectionLimit", 65, 16, 200)
     val CORRECTION_MAX_WEIGHT = tunable("CorrectionMaxWeight", 128, 32, 256)
     val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
     val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)
 
     // What each correction table is read at, out of CorrectionHistory.UNIT_WEIGHT. The tables the
-    // search had before November 2026 are read at the unit, which is what they were; the minor
-    // pieces' table and the one by the last two moves start where Stockfish's weights put them
-    // beside its pawn table: 9512 and 7885 against 13806.
-    val CORRECTION_PAWN_WEIGHT = tunable("CorrectionPawnWeight", 128, 0, 256)
-    val CORRECTION_MINOR_WEIGHT = tunable("CorrectionMinorWeight", 88, 0, 256)
-    val CORRECTION_NON_PAWN_WEIGHT = tunable("CorrectionNonPawnWeight", 128, 0, 256)
-    val CORRECTION_CONTINUATION_WEIGHT = tunable("CorrectionContinuationWeight", 128, 0, 256)
-    val CORRECTION_CONTINUATION_2_WEIGHT = tunable("CorrectionContinuation2Weight", 73, 0, 256)
+    // search had before November 2026 were read at the unit, which is what they were; the minor
+    // pieces' table and the one by the last two moves started where Stockfish's weights put them
+    // beside its pawn table: 9512 and 7885 against 13806. The third tuning run took a little off
+    // each, the pawn table's most, a thirteenth.
+    val CORRECTION_PAWN_WEIGHT = tunable("CorrectionPawnWeight", 118, 0, 256)
+    val CORRECTION_MINOR_WEIGHT = tunable("CorrectionMinorWeight", 85, 0, 256)
+    val CORRECTION_NON_PAWN_WEIGHT = tunable("CorrectionNonPawnWeight", 126, 0, 256)
+    val CORRECTION_CONTINUATION_WEIGHT = tunable("CorrectionContinuationWeight", 123, 0, 256)
+    val CORRECTION_CONTINUATION_2_WEIGHT = tunable("CorrectionContinuation2Weight", 71, 0, 256)
 
     // The aspiration window. See RootSearch.aspirate.
-    val ASPIRATION_DELTA = tunable("AspirationDelta", 22, 8, 60)
+    val ASPIRATION_DELTA = tunable("AspirationDelta", 21, 8, 60)
 
     // The plies each pass of the window that fails high takes off the re-search after it. See
     // FailsHigh.
@@ -206,9 +211,9 @@ object Tuning {
     val SCORE_STABILITY_PERCENT_4 = tunable("ScoreStabilityPercent4", 88, 40, 200)
     val SCORE_STABILITY_MARGIN = tunable("ScoreStabilityMargin", 17, 5, 50)
     val EFFORT_BASE = tunable("EffortBase", 1500, 1000, 2500)
-    val EFFORT_SLOPE = tunable("EffortSlope", 135, 60, 250)
+    val EFFORT_SLOPE = tunable("EffortSlope", 146, 60, 250)
     val EXPECTED_MOVES = tunable("ExpectedMoves", 29, 15, 60)
-    val SOFT_PERCENT = tunable("SoftPercent", 65, 30, 100)
+    val SOFT_PERCENT = tunable("SoftPercent", 68, 30, 100)
     val HARD_SHARES = tunable("HardShares", 3, 2, 6)
 
     /** Writes [name] down for `tune` and answers what it is set to. */

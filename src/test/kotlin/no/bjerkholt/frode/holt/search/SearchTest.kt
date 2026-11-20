@@ -818,11 +818,11 @@ internal class LateMoveReductionTest :
         test("history too slight for a ply of its own still counts") {
             // The table puts this move only just past four plies, so a quarter of a ply of history
             // is enough to take one off.
-            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 34, history = 0)
+            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 43, history = 0)
 
             Search.lateMoveReduction(
                 depth = Depth(12),
-                searched = 34,
+                searched = 43,
                 history = Search.HISTORY_PER_PLY / 4,
             ) shouldEqual unknown - 1
         }
@@ -2060,7 +2060,7 @@ internal class HistoryTeachingSearchTest :
             search.rewardParentOfFailLow(Ply(3), Depth(6))
 
             val move = Move.parse("f1e1")
-            val bonus = HistoryHeuristic.bonusFor(Depth(6))
+            val bonus = Search.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
             search.history.score(Color.WHITE, move) shouldEqual bonus
             search.history.score(Color.BLACK, move) shouldEqual 0
             // By the two moves before it, as the node it was played from would have taught it.
@@ -2068,7 +2068,7 @@ internal class HistoryTeachingSearchTest :
             search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
             // A rook move leaves the pawns as they stood where it was played.
             search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
-                PawnHistory.bonusFor(Depth(6))
+                Search.FAIL_LOW_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(6)))
         }
 
         test("a pawn's move is credited everywhere but under the pawns it has changed") {
@@ -2077,7 +2077,8 @@ internal class HistoryTeachingSearchTest :
 
             search.rewardParentOfFailLow(Ply(3), Depth(6))
 
-            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual HistoryHeuristic.bonusFor(Depth(6))
+            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
+                Search.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
             search.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
@@ -2091,7 +2092,7 @@ internal class HistoryTeachingSearchTest :
             search.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
-        test("a cutoff by the table credits its quiet move as a cutoff would") {
+        test("a cutoff by the table credits its quiet move as a cutoff would, at the weight it is given") {
             val (chess, search) = position()
             playedTo(search, chess, "a1b1" to true, "a8b8" to true)
             val move = Move.parse("f1e1")
@@ -2099,12 +2100,12 @@ internal class HistoryTeachingSearchTest :
 
             search.learnFromTableCutoff(move, Ply(2), Depth(5))
 
-            val bonus = HistoryHeuristic.bonusFor(Depth(5))
+            val bonus = Search.TABLE_CUTOFF_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
             search.history.score(Color.WHITE, move) shouldEqual bonus
             search.continuation.score(search.played[Ply(1)], rook, move) shouldEqual bonus
             search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
             search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
-                PawnHistory.bonusFor(Depth(5))
+                Search.TABLE_CUTOFF_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(5)))
         }
 
         test("a cutoff by the table credits neither a capture nor a move of the other side's") {
@@ -2136,8 +2137,9 @@ internal class HistoryTeachingSearchTest :
                 return search.continuation.score(search.played[Ply(0)], rook, previous)
             }
 
-            malusAfter(2) shouldEqual -HistoryHeuristic.bonusFor(Depth(5))
-            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES - 1) shouldEqual -HistoryHeuristic.bonusFor(Depth(5))
+            val malus = Search.TABLE_CUTOFF_MALUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
+            malusAfter(2) shouldEqual -malus
+            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES - 1) shouldEqual -malus
             malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES) shouldEqual 0
         }
 

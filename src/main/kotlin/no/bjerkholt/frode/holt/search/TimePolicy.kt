@@ -150,7 +150,8 @@ internal class TimePolicy(
          * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
          * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
          * from 115 to 129, which gives a move about an eighth more time at the average share, and the second, of
-         * November 2026, to 135, about a twentieth more again.
+         * November 2026, to 135, about a twentieth more again, and the third, later that month, to 146, about a
+         * twelfth more than that.
          */
         internal fun effortPercent(share: Int): Int =
             if (share == RootEffort.UNKNOWN_SHARE) 100
