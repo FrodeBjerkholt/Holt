@@ -193,7 +193,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
   [bullet](https://github.com/jw1912/bullet)'s tools read. Moves are drawn among those within `vary` centipawns of the
-  best (30 by default) so that games diverge.
+  best (30 by default) so that games diverge. Each thread's random sequence is drawn from the seed, so runs given seeds
+  one apart play games of their own.
 - **`RunShuffle <positions[,more]> <output.records> [seed] [keep=N]`** shuffles a pile of positions on disk without
   random reads, keeping the held-back validation positions at the end.
 - **`RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]

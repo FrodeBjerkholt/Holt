@@ -113,4 +113,12 @@ internal class DataGenTest :
             games(5).flatMap { it.lines() } shouldEqual once
             games(6).flatMap { it.lines() } shouldNotEqual once
         }
+
+        test("runs given seeds close together give no two of their threads the same sequence") {
+            // With seed + i, a run one seed on replayed fifteen of the sixteen threads before it.
+            val seeds = (20_270_000L until 20_271_000L).flatMap { threadSeeds(it, 16).toList() }
+
+            seeds.toSet().size shouldEqual seeds.size
+            threadSeeds(7, 16).toList() shouldEqual threadSeeds(7, 16).toList()
+        }
     })

@@ -22,6 +22,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.Writer
 import java.util.Locale
+import java.util.SplittableRandom
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
@@ -267,7 +268,8 @@ private class Adjudication {
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, so a run
  * that is stopped by hand leaves a file that can be used and added to later. The seed is printed; a run without one
- * takes the clock's, so that two runs never play the same games.
+ * takes the clock's, so that two runs never play the same games. Runs given seeds close together play games of their
+ * own as well: each thread's sequence is drawn from the seed by [threadSeeds], not counted on from it.
  */
 fun runDataGen(args: Array<String>) {
     Network.requireVectorApi()
@@ -313,15 +315,17 @@ fun runDataGen(args: Array<String>) {
 /**
  * One run of the generator from the command line: games on [threads] threads until [wanted] positions have been
  * written to [output], with a word now and then on how it is going. Each thread makes its own generator, with
- * [newGenerator], and draws from a random sequence of its own that [seed] and its number decide.
+ * [newGenerator], and draws from a random sequence of its own that [seed] and its number decide, by [threadSeeds].
  */
 private class Playing(
     output: File,
     private val wanted: Long,
     private val threads: Int,
-    private val seed: Long,
+    seed: Long,
     private val newGenerator: () -> DataGen,
 ) {
+    private val seeds = threadSeeds(seed, threads)
+
     private val writer: Writer =
         FileOutputStream(output, true)
             .let { if (output.isCompressed) GZIPOutputStream(it, true) else it }
@@ -356,7 +360,7 @@ private class Playing(
     /** What the thread numbered [index] does: games, written whole, until enough positions are in. */
     private fun play(index: Int) {
         val generator = newGenerator()
-        val random = Random(seed + index)
+        val random = Random(seeds[index])
 
         while (written.get() < wanted) {
             val game = generator.play(random) ?: continue
@@ -382,6 +386,21 @@ private class Playing(
                 .format(Locale.ROOT, written.get(), games.get(), seconds, written.get() / seconds, tally)
         )
     }
+}
+
+/**
+ * The seeds of the random sequences a run under [seed] gives its [threads] threads, the first [threads] numbers of a
+ * [SplittableRandom] begun at the seed.
+ *
+ * The threads were given `seed + i` before, so a run one seed on gave its thread i the sequence of the first run's
+ * thread i + 1, and played its games again move for move with the same jar: the pile cycle took its seeds one apart,
+ * and 94 percent of the second run of the forty second generation was already in its first (2026-11-21). Drawn this
+ * way, the threads of runs a seed apart begin at places in the sequence far from each other.
+ */
+internal fun threadSeeds(seed: Long, threads: Int): LongArray {
+    val random = SplittableRandom(seed)
+
+    return LongArray(threads) { random.nextLong() }
 }
 
 private const val NETWORK = "net="
