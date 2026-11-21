@@ -39,11 +39,15 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   Every number the search runs on that a run may tune is a field of `Tuning`, read once at start from
   `-Dholt.tune.<Name>=<value>` and folded into the compiled code like a constant; `tune` on the protocol lists them
   with their ranges. A new margin or depth goes there, not in a `const val`.
-- A change to the search is checked for speed as well as for nodes, which say nothing of it. Time Win At Chess to
-  depth 10 in CPU seconds, as alternating pairs of the build before and the build after on a machine with nothing
-  else running, and report the means and their standard error. A node takes about a microsecond, so a value read from
-  memory in place of an argument, or code moved to another class, can cost a percent or two in the nodes, and a
-  change slower than the spread is taken out and its patch kept.
+- A change to the search is checked for speed as well as for nodes, which say nothing of it. Time `bench` to depth
+  14 and to depth 16 in nodes a second, as alternating pairs of the build before and the build after on a machine
+  with nothing else running, and report the means and their standard error; Win At Chess to depth 10 in CPU seconds
+  is given beside them and no longer decides (since 2026-11-21: a third of that run is the compiler and an eighth
+  the suite emptying the table before each position, so half of it is not search). A node takes about a
+  microsecond, so a value read from memory in place of an argument, or code moved to another class, can cost a
+  percent or two in the nodes: the same work laid out otherwise by the compiler has measured that much either way,
+  so a difference is believed where both depths agree and it is several standard errors. A change slower than that
+  is taken out and its patch kept.
 - Tests are kotest `FunSpec`s with sentence-like names. `mvn -o clean test` must pass before a change is offered
   for commit. Node-count tests over four positions are fragile: where a saving is thin, assert that turning the
   technique off changes the search, and record the numbers in a comment.
@@ -55,7 +59,9 @@ necessary big step, and the only evaluation: the one written by hand was taken o
 
 - cutechess-cli, SPRT with elo0=0 elo1=10 alpha=beta=0.05, 8+0.08, Hash 64, Threads 1, the UHO book
   (`UHO_Lichess_4852_v1.epd`, CC0, since 2026-10-31; the balanced book before it) played with both colours, engines
-  run with `-Xmx512m -XX:+UseSerialGC`. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
+  run with `-Xmx512m -XX:+UseSerialGC`. `RandomizeRootMoves` is set to false for both engines (since 2026-11-21; it
+  is on unless set, and was on in every match before that): the book varies the games, and moves drawn in the first
+  eight pull the two games of a pair apart. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
   score=600 twosided. Gauntlets play the UHO book too, so their CCRL anchor is a guide and does not compare with
   the gauntlets before. The training data is never played from a book.
 - Never more games at once than the machine plays without losing games on time, and check the forfeits of each

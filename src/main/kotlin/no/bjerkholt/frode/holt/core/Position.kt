@@ -130,15 +130,14 @@ class Calculated {
     val tacticalMoves: MoveList = MoveList()
 
     /**
-     * The squares a pawn, a knight, a bishop and a rook of the side to move would give check from, the enemy king's
-     * lines as the board stands, and the pieces of the side to move that stand alone between that king and a slider of
-     * theirs, which uncover a check by moving off the line. Worked out on the first [DefaultPosition.givesCheck] asked
-     * of the position, once for all its moves, rather than once for every move. See [checksKnown].
+     * The squares each kind of piece of the side to move would give check from, the enemy king's lines as the board
+     * stands, held by [PieceType.index] so that a move asks it with one read rather than a choice among the kinds: a
+     * queen's are a bishop's and a rook's together, and a king's, and those of no piece, are none. Beside them, the
+     * pieces of the side to move that stand alone between that king and a slider of theirs, which uncover a check by
+     * moving off the line. Worked out on the first [DefaultPosition.givesCheck] asked of the position, once for all
+     * its moves, rather than once for every move. See [checksKnown].
      */
-    var pawnChecks: Bitboard = Bitboard()
-    var knightChecks: Bitboard = Bitboard()
-    var bishopChecks: Bitboard = Bitboard()
-    var rookChecks: Bitboard = Bitboard()
+    val directChecks: BitboardArray = BitboardArray(PieceType.NONE.index + 1)
     var discoverers: Bitboard = Bitboard()
 
     /**
@@ -195,10 +194,16 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         val king = enemySide.kingSquare
         val occupied = position.occupied
 
-        calculated.pawnChecks = enemySide.pawnAttacks(king)
-        calculated.knightChecks = king.knightMoves()
-        calculated.bishopChecks = king.bishopAttacks(occupied)
-        calculated.rookChecks = king.rookAttacks(occupied)
+        val bishopChecks = king.bishopAttacks(occupied)
+        val rookChecks = king.rookAttacks(occupied)
+        val directChecks = calculated.directChecks
+
+        // The king's entry and that of no piece stay empty from when the array was made.
+        directChecks[PieceType.PAWN.index] = enemySide.pawnAttacks(king)
+        directChecks[PieceType.KNIGHT.index] = king.knightMoves()
+        directChecks[PieceType.BISHOP.index] = bishopChecks
+        directChecks[PieceType.ROOK.index] = rookChecks
+        directChecks[PieceType.QUEEN.index] = bishopChecks or rookChecks
 
         val snipers =
             (king.bishopMoves() and ownSide.bishopsAndQueens) or (king.rookMoves() and ownSide.rooksAndQueens)
@@ -531,17 +536,8 @@ open class DefaultPosition(
         val from = move.from
         val to = move.to
 
-        val direct =
-            when (getPiece(from).type) {
-                PieceType.PAWN -> checks.pawnChecks contains to
-                PieceType.KNIGHT -> checks.knightChecks contains to
-                PieceType.BISHOP -> checks.bishopChecks contains to
-                PieceType.ROOK -> checks.rookChecks contains to
-                PieceType.QUEEN -> (checks.bishopChecks or checks.rookChecks) contains to
-                else -> false
-            }
-
-        return direct || (checks.discoverers contains from && givesCheckFromScratch(move))
+        return checks.directChecks[getPiece(from).type.index] contains to ||
+            (checks.discoverers contains from && givesCheckFromScratch(move))
     }
 
     /**
