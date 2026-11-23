@@ -101,14 +101,14 @@ below. Started without it, Holt says so and stops rather than failing later with
   is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
-- The network was trained on 4,612.3 million positions from forty generations of self-play, each generation
+- The network was trained on 4,921.8 million positions from forty five generations of self-play, each generation
   played by the network trained on everything before it. The networks through the fifteenth generation were
   trained by Holt's own trainer, all after them by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as
   Holt's own trainer teaches the same shape; a network trained both ways from the same pile played level. Doubling the
   pile from seventeen generations to thirty two was worth 24 Elo at 512 wide, and 1024 wide on it 17 more. The
   hand-written evaluation it replaced (PeSTO tables with Texel-tuned terms) was removed in October 2026.
   From the thirty third generation on, a network taught from the whole pile has taken the jar's place for
-  every billion positions added, without a match; this is the one taught from the first forty generations
+  every billion positions added, without a match; this is the one taught from the first forty five generations
 
 ### Variants
 
