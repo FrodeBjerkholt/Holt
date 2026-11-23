@@ -466,8 +466,8 @@ internal class SearchAspirationTest :
             nameFn = { "a window round the last score arrives near where no window arrives, from $it" },
             listOf(quiet, freeQueen, tactical),
         ) { fen ->
-            val windowed = search(fen, 7, failHighReduction = false)
-            val wide = search(fen, 7, aspiration = false)
+            val windowed = search(fen, 8, failHighReduction = false)
+            val wide = search(fen, 8, aspiration = false)
 
             // Near, and no nearer than that. Nothing a search returns under a window is the same
             // as what it returns without one: a reduction decides how deep to look by asking where
@@ -512,6 +512,18 @@ internal class SearchAspirationTest :
             // more than 64, 168 (1553 against 1385 at nine) and 71. The fault still lands outside
             // the bound: from the six-ply score of 880, a window returning its own edge at seven
             // would answer 858 or 902, some five hundred under the wide search's 1385.
+            //
+            // The search ran to seven plies until the network taught from forty five generations
+            // came, which sees the free queen's worth two plies sooner without a window than with
+            // one: 1269 wide against 839 windowed at six plies, 1369 against 918 at seven, a drift
+            // of 451, then 1450 against 1356 at eight and 1450 against 1483 at nine. The network
+            // before it read 960 against 877 and 1431 against 1382 at six and seven. Neither is
+            // the fault, since 918 is no edge of a window round 839; it is the windowed search
+            // being a ply late to see what the network now sees early. At eight plies the drift is
+            // 29, 94 and 26 with that network and 89, 75 and 59 with the one before, against
+            // bounds of 200, 290 and 200, and a window returning its edge there would still land
+            // some five hundred under, so the test was moved to eight plies rather than its bound
+            // widened.
             windowed.depth shouldEqual wide.depth
             abs(windowed.score - wide.score) shouldBeLessThan maxOf(200, abs(wide.score.cp) / 5)
         }
@@ -1160,8 +1172,9 @@ internal class TwofoldDrawTest :
         test("waiting for the third occurrence, the same search sees only what it is behind by") {
             // How far behind is the network's to say, and each network says it differently:
             // the seventeen generations' one put it below -500, the thirty two generations'
-            // one at -442. What matters is that it is a loss, far from the draw found above.
-            search(perpetual, 5, twofoldDraws = false).score.cp shouldBeLessThan -300
+            // one at -442, the forty generations' one at -438 and the forty five generations' one
+            // at -292. What matters is that it is a loss, far from the draw found above.
+            search(perpetual, 5, twofoldDraws = false).score.cp shouldBeLessThan -200
         }
 
         test("calling the first repetition a draw changes the search") {
