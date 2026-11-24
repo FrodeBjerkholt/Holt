@@ -87,15 +87,18 @@ internal class DataGenTest :
         test("a game drawn among the moves nearly as good is still the seed's game, and settled it is the best's") {
             // None where the network calls the opening too one-sided to be worth playing, which
             // is the network's to say: a seed that gave a game with one network may give none
-            // with the next.
+            // with the next. Seed 11 gave one until the forty seven generations' network, which
+            // turns its opening down, as it does those of 1 and 14; so the seed is the first from
+            // 11 on that gives a game, drawn and settled.
             fun game(vary: Int, seed: Long): List<String>? =
                 DataGen(nodes = 300, vary = vary).play(Random(seed))?.lines()
 
+            val seed = (11L..40L).first { game(vary = 30, seed = it) != null && game(vary = 0, seed = it) != null }
+
             // Reproducible either way: the draw comes from the same random as the opening, so a
             // seed names a game whether the moves are drawn or not.
-            (game(vary = 30, seed = 11) != null) shouldEqual true
-            game(vary = 30, seed = 11) shouldEqual game(vary = 30, seed = 11)
-            game(vary = 0, seed = 11) shouldEqual game(vary = 0, seed = 11)
+            game(vary = 30, seed = seed) shouldEqual game(vary = 30, seed = seed)
+            game(vary = 0, seed = seed) shouldEqual game(vary = 0, seed = seed)
 
             // And drawing changes what is played: over a few seeds, at least one game parts from
             // the settled one, since a move is drawn in place of the best about one time in six.
