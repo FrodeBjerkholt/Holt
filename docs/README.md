@@ -11,11 +11,26 @@ publishes it again. The empty `.nojekyll` file keeps GitHub Pages from running J
 is served as it is.
 
 To look at it locally, serve this folder over HTTP (the scenes load as classic scripts and work from `file://` too,
-but the fonts and the chess library come from the network):
+but the fonts and the chess library come from the network). `dev/serve.py` is a small server that also takes the
+images the banner page renders:
 
 ```bash
-python3 -m http.server 8765 --directory docs
+python3 docs/dev/serve.py 8766 docs
 ```
+
+## When a new network ships
+
+The generation count and the position total are written in several places, and three images carry them too.
+To bring the site up to date:
+
+1. `index.html`: the two `<meta>` descriptions, the hero's tagline, the heading, the aria-label and the two paragraphs
+   of the *Inside* section, and the two `data-count` values of the stats.
+2. `js/scenes/rings.js`: the `RINGS` constant and the final counter text; `dev/rings.html` and the tagline in
+   `dev/banner.html` repeat the words.
+3. The repository's `README.md` (the alt text of the rings and the *Evaluation* bullet) and `doc/features.md`.
+4. Render the images again: start `dev/serve.py` as above, open `http://localhost:8766/dev/banner.html` in Chrome
+   and press *Render and save all*. It writes `assets/banner-night.jpg`, `assets/banner-day.jpg`, `assets/rings.webp`
+   and `assets/coffee.jpg` through the server's `/__save` endpoint.
 
 ## Layout
 

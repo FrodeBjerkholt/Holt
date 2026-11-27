@@ -1,17 +1,17 @@
 /* Holt — the rings.
-   A sawn birch stump seen from above, with exactly 48 growth rings: one for every generation of self-play the
+   A sawn birch stump seen from above, with exactly 49 growth rings: one for every generation of self-play the
    network was trained on. The rings widen geometrically from the pith outward, as the generations grew from a
    few million positions to a billion. When the scene first comes into view the rings grow out one after another,
    with a small counter in the corner; afterwards the ring under the pointer lights softly and names its
    generation.
 
-   The wood is painted once, twice over: "blank" (the cut face before any ring is drawn) and "full" (with all 48
+   The wood is painted once, twice over: "blank" (the cut face before any ring is drawn) and "full" (with all RINGS
    rings). Growth is the full layer clipped to the growing front. Light and shadow are per-theme layers on top. */
 (() => {
   'use strict';
   window.HoltScenes = window.HoltScenes || {};
 
-  const RINGS = 48;
+  const RINGS = 49;
   const SAMPLES = 256;        // points per ring outline
   const GROWTH = 1.04;        // each ring is 4% wider than the one before it
   const RING_MS = 70;         // growth time per ring
@@ -60,7 +60,7 @@
     return sum / norm;
   }
 
-  /* The stump's geometry for a box of W x H css px. Boundary k (0..48) is the outer edge of ring k; boundary 0
+  /* The stump's geometry for a box of W x H css px. Boundary k (0..RINGS) is the outer edge of ring k; boundary 0
      is the pith. Each boundary is a closed curve around its own centre: the centres drift from the off-centre
      pith towards the middle of the stump, as a tree that leaned once grows rounder with age.
 
@@ -73,7 +73,7 @@
     const cx = W / 2, cy = H / 2 - S * 0.025;
     const Rb = S * 0.425;            // mean outer radius of the bark
     const barkW = S * 0.034;
-    const Rw = Rb - barkW;           // mean radius of the wood, the outside of ring 48
+    const Rw = Rb - barkW;           // mean radius of the wood, the outside of the last ring
     const w0 = Rw * (GROWTH - 1) / (Math.pow(GROWTH, RINGS) - 1);
     const pithX = cx - Rw * 0.075, pithY = cy + Rw * 0.05;
 
@@ -119,7 +119,7 @@
       ys.push(py);
     }
 
-    // The bark: the outline of ring 48 pushed out by a thickness that varies a little, with a few notches.
+    // The bark: the outline of the last ring pushed out by a thickness that varies a little, with a few notches.
     const notches = [];
     for (let j = 0; j < 5; j++) notches.push({ at: R() * TAU, w: 0.04 + R() * 0.08, d: 0.25 + R() * 0.35 });
     const bp = [R() * TAU, R() * TAU];
@@ -152,7 +152,7 @@
     return { d: Math.sqrt(dx * dx + dy * dy), r: arr[i0] * (1 - u) + arr[i1] * u };
   }
 
-  // Which ring holds the point: 1..48, 0 for none (outside the wood or beyond `maxRing`), 49 for the bark.
+  // Which ring holds the point: 1..RINGS, 0 for none (outside the wood or beyond `maxRing`), RINGS + 1 for the bark.
   function ringAt(geo, x, y, maxRing) {
     const top = Math.min(RINGS, maxRing == null ? RINGS : maxRing);
     for (let k = 1; k <= top; k++) {
@@ -248,7 +248,7 @@
       live.className = 'hs-rings-counter__live';
       const fin = document.createElement('span');
       fin.className = 'hs-rings-counter__final';
-      fin.textContent = '48 generations · 7.1 billion positions';
+      fin.textContent = '49 generations · 8.1 billion positions';
       counter.appendChild(live);
       counter.appendChild(fin);
       el.appendChild(counter);
@@ -273,7 +273,7 @@
       let visible = false, destroyed = false;
       let raf = 0, last = 0;
 
-      // Growth state. front runs from 0 (only the pith) to 48 (every ring drawn).
+      // Growth state. front runs from 0 (only the pith) to RINGS (every ring drawn).
       let started = false, growing = false, grown = false;
       let growT = -250; // a short pause after first coming into view, before the first ring
       let front = 0, frontGlow = 0, shownGen = -1;
@@ -574,7 +574,7 @@
       function rebuild() {
         rebuildTimer = 0;
         if (!W || !H) return;
-        geo = buildRings(W, H, 48);
+        geo = buildRings(W, H, RINGS);
         wood = { blank: grown ? null : renderWood(false), full: renderWood(true) };
         looks.night = looks.day = null;
         ensureLook(mixTarget > 0.5 ? 'day' : 'night');
