@@ -444,7 +444,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen48-1024-k4o8.nn"
+        const val EMBEDDED_NAME = "gen49-1024-k4o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -472,8 +472,8 @@ class Network(
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
          * for and kept: it is six megabytes of whole numbers and every board wants the same one.
          *
-         * It is 1024 wide, with four king buckets and eight output buckets, and was trained on 7,105.0 million
-         * positions of Holt's own play in forty eight generations: the first played by the evaluation that was written
+         * It is 1024 wide, with four king buckets and eight output buckets, and was trained on 8,105.0 million
+         * positions of Holt's own play in forty nine generations: the first played by the evaluation that was written
          * down, each later one by the network taught from everything before it. Both halves of that are worth having:
          * at the same number of positions, games the network played make a network 32 Elo stronger than games the
          * written evaluation played, and keeping the older, weaker positions as well rather than starting afresh is
@@ -516,7 +516,7 @@ class Network(
          *
          * From the thirty third generation on the games were played by the 1024-wide network in the jar, and for every
          * billion positions added a network taught from the whole pile has taken its place without a match, at the
-         * owner's word in November 2026; this is the one taught from the first forty eight generations.
+         * owner's word in November 2026; this is the one taught from the first forty nine generations.
          *
          * From the forty eighth generation on a generation is a billion positions, fifty runs of twenty million played
          * on this machine and on a MacBook Pro M5 Max beside it, taken in the order they were done, and a network is
