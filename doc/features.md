@@ -1,0 +1,107 @@
+<p><a href="../README.md">Holt</a> · <a href="building.md">Build and run</a> · <a href="features.md">Features</a> · <a href="uci.md">UCI</a> · <a href="tools.md">Tools</a> · <a href="development.md">Development</a> · <a href="credits.md">Credits</a></p>
+
+# Features
+
+## Search
+
+- Negamax alpha-beta with [principal variation search](https://www.chessprogramming.org/Principal_Variation_Search),
+  iterative deepening and [aspiration windows](https://www.chessprogramming.org/Aspiration_Windows), the re-search
+  after each fail high of the window a ply shallower
+- [Quiescence search](https://www.chessprogramming.org/Quiescence_Search) that reads and writes the transposition
+  table as the main search does
+- A shared, lockless [transposition table](https://www.chessprogramming.org/Transposition_Table) of 32-byte clusters,
+  three entries of eight bytes and a long holding a 16-bit check key for each, found by multiplying the key's high
+  bits onto any number of clusters, with depth/age replacement that protects principal-variation entries; entries
+  also keep the static evaluation, and the stored score stands in for it where the bound allows, in the quiescence
+  search as well
+- [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
+- Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
+  [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),
+  [futility](https://www.chessprogramming.org/Futility_Pruning) of quiet moves and of captures,
+  [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
+  [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
+  aware of whether the side to move is "improving", a quiet move's futility and exchange judged by the depth it is
+  searched to once reduced, and futility pruning of the captures in the quiescence search
+- [ProbCut](https://www.chessprogramming.org/ProbCut), off the principal variation from a depth of five: a capture
+  whose exchange can bridge the gap, tried with the table's move first, that clears beta by a margin (less for an
+  improving side) in the quiescence search and then three plies shallower (five for an improving side) ends the node,
+  and the lower bound it found goes into the transposition table a ply deeper than it was searched
+- [Late move reductions](https://www.chessprogramming.org/Late_Move_Reductions) in fractions of a ply, adjusted by
+  history, improving, node type, captures and killers, with a deeper re-search for a reduced move that beats alpha
+  clearly
+- [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions) where the table has
+  no move
+- Singular extensions with double extensions, negative extensions and multi-cut
+- [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
+  the minor pieces and kings, by each side's other pieces, by the move just played, and by that move together with
+  the one before it, each table read at a weight of its own
+- A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
+  twice
+- [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
+- [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
+  scaled by how stable the best move and score are and by the share of the work spent on the best move; an
+  interrupted iteration is kept when its best move overtook the old one with a score of its own, or broke the window
+  high before its re-search was cut short, and a single legal move is played at once
+- Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
+  +35.5 ± 20 Elo over 491 games against the hand-set values; twenty one of them, with the margins added since,
+  tuned again over 20,000 game pairs: +8.0 ± 6.0 Elo over 4,006 games against the values before; thirty nine, the
+  newer history and correction weights among them, tuned over 20,000 pairs more: +7.9 ± 5.9 Elo over 3,846 games
+
+## Move ordering
+
+- The transposition table move first, tried before any other moves are generated
+- At the root, the moves after the best in the order of the nodes their searches took in the iteration before
+- Captures by victim and attacker, with a capture history, and SEE to send the losing ones last
+- Two killer moves per ply
+- [History](https://www.chessprogramming.org/History_Heuristic), continuation history and a pawn history (by pawn
+  structure, piece and square) for the quiet moves, all three read in the order and in the reductions
+- The quiet tables are taught at every cutoff, and on two lesser occasions besides: the quiet move that led to a node
+  that failed low is credited for the side that played it, and where the transposition table cuts a node off, its
+  quiet move is credited and the quiet move before it held against where it came among the first few searched
+- The quiet move that led to a node is also taught by how the static evaluation moved across it, once at every node:
+  credited where it left the opponent worse off than its player stood, and held against where it did not
+- History tables and killers are kept between the moves of a game, and cleared by `ucinewgame`
+
+## Evaluation
+
+- A `(768x4 -> 1024)x2 -> 1x8` [NNUE](https://www.chessprogramming.org/NNUE) network in integer arithmetic: four king
+  buckets with horizontal mirroring, and eight output buckets chosen by the number of pieces left. It is embedded in
+  the jar; the `EvalFile` option loads another
+- The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
+  is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
+  nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
+- The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
+- The network was trained on 7,105.0 million positions from forty eight generations of self-play, each generation
+  played by the network trained on everything before it. The networks through the fifteenth generation were
+  trained by Holt's own trainer, all after them by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as
+  Holt's own trainer teaches the same shape; a network trained both ways from the same pile played level. Doubling the
+  pile from seventeen generations to thirty two was worth 24 Elo at 512 wide, and 1024 wide on it 17 more. The
+  hand-written evaluation it replaced (PeSTO tables with Texel-tuned terms) was removed in October 2026.
+  From the thirty third generation on, a network taught from the whole pile has taken the jar's place for
+  every billion positions added, without a match; this is the one taught from the first forty eight generations.
+  From the forty eighth generation on, a generation is a billion positions, fifty runs of twenty million played on this
+  machine and on a MacBook Pro M5 Max beside it, and a network is taught for each.
+
+## Variants
+
+- Chess960: castling is held as the king's square and the rook's, and FENs are read in X-FEN and Shredder-FEN and
+  written back as `KQkq` where the rooks stand in their corners. With `UCI_Chess960` on, castling is written as the
+  king taking its own rook
+- Chess324, Larry Kaufman's variant: kings, rooks and pawns stand as in chess, while each side's queen, bishops and
+  knights are shuffled independently, giving 324 starting positions
+- `position chess960 N` and `position chess324 N` set up numbered starting positions (Holt's own extension of the
+  protocol). Chess960 uses Scharnagl's numbering, 518 being the ordinary game; Chess324 has no published numbering,
+  so Holt numbers it as white's back rank times eighteen plus black's, 247 being the ordinary game (see
+  [`FEN.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/core/FEN.kt))
+
+## Board representation
+
+- [Bitboards](https://www.chessprogramming.org/Bitboards) with
+  [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces, the magics found at startup
+- A fully legal move generator built from pin and check masks, with a generator of the captures and promotions alone
+  for the quiescence search, and a test of whether a move gives check read from squares worked out once a position
+- Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the
+  [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns, for the minor pieces and kings, and
+  for each side's other pieces for the correction history
+- FEN, [EPD](https://www.chessprogramming.org/Extended_Position_Description) and SAN reading and writing; the move
+  generator is checked by perft tests, in Chess960 too

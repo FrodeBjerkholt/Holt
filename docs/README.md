@@ -7,7 +7,8 @@ played. It is plain HTML, CSS and JavaScript with no build step, so GitHub Pages
 
 In the repository's settings on GitHub, under *Pages*, choose *Deploy from a branch*, the branch the site is on and
 the `/docs` folder. The page is then served at `https://frodebjerkholt.github.io/Holt/`. Every push to that branch
-publishes it again.
+publishes it again. The empty `.nojekyll` file keeps GitHub Pages from running Jekyll over the folder, so every file
+is served as it is.
 
 To look at it locally, serve this folder over HTTP (the scenes load as classic scripts and work from `file://` too,
 but the fonts and the chess library come from the network):
@@ -28,8 +29,8 @@ python3 -m http.server 8765 --directory docs
 | `js/scenes/*.js` | The scenes: `forest` (the hero and the footer strip), `bark`, `rings`, `board`, `seasons`, `coffee` |
 | `data/games.js` | Three real games with the engines' own `{score/depth time}` comments, as cutechess-cli wrote them |
 | `data/terminal.js` | A real UCI session with the jar, replayed in the terminal |
-| `dev/*.html` | A page for each scene on its own, for working on it; not linked from the site |
-| `assets/` | The favicon |
+| `dev/*.html` | A page for each scene on its own, for working on it, and `banner.html`, which renders the images the README shows; not linked from the site |
+| `assets/` | The favicon, and the images the repository's README shows: the banner in both themes, the rings and the cup |
 
 ## Scenes
 

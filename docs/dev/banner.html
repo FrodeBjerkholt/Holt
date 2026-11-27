@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <title>Holt dev: banner images for the README</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/forest.css">
+  <link rel="stylesheet" href="../css/scenes/rings.css">
+  <link rel="stylesheet" href="../css/scenes/coffee.css">
+  <style>
+    body { padding: 1rem; }
+    .box { position: relative; margin: 1rem 0; border: 1px solid var(--line); }
+    #forest { width: 1600px; height: 640px; }
+    #rings { width: 640px; height: 640px; }
+    #coffee { width: 520px; height: 650px; }
+    #status { font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; }
+    button { padding: .5rem 1rem; border: 1px solid var(--line-2); border-radius: 999px; margin-right: .5rem; }
+  </style>
+</head>
+<body>
+  <p>
+    <button id="go">Render and save all</button>
+    <span id="status">idle</span>
+  </p>
+  <p class="faint">The banner is the hero forest at 1600×640 with the title drawn in, exported for the README in both
+    themes; the rings and the cup are exported for the documentation. Saving POSTs to the dev server's /__save.</p>
+  <div class="box scene" id="forest" data-variant="hero"></div>
+  <div class="box scene" id="rings"></div>
+  <div class="box scene" id="coffee"></div>
+  <script src="../data/games.js"></script>
+  <script src="../js/scenes/forest.js"></script>
+  <script src="../js/scenes/rings.js"></script>
+  <script src="../js/scenes/coffee.js"></script>
+  <script>
+    (() => {
+      'use strict';
+      const status = document.getElementById('status');
+      const say = (t) => { status.textContent = t; console.log('[banner] ' + t); };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const reduced = false;
+
+      async function save(canvas, name, type, quality) {
+        const blob = await new Promise((r) => canvas.toBlob(r, type, quality));
+        const res = await fetch('/__save?name=' + name, { method: 'POST', body: blob });
+        say(await res.text());
+      }
+
+      // The banner: the forest's own canvas, with the hero's title block drawn over it as the page draws it.
+      function compose(forestEl, theme) {
+        const src = forestEl.querySelector('canvas');
+        const W = 2000, H = 800;
+        const c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const g = c.getContext('2d');
+        g.drawImage(src, 0, 0, src.width, src.height, 0, 0, W, H);
+        const night = theme === 'night';
+        const bg = night ? '#0b0f16' : '#f4efe6';
+        // The same fade the page lays over the bottom of the hero, so the title sits on calm ground.
+        const fade = g.createLinearGradient(0, H * 0.45, 0, H);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(1, night ? 'rgba(11,15,22,0.92)' : 'rgba(244,239,230,0.9)');
+        g.fillStyle = fade; g.fillRect(0, 0, W, H);
+        // A soft pool of darkness (or paper) behind the title, radial so that it has no straight edge anywhere.
+        const pool = g.createRadialGradient(W * 0.12, H * 0.85, 0, W * 0.12, H * 0.85, W * 0.62);
+        pool.addColorStop(0, night ? 'rgba(11,15,22,0.62)' : 'rgba(244,239,230,0.6)');
+        pool.addColorStop(0.55, night ? 'rgba(11,15,22,0.28)' : 'rgba(244,239,230,0.3)');
+        pool.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = pool; g.fillRect(0, 0, W, H);
+        const ink = night ? '#f1ece2' : '#1c1a16';
+        const ember = night ? '#f2c58b' : '#c9792e';
+        const x = 110;
+        // Eyebrow.
+        g.fillStyle = ember;
+        g.font = '500 22px Inter, system-ui, sans-serif';
+        g.letterSpacing = '4px';
+        g.fillRect(x, 468, 56, 1.5);
+        g.fillText('A CHESS ENGINE FROM THE BIRCH GROVE', x + 76, 476);
+        // Title.
+        g.letterSpacing = '-8px';
+        g.fillStyle = ink;
+        g.font = '300 260px Fraunces, "Iowan Old Style", Georgia, serif';
+        g.fillText('Holt', x - 8, 690);
+        // Tagline.
+        g.letterSpacing = '0px';
+        g.fillStyle = night ? 'rgba(241,236,226,0.82)' : 'rgba(28,26,22,0.8)';
+        g.font = '300 30px Inter, system-ui, sans-serif';
+        g.fillText('Written in Kotlin. Taught by seven billion positions of its own play. Brewed on black coffee.', x + 560, 672);
+        return c;
+      }
+
+      // The rings go out as WebP with transparency, scaled to 900 px, so the README can show them on either
+      // background without a 2 MB PNG.
+      async function renderRings() {
+        say('rings');
+        const ringsEl = document.getElementById('rings');
+        const rings = HoltScenes.rings.mount(ringsEl, { theme: 'night', reducedMotion: true, variant: 'default', data: HoltData });
+        rings.setVisible(true);
+        await sleep(2500);
+        const src = ringsEl.querySelector('canvas');
+        const c = document.createElement('canvas');
+        c.width = 900; c.height = 900;
+        c.getContext('2d').drawImage(src, 0, 0, src.width, src.height, 0, 0, 900, 900);
+        await save(c, 'rings.webp', 'image/webp', 0.9);
+        rings.setVisible(false);
+      }
+      window.__renderRings = renderRings;
+
+      async function run() {
+        say('loading fonts');
+        await document.fonts.load('300 260px Fraunces');
+        await document.fonts.load('500 22px Inter');
+        await document.fonts.load('300 30px Inter');
+        await document.fonts.ready;
+
+        say('mounting forest (night)');
+        const forestEl = document.getElementById('forest');
+        const forest = HoltScenes.forest.mount(forestEl, { theme: 'night', reducedMotion: reduced, variant: 'hero', data: HoltData });
+        forest.setVisible(true);
+        await sleep(3500);
+        await save(compose(forestEl, 'night'), 'banner-night.jpg', 'image/jpeg', 0.88);
+
+        say('forest to day');
+        forest.setTheme('day');
+        await sleep(3500);
+        await save(compose(forestEl, 'day'), 'banner-day.jpg', 'image/jpeg', 0.88);
+        forest.setVisible(false);
+
+        await renderRings();
+
+        say('coffee');
+        const coffeeEl = document.getElementById('coffee');
+        const coffee = HoltScenes.coffee.mount(coffeeEl, { theme: 'night', reducedMotion: reduced, variant: 'default', data: HoltData });
+        coffee.setVisible(true);
+        await sleep(4000);
+        await save(coffeeEl.querySelector('canvas'), 'coffee.jpg', 'image/jpeg', 0.88);
+        coffee.setVisible(false);
+        say('done');
+        window.__bannerDone = true;
+      }
+      document.getElementById('go').addEventListener('click', () => run().catch((e) => say('failed: ' + e.message)));
+      window.__bannerRun = run;
+    })();
+  </script>
+</body>
+</html>

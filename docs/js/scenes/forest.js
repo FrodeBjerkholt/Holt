@@ -260,9 +260,9 @@
     const v = g.createLinearGradient(0, 0, 0, h);
     v.addColorStop(0, rgba(B, 0));
     v.addColorStop(0.32, rgba(B, 0.1));
-    v.addColorStop(0.68, rgba(A, 0.4));
-    v.addColorStop(0.9, rgba(mixRgb(A, [255, 255, 255], 0.25), 0.95));
-    v.addColorStop(0.95, rgba(A, 0.3));
+    v.addColorStop(0.62, rgba(A, 0.4));
+    v.addColorStop(0.82, rgba(mixRgb(A, [255, 255, 255], 0.2), 0.9));
+    v.addColorStop(0.9, rgba(A, 0.45));
     v.addColorStop(1, rgba(A, 0));
     g.fillStyle = v;
     g.fillRect(0, 0, w, h);
@@ -421,15 +421,16 @@
           });
         }
         trunks.sort((a, b) => a.baseY - b.baseY);
-        let minTop = Infinity, maxBase = -Infinity, sumBase = 0, minBase = Infinity;
+        let maxBase = -Infinity, sumBase = 0, minBase = Infinity;
         for (const t of trunks) {
-          minTop = Math.min(minTop, t.topY - t.height * 0.12);
           maxBase = Math.max(maxBase, t.baseY);
           minBase = Math.min(minBase, t.baseY);
           sumBase += t.baseY;
         }
-        const y0 = Math.max(-mTop, Math.floor(minTop - H * 0.04));
-        const y1 = Math.min(H + mBot, Math.ceil(maxBase + H * 0.14));
+        // Every layer spans the whole frame plus its parallax margins, at any aspect ratio. Cropping the far
+        // layers to their trees saved little memory and left seams where a crop line met the sky or a crown.
+        const y0 = -mTop;
+        const y1 = H + mBot;
         for (const t of trunks) t.visTop = Math.max(t.topY, y0 - 2);
         const ds = lc.ds;
         return {
@@ -447,7 +448,7 @@
         S, hy, mX, mTop, mBot, layers,
         lightX: cfg.light[0] * W, lightY: cfg.light[1] * H,
         sunX: cfg.sun[0] * W, sunY: hy - cfg.sun[1] * H, sunR: cfg.sun[2] * H,
-        sky: { x0: -mX, y0: -mTop, w: W + 2 * mX, h: hy + H * 0.15 + mTop, sc: dpr * 0.5 },
+        sky: { x0: -mX, y0: -mTop, w: W + 2 * mX, h: H + mBot + mTop, sc: dpr * 0.5 },
         ground: { x0: -mX, y0: hy - 6, w: W + 2 * mX, h: H + mBot - hy + 6, sc: dpr * 0.6 },
         fogW: W, fogH: H * (cfg.scroll ? 0.34 : 0.5), fogY: cfg.scroll ? H * 0.54 : H * 0.55,
       };
@@ -1411,6 +1412,7 @@
       const span = 1.3 * W;
       const sw = (span / N) * 3;
       const t = time;
+      const ampK = Math.sqrt(Math.max(1, W / H / 1.6));
       for (let c = 0; c < CURTAINS.length; c++) {
         const cu = CURTAINS[c];
         const sprite = shared.aurora[c];
@@ -1428,7 +1430,7 @@
           if (env <= 0.01) continue;
           const fold = W * 0.03 * Math.sin(u * 7.1 + t * cu.w1 + cu.ph);
           const x = u * W + fold + dx;
-          const y = H * (cu.y + cu.amp * (0.6 * Math.sin(u * cu.k1 + t * cu.w2 + cu.ph) + 0.4 * Math.sin(u * cu.k2 - t * cu.w3 + cu.ph * 1.7))) + dy;
+          const y = H * (cu.y + cu.amp * ampK * (0.6 * Math.sin(u * cu.k1 + t * cu.w2 + cu.ph) + 0.4 * Math.sin(u * cu.k2 - t * cu.w3 + cu.ph * 1.7))) + dy;
           const hgt = H * cu.h * (0.65 + 0.35 * Math.sin(u * cu.k3 + t * cu.w1 * 0.7 + cu.ph * 2.3));
           const pulse = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(u * cu.k3 * 1.9 - t * cu.w2 * 1.3 + cu.ph));
           ctx.globalAlpha = alpha * cu.I * env * pulse * pulse * breathe;

@@ -1,0 +1,49 @@
+<p><a href="../README.md">Holt</a> · <a href="building.md">Build and run</a> · <a href="features.md">Features</a> · <a href="uci.md">UCI</a> · <a href="tools.md">Tools</a> · <a href="development.md">Development</a> · <a href="credits.md">Credits</a></p>
+
+# UCI options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `Hash` | 16 | Transposition table size in MB, 1 to 16384, all of it used; the Java heap (`-Xmx`) has to have room for it |
+| `Threads` | 1 | Search threads |
+| `Clear Hash` | | Empties the transposition table |
+| `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |
+| `EvalFile` | | A network to use instead of the embedded one |
+| `OwnBook` | false | Play from the opening book named by `BookFile` |
+| `BookFile` | | A [Polyglot](http://hgm.nubati.net/book_format.html) opening book, moves drawn by weight |
+| `UCI_Chess960` | false | Chess960 castling notation |
+| `RandomizeRootMoves` | true | Play a move near the best rather than always the best, early in the game |
+| `RootMoveDelta` | 10 | How many centipawns below the best such a move may be |
+| `RandomizeUntilMove` | 8 | The last move of the game that may be randomized |
+| `MoveOverhead` | 30 | Milliseconds held back for the GUI on every move |
+| `Ponder` | false | Name an expected reply with `bestmove`, and accept `go ponder` and `ponderhit` |
+| `MultiPV` | 1 | Number of lines to search and report |
+
+Root move randomization keeps games from repeating without costing strength: limited to the first eight moves it
+played level with the search's own choice over 1,000 games (245-216-539), and a move the search could not vouch for
+is never chosen. Turn it off for matches or test suites that need the same answer every time.
+
+With `MultiPV` above one, each line is reported as `info ... multipv N`, and the first line's move is played. At one,
+the search is exactly as without the option.
+
+Each iteration is reported in Stockfish's order of fields:
+`info depth D seldepth S [multipv N] score cp X|mate M [lowerbound|upperbound] nodes N nps N hashfull H [tbhits T]
+time T pv ...`. `seldepth` is the furthest from the root any node of the iteration reached, quiescence included, the
+most of any thread; `hashfull` is the thousandths of the transposition table's first thousand clusters that hold an
+entry of the search under way; `tbhits` is told only where tablebases are loaded. Once a search has run three seconds,
+a pass of the aspiration window that fails is told as it fails, its score marked `lowerbound` or `upperbound`. The last
+line before `bestmove` is always an exact score for the move played: where that is a move drawn by
+`RandomizeRootMoves`, a helper thread's answer, or the move after a bound, a line for it is written first.
+
+The first `isready` runs a one-second warm-up, so that a JVM that has just started does not play its first moves at a
+fraction of its speed.
+
+`bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
+given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is
+the same on every machine for one build and changes with any change to the search, so each commit that touches the
+search records it; the speed is for setting two builds against each other on the same machine.
+
+`tune` lists the numbers the search runs on that a tuning run may set, one a line with its value and its range. A
+run sets them on the command line, `-Dholt.tune.NullMoveReduction=3`, where they are read once as the engine starts,
+so that the search pays nothing for them; a value that is no number, or out of its range, stops the engine rather
+than being passed over. [`tools/spsa`](../tools/spsa) is the tuner that sets them by playing games.

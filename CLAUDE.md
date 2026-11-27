@@ -19,9 +19,10 @@ necessary big step, and the only evaluation: the one written by hand was taken o
 - Commit messages follow the existing ones: a past-tense title, a body that says what changed, why, and what was
   measured, ending with the `Co-Authored-By` line the session is given. Commits are GPG-signed, so pinentry may
   open and only the owner can type the passphrase: run the commit, say so, and wait.
-- README.md is brought in line in the same round as the change: features, RunSuite switch words, credits.
-- Code, data or a file format taken from outside gets a credit in the README with the source's licence, checked at
-  the source. A technique followed without copying needs the credit but no licence.
+- The documentation is brought in line in the same round as the change: README.md is the front page, and the
+  details are in `doc/` (features, UCI options, RunSuite switch words in tools, credits).
+- Code, data or a file format taken from outside gets a credit in `doc/credits.md` with the source's licence,
+  checked at the source. A technique followed without copying needs the credit but no licence.
 - Any download needs the owner's explicit permission first, with file name, source and size.
 - Report failures and neutral results as plainly as gains. A change that shows no gain is taken out of the tree and
   its patch kept.
