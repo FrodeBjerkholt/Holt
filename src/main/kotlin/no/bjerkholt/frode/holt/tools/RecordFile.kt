@@ -74,9 +74,6 @@ internal object RecordFile {
      */
     fun upToDate(file: File, said: (String) -> Unit): Long {
         val records = TrainingSet.recordsOf(file)
-
-        if (records == file) return holds(file)
-
         val length = file.length()
         val compressed = file.isCompressed
 
@@ -131,19 +128,8 @@ internal object RecordFile {
         return if (known) Progress(header.getLong(), header.getLong()) else null
     }
 
-    /** The positions in [file], which is itself a file of records, as [Shuffle] writes one, and so has none to add. */
-    private fun holds(file: File): Long {
-        val held = requireNotNull(counted(file)) { "${file.name} is not a file of records" }
-
-        require(file.length() >= TrainingSet.HEADER + held.positions * TrainingSet.RECORD) {
-            "${file.name} holds fewer records than it says"
-        }
-
-        return held.positions
-    }
-
     /** The start of a file of records that hold [positions], made from [through] bytes of positions. */
-    fun header(positions: Long, through: Long): ByteBuffer =
+    private fun header(positions: Long, through: Long): ByteBuffer =
         buffer(TrainingSet.HEADER.toInt())
             .putLong(TrainingSet.MAGIC)
             .putLong(TrainingSet.RECORD)
@@ -230,10 +216,9 @@ internal object RecordFile {
 
     /**
      * Writes the header that says [positions] records came from the first [through] bytes of their positions at the
-     * start of [channel], and makes sure it is on the disk. Written last, by this file's reading and by the shuffle
-     * alike, since a file without one is not read.
+     * start of [channel], and makes sure it is on the disk. Written last, since a file without one is not read.
      */
-    fun writeHeader(channel: FileChannel, positions: Long, through: Long) {
+    private fun writeHeader(channel: FileChannel, positions: Long, through: Long) {
         val header = header(positions, through)
 
         channel.position(0)

@@ -25,8 +25,8 @@ import no.bjerkholt.frode.holt.core.Square
  * switches there are, one for each region a king may stand in, and how many sets of output weights, one for each band
  * of piece counts.
  *
- * The three go everywhere together. A network is built to them and a file of one begins with them, the trainer teaches
- * to them, and every count of weights follows from them. So they are one thing here rather than three numbers handed
+ * The three go everywhere together. A network is built to them and a file of one begins with them, bullet teaches to
+ * them, and every count of weights follows from them. So they are one thing here rather than three numbers handed
  * round beside each other, and what a shape may be is said once, below. One bucket of each is the first format, the
  * plain `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which sees the board in no mirror; more of either
  * is the second. See [Network] for what the buckets buy.

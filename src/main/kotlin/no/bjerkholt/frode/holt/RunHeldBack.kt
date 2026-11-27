@@ -16,11 +16,11 @@
 * You should have received a copy of the GNU General Public License
 * along with this program. If not, see &lt;https://www.gnu.org/licenses/&gt;.
 */
-@file:JvmName("RunShuffle")
+@file:JvmName("RunHeldBack")
 
 package no.bjerkholt.frode.holt
 
-import no.bjerkholt.frode.holt.tools.runShuffle
+import no.bjerkholt.frode.holt.tools.runHeldBack
 
-/** Shuffles training positions on the disk: `RunShuffle <positions> <output> ...`. See [runShuffle]. */
-fun main(args: Array<String>) = runShuffle(args)
+/** Measures networks over positions held back: `RunHeldBack <positions> <network> ...`. See [runHeldBack]. */
+fun main(args: Array<String>) = runHeldBack(args)

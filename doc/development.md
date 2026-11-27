@@ -13,10 +13,10 @@ The code is in six packages under `no.bjerkholt.frode.holt`, each using only tho
 | `syzygy` | The tablebase reader |
 | `search` | The search, its tables and the clock |
 | `uci` | The protocol and the opening book |
-| `tools` | Suite runner, data generator, shuffler and trainer |
+| `tools` | Suite runner, data generator and the held-back error of a network |
 
 The one exception is that a board keeps the network's accumulators up to date, so `core` and `eval` know each other
-there. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle` and `RunTrainer`.
+there. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen` and `RunHeldBack`.
 
 ## How Holt is developed
 

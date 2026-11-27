@@ -31,8 +31,8 @@ necessary big step, and the only evaluation: the one written by hand was taken o
 
 - The code is in packages under `no.bjerkholt.frode.holt`: `core` (with `core.piece`), `eval`, `syzygy`, `search`,
   `uci` and `tools`, each using only those before it, apart from `core` and `eval` knowing each other through the
-  accumulator a board keeps. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen`, `RunShuffle`
-  and `RunTrainer`, whose class names the jar and the scripts start, so they stay where they are.
+  accumulator a board keeps. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen` and
+  `RunHeldBack`, whose class names the jar and the scripts start, so they stay where they are.
 - Every search technique has a field on `SearchOptions`, which `Search` is given, and a RunSuite switch word (`norfp`,
   `nolmp`, `noiir`, `notwofold`, `nocorr`, `noqtt`, ...) that gives the search before it back exactly. Check it: Win
   At Chess to a fixed depth of 10 must visit the same node count with the word as the build before visited without
@@ -92,19 +92,11 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
   each move is drawn among those within `vary` centipawns of the best, 30 unless given, and `vary=0` plays the best
   every time; `start=` begins each game from a starting position of the variant drawn at random.
-- `RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]
-  [window=N]`: trains
-  a `(768 -> n)x2 -> 1` network on the processor and writes it in bullet's `quantised.bin` layout, which
-  `Network.read` and the `EvalFile` option load; with `kings=4 outputs=8` it trains the second shape,
-  `(768x4 -> n)x2 -> 1x8`, and writes Holt's format 2. Each file of positions gets a file of records beside it,
-  `<name>.records`, which is what is mapped into memory and taught from; it is brought up to date by itself.
-  `window=64` goes through the pile with sixty four million-position blocks open at a time, a sliding buffer, for a
-  pile larger than memory; without it the order is a shuffle of everything, which gives the same network as always.
-  Blocks of a pile as it was played are slices of one generation, so shuffle it first with `RunShuffle`.
-- `RunShuffle <positions[,more]> <output.records> [seed] [keep=N]`: writes the positions as a file of records in a
-  random order, by scattering them over files at random and shuffling each, without a random read; the last `keep`
-  positions, the fiftieth the trainer holds back unless given, stay where they are. `RunTrainer` takes the output
-  in place of positions.
+- `RunHeldBack <positions[,more]> <network> [network...]`: the held-back error of each network over the positions,
+  a line each with the error first, the number every network of the pile is judged by beside its match. Each file of
+  positions gets a file of records beside it, `<name>.records`, which is what is mapped into memory and read; it is
+  brought up to date by itself. Networks are taught by bullet outside the build; Holt's own trainer (`RunTrainer`)
+  and shuffler (`RunShuffle`) were taken out in November 2026.
 - `tools/nnue`: a labeller that writes Stockfish 17.1's expected score onto EPD records, outside the build; it served
   the tuner that went with the written evaluation.
 

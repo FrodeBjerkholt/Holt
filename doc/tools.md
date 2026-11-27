@@ -24,13 +24,12 @@ The jar holds four command-line tools beside the engine, each started by its cla
   [bullet](https://github.com/jw1912/bullet)'s tools read. Moves are drawn among those within `vary` centipawns of the
   best (30 by default) so that games diverge. Each thread's random sequence is drawn from the seed, so runs given seeds
   one apart play games of their own.
-- **`RunShuffle <positions[,more]> <output.records> [seed] [keep=N]`** shuffles a pile of positions on disk without
-  random reads, keeping the held-back validation positions at the end.
-- **`RunTrainer <positions[,more]> <output> [hidden] [epochs] [threads] [result share] [kings=K] [outputs=N]
-  [window=N]`** trains a network on the CPU: squared error against a blend of score and result, AdamW with a cosine
-  step, and a fiftieth of the positions held back. The positions are memory-mapped as 28-byte records, and
-  `window=N` streams a pile larger than memory through a sliding window of million-position blocks (shuffle it with
-  `RunShuffle` first). `kings=4 outputs=8` trains the bucketed shape; without them it trains the plain one.
+- **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given,
+  the held-back error every network of the pile is measured by: the mean squared error, through the curve that turns
+  a score into a result, against half the game's result and half the search's score, worked out from the network as
+  it is written in whole numbers. The positions are memory-mapped as 28-byte records, written beside them the first
+  time. Holt's own CPU trainer, which taught the networks through the fifteenth generation, and its shuffler were
+  taken out in November 2026: bullet has taught every network since.
 
 [`tools/nnue`](../tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
 records for the tuner of the old hand-written evaluation.

@@ -72,7 +72,7 @@ Vector API, which is still an incubator module. [Build and run](doc/building.md)
 | [Build and run](doc/building.md) | Maven, JDK 26, the jar, and the Vector API flag |
 | [Features](doc/features.md) | The search, move ordering, the network, the variants and the board representation |
 | [UCI](doc/uci.md) | The options, what each `info` line reports, root move randomization, `bench` and `tune` |
-| [Tools](doc/tools.md) | `RunSuite`, `RunDataGen`, `RunShuffle` and `RunTrainer`, and the labeller and SPSA tuner outside the build |
+| [Tools](doc/tools.md) | `RunSuite`, `RunDataGen` and `RunHeldBack`, and the labeller and SPSA tuner outside the build |
 | [Development](doc/development.md) | The code layout, and how Holt is developed with Claude Code under the author's direction |
 | [Credits](doc/credits.md) | Every technique, piece of data and file format taken from elsewhere, with its source's licence |
 | [The website](docs/README.md) | How the page in `docs/` is put together and published |

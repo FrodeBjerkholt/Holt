@@ -32,21 +32,20 @@ import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.Shape
 
 /**
- * Positions to teach a [Network] with, as [DataGen] writes them, held the way the teaching wants them.
+ * Positions to measure a [Network] over, as [DataGen] writes them, held the way [HeldBack] reads them.
  *
  * A position is a record of [RECORD] bytes: the squares that are stood on, a bit each; what stands on each of them,
  * four bits each; the score, the point and whose move it is. All of it is as the side to move sees the board, and what
- * the other side sees follows from each switch by [Network.mirrored] and is not kept.
+ * each side's king makes of it is worked out as the position is read, by [Position.perspectives].
  *
  * The records are not read into memory but mapped into it. A file of positions has a file of its records beside it,
  * under its name with [SUFFIX] after, written the first time the positions are read and added to when they have grown;
  * see [recordsOf]. Mapped, the records are the system's to keep in memory or leave on the disk as it has room, so the
- * pile is bounded by neither the heap nor what one array holds, which was 8.6 billion switches, about half a billion
- * positions, and which a sixth generation came within a twentieth of. It is also read once rather than every time: 355
- * million positions took twelve minutes to read from their text, and are there at once from their records.
+ * positions are bounded by neither the heap nor what one array holds. They are also read once rather than every time:
+ * 355 million positions took twelve minutes to read from their text, and are there at once from their records.
  *
- * The switches had been sixteen bits each with a place kept for where each position's began, forty five bytes a
- * position at the seventeen pieces these games average. A record is twenty eight whatever is on the board.
+ * The records were made for Holt's own trainer, which taught from piles of half a billion positions and more, and
+ * which bullet replaced; a record is twenty eight bytes whatever is on the board.
  */
 class TrainingSet
 private constructor(
@@ -62,10 +61,6 @@ private constructor(
 
     /** One position read out of a set, and the room to read the next into: one to a thread. */
     class Position {
-        /** The switches the position turns on, as the side to move sees the board, the first [count] of these. */
-        val switches = IntArray(MAX_PIECES)
-        var count = 0
-
         /** Centipawns, for the side to move. */
         var score = 0
 
@@ -82,8 +77,8 @@ private constructor(
          * The switches the position turns on from each point of view in a network of [shape]: the side to move's into
          * [own] and the other side's into [other], the first [count] of each, in the order the pieces stand in the
          * FEN. Each point of view is worked out from its own king, as the engine works it out, through
-         * [Network.feature]; with one bucket the side to move's switches are [switches] and the other side's are
-         * [Network.mirrored] of them, so a network of the first format is taught exactly as it was.
+         * [Network.feature]; with one bucket the side to move's switches are those of [Network.whiteFeature] or
+         * [Network.blackFeature] and the other side's are [Network.mirrored] of them.
          */
         fun perspectives(shape: Shape, own: IntArray, other: IntArray): Int {
             // The kings first, since each point of view hangs on where its own king stands.
@@ -129,13 +124,12 @@ private constructor(
     }
 
     /**
-     * Reads position number [position] into [into].
+     * Reads position number [position] into [into]: the record's own fields, for [Position.perspectives] to turn into
+     * switches, and the score and the point.
      *
-     * The switches come out in the order the pieces stand in a FEN, the eighth rank first, which is the order they
-     * were kept in when they were kept one by one. It matters: the sums of a position are added up in floating point,
-     * where another order gives another last bit, and the same positions are to give the same network as they did. The
-     * squares are therefore kept with the ranks turned round, so that the lowest bit is a8, and turned back here for
-     * the side that sees the board that way.
+     * The squares are kept with the ranks turned round, so that the lowest bit is a8 and the pieces come out in the
+     * order they stand in a FEN, the eighth rank first, which is the order they were kept in when they were kept one
+     * by one.
      */
     fun read(position: Int, into: Position) {
         var part = 0
@@ -144,50 +138,25 @@ private constructor(
         val records = parts[part]
         val at = (position - starts[part]).toLong() * RECORD
 
-        var squares = records.get(LONG, at + SQUARES)
-        val low = records.get(LONG, at + PIECES)
-        val high = records.get(LONG, at + PIECES + 8)
-        val white = records.get(BYTE, at + SIDE).toInt() != 0
-        val turn = if (white) RANKS_TURNED else 0
-        val switches = into.switches
-        var count = 0
-
-        into.squares = squares
-        into.low = low
-        into.high = high
-        into.white = white
-
-        while (squares != 0L) {
-            val square = squares.countTrailingZeroBits() xor turn
-            val kind = kindOf(low, high, count)
-
-            switches[count++] = (kind shl SQUARE_BITS) or square
-            squares = squares and (squares - 1)
-        }
-
-        into.count = count
+        into.squares = records.get(LONG, at + SQUARES)
+        into.low = records.get(LONG, at + PIECES)
+        into.high = records.get(LONG, at + PIECES + 8)
+        into.white = records.get(BYTE, at + SIDE).toInt() != 0
         into.score = records.get(SHORT, at + SCORE).toInt()
         into.result = records.get(BYTE, at + RESULT).toInt()
     }
 
-    /** The switches of [position] in the order they are kept, for looking at one position rather than teaching. */
-    fun switches(position: Int): List<Int> =
-        Position().let {
-            read(position, it)
-            it.switches.take(it.count)
-        }
-
     /**
-     * Copies the record of position number [position] into [into] from index [at], [RECORD] bytes of it, as it is
-     * kept: what [Shuffle] moves from file to file without turning it into anything.
+     * The switches of [position] as the side to move sees the board in a network of one bucket, in the order they are
+     * kept, for looking at one position.
      */
-    fun copy(position: Int, into: ByteArray, at: Int) {
-        var part = 0
-        while (starts[part + 1] <= position) part++
+    fun switches(position: Int): List<Int> {
+        val read = Position()
+        val own = IntArray(MAX_PIECES)
 
-        val from = (position - starts[part]).toLong() * RECORD
+        read(position, read)
 
-        MemorySegment.copy(parts[part], ValueLayout.JAVA_BYTE, from, into, at, RECORD.toInt())
+        return own.take(read.perspectives(ONE_BUCKET, own, IntArray(MAX_PIECES)))
     }
 
     fun score(position: Int): Int =
@@ -264,8 +233,11 @@ private constructor(
 
         internal const val MAGIC = 0x31534F50544C4F48L
 
-        /** The file [file]'s records are kept in; a file that is itself records, as [Shuffle] writes, is its own. */
-        fun recordsOf(file: File): File = if (file.name.endsWith(SUFFIX)) file else File(file.path + SUFFIX)
+        /** The file [file]'s records are kept in. */
+        fun recordsOf(file: File): File = File(file.path + SUFFIX)
+
+        /** A network's shape with one bucket, for [switches]: the width does not change what the switches are. */
+        private val ONE_BUCKET = Shape(1)
 
         /**
          * Maps [files], any of which may be compressed, one after another, first bringing the records of each up to
