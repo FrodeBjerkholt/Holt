@@ -118,11 +118,13 @@ internal class SearchTest :
 
         test("quiescence keeps the search from grabbing a defended pawn") {
             // Rxd5 wins a pawn and loses a rook to the recapture. Only a search that plays the
-            // exchange out sees it.
+            // exchange out sees it. The score is the network's to give and is not asserted: the
+            // network taught from forty nine generations values the quiet Rd3 at +122 at this
+            // depth, and +3, +28, -25 and -19 from two plies to five; the one before it gave +1
+            // here and stayed between -28 and +22 to five plies.
             val result = search("3rk3/8/8/3p4/8/8/8/3RK3 w - -", 1)
 
             (result.bestMove.toString() == "d1d5") shouldEqual false
-            result.score.cp shouldBeLessThan 100
         }
 
         test("the node budget is respected") {
