@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: seasons</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/seasons.css">
+  <style>
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); }
+    .grove { height: 100svh; }
+    .dev-bar { position: fixed; top: 12px; right: 12px; z-index: 100; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 8px 10px; border-radius: 14px; background: rgba(11, 15, 22, 0.55); backdrop-filter: blur(8px); }
+    .dev-bar button { font: 500 13px var(--font-mono); padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(241,236,226,0.25);
+      background: rgba(241,236,226,0.08); color: #f1ece2; cursor: pointer; }
+    .dev-bar input[type=range] { width: min(46vw, 420px); }
+    .dev-bar output { font: 500 13px var(--font-mono); color: #f1ece2; min-width: 7ch; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <input id="p" type="range" min="0" max="1" step="0.001" value="0" aria-label="progress">
+    <output id="pv">0.000</output>
+    <button id="auto">auto</button>
+    <button id="theme">theme: night</button>
+    <button id="vis">visible: off</button>
+  </div>
+
+  <section class="grove" id="grove" aria-label="The grove through the year">
+    <div class="grove__stage">
+      <div class="grove__scene scene" data-scene="seasons" aria-hidden="true"></div>
+      <div class="grove__head">
+        <p class="eyebrow">The grove through the year</p>
+      </div>
+      <div class="grove__captions">
+        <div class="grove__season is-active"><p class="eyebrow">Spring</p><h3>A seedling of a network</h3>
+          <p>The first generation knew nothing: random weights and a handful of games. It played like a child who has just learned how the knight moves. It was enough to begin.</p></div>
+        <div class="grove__season"><p class="eyebrow">Summer</p><h3>The sun does not set</h3>
+          <p>Fifty runs of twenty million positions, on two machines side by side, through nights that never get dark. A billion positions to a generation.</p></div>
+        <div class="grove__season"><p class="eyebrow">Autumn</p><h3>The pile grows</h3>
+          <p>Every billion positions, a new network is taught from everything so far and takes the old one's place in the jar. The leaves turn. The pile goes on growing.</p></div>
+        <div class="grove__season"><p class="eyebrow">Winter</p><h3>The polar night</h3>
+          <p>In the polar night the search goes deep. The aurora comes and goes above the grove, and something between the trunks is quietly thinking.</p></div>
+      </div>
+      <div class="grove__progress" aria-hidden="true">
+        <span class="grove__dot is-active">Spring</span><span class="grove__dot">Summer</span><span class="grove__dot">Autumn</span><span class="grove__dot">Winter</span>
+      </div>
+    </div>
+  </section>
+
+  <script src="../js/scenes/seasons.js"></script>
+  <script>
+    // Dev harness: ?reduced mounts with reduced motion, ?day starts in the day theme, ?p=0.8 starts there.
+    (() => {
+      const root = document.documentElement;
+      const q = location.search;
+      const reduced = /[?&]reduced/.test(q) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let theme = /[?&]day/.test(q) ? 'day' : 'night';
+      root.setAttribute('data-theme', theme);
+      const el = document.querySelector('[data-scene="seasons"]');
+      const h = window.HoltScenes.seasons.mount(el, { theme, reducedMotion: reduced, variant: 'default', data: {} });
+      window.__scene = h;
+
+      const slider = document.getElementById('p'), out = document.getElementById('pv');
+      const caps = [...document.querySelectorAll('.grove__season')], dots = [...document.querySelectorAll('.grove__dot')];
+      function setP(p) {
+        slider.value = p;
+        out.textContent = (+p).toFixed(3);
+        h.setProgress(+p);
+        // Same season thresholds as main.js.
+        const idx = p < 0.27 ? 0 : p < 0.52 ? 1 : p < 0.77 ? 2 : 3;
+        caps.forEach((c, i) => c.classList.toggle('is-active', i === idx));
+        dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+      }
+      const m = /[?&]p=([0-9.]+)/.exec(q);
+      setP(m ? Math.min(1, Math.max(0, parseFloat(m[1]))) : 0);
+      slider.addEventListener('input', () => { stopAuto(); setP(slider.value); });
+
+      let autoRaf = 0, autoT0 = 0, autoFrom = 0;
+      const ab = document.getElementById('auto');
+      function stopAuto() { if (autoRaf) cancelAnimationFrame(autoRaf); autoRaf = 0; ab.textContent = 'auto'; }
+      function autoStep(t) {
+        if (!autoT0) autoT0 = t;
+        const p = Math.min(1, autoFrom + (t - autoT0) / 20000);
+        setP(p);
+        if (p < 1) autoRaf = requestAnimationFrame(autoStep); else stopAuto();
+      }
+      ab.onclick = () => {
+        if (autoRaf) { stopAuto(); return; }
+        autoFrom = 0;
+        autoT0 = 0;
+        ab.textContent = 'stop';
+        autoRaf = requestAnimationFrame(autoStep);
+      };
+
+      const tb = document.getElementById('theme');
+      tb.textContent = 'theme: ' + theme;
+      tb.onclick = () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        h.setTheme(theme);
+        tb.textContent = 'theme: ' + theme;
+      };
+      let vis = false;
+      const vb = document.getElementById('vis');
+      vb.onclick = () => { vis = !vis; h.setVisible(vis); vb.textContent = 'visible: ' + (vis ? 'on' : 'off'); };
+      // Show it shortly after load, as the IntersectionObserver would.
+      setTimeout(() => { vis = true; h.setVisible(true); vb.textContent = 'visible: on'; }, 300);
+    })();
+  </script>
+</body>
+</html>

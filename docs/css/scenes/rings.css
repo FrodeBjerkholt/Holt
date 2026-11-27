@@ -1,0 +1,80 @@
+/* Holt — the rings. The square box comes from .rings-scene in base.css; the canvas fills it through
+   .scene > canvas. The counter and the hover label are DOM, so they get the page's real Fraunces. */
+
+.hs-rings {
+  isolation: isolate;
+}
+
+.hs-rings .hs-rings-canvas {
+  display: block;
+}
+
+.hs-rings-counter {
+  position: absolute;
+  left: 4%;
+  bottom: 3%;
+  display: grid;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(0.8rem, 1.4vw, 0.95rem);
+  font-variation-settings: "opsz" 14, "SOFT" 50;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 900ms var(--ease-out), color 1.2s ease;
+}
+
+.hs-rings-counter.is-on {
+  opacity: 1;
+}
+
+/* The live count and the final line share one grid cell and crossfade. */
+.hs-rings-counter__live,
+.hs-rings-counter__final {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+  transition: opacity 900ms var(--ease-out);
+}
+
+.hs-rings-counter__final {
+  opacity: 0;
+  font-style: italic;
+}
+
+.hs-rings-counter.is-done .hs-rings-counter__live {
+  opacity: 0;
+}
+
+.hs-rings-counter.is-done .hs-rings-counter__final {
+  opacity: 1;
+}
+
+.hs-rings-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0.3rem 0.7rem 0.35rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-2) 82%, transparent);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 0.875rem;
+  font-variation-settings: "opsz" 14;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 1.2s ease, color 1.2s ease, border-color 1.2s ease;
+}
+
+@media (pointer: coarse) {
+  .hs-rings-label {
+    display: none;
+  }
+}

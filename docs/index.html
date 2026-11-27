@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt — a chess engine from the birch grove</title>
+  <meta name="description" content="Holt is a UCI chess engine written in Kotlin by Frode Bjerkholt. It judges positions with a neural network trained on 7.1 billion positions of its own play, and it was brewed on black coffee in a birch holt.">
+  <meta name="theme-color" content="#0b0f16">
+  <meta property="og:title" content="Holt — a chess engine from the birch grove">
+  <meta property="og:description" content="A UCI chess engine in Kotlin, taught by forty-eight generations of its own games. Nordic, cozy, and black-coffee strong.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/scenes/forest.css">
+  <link rel="stylesheet" href="css/scenes/bark.css">
+  <link rel="stylesheet" href="css/scenes/rings.css">
+  <link rel="stylesheet" href="css/scenes/board.css">
+  <link rel="stylesheet" href="css/scenes/seasons.css">
+  <link rel="stylesheet" href="css/scenes/coffee.css">
+</head>
+<body>
+
+<a class="sr-only" href="#name">Skip to content</a>
+
+<nav class="nav" aria-label="Main">
+  <a class="nav__brand" href="#top" aria-label="Holt, back to the top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+      <path d="M6.5 21V6.5"/><path d="M12 21V3"/><path d="M17.5 21V7.5"/>
+      <path d="M5.5 10.5h2M11 8h2M16.5 12.5h2M11 15h2M5.5 16.5h2M16.5 17.5h2"/>
+    </svg>
+    Holt
+  </a>
+  <div class="nav__links">
+    <a href="#name">The name</a>
+    <a href="#engine">Inside</a>
+    <a href="#game">The game</a>
+    <a href="#grove">The grove</a>
+    <a href="#kaffe">Coffee</a>
+    <a href="#get">Get Holt</a>
+  </div>
+  <div class="nav__right">
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch between the polar night and the midnight sun themes">
+      <span class="theme-toggle__icon" aria-hidden="true">
+        <svg class="theme-toggle__moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="theme-toggle__sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </span>
+      <span class="theme-toggle__label--night">Polar night</span>
+      <span class="theme-toggle__label--day">Midnight sun</span>
+    </button>
+    <a class="icon-btn" href="https://github.com/FrodeBjerkholt/Holt" aria-label="Holt on GitHub" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+    </a>
+  </div>
+</nav>
+
+<!-- ============================================================ HERO -->
+<header class="hero" id="top">
+  <div class="hero__scene scene" data-scene="forest" data-variant="hero" aria-hidden="true"></div>
+  <div class="hero__fade" aria-hidden="true"></div>
+  <div class="container hero__content">
+    <p class="eyebrow hero__eyebrow">A chess engine from the birch grove</p>
+    <h1 class="hero__title" aria-label="Holt">
+      <span style="--i:0" aria-hidden="true">H</span><span style="--i:1" aria-hidden="true">o</span><span style="--i:2" aria-hidden="true">l</span><span style="--i:3" aria-hidden="true">t</span>
+    </h1>
+    <p class="hero__sub"><b>Written in Kotlin.</b> Taught by seven billion positions of its own play. Brewed on black coffee, in a birch grove in Norway.</p>
+    <div class="hero__actions btn-row">
+      <a class="btn btn--primary" href="#game">Watch it play
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+      </a>
+      <a class="btn btn--ghost" href="https://github.com/FrodeBjerkholt/Holt" rel="noopener">Source on GitHub</a>
+    </div>
+  </div>
+  <div class="hero__cue" aria-hidden="true"><span>Scroll</span><i></i></div>
+</header>
+
+<main>
+
+<!-- ============================================================ THE NAME -->
+<section class="section" id="name">
+  <div class="container">
+    <div class="section__head reveal">
+      <p class="eyebrow">The name</p>
+      <h2>A small wood <em>of white trees</em></h2>
+    </div>
+
+    <div class="definition">
+      <div class="definition__row reveal">
+        <div class="definition__word">Holt <small>n., Old Norse</small></div>
+        <p class="definition__meaning">A small wood. A grove of trees standing together on a rise, close enough to shelter each other.</p>
+      </div>
+      <div class="definition__row reveal">
+        <div class="definition__word">Bjerk <small>n., Norwegian</small></div>
+        <p class="definition__meaning">Birch. The white tree with the black marks: the first to leaf in spring, and the last light thing in the woods when the dark comes.</p>
+      </div>
+      <div class="definition__row reveal">
+        <div class="definition__word">Bjerkholt <small>a name</small></div>
+        <p class="definition__meaning">A birch holt. It is the author's family name, and the engine took the second half of it. Birch bark is black on white, the way a game is. The engine kept the trees.</p>
+      </div>
+    </div>
+
+    <div class="bark-band scene reveal reveal--scale" data-scene="bark" aria-label="A band of birch bark whose marks are the moves of a game Holt played"></div>
+    <p class="bark-band__caption reveal">The marks on this bark are the moves of a game Holt played. Birch remembers.</p>
+  </div>
+</section>
+
+<!-- ============================================================ INSIDE -->
+<section class="section" id="engine">
+  <div class="container">
+    <div class="section__head reveal">
+      <p class="eyebrow">Inside</p>
+      <h2>Forty-eight rings, <em>one for every generation</em></h2>
+    </div>
+
+    <div class="engine-intro">
+      <div class="rings-scene scene reveal reveal--scale" data-scene="rings" aria-label="A birch cross-section with forty-eight growth rings, one for each generation of the network"></div>
+      <div class="prose reveal">
+        <p class="lede">Holt judges a position with a neural network that it taught itself. Forty-eight times, the network played a generation of games against itself; forty-eight times, a new network was trained on everything played so far and took the old one's place in the jar.</p>
+        <p>7.1 billion positions in all. The hand-written evaluation it began with, piece tables and a few tuned terms, was taken out in October 2026 and has not been missed.</p>
+        <p>The early rings are thin. The outermost is a billion positions wide, played on two machines through the night.</p>
+      </div>
+    </div>
+
+    <div class="cards stagger">
+      <article class="card reveal">
+        <span class="card__num">01</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M24 44V24M24 24 12 10M24 24l12-14M12 10 6 4M12 10l-2 8M36 10l6-6M36 10l2 8M24 24l-8 6M24 24l8 6"/></svg>
+        <h3>Search</h3>
+        <p>Negamax alpha-beta with principal variation search, iterative deepening and aspiration windows. Null move, reverse futility, futility, late move and SEE pruning, ProbCut, singular extensions, and reductions in fractions of a ply.</p>
+      </article>
+      <article class="card reveal">
+        <span class="card__num">02</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="12" r="2.5"/><circle cx="8" cy="24" r="2.5"/><circle cx="8" cy="36" r="2.5"/><circle cx="24" cy="16" r="2.5"/><circle cx="24" cy="32" r="2.5"/><circle cx="40" cy="24" r="2.5"/><path d="M10.5 12 21.5 16M10.5 24l11-8M10.5 24l11 8M10.5 36l11-4M26.5 16l11 8M26.5 32l11-8"/></svg>
+        <h3>Evaluation</h3>
+        <p>A (768×4 → 1024)×2 → 1×8 NNUE network in integer arithmetic on the JVM's Vector API. Four king buckets, eight output buckets by the pieces left, and accumulators kept by ply so that taking a move back costs nothing.</p>
+      </article>
+      <article class="card reveal">
+        <span class="card__num">03</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M24 4l8 4.6v9.2L24 22.4l-8-4.6V8.6zM8 13.3l8 4.6v9.2l-8 4.6-8-4.6v-9.2zM40 13.3l8 4.6v9.2l-8 4.6-8-4.6v-9.2zM24 22.4l8 4.6v9.2L24 40.8l-8-4.6v-9.2z"/></svg>
+        <h3>Memory</h3>
+        <p>A lockless transposition table of 32-byte clusters, three entries to each, shared by any number of threads. Correction history by pawn structure, by the minor pieces and kings, and by the last two moves played.</p>
+      </article>
+      <article class="card reveal">
+        <span class="card__num">04</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M24 12v12l8 5"/><path d="M24 6v2M42 24h-2M24 42v-2M6 24h2"/></svg>
+        <h3>Time</h3>
+        <p>A soft limit and a hard one, the soft one scaled by how stable the best move is and how much of the search it took. An iteration cut short is kept when it is sure of its answer. A single legal move is played at once.</p>
+      </article>
+      <article class="card reveal">
+        <span class="card__num">05</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="6" width="10" height="10" rx="1"/><rect x="26" y="6" width="10" height="10" rx="1"/><rect x="16" y="19" width="10" height="10" rx="1"/><rect x="32" y="22" width="10" height="10" rx="1"/><rect x="6" y="32" width="10" height="10" rx="1"/><rect x="22" y="33" width="10" height="10" rx="1"/></svg>
+        <h3>Variants</h3>
+        <p>Chess, Chess960 and Chess324, Larry Kaufman's shuffle of the minor pieces and queen. Syzygy tablebases in the search and at the root. Polyglot opening books. Numbered starting positions for both variants, Holt's own words beside the protocol's.</p>
+      </article>
+      <article class="card reveal">
+        <span class="card__num">06</span>
+        <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 6v36M8 42h32M24 10 8 18M24 10l16 8M8 18l-6 12h12zM40 18l-6 12h12z"/></svg>
+        <h3>Measured</h3>
+        <p>Thirty-nine search constants tuned by SPSA over tens of thousands of game pairs. Every change meant to make Holt stronger first plays the engine without it, and is kept only if the games say so.</p>
+      </article>
+    </div>
+
+    <div class="stats stagger">
+      <div class="stat reveal">
+        <div class="stat__value"><span data-count="7.1" data-decimals="1">0.0</span><sup>bn</sup></div>
+        <p class="stat__label">positions the network was taught from</p>
+      </div>
+      <div class="stat reveal">
+        <div class="stat__value"><span data-count="48">0</span></div>
+        <p class="stat__label">generations of self-play, each taught on everything before it</p>
+      </div>
+      <div class="stat reveal">
+        <div class="stat__value"><span data-count="190000">0</span><sup>+</sup></div>
+        <p class="stat__label">test games played on the author's desk to decide what stays</p>
+      </div>
+      <div class="stat reveal">
+        <div class="stat__value"><span data-count="49.1" data-decimals="1">0.0</span><sup>%</sup></div>
+        <p class="stat__label">score against Calvin 6.1.1 over 2,000 blitz games, 27 November 2026</p>
+      </div>
+    </div>
+    <p class="footnote reveal">Figures from the author's own matches at eight seconds a game plus 0.08 s a move, on one desktop machine, reported whether they favoured Holt or not. Other hardware and time controls will give other numbers.</p>
+  </div>
+</section>
+
+<!-- ============================================================ THE GAME -->
+<section class="section" id="game">
+  <div class="container">
+    <div class="section__head reveal">
+      <p class="eyebrow">Watch Holt think</p>
+      <h2>A rook on h1, <em>given away</em></h2>
+      <p class="lede measure">Holt with the black pieces against Calvin 6.1.1, 27 November 2026, eight seconds a game. The evaluation and depth beside each move are what the two engines reported as they played.</p>
+    </div>
+    <div class="board-scene scene reveal" id="board-scene" data-scene="board"></div>
+  </div>
+</section>
+
+<!-- ============================================================ THE GROVE -->
+<section class="grove" id="grove" aria-label="The grove through the year">
+  <div class="grove__stage">
+    <div class="grove__scene scene" data-scene="seasons" aria-hidden="true"></div>
+    <div class="grove__head">
+      <p class="eyebrow">The grove through the year</p>
+    </div>
+    <div class="grove__captions">
+      <div class="grove__season is-active" data-season="0">
+        <p class="eyebrow">Spring</p>
+        <h3>A seedling of a network</h3>
+        <p>The first generation knew nothing: random weights and a handful of games. It played like a child who has just learned how the knight moves. It was enough to begin.</p>
+      </div>
+      <div class="grove__season" data-season="1">
+        <p class="eyebrow">Summer</p>
+        <h3>The sun does not set</h3>
+        <p>Fifty runs of twenty million positions, on two machines side by side, through nights that never get dark. A billion positions to a generation.</p>
+      </div>
+      <div class="grove__season" data-season="2">
+        <p class="eyebrow">Autumn</p>
+        <h3>The pile grows</h3>
+        <p>Every billion positions, a new network is taught from everything so far and takes the old one's place in the jar. The leaves turn. The pile goes on growing.</p>
+      </div>
+      <div class="grove__season" data-season="3">
+        <p class="eyebrow">Winter</p>
+        <h3>The polar night</h3>
+        <p>In the polar night the search goes deep. The aurora comes and goes above the grove, and something between the trunks is quietly thinking.</p>
+      </div>
+    </div>
+    <div class="grove__progress" aria-hidden="true">
+      <span class="grove__dot is-active">Spring</span>
+      <span class="grove__dot">Summer</span>
+      <span class="grove__dot">Autumn</span>
+      <span class="grove__dot">Winter</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ KAFFE -->
+<section class="section kaffe" id="kaffe">
+  <div class="container split">
+    <div class="coffee-scene scene reveal reveal--scale" data-scene="coffee" aria-label="A cup of black coffee steaming on a birch table by a candle"></div>
+    <div class="reveal">
+      <p class="eyebrow">Coffee</p>
+      <h2 style="margin-top:1.25rem">Black. <em>No sugar.</em></h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p class="lede">Most of Holt was written after dark, with a match running in one window and a cup going cold beside the keyboard.</p>
+        <p>The cup here stays warm. Rest your cursor on it a while.</p>
+      </div>
+      <dl class="kaffe__facts stagger">
+        <div class="reveal"><dt>Roast</dt><dd>Dark</dd></div>
+        <div class="reveal"><dt>Sugar</dt><dd>None</dd></div>
+        <div class="reveal"><dt>Milk</dt><dd>No</dd></div>
+        <div class="reveal"><dt>Cups to a generation</dt><dd>Uncounted</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ GET HOLT -->
+<section class="section" id="get">
+  <div class="container">
+    <div class="section__head reveal">
+      <p class="eyebrow">Get Holt</p>
+      <h2>Point a board at it, <em>or talk to it yourself</em></h2>
+      <p class="lede measure">Holt has no board of its own. It speaks UCI, the protocol every chess GUI understands, and runs wherever a Java 26 runtime does.</p>
+    </div>
+    <div class="get-grid">
+      <div class="steps stagger">
+        <div class="step reveal">
+          <div>
+            <h4>Build it</h4>
+            <p>Maven and JDK 26. The jar holds the engine, the Kotlin runtime and the network it plays with.</p>
+            <div class="codeblock">git clone https://github.com/FrodeBjerkholt/Holt.git
+cd Holt
+mvn package</div>
+          </div>
+        </div>
+        <div class="step reveal">
+          <div>
+            <h4>Run it</h4>
+            <p>The network is computed with the Vector API, still an incubator module, so the flag goes on every command that runs Holt. Started without it, Holt says so and stops.</p>
+            <div class="codeblock">java <span class="k">--add-modules jdk.incubator.vector</span> \
+     -jar target/holt-DEV-SNAPSHOT.jar</div>
+          </div>
+        </div>
+        <div class="step reveal">
+          <div>
+            <h4>Give it a board</h4>
+            <p>Add that command as an engine in Arena, CuteChess, Banksia or any other UCI GUI. Set <code>Hash</code> and <code>Threads</code> to what the machine can spare.</p>
+          </div>
+        </div>
+        <div class="step reveal">
+          <div>
+            <h4>Or talk to it from a terminal</h4>
+            <p>Holt answers the protocol by hand, too. Say <code>uci</code>, give it a position, and ask it to <code>go</code>. What it thinks, it tells you as it thinks it.</p>
+          </div>
+        </div>
+      </div>
+      <div class="terminal reveal" id="terminal" aria-label="Holt answering UCI commands in a terminal">
+        <div class="terminal__bar"><i class="terminal__dot"></i><i class="terminal__dot"></i><i class="terminal__dot"></i><span>holt — java</span></div>
+        <div class="terminal__body" id="terminal-body"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================================================ FOOTER -->
+<footer class="footer">
+  <div class="container footer__inner">
+    <p class="footer__tag reveal">Made with black coffee, <em>in Norway.</em></p>
+    <div class="footer__meta reveal">
+      <a class="link" href="https://github.com/FrodeBjerkholt/Holt" rel="noopener">github.com/FrodeBjerkholt/Holt</a>
+      <span>Free software under the GPL-3.0-or-later.</span>
+      <span>Written in Kotlin by Frode Bjerkholt, much of it with Claude Code under the author's direction.</span>
+    </div>
+  </div>
+  <div class="footer__scene scene" data-scene="forest" data-variant="strip" aria-hidden="true"></div>
+</footer>
+
+<div class="grain" aria-hidden="true"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="data/games.js"></script>
+<script src="data/terminal.js"></script>
+<script src="js/scenes/forest.js"></script>
+<script src="js/scenes/bark.js"></script>
+<script src="js/scenes/rings.js"></script>
+<script src="js/scenes/board.js"></script>
+<script src="js/scenes/seasons.js"></script>
+<script src="js/scenes/coffee.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

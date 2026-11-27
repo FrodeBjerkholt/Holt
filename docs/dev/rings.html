@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: rings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/rings.css">
+  <style>
+    body { background: var(--bg); color: var(--ink); font-family: var(--font-body); transition: background 1.2s, color 1.2s; }
+    .dev-bar { position: fixed; top: 12px; right: 12px; z-index: 100; display: flex; gap: 8px; }
+    .dev-bar button { font: 500 13px var(--font-mono); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--ink); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <button id="theme">theme: night</button>
+    <button id="vis">visible: off</button>
+    <button id="again">remount</button>
+  </div>
+  <section class="section" id="engine">
+    <div class="container">
+      <div class="engine-intro">
+        <div class="rings-scene scene" data-scene="rings" aria-label="A birch cross-section with forty-eight growth rings, one for each generation of the network"></div>
+        <div class="prose">
+          <p class="lede">Holt judges a position with a neural network that it taught itself. Forty-eight times, the network played a generation of games against itself.</p>
+          <p>7.1 billion positions in all.</p>
+          <p>The early rings are thin. The outermost is a billion positions wide, played on two machines through the night.</p>
+          <p style="color: var(--ink-3); font-size: 13px">Dev: the rings grow on the first "visible: on". Add ?reduced for the reduced-motion frame, ?day to start in day.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="../js/scenes/rings.js"></script>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const el = document.querySelector('[data-scene="rings"]');
+      const reduced = /[?&]reduced/.test(location.search) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let theme = /[?&]day/.test(location.search) ? 'day' : 'night';
+      root.setAttribute('data-theme', theme);
+      let h = null, vis = false;
+      const tb = document.getElementById('theme'), vb = document.getElementById('vis');
+      const mount = () => {
+        if (h) h.destroy();
+        h = window.HoltScenes.rings.mount(el, { theme, reducedMotion: reduced, variant: 'default', data: window.HoltData || {} });
+        vis = false;
+        vb.textContent = 'visible: off';
+        window.__scene = h;
+        // Show it shortly after load, as the IntersectionObserver would.
+        setTimeout(() => { vis = true; h.setVisible(true); vb.textContent = 'visible: on'; }, 600);
+      };
+      tb.textContent = 'theme: ' + theme;
+      tb.onclick = () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        h.setTheme(theme);
+        tb.textContent = 'theme: ' + theme;
+      };
+      vb.onclick = () => { vis = !vis; h.setVisible(vis); vb.textContent = 'visible: ' + (vis ? 'on' : 'off'); };
+      document.getElementById('again').onclick = mount;
+      mount();
+    })();
+  </script>
+</body>
+</html>

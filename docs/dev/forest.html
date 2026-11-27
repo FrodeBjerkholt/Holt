@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: forest</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/forest.css">
+  <style>
+    .dev-bar { position: fixed; top: 12px; right: 12px; z-index: 100; display: flex; gap: 8px; align-items: center;
+      font: 12px/1.2 var(--font-mono); color: var(--ink-2); }
+    .dev-bar button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line-2);
+      background: var(--surface-2); color: var(--ink); cursor: pointer; }
+    .dev-strip-wrap { padding: 4rem 0 0; }
+    .dev-strip { height: 280px; }
+    .dev-note { padding: 0 var(--gutter) 2rem; color: var(--ink-3); font: 12px var(--font-mono); }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <span id="dev-stats">…</span>
+    <button id="dev-theme" type="button">Theme</button>
+    <button id="dev-vis" type="button">Pause</button>
+  </div>
+
+  <header class="hero" id="top">
+    <div class="hero__scene scene" id="hero-scene" aria-hidden="true"></div>
+    <div class="hero__fade" aria-hidden="true"></div>
+    <div class="container hero__content">
+      <p class="eyebrow hero__eyebrow">A chess engine from the birch grove</p>
+      <h1 class="hero__title" aria-label="Holt">
+        <span style="--i:0" aria-hidden="true">H</span><span style="--i:1" aria-hidden="true">o</span><span style="--i:2" aria-hidden="true">l</span><span style="--i:3" aria-hidden="true">t</span>
+      </h1>
+      <p class="hero__sub">A chess engine from the birch grove. <b>Written in Kotlin.</b> Taught by seven billion positions of its own play. Brewed on black coffee.</p>
+      <div class="hero__actions btn-row">
+        <a class="btn btn--primary" href="#strip">Watch it play</a>
+        <a class="btn btn--ghost" href="#strip">Source on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <footer class="footer dev-strip-wrap" id="strip">
+    <p class="dev-note">Strip variant, 280px tall (the footer uses clamp(200px, 28vw, 340px)). Add ?reduced=1 for the static frame, ?theme=day to start in day.</p>
+    <div class="footer__scene scene dev-strip" id="strip-scene" aria-hidden="true"></div>
+  </footer>
+
+  <script src="../js/scenes/forest.js"></script>
+  <script>
+    (() => {
+      const q = new URLSearchParams(location.search);
+      const root = document.documentElement;
+      let theme = q.get('theme') === 'day' ? 'day' : 'night';
+      root.setAttribute('data-theme', theme);
+      const reducedMotion = q.get('reduced') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const F = window.HoltScenes.forest;
+      const hero = F.mount(document.getElementById('hero-scene'), { theme, reducedMotion, variant: 'hero', data: window.HoltData || {} });
+      const strip = F.mount(document.getElementById('strip-scene'), { theme, reducedMotion, variant: 'strip', data: window.HoltData || {} });
+      const all = [hero, strip];
+      let vis = true;
+      all.forEach((h) => h.setVisible(true));
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.hero').classList.add('is-in')));
+
+      document.getElementById('dev-theme').addEventListener('click', () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        all.forEach((h) => h.setTheme(theme));
+      });
+      const visBtn = document.getElementById('dev-vis');
+      visBtn.addEventListener('click', () => {
+        vis = !vis;
+        all.forEach((h) => h.setVisible(vis));
+        visBtn.textContent = vis ? 'Pause' : 'Resume';
+      });
+      const out = document.getElementById('dev-stats');
+      setInterval(() => {
+        const s = hero.stats || {};
+        const t = strip.stats || {};
+        out.textContent = 'hero ' + (s.frameMs || 0).toFixed(2) + ' ms/frame, build ' + s.buildMs + ' ms · strip ' +
+          (t.frameMs || 0).toFixed(2) + ' ms, build ' + t.buildMs + ' ms';
+      }, 500);
+    })();
+  </script>
+</body>
+</html>

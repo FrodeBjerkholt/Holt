@@ -1,0 +1,699 @@
+/* Holt — the board scene. Everything is coloured through custom properties, so the page's theme switch recolours
+   the board, the pieces and the graph through the transitions below. */
+
+:root,
+:root[data-theme="night"] {
+  --hb-light-sq: #e7dccb;
+  --hb-dark-sq: #4a3526;
+  --hb-coord-light: rgba(74, 53, 38, 0.72);
+  --hb-coord-dark: rgba(231, 220, 203, 0.58);
+  --hb-w-fill: #f1ece2;
+  --hb-w-line: #17150f;
+  --hb-b-fill: #1b1813;
+  --hb-b-line: #e7dccb;
+  --hb-last: rgba(230, 164, 92, 0.34);
+  --hb-check: rgba(214, 82, 52, 0.75);
+  --hb-frame: #2a1d14;
+  --hb-ghost: rgba(241, 236, 226, 0.9);
+  --hb-graph-bg: rgba(241, 236, 226, 0.035);
+  --hb-graph-pos: rgba(231, 220, 203, 0.62);
+  --hb-graph-neg: #4a3526;
+  --hb-graph-line: rgba(241, 236, 226, 0.7);
+  --hb-graph-depth: rgba(241, 236, 226, 0.16);
+  --hb-piece-shadow: rgba(0, 0, 0, 0.38);
+}
+
+:root[data-theme="day"] {
+  --hb-light-sq: #ecdfca;
+  --hb-dark-sq: #6b4e3a;
+  --hb-coord-light: rgba(107, 78, 58, 0.78);
+  --hb-coord-dark: rgba(236, 223, 202, 0.66);
+  --hb-w-fill: #f8f3ea;
+  --hb-w-line: #1a1813;
+  --hb-b-fill: #1f1b15;
+  --hb-b-line: #f1e8d8;
+  --hb-last: rgba(201, 121, 46, 0.38);
+  --hb-check: rgba(200, 70, 45, 0.7);
+  --hb-frame: #5a4130;
+  --hb-ghost: rgba(28, 26, 22, 0.85);
+  --hb-graph-bg: rgba(23, 21, 15, 0.04);
+  --hb-graph-pos: #fbf7ef;
+  --hb-graph-neg: #6b4e3a;
+  --hb-graph-line: rgba(28, 26, 22, 0.62);
+  --hb-graph-depth: rgba(28, 26, 22, 0.16);
+  --hb-piece-shadow: rgba(60, 40, 20, 0.3);
+}
+
+.hb-root {
+  --hb-theme: 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+  --hb-slide: 450ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  --hb-row: 1.75rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 560px;
+  color: var(--ink);
+  outline: none;
+}
+
+.hb-root:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 6px;
+  border-radius: var(--r-md);
+}
+
+/* ---------- Game picker ---------- */
+
+.hb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.hb-tab {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  color: var(--ink-2);
+  background: transparent;
+  transition: color var(--dur-fast), border-color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.hb-tab:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.hb-tab.is-active {
+  color: var(--ink);
+  border-color: var(--ember);
+  background: var(--ember-glow);
+}
+
+/* ---------- Two columns: board, panel ---------- */
+
+.hb-main {
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: stretch;
+}
+
+.hb-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+/* The panel takes the stage's height and lets the move list absorb the difference. */
+.hb-side {
+  position: relative;
+  min-width: 0;
+}
+
+.hb-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  min-height: 0;
+}
+
+/* ---------- Board ---------- */
+
+.hb-board-wrap {
+  padding: 6px;
+  border-radius: var(--r-sm);
+  background: var(--hb-frame);
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--hb-theme);
+}
+
+.hb-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  overflow: hidden;
+  container-type: inline-size;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hb-squares {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+}
+
+.hb-sq {
+  position: relative;
+  transition: background-color var(--hb-theme);
+}
+
+.hb-sq--light { background-color: var(--hb-light-sq); }
+.hb-sq--dark { background-color: var(--hb-dark-sq); }
+
+/* The last move: a candle-coloured wash over both squares. */
+.hb-sq::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--hb-last);
+  opacity: 0;
+  transition: opacity 360ms ease-out, background-color var(--hb-theme);
+}
+
+.hb-sq.is-last::before { opacity: 1; }
+
+/* A king in check glows, softly, from beneath. */
+.hb-sq::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: radial-gradient(closest-side, var(--hb-check), transparent 100%);
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hb-sq.is-check::after { opacity: 1; }
+
+.hb-coord {
+  position: absolute;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-size: clamp(8px, 1.9cqi, 12px);
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  transition: color var(--hb-theme);
+  z-index: 2;
+}
+
+.hb-coord--file { right: 5%; bottom: 5%; }
+.hb-coord--rank { left: 5%; top: 5%; }
+.hb-sq--light .hb-coord { color: var(--hb-coord-light); }
+.hb-sq--dark .hb-coord { color: var(--hb-coord-dark); }
+
+/* ---------- Pieces ---------- */
+
+.hb-pieces {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 600ms ease-out;
+}
+
+.hb-pieces.is-in { opacity: 1; }
+
+.hb-piece {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12.5%;
+  height: 12.5%;
+  transform-origin: 50% 50%;
+  transition: transform var(--hb-slide), opacity 380ms ease-out;
+  will-change: transform;
+}
+
+.hb-piece.is-moving { z-index: 2; }
+.hb-piece.is-gone { opacity: 0; z-index: 0; }
+
+.hb-piece svg {
+  width: 100%;
+  height: 100%;
+  padding: 4%;
+  overflow: visible;
+  filter: drop-shadow(0 1.5px 1.2px var(--hb-piece-shadow));
+}
+
+.hb-pf,
+.hb-pd {
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: fill var(--hb-theme), stroke var(--hb-theme);
+}
+
+.hb-pd { fill: none; }
+.hb-pe { transition: fill var(--hb-theme); }
+
+.hb-piece--w .hb-pf { fill: var(--hb-w-fill); stroke: var(--hb-w-line); }
+.hb-piece--w .hb-pd { stroke: var(--hb-w-line); }
+.hb-piece--w .hb-pe { fill: var(--hb-w-line); }
+.hb-piece--b .hb-pf { fill: var(--hb-b-fill); stroke: var(--hb-b-line); }
+.hb-piece--b .hb-pd { stroke: var(--hb-b-line); }
+.hb-piece--b .hb-pe { fill: var(--hb-b-line); }
+
+/* ---------- The engine thinking ---------- */
+
+.hb-think {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.hb-think.is-on { opacity: 1; }
+
+.hb-arrow line {
+  stroke-linecap: round;
+}
+
+.hb-arrow.is-ghost line { stroke: var(--hb-ghost); stroke-width: 0.045; }
+.hb-arrow.is-ghost polygon { fill: var(--hb-ghost); }
+.hb-arrow.is-chosen line { stroke: var(--ember); stroke-width: 0.1; }
+.hb-arrow.is-chosen polygon { fill: var(--ember); }
+
+.hb-arrow { opacity: 0; }
+
+.hb-think.is-on .hb-arrow.is-ghost {
+  animation: hb-ghost 520ms ease-out both;
+}
+
+.hb-think.is-on .hb-arrow.is-chosen {
+  animation: hb-chosen 900ms ease-out both;
+}
+
+@keyframes hb-ghost {
+  0% { opacity: 0; }
+  18% { opacity: var(--hb-peak, 0.5); }
+  32% { opacity: calc(var(--hb-peak, 0.5) * 0.45); }
+  46% { opacity: var(--hb-peak, 0.5); }
+  100% { opacity: 0; }
+}
+
+@keyframes hb-chosen {
+  0%, 20% { opacity: 0; }
+  42% { opacity: 0.85; }
+  70% { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Controls ---------- */
+
+.hb-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.hb-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  transition: color var(--dur-fast), background-color var(--dur-fast), opacity var(--dur-fast);
+}
+
+.hb-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.hb-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.hb-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.hb-btn--play {
+  width: 48px;
+  height: 48px;
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+}
+
+.hb-btn--play svg { width: 20px; height: 20px; }
+
+.hb-root.is-playing .hb-btn--play {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.hb-btn--speed {
+  width: auto;
+  min-width: 44px;
+  padding: 0 0.7rem;
+  margin-left: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  border: 1px solid var(--line);
+}
+
+.hb-btn--speed.is-on {
+  color: var(--ember);
+  border-color: var(--ember);
+}
+
+/* ---------- Panel ---------- */
+
+.hb-head__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hb-players {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.hb-player {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.2;
+}
+
+.hb-player__chip {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  flex: none;
+  transition: background-color var(--hb-theme), border-color var(--hb-theme);
+}
+
+.hb-player--w .hb-player__chip { background: var(--hb-w-fill); border: 1.5px solid var(--hb-w-line); }
+.hb-player--b .hb-player__chip { background: var(--hb-b-fill); border: 1.5px solid var(--hb-b-line); }
+
+.hb-player__tag {
+  font-family: var(--font-body);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--ember);
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill);
+  padding: 0.1rem 0.5rem 0.05rem;
+}
+
+.hb-result {
+  font-family: var(--font-display);
+  font-size: var(--display-3);
+  font-weight: 300;
+  line-height: 1;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.hb-meta {
+  margin: 0.55rem 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.hb-story {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* `contain: size` keeps the list's own length out of the layout, so it takes whatever room the board leaves. */
+.hb-moves {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 7rem;
+  contain: size;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem 0.25rem 0.25rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.hb-mrow {
+  display: grid;
+  grid-template-columns: 3rem 1fr 1fr;
+  align-items: center;
+}
+
+.hb-mnum {
+  color: var(--ink-3);
+  text-align: right;
+  padding-right: 0.75rem;
+}
+
+.hb-mv {
+  justify-self: start;
+  padding: 0.16rem 0.5rem;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  text-align: left;
+  transition: color var(--dur-fast), background-color var(--dur-fast);
+}
+
+.hb-mv:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
+.hb-mv:disabled { cursor: default; }
+.hb-mv--empty { color: var(--ink-3); }
+
+.hb-mv.is-current {
+  color: var(--ember);
+  background: var(--ember-glow);
+}
+
+.hb-mrow--result { margin-top: 0.3rem; }
+.hb-mresult { grid-column: 2 / -1; padding: 0.16rem 0.5rem; color: var(--ink-3); }
+
+/* ---------- Evaluation graph ---------- */
+
+.hb-graph {
+  position: relative;
+  flex: none;
+  height: 104px;
+  border-radius: var(--r-sm);
+  background: var(--hb-graph-bg);
+  cursor: pointer;
+  transition: background-color var(--hb-theme);
+}
+
+.hb-graph__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hb-graph__pos { fill: var(--hb-graph-pos); transition: fill var(--hb-theme); }
+.hb-graph__neg { fill: var(--hb-graph-neg); transition: fill var(--hb-theme); }
+.hb-graph__line { fill: none; stroke: var(--hb-graph-line); stroke-width: 1; stroke-linejoin: round; }
+.hb-graph__opp { fill: none; stroke: var(--ink-3); stroke-width: 1.25; stroke-dasharray: 1.5 3; stroke-linecap: round; stroke-linejoin: round; }
+.hb-graph__zero { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 2 3; }
+.hb-graph__depth { fill: var(--hb-graph-depth); }
+.hb-graph__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--ember);
+  opacity: 0.8;
+  pointer-events: none;
+  transition: left 450ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.hb-graph__dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 0 3px var(--ember-glow);
+  pointer-events: none;
+  transition: left 450ms cubic-bezier(0.22, 0.61, 0.36, 1), top 450ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.hb-graph__marks { position: absolute; inset: 0; pointer-events: none; }
+
+.hb-graph__m {
+  position: absolute;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 1;
+  color: var(--ember);
+}
+
+.hb-graph__m.is-top { top: -0.85rem; }
+.hb-graph__m.is-bottom { top: calc(20 / 24 * 100% + 0.15rem); }
+
+.hb-graph__labels {
+  position: absolute;
+  top: 0;
+  bottom: calc(4 / 24 * 100%);
+  right: calc(100% + 0.4rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.5625rem;
+  line-height: 1;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.hb-legend {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  margin: -0.4rem 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.hb-legend__item { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+.hb-legend__key { display: inline-block; width: 1.1rem; flex: none; }
+
+.hb-legend__key.is-area {
+  height: 0.55rem;
+  border-radius: 2px;
+  background: linear-gradient(var(--hb-graph-pos) 50%, var(--hb-graph-neg) 50%);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.hb-legend__key.is-opp { height: 0; border-top: 1.5px dotted var(--ink-3); }
+
+/* ---------- Readout ---------- */
+
+.hb-readout {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.6rem;
+}
+
+.hb-readout__move {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  color: var(--ember);
+  white-space: nowrap;
+}
+
+.hb-readout__text {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ---------- Without chess.js ---------- */
+
+.hb--static .hb-controls { opacity: 0.4; }
+
+/* ---------- Reduced motion: nothing slides ---------- */
+
+.hb--reduced .hb-piece,
+.hb--reduced .hb-graph__dot,
+.hb--reduced .hb-graph__cursor,
+.hb--reduced .hb-sq::before,
+.hb--reduced .hb-sq::after {
+  transition-duration: 0s;
+}
+
+.hb--reduced .hb-think { display: none; }
+
+/* ---------- Narrow: stacked, board first ---------- */
+
+@media (max-width: 860px) {
+  .hb-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hb-stage {
+    width: 100%;
+    max-width: 560px;
+    margin-inline: auto;
+  }
+
+  .hb-panel {
+    position: static;
+  }
+
+  /* Stacked, the list is sized by its own rows (at most about eleven), not by the board column. */
+  .hb-side { align-self: start; }
+
+  .hb-moves {
+    flex: none;
+    contain: none;
+    height: auto;
+    min-height: 0;
+    max-height: calc(11 * var(--hb-row) + 0.5rem);
+  }
+
+  .hb-mrow { min-height: var(--hb-row); }
+  .hb-mv { line-height: 1.4; }
+
+  .hb-graph__labels { display: none; }
+
+  /* Keep what the engine saw close to the board. */
+  .hb-readout { order: -2; }
+  .hb-graph { order: -1; margin-top: 0.75rem; }
+  .hb-legend { order: -1; margin-top: 0; }
+
+  .hb-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .hb-tab { white-space: nowrap; }
+}
+
+@media (max-width: 560px) {
+  .hb-root { --hb-row: 2.1rem; }
+
+  .hb-board-wrap { padding: 4px; }
+
+  .hb-controls { gap: 0.15rem; justify-content: space-between; }
+
+  .hb-btn { width: 46px; height: 46px; }
+  .hb-btn--play { width: 54px; height: 54px; }
+  .hb-btn--speed { margin-left: 0; min-width: 48px; height: 46px; }
+
+  .hb-tab { padding: 0.6rem 1rem; }
+  .hb-mv { padding: 0.3rem 0.5rem; }
+}

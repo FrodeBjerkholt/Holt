@@ -1,0 +1,15 @@
+/* Holt — Kaffe scene. Almost everything is painted on the canvas; this only gives the box a dark
+   ground while the layers are being painted, so it never flashes white. */
+
+.hs-coffee {
+  background: #0b0d12;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-theme="day"] .hs-coffee {
+  background: #6c5646;
+}
+
+.hs-coffee-canvas {
+  display: block;
+}

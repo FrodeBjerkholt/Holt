@@ -1,0 +1,5 @@
+/* The forest scene draws everything into one canvas; base.css already sizes `.scene > canvas`. */
+.hs-forest-canvas {
+  display: block;
+  pointer-events: none;
+}

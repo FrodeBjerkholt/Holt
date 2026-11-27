@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: coffee</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/coffee.css">
+  <style>
+    body { background: var(--bg); color: var(--ink); font-family: var(--font-body); transition: background 1.2s, color 1.2s; margin: 0; }
+    .dev-bar { position: fixed; top: 12px; right: 12px; z-index: 100; display: flex; gap: 8px; align-items: center; }
+    .dev-bar button, .dev-bar span { font: 500 13px var(--font-mono); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--ink); }
+    .dev-bar button { cursor: pointer; }
+    .dev-wrap { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; justify-content: center; padding: 80px 24px; }
+    .dev-box { border-radius: var(--r-lg); box-shadow: var(--shadow); }
+    .dev-box--tall { width: 520px; height: 650px; }
+    .dev-box--square { width: 400px; height: 400px; }
+    .dev-cap { font: 400 12px var(--font-mono); color: var(--ink-3); margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <span id="ms">frame: -</span>
+    <button id="theme">theme: night</button>
+    <button id="vis">visible: on</button>
+  </div>
+  <div class="dev-wrap">
+    <div>
+      <div class="dev-box dev-box--tall scene" data-scene="coffee" aria-label="A cup of black coffee steaming on a birch table by a candle"></div>
+      <p class="dev-cap">520 x 650 (the 4:5 section box). Hover the cup; click the coffee.</p>
+    </div>
+    <div>
+      <div class="dev-box dev-box--square scene" data-scene="coffee" aria-label="A cup of black coffee steaming on a birch table by a candle"></div>
+      <p class="dev-cap">400 x 400 (the square box on narrow screens). Add ?reduced or ?day to the URL.</p>
+    </div>
+  </div>
+
+  <script>
+    // Dev only: time every requestAnimationFrame callback so the bar can show the scene's cost per frame.
+    (() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      let sum = 0, n = 0;
+      window.requestAnimationFrame = (cb) => raf((t) => {
+        const t0 = performance.now();
+        cb(t);
+        sum += performance.now() - t0; n++;
+      });
+      setInterval(() => {
+        const el = document.getElementById('ms');
+        if (el && n) el.textContent = 'scene ms/frame: ' + (sum / n).toFixed(2);
+        sum = 0; n = 0;
+      }, 1000);
+    })();
+  </script>
+  <script src="../js/scenes/coffee.js"></script>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const reduced = /[?&]reduced/.test(location.search) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let theme = /[?&]day/.test(location.search) ? 'day' : 'night';
+      root.setAttribute('data-theme', theme);
+      const handles = [...document.querySelectorAll('[data-scene="coffee"]')].map((el) =>
+        window.HoltScenes.coffee.mount(el, { theme, reducedMotion: reduced, variant: 'default', data: window.HoltData || {} }));
+      let vis = true;
+      handles.forEach((h) => h.setVisible(true));
+      const tb = document.getElementById('theme'), vb = document.getElementById('vis');
+      tb.textContent = 'theme: ' + theme;
+      tb.onclick = () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        handles.forEach((h) => h.setTheme(theme));
+        tb.textContent = 'theme: ' + theme;
+      };
+      vb.onclick = () => {
+        vis = !vis;
+        handles.forEach((h) => h.setVisible(vis));
+        vb.textContent = 'visible: ' + (vis ? 'on' : 'off');
+      };
+      window.__scenes = handles;
+    })();
+  </script>
+</body>
+</html>

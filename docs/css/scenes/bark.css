@@ -1,0 +1,17 @@
+/* Holt — the bark band. The band's size, radius and shadow come from .bark-band in base.css;
+   the canvas fills it through .scene > canvas. Only the scene's own class lives here. */
+
+.hs-bark {
+  /* The cream behind the canvas, shown for the instant before the first frame is painted. */
+  background: #e9e1cf;
+  isolation: isolate;
+}
+
+:root[data-theme="day"] .hs-bark {
+  background: #f8f4ea;
+}
+
+.hs-bark .hs-bark-canvas {
+  display: block;
+  pointer-events: none;
+}

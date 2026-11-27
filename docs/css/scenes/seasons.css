@@ -1,0 +1,8 @@
+/* Holt: the seasons scene. The scene paints everything into one canvas; base.css already places
+   `.scene > canvas` over the whole stage. This only keeps the canvas from catching text selection. */
+
+.hs-seasons-canvas {
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -1,0 +1,135 @@
+/* Holt — design tokens.
+   Two themes: "night" (mørketid, the polar night: default) and "day" (midnattssol, the midnight sun).
+   Scenes read these with getComputedStyle(document.documentElement).getPropertyValue('--name'). */
+
+:root {
+  /* Type */
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --display-1: clamp(5rem, 16vw, 15rem);
+  --display-2: clamp(2.5rem, 5.5vw, 4.75rem);
+  --display-3: clamp(1.75rem, 3vw, 2.5rem);
+  --leading-tight: 1.02;
+  --leading-snug: 1.25;
+  --leading-body: 1.65;
+  --tracking-caps: 0.18em;
+
+  /* Layout */
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --container: 1180px;
+  --measure: 60ch;
+  --section-pad: clamp(5rem, 12vw, 11rem);
+
+  /* Radii */
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+
+  /* Motion: slow, calm, nothing snaps */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 220ms;
+  --dur: 650ms;
+  --dur-slow: 1300ms;
+
+  --z-nav: 50;
+  --z-sweep: 90;
+  --z-grain: 80;
+}
+
+/* Night: the polar night. Deep blue-black, birch paper, candle amber, aurora. */
+:root,
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #0b0f16;
+  --bg-2: #111722;
+  --bg-3: #182030;
+  --surface: rgba(241, 236, 226, 0.04);
+  --surface-2: rgba(241, 236, 226, 0.08);
+  --line: rgba(241, 236, 226, 0.1);
+  --line-2: rgba(241, 236, 226, 0.2);
+
+  --ink: #ede6d8;
+  --ink-2: #b9b0a1;
+  --ink-3: #847c70;
+
+  --birch: #f1ece2;
+  --birch-2: #ddd5c6;
+  --bark: #17150f;
+  --bark-2: #2a261f;
+
+  --coffee: #3a2416;
+  --coffee-2: #23150c;
+  --crema: #cba47e;
+
+  --ember: #e6a45c;
+  --ember-2: #f2c58b;
+  --ember-glow: rgba(230, 164, 92, 0.35);
+
+  --aurora-1: #5fe3b9;
+  --aurora-2: #6e8dff;
+  --aurora-3: #c47bff;
+
+  --moss: #4b6a4e;
+  --pine: #243b32;
+  --sky-1: #0b0f16;
+  --sky-2: #16233a;
+  --mist: rgba(190, 200, 220, 0.08);
+
+  --accent: var(--ember);
+  --link: var(--ember-2);
+  --shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* Day: the midnight sun. Birch paper, warm low light, apricot sky. */
+:root[data-theme="day"] {
+  color-scheme: light;
+  --bg: #f4efe6;
+  --bg-2: #ece5d8;
+  --bg-3: #e2dacb;
+  --surface: rgba(23, 21, 15, 0.04);
+  --surface-2: rgba(23, 21, 15, 0.07);
+  --line: rgba(23, 21, 15, 0.1);
+  --line-2: rgba(23, 21, 15, 0.2);
+
+  --ink: #1c1a16;
+  --ink-2: #57514a;
+  --ink-3: #847c70;
+
+  --birch: #fbf8f1;
+  --birch-2: #efe9dd;
+  --bark: #1a1813;
+  --bark-2: #33302a;
+
+  --coffee: #3a2416;
+  --coffee-2: #23150c;
+  --crema: #b88b62;
+
+  --ember: #c9792e;
+  --ember-2: #a8611f;
+  --ember-glow: rgba(201, 121, 46, 0.25);
+
+  --aurora-1: #f5b98a;
+  --aurora-2: #f6d6a8;
+  --aurora-3: #e9a5b5;
+
+  --moss: #6e8f5e;
+  --pine: #3d6248;
+  --sky-1: #f6d9be;
+  --sky-2: #fbefe0;
+  --mist: rgba(255, 240, 220, 0.3);
+
+  --accent: var(--ember);
+  --link: var(--ember-2);
+  --shadow: 0 30px 80px rgba(60, 40, 20, 0.18);
+  --shadow-sm: 0 8px 30px rgba(60, 40, 20, 0.12);
+}

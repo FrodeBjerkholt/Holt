@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: bark</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/bark.css">
+  <style>
+    body { background: var(--bg); color: var(--ink); font-family: var(--font-body); transition: background 1.2s, color 1.2s; }
+    .dev-bar { position: fixed; top: 12px; right: 12px; z-index: 100; display: flex; gap: 8px; }
+    .dev-bar button { font: 500 13px var(--font-mono); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--ink); cursor: pointer; }
+    .dev-spacer { height: 70vh; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <button id="theme">theme: night</button>
+    <button id="vis">visible: on</button>
+  </div>
+  <div class="dev-spacer">scroll down: the band shifts a little with the page</div>
+  <section class="section" id="name">
+    <div class="container">
+      <div class="bark-band scene" data-scene="bark" aria-label="A band of birch bark whose marks are the moves of a game Holt played"></div>
+      <p class="bark-band__caption">The marks on this bark are the moves of a game Holt played. Birch remembers.</p>
+    </div>
+  </section>
+  <div class="dev-spacer">end</div>
+
+  <script src="../data/games.js"></script>
+  <script src="../js/scenes/bark.js"></script>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const el = document.querySelector('[data-scene="bark"]');
+      const reduced = /[?&]reduced/.test(location.search) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let theme = /[?&]day/.test(location.search) ? 'day' : 'night';
+      root.setAttribute('data-theme', theme);
+      const h = window.HoltScenes.bark.mount(el, { theme, reducedMotion: reduced, variant: 'default', data: window.HoltData });
+      let vis = true;
+      h.setVisible(true);
+      const tb = document.getElementById('theme'), vb = document.getElementById('vis');
+      tb.textContent = 'theme: ' + theme;
+      tb.onclick = () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        h.setTheme(theme);
+        tb.textContent = 'theme: ' + theme;
+      };
+      vb.onclick = () => { vis = !vis; h.setVisible(vis); vb.textContent = 'visible: ' + (vis ? 'on' : 'off'); };
+      window.__scene = h;
+    })();
+  </script>
+</body>
+</html>

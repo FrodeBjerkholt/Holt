@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Holt dev: board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@300..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/scenes/board.css">
+  <style>
+    .dev-bar { position: sticky; top: 0; z-index: 10; display: flex; gap: .5rem; flex-wrap: wrap; padding: .75rem 1rem;
+      background: var(--bg-2); border-bottom: 1px solid var(--line); font: 13px var(--font-mono); }
+    .dev-bar button, .dev-bar a { padding: .35rem .8rem; border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink); }
+    .dev-bar span { align-self: center; color: var(--ink-3); }
+    .dev-wrap { padding: 3rem 0 6rem; }
+  </style>
+</head>
+<body>
+  <div class="dev-bar">
+    <button id="t-theme" type="button">Theme: night</button>
+    <button id="t-vis" type="button">Visible: no</button>
+    <a href="?reduced">Reduced motion</a>
+    <a href="?nochess">Without chess.js</a>
+    <a href="?">Normal</a>
+    <span id="t-state"></span>
+  </div>
+  <section class="section" id="game">
+    <div class="container dev-wrap">
+      <div class="board-scene scene" id="board-scene" data-scene="board"></div>
+    </div>
+  </section>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="../data/games.js"></script>
+  <script src="../js/scenes/board.js"></script>
+  <script>
+    (() => {
+      const q = location.search;
+      if (q.indexOf('nochess') >= 0) window.Chess = undefined;
+      const root = document.documentElement;
+      let theme = 'night';
+      let visible = false;
+      const el = document.getElementById('board-scene');
+      const handle = window.HoltScenes.board.mount(el, {
+        theme,
+        reducedMotion: q.indexOf('reduced') >= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches,
+        variant: 'default',
+        data: window.HoltData,
+      });
+      document.getElementById('t-state').textContent =
+        (window.Chess ? 'chess.js loaded' : 'no chess.js') + (q.indexOf('reduced') >= 0 ? ', reduced motion' : '');
+      const tb = document.getElementById('t-theme');
+      tb.addEventListener('click', () => {
+        theme = theme === 'night' ? 'day' : 'night';
+        root.setAttribute('data-theme', theme);
+        handle.setTheme(theme);
+        tb.textContent = 'Theme: ' + theme;
+      });
+      const vb = document.getElementById('t-vis');
+      const setVis = (v) => { visible = v; handle.setVisible(v); vb.textContent = 'Visible: ' + (v ? 'yes' : 'no'); };
+      vb.addEventListener('click', () => setVis(!visible));
+      setTimeout(() => setVis(true), 600); // as main.js would, once the section scrolls into view
+      window.boardHandle = handle;
+    })();
+  </script>
+</body>
+</html>
