@@ -28,6 +28,7 @@
     <button id="auto">auto</button>
     <button id="theme">theme: night</button>
     <button id="vis">visible: off</button>
+    <output id="stats" title="size build; mean tint; mean frame (particles and drawing, without tint)">…</output>
   </div>
 
   <section class="grove" id="grove" aria-label="The grove through the year">
@@ -110,6 +111,17 @@
       vb.onclick = () => { vis = !vis; h.setVisible(vis); vb.textContent = 'visible: ' + (vis ? 'on' : 'off'); };
       // Show it shortly after load, as the IntersectionObserver would.
       setTimeout(() => { vis = true; h.setVisible(true); vb.textContent = 'visible: on'; }, 300);
+
+      // Costs since the last readout: the size build, and the mean tint and frame over the half second.
+      const st = document.getElementById('stats');
+      let tintN = 0, tintT = 0, frameN = 0, frameT = 0;
+      setInterval(() => {
+        const s = h.stats || {};
+        const tint = s.tintN > tintN ? (s.tintTotal - tintT) / (s.tintN - tintN) : 0;
+        const frame = s.frameN > frameN ? (s.frameTotal - frameT) / (s.frameN - frameN) : 0;
+        tintN = s.tintN || 0; tintT = s.tintTotal || 0; frameN = s.frameN || 0; frameT = s.frameTotal || 0;
+        st.textContent = 'build ' + Math.round(s.buildMs || 0) + ' ms · tint ' + tint.toFixed(2) + ' ms · frame ' + frame.toFixed(2) + ' ms';
+      }, 500);
     })();
   </script>
 </body>

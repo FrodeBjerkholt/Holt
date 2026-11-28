@@ -1,6 +1,7 @@
 /* Holt — the forest: a birch holt in the Nordic north.
    Night (mørketid): a blue-black sky with stars and a slow aurora, snow falling through five depths of birch,
-   mist between them, and one warm window somewhere off to the lower right.
+   mist between them, the owner's house lit among the middle trunks right of centre, and a warmer light still
+   somewhere off to the lower right.
    Day (midnattssol): the same trees under a low sun, a green canopy, pollen in the air and moss underfoot.
 
    Everything that does not move is painted once into offscreen canvases (one per depth layer, per theme), and
@@ -99,6 +100,14 @@
     fogTexA: 1,
     bloom: null,
     canopy: null,
+    // The house by night: boards blue in the starlight, snow on the roof, the panes lamp-lit from inside.
+    house: {
+      wall: '#aeb8cf', wallWarm: '#b9bfd2', wallShade: '#6c7794', board: '#4b5670', trim: '#d8dfee',
+      roof: '#5b322f', roofLit: null, roofLine: '#2c1817', chimney: '#6a3d38', chimneyShade: '#452826',
+      snow: '#dbe3f2', snowShade: '#a9b7d1', pane: ['#ffe4aa', '#ffb75f'], paneDim: ['#d9a86a', '#b07a3e'],
+      muntin: '#6e4420', glass: null, glow: '#ffb86a', lamp: '#ffd98a', stone: '#aab6cd', stoneLight: null,
+      stoneLine: '#7d89a6', furniture: '#262b38', smoke: '#b9c3d6', lawn: null,
+    },
   };
 
   const DAY = {
@@ -138,6 +147,14 @@
     fogTexA: 0.85,
     bloom: ['#fff0d6', 0.42],
     canopy: ['#4c7145', '#6e8f5e', '#8eac6a', '#b2ca84', '#d8d78c'],
+    // The house by day: white boards warming towards the sun, the tiles catching it, glass holding the sky.
+    house: {
+      wall: '#f8f1e8', wallWarm: '#ffe4c2', wallShade: '#ae9fb8', board: '#bdb1a7', trim: '#ffffff',
+      roof: '#9a3620', roofLit: '#f48e4c', roofLine: '#5e2316', chimney: '#b8522f', chimneyShade: '#7d3521',
+      snow: null, snowShade: null, pane: null, paneDim: null,
+      muntin: null, glass: ['#aabfd2', '#6f839c'], glow: '#ffb86a', lamp: null, stone: '#b6afa1', stoneLight: '#cfc8ba',
+      stoneLine: '#8a8377', furniture: '#4a3d44', smoke: null, lawn: '#a3c070',
+    },
   };
 
   // Derived strings, worked out once.
@@ -150,6 +167,7 @@
     P.shadowRgb = hexRgb(P.shadow);
     P.bounceRgb = hexRgb(P.bounce[0]);
     P.barkRgb = hexRgb(P.bark);
+    P.house.glowRgb = hexRgb(P.house.glow);
   });
   const PALETTES = [NIGHT, DAY];
 
@@ -170,6 +188,10 @@
     light: [1.06, 0.9],       // the cabin window, off-screen to the lower right
     sun: [0.72, 0.075, 0.064],// x, height above the horizon, radius (fractions of W, H, H)
     calm: true,               // keep the lower left quiet for the title
+    // The house: which layer it stands in, where (a fraction of W; a narrow frame moves it towards the middle,
+    // since the near trunks are a palisade over the right of a phone's frame), and its metre as a fraction of
+    // the size reference.
+    house: { layer: 1, x: 0.6, narrow: -0.1, m: 0.02 },
     sizeRef: (W, H) => Math.min(H, 0.5 * (H + W)),
     layers: [
       { n: 48, base: [0.612, 0.632], h: [0.2, 0.36], w: [0.0042, 0.0068], fog: 0.72, par: 0.008, sp: 0.11, dk: 0.3, ds: 0.2, detail: 0, res: 0.5, rimN: 0, rimD: 0.15, mist: 0, minS: 0.5, maxDepth: 2, leafPer: 1, leafKeep: 0.5 },
@@ -193,6 +215,7 @@
     light: [1.04, 0.95],
     sun: [0.72, 0.22, 0.11],
     calm: false,
+    house: { layer: 1, x: 0.64, narrow: 0, m: 0.02 },
     sizeRef: (W, H) => H * Math.min(1, Math.max(0.55, W / H / 5)),
     layers: [
       { n: 70, base: [0.72, 0.76], h: [0.32, 0.55], w: [0.007, 0.011], fog: 0.7, par: 0.008, sp: 0, dk: 0.3, ds: 0.2, detail: 0, res: 0.6, rimN: 0, rimD: 0.15, mist: 0, minS: 0.5, maxDepth: 2, leafPer: 1, leafKeep: 0.5 },
@@ -444,8 +467,18 @@
         };
       });
 
+      // The house stands a little behind the nearest feet of its layer, so every trunk of the layer is in
+      // front of it; its size follows the trunks' size reference, so a phone gets a house to match its trees.
+      const hc = cfg.house;
+      const house = hc ? {
+        layer: hc.layer,
+        x: (hc.x + hc.narrow * smoothstep(1.4, 0.6, W / H)) * W,
+        baseY: lerp(cfg.layers[hc.layer].base[0], cfg.layers[hc.layer].base[1], 0.12) * H,
+        m: hc.m * S,
+      } : null;
+
       geom = {
-        S, hy, mX, mTop, mBot, layers,
+        S, hy, mX, mTop, mBot, layers, house,
         lightX: cfg.light[0] * W, lightY: cfg.light[1] * H,
         sunX: cfg.sun[0] * W, sunY: hy - cfg.sun[1] * H, sunR: cfg.sun[2] * H,
         sky: { x0: -mX, y0: -mTop, w: W + 2 * mX, h: H + mBot + mTop, sc: dpr * 0.5 },
@@ -934,6 +967,409 @@
         : L.cfg.rimD * (0.35 + 0.65 * Math.exp(-sq((geom.sunX - tr.x) / (0.35 * W))));
     }
 
+    /* ---------------- The house ----------------
+       The owner's home, standing in the second depth of the grove: a white Norwegian house of vertical boards
+       and battens under a steep roof of red pantiles, its cross gable turned to us with a window up in the
+       gable and a glazed double door over a few steps, and a flagstone terrace with a table and two chairs in
+       front. It is laid out in metres and projected a little from the front left (what lies farther back moves
+       up and to the left), painted into its layer before that layer's trunks, so they stand in front of it, and
+       hazed by the layer's fog as they are. By night the lit panes are kept out of that haze and given their
+       glow afterwards, so the light reads as light and not as a paler patch of wall. */
+
+    const KA = 0.38; // screen metres leftwards per metre of depth
+    const KV = 0.16; // screen metres upwards per metre of depth
+
+    function paintHouse(g, P, theme, L, lit) {
+      const h = geom.house;
+      const C = P.house;
+      const m = h.m;
+      h.outline = null;
+      if (m < 3) return; // the footer strip on a phone: a blur that would not read as a house
+      const night = theme === 0;
+      const fine = m >= 9; // battens, muntins and tile columns only where they are more than a pixel apart
+      const hair = Math.max(0.5 / L.sc, m * 0.04);
+      const X = (x, a) => h.x + (x - KA * a) * m;
+      const Y = (y, a) => h.baseY - (y + KV * a) * m;
+      const path = (pts) => {
+        g.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (i === 0) g.moveTo(X(p[0], p[2]), Y(p[1], p[2])); else g.lineTo(X(p[0], p[2]), Y(p[1], p[2]));
+        }
+        g.closePath();
+      };
+      const line = (x0, y0, a0, x1, y1, a1) => {
+        g.beginPath();
+        g.moveTo(X(x0, a0), Y(y0, a0));
+        g.lineTo(X(x1, a1), Y(y1, a1));
+        g.stroke();
+      };
+      const battens = (x0, x1, a, y0, y1) => {
+        if (!fine) return;
+        g.strokeStyle = C.board;
+        g.lineWidth = hair;
+        g.globalAlpha = 0.3;
+        for (let x = x0 + 0.3; x < x1 - 0.05; x += 0.3) line(x, y0, a, x, y1, a);
+        g.globalAlpha = 1;
+      };
+      const r = mulberry32(cfg.seed ^ 0x40c5e);
+      // The silhouette, for the fog pass: round the main block, over the chimney and down the cross gable.
+      h.outline = [[-9.2, 0, -0.2], [-9.2, 0, 8], [-9.2, 4.9, 8], [-9.4, 9.1, 4], [-5.4, 9.1, 4], [-5.4, 10.55, 3.5],
+        [-4.4, 10.55, 3.5], [-4.4, 9.1, 4], [4.4, 9.1, 4], [4.4, 4.95, -0.45], [4, 0, 0], [3.2, 0, -3.2],
+        [3.55, 4.9, -3.45], [0, 9.3, -3.45], [-3.55, 4.9, -3.45], [-3.2, 0, -3.2]].map((p) => [X(p[0], p[2]), Y(p[1], p[2])]);
+      g.save();
+      g.globalAlpha = 1;
+      g.lineCap = 'butt';
+      g.lineJoin = 'miter';
+
+      // The ground: a mown lawn by day, a shade lighter than the meadow, and the flagstones of the terrace,
+      // which the snow covers by night.
+      if (C.lawn) {
+        g.fillStyle = C.lawn;
+        g.globalAlpha = 0.7;
+        g.beginPath();
+        g.ellipse(X(-3, -3), Y(0, -3), 13 * m, 1.6 * m, 0, 0, TAU);
+        g.fill();
+        g.globalAlpha = 1;
+      }
+      g.fillStyle = C.stone;
+      path([[-8, 0, 0], [3.8, 0, 0], [3.8, 0, -6.5], [-8, 0, -6.5]]);
+      g.fill();
+      if (fine && !night) {
+        g.strokeStyle = C.stoneLine;
+        g.lineWidth = hair;
+        g.globalAlpha = 0.45;
+        for (let x = -7.4; x < 3.8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
+        for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 3.8, 0, a);
+        g.globalAlpha = 1;
+      }
+
+      // By day the house throws its shadow as the trunks throw theirs: down towards us and to the left.
+      if (!night) {
+        const Ls = 9.6 * m * 0.42;
+        const sx = -0.965 * Ls, sy = 0.26 * Ls;
+        const base = [[-9, 0, 0], [-3, 0, 0], [-3, 0, -3], [3, 0, -3]];
+        const lg = g.createLinearGradient(X(-3, 0), Y(0, 0), X(-3, 0) + sx, Y(0, 0) + sy);
+        lg.addColorStop(0, rgba(P.shadowRgb, P.shadowA * 0.9));
+        lg.addColorStop(1, rgba(P.shadowRgb, 0));
+        g.fillStyle = lg;
+        g.beginPath();
+        for (let i = 0; i < base.length; i++) {
+          const p = base[i];
+          if (i === 0) g.moveTo(X(p[0], p[2]), Y(p[1], p[2])); else g.lineTo(X(p[0], p[2]), Y(p[1], p[2]));
+        }
+        for (let i = base.length - 1; i >= 0; i--) g.lineTo(X(base[i][0], base[i][2]) + sx, Y(base[i][1], base[i][2]) + sy);
+        g.closePath();
+        g.fill();
+      }
+
+      // A window: white frame and sill, glass cut into small panes by muntins. By night the glass is the
+      // lamp-lit room behind it, with a warm spill on the boards around, and the pane is noted for the fog
+      // pass to spare and the glow to come.
+      const casement = (x0, y0, x1, y1, a, cols, rows, dim) => {
+        const gx = X(x0, a), gy = Y(y1, a), gw = (x1 - x0) * m, gh = (y1 - y0) * m;
+        if (night) {
+          const cx = gx + gw * 0.5, cy = gy + gh * 0.5, rad = Math.max(gw, gh) * 1.3;
+          const sg = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+          sg.addColorStop(0, rgba(C.glowRgb, dim ? 0.12 : 0.26));
+          sg.addColorStop(1, rgba(C.glowRgb, 0));
+          g.fillStyle = sg;
+          g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+        }
+        const f = 0.1;
+        g.fillStyle = C.trim;
+        g.fillRect(gx - f * m, gy - f * m, gw + 2 * f * m, gh + 2 * f * m);
+        const pane = night ? (dim ? C.paneDim : C.pane) : C.glass;
+        const pg = g.createLinearGradient(0, gy, 0, gy + gh);
+        pg.addColorStop(0, pane[0]);
+        pg.addColorStop(1, pane[1]);
+        g.fillStyle = pg;
+        g.fillRect(gx, gy, gw, gh);
+        if (fine) {
+          g.strokeStyle = night ? C.muntin : C.trim;
+          g.lineWidth = Math.max(hair, 0.05 * m);
+          g.globalAlpha = night ? 0.65 : 0.9;
+          for (let i = 1; i < cols; i++) line(x0 + ((x1 - x0) * i) / cols, y0, a, x0 + ((x1 - x0) * i) / cols, y1, a);
+          for (let j = 1; j < rows; j++) line(x0, y0 + ((y1 - y0) * j) / rows, a, x1, y0 + ((y1 - y0) * j) / rows, a);
+          g.globalAlpha = 1;
+        }
+        g.fillStyle = night ? C.snow : C.trim;
+        g.fillRect(gx - 0.18 * m, gy + gh + f * m, gw + 0.36 * m, Math.max(hair, 0.09 * m));
+        if (night) lit.push([gx, gy, gw, gh, dim ? 0.45 : 1]);
+      };
+
+      // The main block, long and low to the left: its end wall in shade, its front white.
+      g.fillStyle = C.wallShade;
+      path([[-9, 0, 0], [-9, 0, 8], [-9, 4.9, 8], [-9, 9, 4], [-9, 4.9, 0]]);
+      g.fill();
+      const wg = g.createLinearGradient(X(-9, 0), 0, X(4, 0), 0);
+      wg.addColorStop(0, C.wall);
+      wg.addColorStop(1, C.wallWarm);
+      g.fillStyle = wg;
+      path([[-9, 0, 0], [4, 0, 0], [4, 4.9, 0], [-9, 4.9, 0]]);
+      g.fill();
+      battens(-9, 4, 0, 0, 4.9);
+      casement(-8.2, 0.9, -6.9, 2.7, 0, 2, 3, false);
+      casement(-5.6, 0.9, -4.3, 2.7, 0, 2, 3, false);
+      casement(-8.1, 3.3, -7.0, 4.5, 0, 2, 2, true);
+      casement(-5.5, 3.3, -4.4, 4.5, 0, 2, 2, false);
+
+      // A roof slope: the pantiles, their courses as lines across the slope, the columns of tiles up it, and
+      // by night the snow that lies on it, stopping short of the eaves where a course of red still shows. The
+      // quad runs along the eaves first and back along the ridge.
+      const slope = (q, lightK) => {
+        const b0 = [X(q[0][0], q[0][2]), Y(q[0][1], q[0][2])], b1 = [X(q[1][0], q[1][2]), Y(q[1][1], q[1][2])];
+        const t1 = [X(q[2][0], q[2][2]), Y(q[2][1], q[2][2])], t0 = [X(q[3][0], q[3][2]), Y(q[3][1], q[3][2])];
+        const px = (A, B, t) => A[0] + (B[0] - A[0]) * t, py = (A, B, t) => A[1] + (B[1] - A[1]) * t;
+        const outline = () => {
+          g.beginPath();
+          g.moveTo(b0[0], b0[1]);
+          g.lineTo(b1[0], b1[1]);
+          g.lineTo(t1[0], t1[1]);
+          g.lineTo(t0[0], t0[1]);
+          g.closePath();
+        };
+        outline();
+        if (C.roofLit) {
+          const xl = Math.min(b0[0], t0[0]), xr = Math.max(b1[0], t1[0]);
+          const rg = g.createLinearGradient(xl, 0, xr, 0);
+          rg.addColorStop(0, C.roof);
+          rg.addColorStop(1, rgba(mixRgb(hexRgb(C.roof), hexRgb(C.roofLit), lightK), 1));
+          g.fillStyle = rg;
+        } else {
+          g.fillStyle = C.roof;
+        }
+        g.fill();
+        const n = fine ? 12 : 5;
+        g.strokeStyle = C.roofLine;
+        g.lineWidth = hair;
+        g.globalAlpha = 0.4;
+        g.beginPath();
+        for (let i = 1; i < n; i++) {
+          const t = i / n;
+          g.moveTo(px(b0, t0, t), py(b0, t0, t));
+          g.lineTo(px(b1, t1, t), py(b1, t1, t));
+        }
+        g.stroke();
+        if (fine) {
+          g.globalAlpha = 0.14;
+          g.beginPath();
+          const len = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
+          const nc = Math.floor(len / (0.3 * m));
+          for (let i = 1; i < nc; i++) {
+            const u = i / nc;
+            g.moveTo(px(b0, b1, u), py(b0, b1, u));
+            g.lineTo(px(t0, t1, u), py(t0, t1, u));
+          }
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+        if (night) {
+          // Snow from the ridge down to a ragged edge a course or two above the eaves.
+          g.beginPath();
+          const nb = 9;
+          for (let i = 0; i <= nb; i++) {
+            const u = i / nb;
+            const t = 0.1 + 0.07 * r();
+            const x = px(b0, b1, u) + (px(t0, t1, u) - px(b0, b1, u)) * t;
+            const y = py(b0, b1, u) + (py(t0, t1, u) - py(b0, b1, u)) * t;
+            if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+          }
+          g.lineTo(t1[0], t1[1]);
+          g.lineTo(t0[0], t0[1]);
+          g.closePath();
+          const sg = g.createLinearGradient(0, Math.min(t0[1], t1[1]), 0, Math.max(b0[1], b1[1]));
+          sg.addColorStop(0, C.snow);
+          sg.addColorStop(1, C.snowShade);
+          g.fillStyle = sg;
+          g.globalAlpha = 0.96;
+          g.fill();
+          g.globalAlpha = 1;
+        }
+      };
+      slope([[-9.4, 5.0, -0.45], [4.4, 5.0, -0.45], [4.4, 9, 4], [-9.4, 9, 4]], 1);
+      // The fascia along the eaves, and the bargeboards of the left gable, an inverted V seen from the side.
+      g.strokeStyle = C.trim;
+      g.lineWidth = Math.max(hair, 0.2 * m);
+      line(-9.4, 5.0, -0.45, 4.4, 5.0, -0.45);
+      g.lineWidth = Math.max(hair, 0.24 * m);
+      line(-9.4, 4.95, -0.45, -9.4, 9.1, 4);
+      line(-9.4, 9.1, 4, -9.4, 4.95, 8.45);
+
+      // The chimney, red-rendered, sitting on the ridge with a thin cap (snow by night).
+      g.fillStyle = C.chimneyShade;
+      path([[-5.3, 8.65, 3.6], [-5.3, 10.4, 3.6], [-5.3, 10.4, 4.4], [-5.3, 9, 4.4]]);
+      g.fill();
+      g.fillStyle = C.chimney;
+      path([[-5.3, 8.65, 3.6], [-4.5, 8.65, 3.6], [-4.5, 10.4, 3.6], [-5.3, 10.4, 3.6]]);
+      g.fill();
+      g.fillStyle = night ? C.snow : C.trim;
+      path([[-5.42, 10.4, 3.5], [-4.38, 10.4, 3.5], [-4.38, 10.55, 3.5], [-5.42, 10.55, 3.5]]);
+      g.fill();
+
+      // The cross gable: its left wall in shade, its left slope a narrow red face, then the gable itself with
+      // the window up in it and the glazed door below, white bargeboards along the verges.
+      g.fillStyle = C.wallShade;
+      path([[-3, 0, -3], [-3, 0, 0], [-3, 4.9, 0], [-3, 4.9, -3]]);
+      g.fill();
+      slope([[-3.45, 5.0, -3.4], [-3.45, 5.0, -0.45], [0, 9, 4], [0, 9, -3.4]], 0.35);
+      const fg = g.createLinearGradient(X(-3, -3), 0, X(3, -3), 0);
+      fg.addColorStop(0, C.wall);
+      fg.addColorStop(1, C.wallWarm);
+      g.fillStyle = fg;
+      path([[-3, 0, -3], [3, 0, -3], [3, 4.9, -3], [3, 5.3, -3], [0, 9, -3], [-3, 5.3, -3], [-3, 4.9, -3]]);
+      g.fill();
+      battens(-3, 3, -3, 0, 5.3);
+      if (fine) {
+        g.strokeStyle = C.board;
+        g.lineWidth = hair;
+        g.globalAlpha = 0.3;
+        for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.3, -3, x, 9 - 1.233 * Math.abs(x), -3);
+        g.globalAlpha = 1;
+      }
+      casement(-0.8, 5.9, 0.8, 7.1, -3, 4, 2, true);
+      g.fillStyle = C.trim;
+      path([[-1.1, 0.45, -3], [1.1, 0.45, -3], [1.1, 2.7, -3], [-1.1, 2.7, -3]]);
+      g.fill();
+      casement(-0.95, 0.5, -0.05, 2.5, -3, 1, 3, false);
+      casement(0.05, 0.5, 0.95, 2.5, -3, 1, 3, false);
+      g.strokeStyle = C.trim;
+      g.lineWidth = Math.max(hair, 0.26 * m);
+      line(-3.55, 4.9, -3.45, 0, 9.25, -3.45);
+      line(0, 9.25, -3.45, 3.55, 4.9, -3.45);
+      g.strokeStyle = C.roofLine;
+      g.lineWidth = hair;
+      g.globalAlpha = 0.35;
+      line(-3.55, 4.75, -3.45, 0, 9.1, -3.45);
+      line(0, 9.1, -3.45, 3.55, 4.75, -3.45);
+      g.globalAlpha = 1;
+
+      // The landing and two steps down to the terrace, and the lamp beside the door.
+      g.fillStyle = night ? C.snow : C.stoneLight;
+      path([[-1.45, 0.45, -3], [1.45, 0.45, -3], [1.45, 0.45, -4.1], [-1.45, 0.45, -4.1]]);
+      g.fill();
+      g.fillStyle = C.stoneLine;
+      path([[-1.45, 0.45, -4.1], [1.45, 0.45, -4.1], [1.45, 0.22, -4.1], [-1.45, 0.22, -4.1]]);
+      g.fill();
+      g.fillStyle = night ? C.snow : C.stoneLight;
+      path([[-1.45, 0.22, -4.1], [1.45, 0.22, -4.1], [1.45, 0.22, -4.8], [-1.45, 0.22, -4.8]]);
+      g.fill();
+      g.fillStyle = C.stoneLine;
+      path([[-1.45, 0.22, -4.8], [1.45, 0.22, -4.8], [1.45, 0, -4.8], [-1.45, 0, -4.8]]);
+      g.fill();
+      if (night) {
+        g.fillStyle = C.lamp;
+        g.beginPath();
+        g.arc(X(1.35, -3), Y(2.3, -3), Math.max(1 / L.sc, 0.11 * m), 0, TAU);
+        g.fill();
+        lit.push([X(1.35, -3) - 0.11 * m, Y(2.3, -3) - 0.11 * m, 0.22 * m, 0.22 * m, 0.5]);
+      } else {
+        g.fillStyle = C.furniture;
+        g.fillRect(X(1.3, -3), Y(2.4, -3), 0.14 * m, 0.22 * m);
+      }
+
+      // The table and its two chairs on the terrace, capped with snow by night.
+      const seat = (x, a) => {
+        g.fillStyle = C.furniture;
+        g.beginPath();
+        g.ellipse(X(x, a), Y(0.45, a), 0.3 * m, 0.11 * m, 0, 0, TAU);
+        g.fill();
+        g.fillRect(X(x - 0.27, a), Y(1.0, a), 0.54 * m, 0.5 * m);
+        g.fillRect(X(x - 0.22, a), Y(0.45, a), 0.06 * m, 0.45 * m);
+        g.fillRect(X(x + 0.16, a), Y(0.45, a), 0.06 * m, 0.45 * m);
+        if (night) {
+          g.fillStyle = C.snow;
+          g.fillRect(X(x - 0.27, a), Y(1.06, a), 0.54 * m, 0.08 * m);
+        }
+      };
+      seat(-6.9, -4.6);
+      seat(-4.7, -4.6);
+      g.fillStyle = C.furniture;
+      g.fillRect(X(-5.83, -4.6), Y(0.7, -4.6), 0.06 * m, 0.7 * m);
+      g.beginPath();
+      g.ellipse(X(-5.8, -4.6), Y(0.72, -4.6), 0.5 * m, 0.17 * m, 0, 0, TAU);
+      g.fill();
+      if (night) {
+        g.fillStyle = C.snow;
+        g.beginPath();
+        g.ellipse(X(-5.8, -4.6), Y(0.8, -4.6), 0.46 * m, 0.14 * m, 0, 0, TAU);
+        g.fill();
+        // Snow banked along the foot of the walls.
+        g.beginPath();
+        const foot = [[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3]];
+        for (let i = 0; i < foot.length; i++) {
+          const p = foot[i];
+          if (i === 0) g.moveTo(X(p[0], p[2]), Y(p[1], p[2])); else g.lineTo(X(p[0], p[2]), Y(p[1], p[2]));
+        }
+        g.lineTo(X(3.2, -3.2), Y(0, -3.2));
+        g.lineTo(X(-9.2, -0.2), Y(0, -0.2));
+        g.closePath();
+        g.fillStyle = C.snow;
+        g.globalAlpha = 0.9;
+        g.fill();
+        g.globalAlpha = 1;
+      }
+      g.restore();
+    }
+
+    // Night, after the fog: the glow of each lit pane, the light lying on the snow before the ground-floor
+    // windows and the door, and a thread of smoke leaning away from the chimney.
+    function paintHouseLight(g, P, L, lit) {
+      const h = geom.house;
+      const C = P.house;
+      const m = h.m;
+      const X = (x, a) => h.x + (x - KA * a) * m;
+      const Y = (y, a) => h.baseY - (y + KV * a) * m;
+      const glow = C.glowRgb;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      for (const w of lit) {
+        const cx = w[0] + w[2] * 0.5, cy = w[1] + w[3] * 0.5, rad = Math.max(w[2], w[3]) * 1.8;
+        const rg = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        rg.addColorStop(0, rgba(glow, 0.3 * w[4]));
+        rg.addColorStop(0.35, rgba(glow, 0.1 * w[4]));
+        rg.addColorStop(1, rgba(glow, 0));
+        g.fillStyle = rg;
+        g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      }
+      const pools = [[-7.55, -1.9, 2.3, 0.7, 0.3], [-4.95, -1.9, 2.3, 0.7, 0.3], [0, -5.8, 3.0, 1.0, 0.34]];
+      for (const p of pools) {
+        const rad = p[2] * m;
+        g.save();
+        g.translate(X(p[0], p[1]), Y(0, p[1]));
+        g.scale(1, p[3] / p[2]);
+        const rg = g.createRadialGradient(0, 0, 0, 0, 0, rad);
+        rg.addColorStop(0, rgba(glow, p[4]));
+        rg.addColorStop(0.45, rgba(glow, p[4] * 0.4));
+        rg.addColorStop(1, rgba(glow, 0));
+        g.fillStyle = rg;
+        g.fillRect(-rad, -rad, rad * 2, rad * 2);
+        g.restore();
+      }
+      g.globalCompositeOperation = 'source-over';
+      if (m >= 6) {
+        const smoke = hexRgb(C.smoke);
+        const sx = X(-4.9, 4), sy = Y(10.55, 4);
+        g.lineCap = 'round';
+        let px = sx, py = sy;
+        const n = 14;
+        for (let i = 1; i <= n; i++) {
+          const t = i / n;
+          const x = sx + (1.8 * t * t + 0.28 * Math.sin(i * 1.25) * t) * m;
+          const y = sy - 0.5 * i * m;
+          g.strokeStyle = rgba(smoke, 0.32 * (1 - t) * Math.min(1, 0.4 + 0.3 * i));
+          g.lineWidth = (0.12 + 0.55 * t) * m;
+          g.beginPath();
+          g.moveTo(px, py);
+          g.lineTo(x, y);
+          g.stroke();
+          px = x;
+          py = y;
+        }
+      }
+      g.restore();
+    }
+
     /* ---------------- Pre-rendered canvases ---------------- */
 
     function renderLayer(k, theme) {
@@ -954,6 +1390,9 @@
         g.fillStyle = mg;
         g.fillRect(L.x0, top, L.w, bot - top);
       }
+
+      const lit = []; // the house's lamp-lit panes, in CSS pixels, for the fog pass and the glow
+      if (geom.house && geom.house.layer === k) paintHouse(g, P, theme, L, lit);
 
       for (const tr of L.trunks) tr.rimN = rimFor(tr, L, 0);
       for (const tr of L.trunks) drawShadow(g, tr, P, theme);
@@ -978,9 +1417,50 @@
         fg.addColorStop(1, rgba(P.fogLowRgb, Math.min(0.92, L.cfg.fog + 0.14)));
         g.globalCompositeOperation = 'source-atop';
         g.fillStyle = fg;
-        g.fillRect(L.x0, L.y0, L.w, L.h);
+        const house = geom.house && geom.house.layer === k && geom.house.outline ? geom.house : null;
+        if (house && theme === 1) {
+          // By day the house keeps more of its colour than its depth strictly allows, so that it is the white
+          // house with the red roof and not a pastel ghost of one. The trunks crossing it are so near the
+          // fog's own colour that the lighter haze hardly tells on them.
+          g.save();
+          g.beginPath();
+          g.rect(L.x0, L.y0, L.w, L.h);
+          for (let i = 0; i < house.outline.length; i++) {
+            const p = house.outline[i];
+            if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]);
+          }
+          g.closePath();
+          g.clip('evenodd');
+          g.fillRect(L.x0, L.y0, L.w, L.h);
+          g.restore();
+          g.save();
+          g.beginPath();
+          for (let i = 0; i < house.outline.length; i++) {
+            const p = house.outline[i];
+            if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]);
+          }
+          g.closePath();
+          g.clip();
+          g.globalAlpha = 0.55;
+          g.fillRect(L.x0, L.y0, L.w, L.h);
+          g.globalAlpha = 1;
+          g.restore();
+        } else if (lit.length) {
+          // Mist dims a lamp far less than it dims what the lamp shines on: the lit panes keep their light,
+          // and so does the sliver of any trunk crossing one, which that lamp lights.
+          g.save();
+          g.beginPath();
+          g.rect(L.x0, L.y0, L.w, L.h);
+          for (const w of lit) g.rect(w[0], w[1], w[2], w[3]);
+          g.clip('evenodd');
+          g.fillRect(L.x0, L.y0, L.w, L.h);
+          g.restore();
+        } else {
+          g.fillRect(L.x0, L.y0, L.w, L.h);
+        }
         g.globalCompositeOperation = 'source-over';
       }
+      if (lit.length) paintHouseLight(g, P, L, lit);
       return c;
     }
 

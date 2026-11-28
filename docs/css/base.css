@@ -1080,18 +1080,24 @@ code {
 
 /* ---------- Kaffe ---------- */
 
+/* The picture gets the wider column: its detail is the point, and the text beside it is short. */
 .kaffe .split {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   align-items: center;
 }
 
 .coffee-scene {
   aspect-ratio: 4 / 5;
-  width: min(100%, 520px);
+  width: min(100%, 620px);
   margin-inline: auto;
   border-radius: var(--r-lg);
 }
 
 @media (max-width: 860px) {
+  .kaffe .split {
+    grid-template-columns: 1fr;
+  }
+
   .coffee-scene {
     aspect-ratio: 1;
   }

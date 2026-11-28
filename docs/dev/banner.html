@@ -107,13 +107,25 @@
       }
       window.__renderRings = renderRings;
 
-      async function run() {
+      // The coffee still life, by night, as the README shows it at the foot of the page.
+      async function renderCoffee() {
+        say('coffee');
+        const coffeeEl = document.getElementById('coffee');
+        const coffee = HoltScenes.coffee.mount(coffeeEl, { theme: 'night', reducedMotion: reduced, variant: 'default', data: HoltData });
+        coffee.setVisible(true);
+        await sleep(4000);
+        await save(coffeeEl.querySelector('canvas'), 'coffee.jpg', 'image/jpeg', 0.88);
+        coffee.setVisible(false);
+      }
+      window.__renderCoffee = renderCoffee;
+
+      // The two banners: the hero's forest by night and by day, with the title block drawn over it.
+      async function renderBanners() {
         say('loading fonts');
         await document.fonts.load('300 260px Fraunces');
         await document.fonts.load('500 22px Inter');
         await document.fonts.load('300 30px Inter');
         await document.fonts.ready;
-
         say('mounting forest (night)');
         const forestEl = document.getElementById('forest');
         const forest = HoltScenes.forest.mount(forestEl, { theme: 'night', reducedMotion: reduced, variant: 'hero', data: HoltData });
@@ -126,16 +138,13 @@
         await sleep(3500);
         await save(compose(forestEl, 'day'), 'banner-day.jpg', 'image/jpeg', 0.88);
         forest.setVisible(false);
+      }
+      window.__renderBanners = renderBanners;
 
+      async function run() {
+        await renderBanners();
         await renderRings();
-
-        say('coffee');
-        const coffeeEl = document.getElementById('coffee');
-        const coffee = HoltScenes.coffee.mount(coffeeEl, { theme: 'night', reducedMotion: reduced, variant: 'default', data: HoltData });
-        coffee.setVisible(true);
-        await sleep(4000);
-        await save(coffeeEl.querySelector('canvas'), 'coffee.jpg', 'image/jpeg', 0.88);
-        coffee.setVisible(false);
+        await renderCoffee();
         say('done');
         window.__bannerDone = true;
       }

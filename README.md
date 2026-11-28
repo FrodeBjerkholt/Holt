@@ -26,9 +26,10 @@ It has no GUI of its own: point a UCI chess GUI (e.g. [Arena](http://www.playwit
 and talk UCI to it by hand.
 
 The name is the second half of the author's: *bjerk* is birch, and a *holt* is a small wood. So Holt has a birch
-grove for a home at **[frodebjerkholt.github.io/Holt](https://frodebjerkholt.github.io/Holt/)**, where the forest
-stands under the aurora, a cup of coffee steams by a candle, and the engine replays a game or two it has played,
-with its own thoughts beside the moves. The page is in [`docs/`](docs/) and needs nothing but a browser.
+grove for a home at **[frodebjerkholt.github.io/Holt](https://frodebjerkholt.github.io/Holt/)**, where the house
+stands among the birches under the aurora, a cup of coffee steams by the stove with the dog beside it, and the
+engine replays a game or two it has played, with its own thoughts beside the moves. The page is in
+[`docs/`](docs/) and needs nothing but a browser.
 
 ## Quick start
 
@@ -83,6 +84,6 @@ Holt is free software, licensed under the [GNU General Public License v3.0](LICE
 version. See [`LICENSE`](LICENSE) for the full text.
 
 <p align="center">
-  <img width="260" src="docs/assets/coffee.jpg" alt="A cup of black coffee steaming on a birch table by a candle"><br>
+  <img width="260" src="docs/assets/coffee.jpg" alt="A cup of black coffee steaming on a birch table, a stove burning behind it and a spaniel asleep in its bed"><br>
   <sub>Made with black coffee, in Norway.</sub>
 </p>

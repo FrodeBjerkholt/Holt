@@ -6,7 +6,7 @@
 
    How it is put together:
    - Everything that depends only on the size of the stage (ridges, trunks and branches, ground texture,
-     the cabin, star fields, aurora curtains, mist) is painted once per size into offscreen canvases.
+     the house, star fields, aurora curtains, mist) is painted once per size into offscreen canvases.
    - Everything that depends on p or on the theme (colours, snow lines, the canopy, ice on the lake, the
      ground's snow patches and shadows) is composited from those into "tinted" canvases by tint(). That runs
      only when p or the theme has moved, so a still scroll position costs nothing there.
@@ -96,7 +96,7 @@
 
   /* ---------------- The year's palette ----------------
      Colour keyframes across p. Spring and summer are light frames, late autumn and winter dark ones.
-     `light` is the colour of the light falling on near things (trunks, cabin, ground) and lightK how strongly
+     `light` is the colour of the light falling on near things (trunks, house, ground) and lightK how strongly
      it washes over them: a little warm in the midnight sun, a lot of cold blue in mørketid. */
 
   const PAL_KEYS = ['skyTop', 'skyMid', 'skyLow', 'sun', 'rock', 'haze', 'snow', 'water', 'grass', 'light'];
@@ -172,7 +172,11 @@
     seeds: [[0.16, 0], [0.24, 1], [0.42, 0.8], [0.50, 0]],
     snowfall: [[0.73, 0], [0.84, 1]],
     snowTrees: [[0, 0.12], [0.05, 0], [0.80, 0], [0.90, 0.9]],
-    snowCab: [[0, 0.45], [0.12, 0], [0.77, 0], [0.87, 1]],
+    // The house: snow on it builds through the first snowfalls and lingers into the thaw; its roof is wet and
+    // dark while the thaw lasts; leaves lie on its terrace and roof until the snow covers them.
+    snowHouse: [[0, 0.4], [0.14, 0], [0.76, 0], [0.90, 1]],
+    roofWet: [[0, 1], [0.17, 0]],
+    leavesHouse: [[0.60, 0], [0.72, 1], [0.82, 1], [0.90, 0]],
     hazeMul: [[0, 1], [0.40, 1.1], [0.70, 0.92], [1, 0.82]],
   };
   const SK_NAMES = Object.keys(SK);
@@ -262,6 +266,9 @@
       let ink = null;     // 'light' or 'dark' frame, for the captions
       let pool = [];      // every offscreen canvas made for this size, released on rebuild
       let destroyed = false;
+      // Costs, for the dev page: the last size build, and running totals of tint() and of the frame's
+      // compositing (particles and drawing, without the tint), so a sweep can be averaged.
+      const stats = { buildMs: 0, tintMs: 0, tintN: 0, tintTotal: 0, frameMs: 0, frameN: 0, frameTotal: 0 };
 
       /* ---------- Caption legibility ---------- */
 
@@ -380,7 +387,7 @@
         G.sc = H / 900;
         // Resolution of the pre-rendered layers. On small or low-memory devices they are painted below 1x
         // (they are soft, painterly layers and stand it well) so the whole scene stays near 30 MB there.
-        G.sT = lowMem ? Math.min(DPR, 1) * 0.8 : Math.min(DPR, 1.25);   // trees and cabin
+        G.sT = lowMem ? Math.min(DPR, 1) * 0.8 : Math.min(DPR, 1.25);   // trees and house
         G.sG = lowMem ? Math.min(DPR, 1) * 0.7 : G.sT;                  // ground
         G.sF = lowMem ? 0.45 : Math.min(DPR, 1.5) * 0.55;               // fjell: far and soft
         G.sStars = lowMem ? 0.75 : DPR;
@@ -400,9 +407,12 @@
         TREES_FRONT.forEach((t) => add(t, false));
         G.trees = trees;
 
+        // The house stands on the near slope just below the crest, where the cabin stood before it. Its metre
+        // keeps it a little larger than that cabin, at the scene's loose scale: a true one would fill a third of
+        // the stage. u still sizes the smoke.
         const u = clamp(H * 0.115, 44, W * 0.2);
         const cx = W * mapX(0.775);
-        G.cab = { u, cx, yb: groundY(cx) + H * 0.028 };
+        G.house = { u, cx, yb: groundY(cx) + H * 0.028, m: u * 0.09 };
       }
 
       /* ---------- Building the static layers ---------- */
@@ -455,7 +465,7 @@
         buildMist();
         buildGround();
         buildTrees();
-        buildCabin();
+        buildHouse();
 
         // The lake's reflection buffer, half resolution: reflections are soft anyway.
         Ls.lb = makeCanvas(W * 0.5, (H - hY) * 0.5);
@@ -844,14 +854,14 @@
           tc.lineWidth = bladeStyle[k][1] * sc;
           tc.stroke();
         }
-        // Darker ground under each tree and the cabin.
+        // Darker ground under each tree and the house.
         for (let i = 0; i < G.trees.length; i++) {
           const t = G.trees[i];
           tc.globalAlpha = t.back ? 0.35 : 0.45;
           tc.drawImage(Ls.black, t.x - t.w0 * 4, t.by - t.w0 * 1.1, t.w0 * 8, t.w0 * 2.2);
         }
         tc.globalAlpha = 0.4;
-        tc.drawImage(Ls.black, G.cab.cx - G.cab.u * 0.8, G.cab.yb - G.cab.u * 0.12, G.cab.u * 1.6, G.cab.u * 0.24);
+        tc.drawImage(Ls.black, G.house.cx - 14 * G.house.m, G.house.yb - 1.6 * G.house.m, 22 * G.house.m, 3.2 * G.house.m);
         // A few stones by the shore.
         for (let i = 0; i < 4; i++) {
           const x = W * (0.24 + 0.14 * r()), y = groundY(x) + H * (0.01 + 0.03 * r());
@@ -1181,123 +1191,414 @@
         grp.dabs.push(x, y, rad, r() * Math.PI, r() * 0.88, turn, fall, r() < 0.45 ? 1 : 0);
       }
 
-      /* ---------- The cabin ---------- */
+      /* ---------- The house ----------
+         The owner's home on the rise, the same house as in the hero's forest: a white Norwegian house of
+         vertical boards and battens under a steep roof of red pantiles, a red-rendered chimney on the ridge,
+         the cross gable turned to us with a window up in the gable and a glazed double door over a landing
+         and two steps, tall small-paned windows, and a flagstone terrace with a table and two chairs on its
+         lawn. It is laid out in metres and projected a little from the front left (what lies farther back
+         moves up and to the left). What never changes is painted once here, into a few canvases: the house
+         itself, its lamp-lit panes for the dark months, the leaves that lie on it in autumn, and its snow in
+         two depths, a dusting and the full blanket, so that tint() can let the winter build on it by p. */
 
-      function buildCabin() {
-        const { u, cx, yb } = G.cab;
-        const base = layer(cx - 0.72 * u, yb - 0.95 * u, 1.46 * u, 1.05 * u, G.sT);
-        const snow = sameAs(base), T = sameAs(base);
-        const P = (dx, dy) => [cx + dx * u, yb + dy * u];
-        const poly = (c, pts) => {
+      const KA = 0.38; // screen metres leftwards per metre of depth
+      const KV = 0.16; // screen metres upwards per metre of depth
+
+      function buildHouse() {
+        const Hs = G.house, { cx, yb, m } = Hs;
+        const base = layer(cx - 15.5 * m, yb - 11.8 * m, 26 * m, 14.6 * m, G.sT);
+        const glow = sameAs(base), leaves = sameAs(base), dust = sameAs(base), drift = sameAs(base), T = sameAs(base);
+        const fine = m * G.sT >= 8;  // battens, muntins and tile columns only where they are more than a pixel apart
+        const hair = Math.max(0.5 / G.sT, m * 0.04);
+        const X = (x, a) => cx + (x - KA * a) * m;
+        const Y = (y, a) => yb - (y + KV * a) * m;
+        const r = rng(4040);
+        const C = {
+          wall: '#f3eee6', wallWarm: '#f8e8d4', wallShade: '#b6acba', board: '#c6bcb2', trim: '#ffffff',
+          roof: '#b2452b', roofLit: '#dc6c40', roofLine: '#6a281a', chimney: '#bc5536', chimneyShade: '#7d3826',
+          glass: ['#a3b7ca', '#6f8399'], muntin: '#f6f2ea', stone: '#b3ac9f', stoneLight: '#cdc6b8', stoneLine: '#89827a',
+          furniture: '#48404a', lawn: '#9fbb6a',
+          pane: ['#ffe4aa', '#ffb75f'], paneDim: ['#dcac6c', '#b27c40'], muntinLit: '#6e4420', lamp: '#ffd98a', glowRgb: [255, 184, 106],
+          snow: '#f2f5fa', snowShade: '#c6d0e2',
+        };
+        const golds = ['#d9a441', '#c4852e', '#e8c15a', '#b86b2a'];
+
+        let c = null;
+        const path = (pts) => {
           c.beginPath();
           for (let i = 0; i < pts.length; i++) {
-            const [x, y] = P(pts[i][0], pts[i][1]);
-            if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+            const q = pts[i];
+            if (i === 0) c.moveTo(X(q[0], q[2]), Y(q[1], q[2])); else c.lineTo(X(q[0], q[2]), Y(q[1], q[2]));
           }
           c.closePath();
         };
-        const rect = (c, x0, y0, x1, y1) => { const [ax, ay] = P(x0, y0); c.fillRect(ax, ay, (x1 - x0) * u, (y1 - y0) * u); };
-
-        world(base);
-        const c = base.c;
-        // Side wall in shade, gable wall facing the light.
-        c.fillStyle = '#2b1e16';
-        rect(c, -0.04, -0.40, 0.52, 0);
-        c.fillStyle = '#3b2a1f';
-        poly(c, [[-0.52, 0], [-0.52, -0.40], [-0.28, -0.70], [-0.04, -0.40], [-0.04, 0]]);
-        c.fill();
-        // Logs.
-        c.strokeStyle = 'rgba(20,13,9,0.7)';
-        c.lineWidth = 0.012 * u;
-        c.beginPath();
-        for (let y = -0.38; y < 0; y += 0.05) {
-          let [ax, ay] = P(-0.52, y); c.moveTo(ax, ay); [ax, ay] = P(-0.04, y); c.lineTo(ax, ay);
-          [ax, ay] = P(-0.04, y + 0.01); c.moveTo(ax, ay); [ax, ay] = P(0.52, y + 0.01); c.lineTo(ax, ay);
-        }
-        c.stroke();
-        c.fillStyle = '#5a4334';
-        for (let y = -0.375; y < 0; y += 0.05) {
-          const [ax, ay] = P(-0.04, y);
+        const line = (x0, y0, a0, x1, y1, a1) => {
           c.beginPath();
-          c.arc(ax, ay, 0.018 * u, 0, TAU);
+          c.moveTo(X(x0, a0), Y(y0, a0));
+          c.lineTo(X(x1, a1), Y(y1, a1));
+          c.stroke();
+        };
+        const battens = (x0, x1, a, y0, y1) => {
+          if (!fine) return;
+          c.strokeStyle = C.board;
+          c.lineWidth = hair;
+          c.globalAlpha = 0.3;
+          for (let x = x0 + 0.3; x < x1 - 0.05; x += 0.3) line(x, y0, a, x, y1, a);
+          c.globalAlpha = 1;
+        };
+
+        // The roof slopes, as quads along the eaves and back along the ridge, shared by every canvas.
+        const mainSlope = [[-9.4, 5.0, -0.45], [4.4, 5.0, -0.45], [4.4, 9, 4], [-9.4, 9, 4]];
+        const wingSlope = [[-3.45, 5.0, -3.4], [-3.45, 5.0, -0.45], [0, 9, 4], [0, 9, -3.4]];
+        const quadPts = (q) => q.map((v) => [X(v[0], v[2]), Y(v[1], v[2])]);
+        const roofPath = new Path2D();
+        for (const q of [mainSlope, wingSlope]) {
+          const pts = quadPts(q);
+          roofPath.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < 4; i++) roofPath.lineTo(pts[i][0], pts[i][1]);
+          roofPath.closePath();
+        }
+        Hs.roofPath = roofPath;
+        Hs.lawn = [X(-3, -3), Y(0, -3), 11.5 * m, 1.5 * m];
+
+        // The windows: on the wall at depth a, cols x rows of panes. Each goes into the house (white frame,
+        // sky in the glass, white muntins) and into the glow canvas (lamp-lit panes, dark muntins, a warm
+        // spill on the boards round it), and is noted for the halo the frame draws.
+        const win = [];
+        const casement = (x0, y0, x1, y1, a, cols, rows, dim) => {
+          const gx = X(x0, a), gy = Y(y1, a), gw = (x1 - x0) * m, gh = (y1 - y0) * m, f = 0.1;
+          for (let pass = 0; pass < 2; pass++) {
+            c = pass ? glow.c : base.c;
+            if (pass) {
+              const ccx = gx + gw * 0.5, ccy = gy + gh * 0.5, rad = Math.max(gw, gh) * 1.3;
+              const sg = c.createRadialGradient(ccx, ccy, 0, ccx, ccy, rad);
+              sg.addColorStop(0, css(C.glowRgb, dim ? 0.12 : 0.26));
+              sg.addColorStop(1, css(C.glowRgb, 0));
+              c.fillStyle = sg;
+              c.fillRect(ccx - rad, ccy - rad, rad * 2, rad * 2);
+            } else {
+              c.fillStyle = C.trim;
+              c.fillRect(gx - f * m, gy - f * m, gw + 2 * f * m, gh + 2 * f * m);
+            }
+            const pane = pass ? (dim ? C.paneDim : C.pane) : C.glass;
+            const pg = c.createLinearGradient(0, gy, 0, gy + gh);
+            pg.addColorStop(0, pane[0]);
+            pg.addColorStop(1, pane[1]);
+            c.fillStyle = pg;
+            c.fillRect(gx, gy, gw, gh);
+            if (fine) {
+              c.strokeStyle = pass ? C.muntinLit : C.muntin;
+              c.lineWidth = Math.max(hair, 0.05 * m);
+              c.globalAlpha = pass ? 0.65 : 0.9;
+              for (let i = 1; i < cols; i++) line(x0 + ((x1 - x0) * i) / cols, y0, a, x0 + ((x1 - x0) * i) / cols, y1, a);
+              for (let j = 1; j < rows; j++) line(x0, y0 + ((y1 - y0) * j) / rows, a, x1, y0 + ((y1 - y0) * j) / rows, a);
+              c.globalAlpha = 1;
+            }
+            if (!pass) {
+              c.fillStyle = C.trim;
+              c.fillRect(gx - 0.18 * m, gy + gh + f * m, gw + 0.36 * m, Math.max(hair, 0.09 * m));
+            }
+          }
+          win.push([gx + gw * 0.5, gy + gh * 0.5, Math.max(gw, gh) * 1.8, dim ? 0.45 : 1]);
+          // The sill's snow: a dusting first, a thicker line later.
+          c = dust.c;
+          c.fillStyle = C.snow;
+          c.fillRect(gx - 0.18 * m, gy + gh + f * m - 0.06 * m, gw + 0.36 * m, Math.max(hair, 0.1 * m));
+          c = drift.c;
+          c.fillStyle = C.snow;
+          c.fillRect(gx - 0.2 * m, gy + gh + f * m - 0.16 * m, gw + 0.4 * m, Math.max(hair, 0.22 * m));
+          c.fillRect(gx - f * m, gy - f * m - 0.08 * m, gw + 2 * f * m, 0.1 * m);
+        };
+
+        // A roof slope in the house canvas: pantiles reddening towards the right, the courses as lines across,
+        // the columns of tiles up it. Its snow goes into the two snow canvases: a dusting that keeps the
+        // courses, and the blanket, stopping short of the eaves where a course of red still shows.
+        const slope = (q, lightK) => {
+          const [b0, b1, t1, t0] = quadPts(q);
+          const px = (A, B, t) => A[0] + (B[0] - A[0]) * t, py = (A, B, t) => A[1] + (B[1] - A[1]) * t;
+          const outline = () => {
+            c.beginPath();
+            c.moveTo(b0[0], b0[1]);
+            c.lineTo(b1[0], b1[1]);
+            c.lineTo(t1[0], t1[1]);
+            c.lineTo(t0[0], t0[1]);
+            c.closePath();
+          };
+          c = base.c;
+          outline();
+          const xl = Math.min(b0[0], t0[0]), xr = Math.max(b1[0], t1[0]);
+          const rg = c.createLinearGradient(xl, 0, xr, 0);
+          rg.addColorStop(0, C.roof);
+          rg.addColorStop(1, css(mix(tmpA, [178, 69, 43], [220, 108, 64], lightK)));
+          c.fillStyle = rg;
+          c.fill();
+          const n = fine ? 12 : 5;
+          c.strokeStyle = C.roofLine;
+          c.lineWidth = hair;
+          c.globalAlpha = 0.4;
+          c.beginPath();
+          for (let i = 1; i < n; i++) {
+            const t = i / n;
+            c.moveTo(px(b0, t0, t), py(b0, t0, t));
+            c.lineTo(px(b1, t1, t), py(b1, t1, t));
+          }
+          c.stroke();
+          if (fine) {
+            c.globalAlpha = 0.14;
+            c.beginPath();
+            const len = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
+            const nc = Math.floor(len / (0.3 * m));
+            for (let i = 1; i < nc; i++) {
+              const u = i / nc;
+              c.moveTo(px(b0, b1, u), py(b0, b1, u));
+              c.lineTo(px(t0, t1, u), py(t0, t1, u));
+            }
+            c.stroke();
+          }
+          c.globalAlpha = 1;
+          c = dust.c;
+          outline();
+          c.fillStyle = C.snow;
+          c.globalAlpha = 0.32;
+          c.fill();
+          c.globalAlpha = 1;
+          c = drift.c;
+          c.beginPath();
+          const nb = 9;
+          for (let i = 0; i <= nb; i++) {
+            const u = i / nb;
+            const t = 0.1 + 0.07 * r();
+            c.lineTo(px(b0, b1, u) + (px(t0, t1, u) - px(b0, b1, u)) * t, py(b0, b1, u) + (py(t0, t1, u) - py(b0, b1, u)) * t);
+          }
+          c.lineTo(t1[0], t1[1]);
+          c.lineTo(t0[0], t0[1]);
+          c.closePath();
+          const sg = c.createLinearGradient(0, Math.min(t0[1], t1[1]), 0, Math.max(b0[1], b1[1]));
+          sg.addColorStop(0, C.snow);
+          sg.addColorStop(1, C.snowShade);
+          c.fillStyle = sg;
+          c.fill();
+        };
+
+        for (const L of [base, glow, leaves, dust, drift]) world(L);
+
+        // The terrace: flagstones from the main wall out past the gable, where the chairs stand.
+        c = base.c;
+        c.lineCap = 'butt';
+        c.fillStyle = C.stone;
+        path([[-8, 0, 0], [3.8, 0, 0], [3.8, 0, -6.5], [-8, 0, -6.5]]);
+        c.fill();
+        if (fine) {
+          c.strokeStyle = C.stoneLine;
+          c.lineWidth = hair;
+          c.globalAlpha = 0.45;
+          for (let x = -7.4; x < 3.8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
+          for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 3.8, 0, a);
+          c.globalAlpha = 1;
+        }
+        c = drift.c;
+        c.fillStyle = C.snow;
+        path([[-8.3, 0, 0.2], [4.1, 0, 0.2], [4.1, 0, -6.9], [-8.3, 0, -6.9]]);
+        c.fill();
+
+        // The main block, long and low to the left: its end wall in shade, its front white.
+        c = base.c;
+        c.fillStyle = C.wallShade;
+        path([[-9, 0, 0], [-9, 0, 8], [-9, 4.9, 8], [-9, 9, 4], [-9, 4.9, 0]]);
+        c.fill();
+        const wg = c.createLinearGradient(X(-9, 0), 0, X(4, 0), 0);
+        wg.addColorStop(0, C.wall);
+        wg.addColorStop(1, C.wallWarm);
+        c.fillStyle = wg;
+        path([[-9, 0, 0], [4, 0, 0], [4, 4.9, 0], [-9, 4.9, 0]]);
+        c.fill();
+        battens(-9, 4, 0, 0, 4.9);
+        casement(-8.2, 0.9, -6.9, 2.7, 0, 2, 3, false);
+        casement(-5.6, 0.9, -4.3, 2.7, 0, 2, 3, false);
+        casement(-8.1, 3.3, -7.0, 4.5, 0, 2, 2, true);
+        casement(-5.5, 3.3, -4.4, 4.5, 0, 2, 2, false);
+
+        slope(mainSlope, 1);
+        // The fascia along the eaves, and the bargeboards of the left gable, an inverted V seen from the side.
+        c = base.c;
+        c.strokeStyle = C.trim;
+        c.lineWidth = Math.max(hair, 0.2 * m);
+        line(-9.4, 5.0, -0.45, 4.4, 5.0, -0.45);
+        c.lineWidth = Math.max(hair, 0.24 * m);
+        line(-9.4, 4.95, -0.45, -9.4, 9.1, 4);
+        line(-9.4, 9.1, 4, -9.4, 4.95, 8.45);
+
+        // The chimney, red-rendered, on the ridge with a thin cap; the smoke rises from its top.
+        c.fillStyle = C.chimneyShade;
+        path([[-5.3, 8.65, 3.6], [-5.3, 10.4, 3.6], [-5.3, 10.4, 4.4], [-5.3, 9, 4.4]]);
+        c.fill();
+        c.fillStyle = C.chimney;
+        path([[-5.3, 8.65, 3.6], [-4.5, 8.65, 3.6], [-4.5, 10.4, 3.6], [-5.3, 10.4, 3.6]]);
+        c.fill();
+        c.fillStyle = C.trim;
+        path([[-5.42, 10.4, 3.5], [-4.38, 10.4, 3.5], [-4.38, 10.55, 3.5], [-5.42, 10.55, 3.5]]);
+        c.fill();
+        for (const L of [dust, drift]) {
+          c = L.c;
+          c.fillStyle = C.snow;
+          path([[-5.45, 10.4, 3.5], [-4.35, 10.4, 3.5], [-4.35, L === dust ? 10.6 : 10.8, 3.5], [-5.45, L === dust ? 10.6 : 10.8, 3.5]]);
           c.fill();
         }
-        // Foundation stones.
-        c.fillStyle = '#3c3a36';
-        rect(c, -0.54, -0.03, 0.54, 0.015);
-        // Turf roof (torvtak) with its bargeboards.
-        c.fillStyle = '#4d5a36';
-        poly(c, [[-0.28, -0.74], [0.61, -0.72], [0.63, -0.37], [0.0, -0.37]]);
-        c.fill();
-        c.fillStyle = '#3a4428';
-        poly(c, [[0.0, -0.39], [0.63, -0.39], [0.63, -0.36], [0.0, -0.36]]);
-        c.fill();
-        c.strokeStyle = '#6b5240';
-        c.lineWidth = 0.025 * u;
-        c.lineCap = 'round';
-        c.beginPath();
-        let [ax, ay] = P(-0.56, -0.37); c.moveTo(ax, ay);
-        [ax, ay] = P(-0.28, -0.74); c.lineTo(ax, ay);
-        [ax, ay] = P(0.0, -0.37); c.lineTo(ax, ay);
-        c.stroke();
-        c.strokeStyle = '#66753f';
-        c.lineWidth = 0.012 * u;
-        c.beginPath();
-        const rr = rng(5);
-        for (let k = 0; k < 40; k++) {
-          const s = rr();
-          const [x, y] = P(lerp(-0.26, 0.6, s), lerp(-0.74, -0.72, s));
-          c.moveTo(x, y);
-          c.lineTo(x + (rr() - 0.5) * 0.03 * u, y - (0.02 + 0.03 * rr()) * u);
-        }
-        c.stroke();
-        // Chimney.
-        c.fillStyle = '#4b4741';
-        rect(c, 0.34, -0.87, 0.41, -0.70);
-        c.fillStyle = '#2d2b28';
-        rect(c, 0.33, -0.89, 0.42, -0.86);
-        // Door on the side wall.
-        c.fillStyle = '#5b4636';
-        rect(c, 0.05, -0.31, 0.19, 0);
-        c.fillStyle = '#1d140e';
-        rect(c, 0.065, -0.295, 0.175, 0);
-        // The window in the gable: light frame, dark panes (they glow in the dark, drawn per frame).
-        c.fillStyle = '#d9cfbd';
-        rect(c, -0.365, -0.325, -0.195, -0.155);
-        c.fillStyle = '#16120e';
-        const m = 0.014, pw = (0.14 - m) / 2, wx = -0.35, wy = -0.31;
-        const panes = [];
-        for (let k = 0; k < 4; k++) {
-          const px = wx + (k & 1) * (pw + m), py = wy + (k >> 1) * (pw + m);
-          rect(c, px, py, px + pw, py + pw);
-          const [qx, qy] = P(px, py);
-          panes.push(qx, qy, pw * u, pw * u);
-        }
-        G.cab.panes = panes;
-        [G.cab.gx, G.cab.gy] = P(wx + 0.07, wy + 0.07);
-        [G.cab.chx, G.cab.chy] = P(0.375, -0.89);
+        Hs.chx = X(-4.9, 3.8);
+        Hs.chy = Y(10.55, 3.8);
 
-        // Snow: a thick cap on the turf, along the bargeboard, on the sill, banked against the walls.
-        world(snow);
-        const s = snow.c;
-        s.fillStyle = '#f4f6fa';
-        poly(s, [[-0.30, -0.79], [0.60, -0.77], [0.67, -0.36], [0.62, -0.33], [0.02, -0.34], [-0.02, -0.38]]);
-        s.fill();
-        s.strokeStyle = '#f4f6fa';
-        s.lineWidth = 0.05 * u;
-        s.lineCap = 'round';
-        s.beginPath();
-        [ax, ay] = P(-0.58, -0.37); s.moveTo(ax, ay);
-        [ax, ay] = P(-0.28, -0.77); s.lineTo(ax, ay);
-        s.stroke();
-        rect(s, -0.37, -0.165, -0.19, -0.14);
-        rect(s, 0.32, -0.92, 0.43, -0.885);
-        s.beginPath();
-        [ax, ay] = P(0.0, 0.0);
-        s.ellipse(ax, ay, 0.66 * u, 0.06 * u, 0, 0, TAU);
-        s.fill();
+        // The cross gable: its left wall in shade, its left slope a narrow red face, then the gable itself with
+        // the window up in it and the glazed door below, white bargeboards along the verges.
+        c = base.c;
+        c.fillStyle = C.wallShade;
+        path([[-3, 0, -3], [-3, 0, 0], [-3, 4.9, 0], [-3, 4.9, -3]]);
+        c.fill();
+        slope(wingSlope, 0.35);
+        c = base.c;
+        const fg = c.createLinearGradient(X(-3, -3), 0, X(3, -3), 0);
+        fg.addColorStop(0, C.wall);
+        fg.addColorStop(1, C.wallWarm);
+        c.fillStyle = fg;
+        path([[-3, 0, -3], [3, 0, -3], [3, 4.9, -3], [3, 5.3, -3], [0, 9, -3], [-3, 5.3, -3], [-3, 4.9, -3]]);
+        c.fill();
+        battens(-3, 3, -3, 0, 5.3);
+        if (fine) {
+          c.strokeStyle = C.board;
+          c.lineWidth = hair;
+          c.globalAlpha = 0.3;
+          for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.3, -3, x, 9 - 1.233 * Math.abs(x), -3);
+          c.globalAlpha = 1;
+        }
+        casement(-0.8, 5.9, 0.8, 7.1, -3, 4, 2, true);
+        c = base.c;
+        c.fillStyle = C.trim;
+        path([[-1.1, 0.45, -3], [1.1, 0.45, -3], [1.1, 2.7, -3], [-1.1, 2.7, -3]]);
+        c.fill();
+        casement(-0.95, 0.5, -0.05, 2.5, -3, 1, 3, false);
+        casement(0.05, 0.5, 0.95, 2.5, -3, 1, 3, false);
+        c = base.c;
+        c.strokeStyle = C.trim;
+        c.lineWidth = Math.max(hair, 0.26 * m);
+        line(-3.55, 4.9, -3.45, 0, 9.25, -3.45);
+        line(0, 9.25, -3.45, 3.55, 4.9, -3.45);
+        c.strokeStyle = C.roofLine;
+        c.lineWidth = hair;
+        c.globalAlpha = 0.35;
+        line(-3.55, 4.75, -3.45, 0, 9.1, -3.45);
+        line(0, 9.1, -3.45, 3.55, 4.75, -3.45);
+        c.globalAlpha = 1;
+        // Snow along the top of the bargeboards.
+        c = drift.c;
+        c.strokeStyle = C.snow;
+        c.lineWidth = Math.max(hair, 0.18 * m);
+        line(-3.55, 5.05, -3.45, 0, 9.4, -3.45);
+        line(0, 9.4, -3.45, 3.55, 5.05, -3.45);
 
-        Ls.cab = { base, snow, T };
+        // The landing and two steps down to the terrace, and the lamp beside the door.
+        const step = (y, a0, a1, ySide) => {
+          c = base.c;
+          c.fillStyle = C.stoneLight;
+          path([[-1.45, y, a0], [1.45, y, a0], [1.45, y, a1], [-1.45, y, a1]]);
+          c.fill();
+          c.fillStyle = C.stoneLine;
+          path([[-1.45, y, a1], [1.45, y, a1], [1.45, ySide, a1], [-1.45, ySide, a1]]);
+          c.fill();
+          c = drift.c;
+          c.fillStyle = C.snow;
+          path([[-1.5, y + 0.1, a0], [1.5, y + 0.1, a0], [1.5, y + 0.1, a1], [-1.5, y + 0.1, a1]]);
+          c.fill();
+          c = dust.c;
+          c.fillStyle = C.snow;
+          c.globalAlpha = 0.6;
+          path([[-1.45, y, a0], [1.45, y, a0], [1.45, y, a1], [-1.45, y, a1]]);
+          c.fill();
+          c.globalAlpha = 1;
+        };
+        step(0.45, -3, -4.1, 0.22);
+        step(0.22, -4.1, -4.8, 0);
+        c = base.c;
+        c.fillStyle = C.furniture;
+        c.fillRect(X(1.3, -3), Y(2.4, -3), 0.14 * m, 0.22 * m);
+        c = glow.c;
+        c.fillStyle = C.lamp;
+        c.beginPath();
+        c.arc(X(1.35, -3), Y(2.3, -3), Math.max(1 / G.sT, 0.11 * m), 0, TAU);
+        c.fill();
+        win.push([X(1.35, -3), Y(2.3, -3), 0.5 * m, 0.5]);
+
+        // The table and its two chairs on the terrace, capped with snow in winter.
+        const seat = (x, a) => {
+          c = base.c;
+          c.fillStyle = C.furniture;
+          c.beginPath();
+          c.ellipse(X(x, a), Y(0.45, a), 0.3 * m, 0.11 * m, 0, 0, TAU);
+          c.fill();
+          c.fillRect(X(x - 0.27, a), Y(1.0, a), 0.54 * m, 0.5 * m);
+          c.fillRect(X(x - 0.22, a), Y(0.45, a), 0.06 * m, 0.45 * m);
+          c.fillRect(X(x + 0.16, a), Y(0.45, a), 0.06 * m, 0.45 * m);
+          c = drift.c;
+          c.fillStyle = C.snow;
+          c.fillRect(X(x - 0.27, a), Y(1.08, a), 0.54 * m, 0.1 * m);
+          c = dust.c;
+          c.fillStyle = C.snow;
+          c.fillRect(X(x - 0.27, a), Y(1.04, a), 0.54 * m, 0.05 * m);
+        };
+        seat(-6.9, -4.6);
+        seat(-4.7, -4.6);
+        c = base.c;
+        c.fillStyle = C.furniture;
+        c.fillRect(X(-5.83, -4.6), Y(0.7, -4.6), 0.06 * m, 0.7 * m);
+        c.beginPath();
+        c.ellipse(X(-5.8, -4.6), Y(0.72, -4.6), 0.5 * m, 0.17 * m, 0, 0, TAU);
+        c.fill();
+        for (const L of [dust, drift]) {
+          c = L.c;
+          c.fillStyle = C.snow;
+          c.beginPath();
+          c.ellipse(X(-5.8, -4.6), Y(L === dust ? 0.76 : 0.82, -4.6), 0.46 * m, L === dust ? 0.1 * m : 0.15 * m, 0, 0, TAU);
+          c.fill();
+        }
+        // Snow banked along the foot of the walls, in the blanket only.
+        c = drift.c;
+        c.fillStyle = C.snow;
+        path([[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3], [3.2, 0, -3.2], [-9.2, 0, -0.2]]);
+        c.fill();
+
+        // Autumn leaves, lying on the terrace, the lawn and the lower courses of the roof.
+        c = leaves.c;
+        for (let i = 0; i < 90; i++) {
+          let x, y;
+          if (i < 30) {
+            // On the roof: more of them low on the slopes and in the valley by the gable.
+            const onWing = i % 4 === 0;
+            const u = r(), t = Math.pow(r(), 2.2) * 0.6;
+            const q = quadPts(onWing ? wingSlope : mainSlope);
+            const bx = q[0][0] + (q[1][0] - q[0][0]) * u, by = q[0][1] + (q[1][1] - q[0][1]) * u;
+            const tx = q[3][0] + (q[2][0] - q[3][0]) * u, ty = q[3][1] + (q[2][1] - q[3][1]) * u;
+            x = bx + (tx - bx) * t;
+            y = by + (ty - by) * t;
+          } else if (i < 65) {
+            const ax = -8 + 11.8 * r(), aa = -6.5 * r();
+            if (ax > -3 && aa > -3) continue;
+            x = X(ax, aa);
+            y = Y(0, aa);
+          } else {
+            const ang = r() * TAU, rr = Math.sqrt(r());
+            x = Hs.lawn[0] + Math.cos(ang) * Hs.lawn[2] * rr;
+            y = Hs.lawn[1] + Math.sin(ang) * Hs.lawn[3] * rr;
+          }
+          c.fillStyle = golds[i & 3];
+          c.globalAlpha = 0.75 + 0.25 * r();
+          c.beginPath();
+          c.ellipse(x, y, (0.14 + 0.1 * r()) * m, (0.07 + 0.05 * r()) * m, r() * Math.PI, 0, TAU);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+
+        Hs.win = win;
+        // Light on the ground before the ground-floor windows and the door: centre, radii, strength.
+        Hs.pools = [[X(-7.55, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3], [X(-4.95, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3], [X(0, -5.8), Y(0, -5.8), 3.0 * m, 1.0 * m, 0.36]];
+        Ls.house = { base, glow, leaves, dust, drift, T };
       }
 
       /* ---------- Particles ---------- */
@@ -1478,6 +1779,7 @@
       }
 
       function tint() {
+        const t0 = performance.now();
         const p = pShown;
         samplePalette(p, tm, pal);
         seasonAt(p, S);
@@ -1505,10 +1807,13 @@
         tintIce();
         tintTrees(Ls.back, p);
         tintTrees(Ls.front, p);
-        tintCabin();
+        tintHouse();
         pTinted = p;
         tmTinted = tm;
         dirty = false;
+        stats.tintMs = performance.now() - t0;
+        stats.tintN++;
+        stats.tintTotal += stats.tintMs;
       }
 
       function tintFjell(F, p) {
@@ -1606,6 +1911,19 @@
               c.lineTo(tr.x + ux * len - uy * we, tr.by + uy * len + ux * we);
               c.lineTo(tr.x + ux * len + uy * we, tr.by + uy * len - ux * we);
               c.lineTo(tr.x + uy * wb, tr.by - ux * wb);
+              c.closePath();
+            }
+            // The house throws its shadow the same way, from the whole of its front.
+            {
+              const Hs = G.house;
+              const dx = Hs.cx - S.sunX, dy = Math.max(8, Hs.yb - G.hY);
+              const d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+              const len = 9.6 * Hs.m * len0 * 0.8;
+              const xa = Hs.cx - 9.2 * Hs.m, xb = Hs.cx + 4.4 * Hs.m, yb = Hs.yb;
+              c.moveTo(xa, yb);
+              c.lineTo(xb, yb);
+              c.lineTo(xb + ux * len, yb + uy * len);
+              c.lineTo(xa + ux * len, yb + uy * len);
               c.closePath();
             }
             c.fill();
@@ -1751,13 +2069,54 @@
         resetC(c);
       }
 
-      function tintCabin() {
-        const C = Ls.cab, T = C.T, c = T.c;
+      function tintHouse() {
+        const Hs = G.house, Hl = Ls.house, T = Hl.T, c = T.c;
         clearL(T);
-        c.drawImage(C.base.cv, 0, 0);
-        if (S.snowCab > 0.01) {
-          c.globalAlpha = S.snowCab;
-          c.drawImage(C.snow.cv, 0, 0);
+        world(T);
+        // The lawn takes the meadow's colour of the season, mown a shade lighter, and goes under the snow.
+        const lawnA = 0.7 * (1 - sstep(0.25, 0.85, S.groundSnow));
+        if (lawnA > 0.01) {
+          const L = Hs.lawn;
+          mix(tmpA, pal.grass, [172, 204, 104], 0.3);
+          c.save();
+          c.translate(L[0], L[1]);
+          c.scale(1, L[3] / L[2]);
+          const g = c.createRadialGradient(0, 0, 0, 0, 0, L[2]);
+          g.addColorStop(0, css(tmpA, lawnA));
+          g.addColorStop(0.6, css(tmpA, lawnA * 0.8));
+          g.addColorStop(1, css(tmpA, 0));
+          c.fillStyle = g;
+          c.fillRect(-L[2], -L[2], L[2] * 2, L[2] * 2);
+          c.restore();
+        }
+        pix(T);
+        c.drawImage(Hl.base.cv, 0, 0);
+        // The roof: wet and dark through the thaw, catching the low sun through the light months.
+        world(T);
+        if (S.roofWet > 0.01) {
+          c.fillStyle = 'rgba(26,16,18,' + (0.45 * S.roofWet).toFixed(3) + ')';
+          c.fill(Hs.roofPath);
+        }
+        const sun = S.sunWarm * S.sunVis;
+        if (sun > 0.01) {
+          c.fillStyle = 'rgba(255,168,88,' + (0.28 * sun).toFixed(3) + ')';
+          c.fill(Hs.roofPath);
+        }
+        pix(T);
+        if (S.leavesHouse > 0.01) {
+          c.globalAlpha = S.leavesHouse;
+          c.drawImage(Hl.leaves.cv, 0, 0);
+        }
+        // Winter builds on the house as it does on the ground: a dusting on sills, caps and courses first,
+        // then the blanket on the roof, the terrace and the steps.
+        const dustA = sstep(0, 0.45, S.snowHouse), driftA = sstep(0.3, 1, S.snowHouse);
+        if (dustA > 0.01) {
+          c.globalAlpha = dustA;
+          c.drawImage(Hl.dust.cv, 0, 0);
+        }
+        if (driftA > 0.01) {
+          c.globalAlpha = driftA;
+          c.drawImage(Hl.drift.cv, 0, 0);
         }
         c.globalCompositeOperation = 'source-atop';
         c.globalAlpha = pal.lightK * 0.85;
@@ -2021,22 +2380,29 @@
         c.globalAlpha = 1;
       }
 
-      function drawCabin(c, ox, oy) {
-        blit(c, Ls.cab.T, ox, oy);
-        const g = S.windowGlow, cab = G.cab, u = cab.u;
+      function drawHouse(c, ox, oy) {
+        const Hs = G.house, Hl = Ls.house, u = Hs.u;
+        blit(c, Hl.T, ox, oy);
+        const g = S.windowGlow;
         if (g > 0.005) {
+          // The lamp-lit panes breathe very slightly, as lamplight does; each gets a halo, and the ground-floor
+          // windows and the door lay their light on the ground before them.
           const fl = reduced ? 1 : 0.9 + 0.06 * Math.sin(time * 7.3) + 0.04 * Math.sin(time * 13.1 + 1.3);
           c.globalAlpha = g * fl;
-          c.fillStyle = '#f2c58b';
-          const P = cab.panes;
-          for (let k = 0; k < 16; k += 4) c.fillRect(P[k] + ox, P[k + 1] + oy, P[k + 2], P[k + 3]);
+          blit(c, Hl.glow, ox, oy);
           c.globalCompositeOperation = 'lighter';
-          c.globalAlpha = g * 0.55 * fl;
-          const R = u * 0.9;
-          c.drawImage(Ls.ember, cab.gx + ox - R, cab.gy + oy - R, R * 2, R * 2);
-          // Light spilling out over the snow in front.
-          c.globalAlpha = g * 0.32 * fl;
-          c.drawImage(Ls.ember, cab.gx + ox - u * 0.9, cab.yb + oy - u * 0.08, u * 1.8, u * 0.36);
+          const Wn = Hs.win;
+          for (let i = 0; i < Wn.length; i++) {
+            const w = Wn[i], R = w[2];
+            c.globalAlpha = g * 0.5 * fl * w[3];
+            c.drawImage(Ls.ember, w[0] + ox - R, w[1] + oy - R, R * 2, R * 2);
+          }
+          const Po = Hs.pools;
+          for (let i = 0; i < Po.length; i++) {
+            const q = Po[i];
+            c.globalAlpha = g * q[4] * fl;
+            c.drawImage(Ls.ember, q[0] + ox - q[2], q[1] + oy - q[3], q[2] * 2, q[3] * 2);
+          }
           c.globalCompositeOperation = 'source-over';
           c.globalAlpha = 1;
         }
@@ -2044,9 +2410,9 @@
         if (!reduced && S.smoke > 0.01) {
           for (let i = 0; i < smoke.n; i++) {
             const k = smoke.age[i] / smoke.life;
-            const x = cab.chx + ox + k * u * 0.9 + Math.sin(time * 0.6 + smoke.ph[i]) * u * 0.05 * k;
-            const y = cab.chy + oy - k * u * 1.6;
-            const s = u * (0.06 + 0.32 * k);
+            const x = Hs.chx + ox + k * u * 0.9 + Math.sin(time * 0.6 + smoke.ph[i]) * u * 0.05 * k;
+            const y = Hs.chy + oy - k * u * 1.6;
+            const s = u * (0.05 + 0.3 * k);
             c.globalAlpha = S.smoke * 0.32 * sstep(0, 0.12, k) * (1 - k);
             c.drawImage(Ls.puff, x - s, y - s, s * 2, s * 2);
           }
@@ -2084,7 +2450,7 @@
         const vy = parY * 4;
         blit(c, Ls.ground.T, -parX * PAR * 0.7, -vy * 0.7);
         blit(c, Ls.back.T, -parX * PAR * 0.76, -vy * 0.76);
-        drawCabin(c, -parX * PAR * 0.8, -vy * 0.8);
+        drawHouse(c, -parX * PAR * 0.8, -vy * 0.8);
         if (!reduced) drawSnowLayer(c, 1);
         blit(c, Ls.front.T, -parX * PAR * 0.92, -vy * 0.92);
         if (!reduced) {
@@ -2100,8 +2466,12 @@
       function renderFrame(dt) {
         if (!built) return;
         if (dirty || Math.abs(pShown - pTinted) > 0.0003 || Math.abs(tm - tmTinted) > 0.002) tint();
+        const t0 = performance.now();
         if (dt > 0 && !reduced) stepParticles(dt);
         drawScene();
+        stats.frameMs = performance.now() - t0;
+        stats.frameN++;
+        stats.frameTotal += stats.frameMs;
       }
 
       function running() { return visible && !document.hidden && built && !reduced && !destroyed; }
@@ -2163,6 +2533,7 @@
         DPR = Math.min(window.devicePixelRatio || 1, lowMem ? 1.25 : 1.5);
         canvas.width = Math.max(1, Math.round(W * DPR));
         canvas.height = Math.max(1, Math.round(H * DPR));
+        const t0 = performance.now();
         try {
           buildGeometry();
           buildLayers();
@@ -2172,6 +2543,7 @@
           console.error('[holt] seasons: could not build the scene', err);
           built = false;
         }
+        stats.buildMs = performance.now() - t0;
         dirty = true;
         if (built) renderStatic();
         schedule();
@@ -2222,6 +2594,20 @@
       document.addEventListener('visibilitychange', onVisibility);
 
       return {
+        stats,
+        // For the dev page: tint and draw one frame at p now, outside the animation loop, and say what each
+        // cost, so the scene can be measured on a page whose frames the browser is throttling.
+        probe(p) {
+          if (!built) return null;
+          pShown = pTarget = clamp(+p || 0, 0, 1);
+          tm = tmTo;
+          tmAnim = false;
+          tint();
+          const t0 = performance.now();
+          if (!reduced) stepParticles(1 / 60);
+          drawScene();
+          return { tintMs: stats.tintMs, frameMs: performance.now() - t0 };
+        },
         setTheme(theme) {
           const to = theme === 'day' ? 1 : 0;
           if (to === tmTo && !tmAnim) return;

@@ -30,7 +30,8 @@ To bring the site up to date:
 3. The repository's `README.md` (the alt text of the rings and the *Evaluation* bullet) and `doc/features.md`.
 4. Render the images again: start `dev/serve.py` as above, open `http://localhost:8766/dev/banner.html` in Chrome
    and press *Render and save all*. It writes `assets/banner-night.jpg`, `assets/banner-day.jpg`, `assets/rings.webp`
-   and `assets/coffee.jpg` through the server's `/__save` endpoint.
+   and `assets/coffee.jpg` through the server's `/__save` endpoint. To redo some of them, call `window.__renderBanners()`,
+   `window.__renderRings()` or `window.__renderCoffee()` from the console instead; a change to one scene needs only its own.
 
 ## Layout
 
