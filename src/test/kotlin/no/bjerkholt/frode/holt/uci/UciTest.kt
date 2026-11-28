@@ -39,7 +39,9 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.randomNetwork
+import no.bjerkholt.frode.holt.search.Deadline
 import no.bjerkholt.frode.holt.search.INTO_THE_TABLES
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.RootSearch
@@ -745,6 +747,27 @@ internal class UciWarmUpTest :
             }
 
             drawnAfter(Depth(2)) shouldEqual drawnAfter(null)
+        }
+
+        test("a warming up that the machine has no time for is left at its ceiling, however deep it was to go") {
+            val started = System.nanoTime()
+
+            WarmUp(Search.MAX_DEPTH, limitMillis = 100).run(Evaluators.DEFAULT, tablebases = null, book = null)
+
+            // Left to itself this depth is never reached. The margin is for a machine busy with
+            // other tests.
+            (System.nanoTime() - started) / 1_000_000 shouldBeLessThan 5_000L
+        }
+
+        test("a bench whose moment has gone searches nothing") {
+            Bench().run(Depth(3), deadline = Deadline.after(0)).nodes shouldEqual 0L
+        }
+
+        test("a moment to come has time left, one that has gone has none, and no moment never goes") {
+            Deadline.after(60_000).hasPassed() shouldEqual false
+            Deadline.after(60_000).millisLeft() shouldBeGreaterThan 50_000L
+            Deadline.after(0).hasPassed() shouldEqual true
+            Deadline.NEVER.millisLeft() shouldEqual Long.MAX_VALUE
         }
     })
 

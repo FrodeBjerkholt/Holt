@@ -40,8 +40,10 @@ first moves at a fraction of its speed. It is work and not a wait, the same on e
 whatever runs beside it: the bench's sixteen positions, the starting position first, searched to depth 11, about two
 thirds of a second; then, where `SyzygyPath` has loaded tables, six endings of three to seven pieces searched with
 them; and, where `BookFile` has loaded a book, 256 lines followed through it from the starting position. Tables or a
-book named later are warmed at the next `isready`. Last it waits, two seconds at most, for the JVM to finish compiling
-what that work queued up. Nothing is written while it goes on, so the first line after `isready` is `readyok`.
+book named later are warmed at the next `isready`. Last it waits for the JVM to finish compiling what that work
+queued up. All of it together is given two seconds and is left where they end, so that many engines started at once on
+too few cores still answer in time; what was not reached is then met cold in the game. Nothing is written while it
+goes on, so the first line after `isready` is `readyok`.
 
 `bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
 given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is

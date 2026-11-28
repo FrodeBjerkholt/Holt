@@ -363,7 +363,7 @@ class Uci(
 
         val depth =
             arguments.firstOrNull()?.toIntOrNull()?.let { Depth(it.coerceIn(1, MAX_PLY)) } ?: Bench.DEFAULT_DEPTH
-        val result = Bench(evaluators).run(depth, ::output)
+        val result = Bench(evaluators).run(depth, report = ::output)
 
         output("bench depth $depth: $result")
     }

@@ -22,7 +22,9 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.search.Deadline
 import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.millisSince
 
@@ -45,19 +47,28 @@ class Bench(
 
     /**
      * Searches every position to [depth], handing a line about each to [report] as it finishes, and answers the
-     * totals.
+     * totals. With a [deadline] a position is left where the moment comes and those after it are not begun, which is
+     * for warming up; the signature is the count of a run without one.
      */
-    fun run(depth: Depth = DEFAULT_DEPTH, report: (String) -> Unit = {}): BenchResult {
+    fun run(
+        depth: Depth = DEFAULT_DEPTH,
+        deadline: Deadline = Deadline.NEVER,
+        report: (String) -> Unit = {},
+    ): BenchResult {
         val table = TranspositionTable(megabytes)
         var nodes = 0L
         val started = System.nanoTime()
 
         POSITIONS.forEachIndexed { index, fen ->
+            if (deadline.hasPassed()) return@forEachIndexed
+
             // Each position starts from nothing, or the count would depend on the order they come
             // in.
             table.clear()
 
-            val result = ParallelSearch(DefaultChess(FEN(fen)), evaluators, table, threads = 1).search(depth)
+            val result =
+                ParallelSearch(DefaultChess(FEN(fen)), evaluators, table, threads = 1)
+                    .search(SearchBudget(depth, maxMillis = deadline.millisLeft()))
             nodes += result.nodes
 
             report("info string bench ${index + 1}/${POSITIONS.size} ${result.nodes} nodes ${result.bestMove} $fen")

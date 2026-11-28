@@ -26,7 +26,9 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.search.Deadline
 import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.millisSince
 import no.bjerkholt.frode.holt.syzygy.Tablebases
@@ -42,18 +44,20 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
  *
  * What is done is work and not time. A second on the clock is a different amount of search on a slow machine, or
  * beside seven other engines starting at once, and too little of it leaves the engine cold exactly where a cold engine
- * costs most; the same positions to the same depth are the same nodes everywhere, and take as long as the machine
- * needs. There are three parts, each done once for the thing it warms: the bench's positions, the starting position
- * first among them, for the search; endings searched with the endgame tables, where there are tables; and lines
- * followed through the opening book from the starting position, where there is a book. Tables or a book named after
- * the first warming up are warmed when [run] is next called. Last, it waits for the virtual machine to finish
- * compiling what the work has shown it to be worth compiling, see [CompileQueue], since that is done on threads of the
- * machine's own and may well not be over when the work is.
+ * costs most; the same positions to the same depth are the same nodes everywhere. But the work has a ceiling in time,
+ * [LIMIT_MILLIS] for all of it, since a GUI waits only so long for an engine to say it is ready and the work alone
+ * knows no end: twenty eight engines started together on sixteen threads, a match of fourteen games at once, took half
+ * a minute each over it and were all taken for dead. There are three parts, each done once for the thing it warms: the
+ * bench's positions, the starting position first among them, for the search; endings searched with the endgame tables,
+ * where there are tables; and lines followed through the opening book from the starting position, where there is a
+ * book. Tables or a book named after the first warming up are warmed when [run] is next called. Last, it waits for the
+ * virtual machine to finish compiling what the work has shown it to be worth compiling, see [CompileQueue], since that
+ * is done on threads of the machine's own and may well not be over when the work is.
  *
  * Nothing is written. Whoever calls [run] says the engine is ready when it returns, so a GUI's log holds no line from
  * before the engine was fit to use.
  */
-internal class WarmUp(private val depth: Depth) {
+internal class WarmUp(private val depth: Depth, private val limitMillis: Long = LIMIT_MILLIS) {
 
     private var searched = false
 
@@ -70,14 +74,16 @@ internal class WarmUp(private val depth: Depth) {
 
         if (searched && !probing && !following) return
 
+        val deadline = Deadline.after(limitMillis)
+
         if (!searched) {
             searched = true
-            Bench(evaluators, HASH_MEGABYTES).run(depth)
+            Bench(evaluators, HASH_MEGABYTES).run(depth, deadline = deadline)
         }
 
         if (probing) {
             probed = tablebases
-            probe(evaluators, tablebases)
+            probe(evaluators, tablebases, deadline)
         }
 
         if (following) {
@@ -85,21 +91,24 @@ internal class WarmUp(private val depth: Depth) {
             follow(book)
         }
 
-        CompileQueue.awaitEmpty(COMPILING_MILLIS)
+        CompileQueue.awaitEmpty(deadline.millisLeft())
     }
 
     /**
      * Searches [ENDINGS] with [tablebases]. Those small enough to be in the tables are answered at the root, which
      * reads the distance tables; the larger are searched until captures bring them into the tables, which reads the
-     * tables of wins, draws and losses as a search in a game does.
+     * tables of wins, draws and losses as a search in a game does. An ending is left at the [deadline] and those after
+     * it are not begun: their files are then first read in a game, as they were before there was any warming up.
      */
-    private fun probe(evaluators: Evaluators, tablebases: Tablebases) {
+    private fun probe(evaluators: Evaluators, tablebases: Tablebases, deadline: Deadline) {
         val table = TranspositionTable(HASH_MEGABYTES)
 
         ENDINGS.forEach { fen ->
+            if (deadline.hasPassed()) return
+
             table.clear()
             ParallelSearch(DefaultChess(FEN(fen)), evaluators, table, threads = 1, tablebases = tablebases)
-                .search(depth)
+                .search(SearchBudget(depth, maxMillis = deadline.millisLeft()))
         }
     }
 
@@ -138,8 +147,15 @@ internal class WarmUp(private val depth: Depth) {
         /** The table the warming up is done in, which needs to be no size at all. */
         private const val HASH_MEGABYTES = 8
 
-        /** The longest the compiling is waited for. It has been a few tens of milliseconds; a GUI will wait this. */
-        private const val COMPILING_MILLIS = 2_000L
+        /**
+         * The longest a warming up takes, the waiting for the compiler counted in.
+         *
+         * Alone on the laptop the work is two thirds of a second and on the desktop about one and a half, so a machine
+         * with cores to spare does all of it. The ceiling is for the crowd: of 28 engines started together on 16
+         * threads, with the work unbounded, the quickest was ready after 23 seconds and the slowest after 30, where
+         * the second of waiting the work replaced had them ready after 7 to 12, and cutechess gave them up.
+         */
+        const val LIMIT_MILLIS = 2_000L
 
         /**
          * Endings of three to seven pieces, with pawns and without, since the tables for the two are laid out
