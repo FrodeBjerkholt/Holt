@@ -22,7 +22,7 @@ window.HoltData.terminal = [
   { type: 'out', text: 'option name MultiPV type spin default 1 min 1 max 218', delay: 30 },
   { type: 'out', text: 'uciok', delay: 700 },
   { type: 'in', text: 'isready' },
-  { type: 'dim', text: '(a one-second warm-up, so that a cold JVM does not play its first moves at a crawl)', delay: 1000 },
+  { type: 'dim', text: '(a short warm-up search first, so that a cold JVM does not play its first moves at a crawl)', delay: 1000 },
   { type: 'out', text: 'readyok', delay: 600 },
   { type: 'in', text: 'position startpos' },
   { type: 'in', text: 'go movetime 2500' },

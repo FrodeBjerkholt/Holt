@@ -56,16 +56,16 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
 class Uci(
     private val input: BufferedReader,
     private val send: (String) -> Unit,
-    /** How long the first `isready` spends searching before it is answered, or nought not to. See [warmUp]. */
-    private val warmUpMillis: Long = 0,
+    /** How deep the engine searches to warm up before it answers `isready`, or null not to. See [WarmUp]. */
+    warmUpDepth: Depth? = null,
     /** What draws a book move and a move among those nearly as good as the best; a test hands one it can predict. */
     private val random: Random = Random.Default,
 ) {
 
     private val table = TranspositionTable()
 
-    /** Whether [warmUp] has had its turn, which it gets once. */
-    private var warmedUp = false
+    /** What warms the engine up, and remembers what it has warmed. Null where it is not to be. */
+    private val warmUp = warmUpDepth?.let(::WarmUp)
 
     /**
      * The one board the game is kept on. It is loaded afresh for every `position` command rather than replaced, since
@@ -343,40 +343,14 @@ class Uci(
     }
 
     /**
-     * Answers `isready`, warming the engine up first if this is the first time of asking and nothing is being
-     * searched. Asked again later, in the middle of a search as a GUI may, it is answered at once.
+     * Answers `isready`, warming the engine up first where there is something not yet warmed and nothing is being
+     * searched: `isready` is the one moment a GUI has said it will wait. Asked in the middle of a search, as a GUI
+     * may, it is answered at once. Nothing is said before `readyok`. See [WarmUp].
      */
     private fun ready() {
-        if (!warmedUp && worker?.isAlive != true) {
-            warmedUp = true
-            warmUp()
-        }
+        if (worker?.isAlive != true) warmUp?.run(evaluators, tablebases, book)
 
         output("readyok")
-    }
-
-    /**
-     * Searches a few positions for [warmUpMillis] between them and throws the answers away.
-     *
-     * A virtual machine that has just started reads the search as written, tens of times slower than it will run it
-     * once it has seen which parts are worth compiling, and the first positions it meets also pay for every table that
-     * is built on first use, the magic numbers among them. Left alone, all of that lands on the first moves of a game
-     * with the clock running: started cold on an eight second clock, the first move took two seconds where it was
-     * given a fifth of one, and was searched to a depth that played a rook pawn. `isready` is the one moment a GUI has
-     * said it will wait, so that is when it is paid for instead. The searches use a table of their own, and leave
-     * nothing behind but a warm machine.
-     */
-    private fun warmUp() {
-        if (warmUpMillis <= 0) return
-
-        val scratch = TranspositionTable(WARM_UP_MEGABYTES)
-
-        WARM_UP_POSITIONS.forEach { fen ->
-            val chess = DefaultChess(FEN(fen))
-
-            ParallelSearch(chess, evaluators, table = scratch, threads = 1)
-                .search(SearchBudget(maxMillis = warmUpMillis / WARM_UP_POSITIONS.size))
-        }
     }
 
     /**
@@ -741,23 +715,6 @@ class Uci(
     companion object {
         const val NAME = "Holt"
 
-        /** How long the engine run from the command line warms up for. See [warmUp]. */
-        const val WARM_UP_MILLIS = 1_000L
-
-        /** The table the warming up is done in, which needs to be no size at all. */
-        private const val WARM_UP_MEGABYTES = 8
-
-        /**
-         * What is searched to warm up: the opening, a middlegame with captures, checks, castling and promotions all
-         * within reach, and an endgame of kings and pawns, so that most of what a game will run has been run once.
-         */
-        private val WARM_UP_POSITIONS =
-            listOf(
-                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
-                "8/5pk1/6p1/8/3K4/6P1/5P2/8 w - - 0 1",
-            )
         const val AUTHOR = "Frode Bjerkholt"
 
         const val MIN_HASH_MEGABYTES = 1
@@ -814,7 +771,7 @@ fun runEngine() {
                 out.println(line)
                 out.flush()
             },
-            warmUpMillis = Uci.WARM_UP_MILLIS,
+            warmUpDepth = WarmUp.DEPTH,
         )
         .run()
 }

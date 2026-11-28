@@ -35,8 +35,13 @@ a pass of the aspiration window that fails is told as it fails, its score marked
 line before `bestmove` is always an exact score for the move played: where that is a move drawn by
 `RandomizeRootMoves`, a helper thread's answer, or the move after a bound, a line for it is written first.
 
-The first `isready` runs a one-second warm-up, so that a JVM that has just started does not play its first moves at a
-fraction of its speed.
+The first `isready` warms the engine up before it is answered, so that a JVM that has just started does not play its
+first moves at a fraction of its speed. It is work and not a wait, the same on every machine however fast it is or
+whatever runs beside it: the bench's sixteen positions, the starting position first, searched to depth 11, about two
+thirds of a second; then, where `SyzygyPath` has loaded tables, six endings of three to seven pieces searched with
+them; and, where `BookFile` has loaded a book, 256 lines followed through it from the starting position. Tables or a
+book named later are warmed at the next `isready`. Last it waits, two seconds at most, for the JVM to finish compiling
+what that work queued up. Nothing is written while it goes on, so the first line after `isready` is `readyok`.
 
 `bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
 given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is

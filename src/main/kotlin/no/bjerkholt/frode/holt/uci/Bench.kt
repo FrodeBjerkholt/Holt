@@ -37,14 +37,18 @@ import no.bjerkholt.frode.holt.search.millisSince
  * most of them ones the tests already search, since a bench ought to run the engine through everything it does and not
  * only through middlegames.
  */
-class Bench(private val evaluators: Evaluators = Evaluators.DEFAULT) {
+class Bench(
+    private val evaluators: Evaluators = Evaluators.DEFAULT,
+    /** The size of the table searched in. The signature is the count with [HASH_MEGABYTES]; warming up wants less. */
+    private val megabytes: Int = HASH_MEGABYTES,
+) {
 
     /**
      * Searches every position to [depth], handing a line about each to [report] as it finishes, and answers the
      * totals.
      */
     fun run(depth: Depth = DEFAULT_DEPTH, report: (String) -> Unit = {}): BenchResult {
-        val table = TranspositionTable(HASH_MEGABYTES)
+        val table = TranspositionTable(megabytes)
         var nodes = 0L
         val started = System.nanoTime()
 

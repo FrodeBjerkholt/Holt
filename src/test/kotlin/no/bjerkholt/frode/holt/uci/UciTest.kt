@@ -26,6 +26,8 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
 import io.kotest.matchers.string.shouldMatch
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import no.bjerkholt.frode.holt.core.Color
@@ -54,11 +56,11 @@ internal fun String.firstMove(): String = substringAfter(" pv ").substringBefore
 internal fun String.depthOf(): Int = substringAfter("info depth ").substringBefore(" ").toInt()
 
 /** An engine fed commands one at a time, with everything it says back collected. */
-internal class TestEngine(input: String = "", warmUpMillis: Long = 0, random: Random = Random.Default) {
+internal class TestEngine(input: String = "", warmUpDepth: Depth? = null, random: Random = Random.Default) {
 
     val lines = mutableListOf<String>()
 
-    val uci = Uci(input.reader().buffered(), { line -> synchronized(lines) { lines.add(line) } }, warmUpMillis, random)
+    val uci = Uci(input.reader().buffered(), { line -> synchronized(lines) { lines.add(line) } }, warmUpDepth, random)
 
     fun send(vararg commands: String): TestEngine {
         commands.forEach { uci.handle(it) }
@@ -673,11 +675,11 @@ internal class UciSyzygyTest :
 internal class UciWarmUpTest :
     FunSpec({
         test("warming up says nothing but that the engine is ready") {
-            TestEngine(warmUpMillis = 200).send("isready").lines shouldEqual listOf("readyok")
+            TestEngine(warmUpDepth = Depth(3)).send("isready").lines shouldEqual listOf("readyok")
         }
 
         test("the game played afterwards is the one the GUI set up, whatever was warmed up on") {
-            val engine = TestEngine(warmUpMillis = 200).send("isready", "position startpos moves e2e4")
+            val engine = TestEngine(warmUpDepth = Depth(3)).send("isready", "position startpos moves e2e4")
 
             engine.think("go depth 2")
 
@@ -685,8 +687,64 @@ internal class UciWarmUpTest :
             ("78".contains(engine.bestMove[1])) shouldEqual true
         }
 
+        test("nothing is left behind: the first search after warming up is the search of an engine never warmed") {
+            // The table, the histories and the corrections a search learns are all the warming up's
+            // own, thrown away
+            // with it, so the lines told agree to the node once the clock is taken out of them.
+            fun told(warmUpDepth: Depth?): List<String> =
+                TestEngine(warmUpDepth = warmUpDepth)
+                    .send("isready", "position startpos moves e2e4")
+                    .think("go depth 8")
+                    .filter { it.startsWith("info depth ") }
+                    .map { it.replace(Regex(" (nps|time) \\d+"), "") }
+
+            told(Depth(6)) shouldEqual told(null)
+        }
+
+        test("the compiling is waited for no longer than it is given") {
+            CompileQueue.awaitEmpty(limitMillis = 50) shouldBeLessThan 1_000L
+        }
+
         test("an engine not asked to warm up answers without searching anything") {
             TestEngine().send("isready").lines shouldEqual listOf("readyok")
+        }
+
+        test("warming up on the endgame tables says nothing either").config(enabled = tablebasesPresent) {
+            val engine = TestEngine(warmUpDepth = Depth(3)).send("setoption name SyzygyPath value $SYZYGY_PATH")
+
+            engine.send("isready").lines.drop(1) shouldEqual listOf("readyok")
+        }
+
+        test("tables named after the engine was warmed are warmed when it is next asked, as quietly").config(
+            enabled = tablebasesPresent
+        ) {
+            val engine = TestEngine(warmUpDepth = Depth(3)).send("isready")
+
+            engine.send("setoption name SyzygyPath value $SYZYGY_PATH", "isready").lines.drop(2) shouldEqual
+                listOf("readyok")
+        }
+
+        test("following the book to warm up says nothing and leaves the engine's own drawing where it was") {
+            // One record: the king's pawn from the starting position, whose Polyglot key this is.
+            val record = ByteBuffer.allocate(Book.ENTRY_BYTES).order(ByteOrder.BIG_ENDIAN)
+            record.putLong(0x463b96181691fc9cL).putShort(((1 shl 9) or (4 shl 6) or (3 shl 3) or 4).toShort())
+            record.putShort(100).putInt(0)
+            val file = File.createTempFile("book", ".bin").also { it.deleteOnExit() }
+            file.writeBytes(record.array())
+
+            fun drawnAfter(warmUpDepth: Depth?): List<Int> {
+                val random = Random(7)
+                val engine = TestEngine(warmUpDepth = warmUpDepth, random = random)
+                engine.send("setoption name BookFile value ${file.absolutePath}", "setoption name OwnBook value true")
+                synchronized(engine.lines) { engine.lines.clear() }
+
+                engine.send("isready").lines shouldEqual listOf("readyok")
+                engine.send("position startpos", "go depth 1").bestMove shouldEqual "e2e4"
+
+                return List(4) { random.nextInt() }
+            }
+
+            drawnAfter(Depth(2)) shouldEqual drawnAfter(null)
         }
     })
 
