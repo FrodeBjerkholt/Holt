@@ -45,8 +45,19 @@ import no.bjerkholt.frode.holt.search.isTactical
 /** A position a game passed through, and what the search made of it in centipawns, as white sees it. */
 data class Sample(val fen: String, val score: Int)
 
-/** A game played for its positions: the ones worth keeping, how it ended, and how long it ran. */
-class SelfPlayGame(val samples: List<Sample>, val result: GameResult, val plies: Int) {
+/**
+ * A game played for its positions: the ones worth keeping, how it ended, and how long it ran; and of the [moves]
+ * played, how many were drawn among several the search found nearly as good, [drawn], and how many were not the best,
+ * [notBest].
+ */
+class SelfPlayGame(
+    val samples: List<Sample>,
+    val result: GameResult,
+    val plies: Int,
+    val moves: Int = 0,
+    val drawn: Int = 0,
+    val notBest: Int = 0,
+) {
 
     /**
      * The game as lines of text, one for each position kept: the position, the score and the result, the last two as
@@ -116,6 +127,10 @@ class DataGen(
 
     private val table = TranspositionTable(megabytes)
 
+    // The count past which a search is stopped wherever it has got to: a ceiling that only an
+    // iteration that blows up far beyond the ones before it reaches. See [HARD_NODES_TIMES].
+    private val hardNodes = if (nodes > Long.MAX_VALUE / HARD_NODES_TIMES) Long.MAX_VALUE else nodes * HARD_NODES_TIMES
+
     /** Plays one game, or returns null where the opening drawn by [random] was over or lost before it began. */
     fun play(random: Random): SelfPlayGame? {
         val chess = DefaultChess(startingPosition(random))
@@ -127,11 +142,21 @@ class DataGen(
         // A search for the whole game, so that what one move learns about ordering the next can
         // use.
         val search =
-            Search(chess, evaluators, table, options = SearchOptions(nearBest = vary > 0, nearBestDelta = vary))
+            Search(
+                chess,
+                evaluators,
+                table,
+                // An iteration the ceiling cuts short is thrown away whole, so that
+                // the score kept is always that of a whole iteration. See [HARD_NODES_TIMES].
+                options = SearchOptions(nearBest = vary > 0, nearBestDelta = vary, partialIterations = false),
+            )
         val samples = ArrayList<Sample>()
         val adjudication = Adjudication()
 
         var opening = true
+        var moves = 0
+        var drawn = 0
+        var notBest = 0
 
         while (true) {
             val state = chess.gameState
@@ -140,10 +165,14 @@ class DataGen(
                     samples,
                     checkNotNull(state.result) { "a finished game has a result" },
                     chess.pliesPlayed,
+                    moves,
+                    drawn,
+                    notBest,
                 )
-            if (chess.pliesPlayed >= MAX_PLIES) return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed)
+            if (chess.pliesPlayed >= MAX_PLIES)
+                return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed, moves, drawn, notBest)
 
-            val found = search.search(SearchBudget(nodes = nodes))
+            val found = search.search(SearchBudget(softNodes = nodes, nodes = hardNodes))
             val move = chosen(found, random)
             val score = found.score.cp * chess.colorToMove.sign
 
@@ -151,12 +180,17 @@ class DataGen(
             opening = false
 
             adjudication.verdict(score, chess.fullMoveCount)?.let {
-                return SelfPlayGame(samples, it, chess.pliesPlayed)
+                return SelfPlayGame(samples, it, chess.pliesPlayed, moves, drawn, notBest)
             }
 
             // Judged by the move the search wanted, whatever is played: it is that move's score
             // that is written.
             if (worthKeeping(chess, found.bestMove, found.score)) samples.add(Sample(FEN(chess).string, score))
+
+            // Counted only for a move that is played, not for the search that ends a game.
+            moves++
+            if (found.nearBest.size >= 2) drawn++
+            if (move != found.bestMove) notBest++
 
             chess.make(move)
         }
@@ -196,8 +230,22 @@ class DataGen(
         chess.checkers.isEmpty() && !chess.isTactical(move) && !score.isDecisive
 
     companion object {
-        /** Nodes searched for each move: enough for seven or eight plies, which is what makes a game take a second. */
-        const val DEFAULT_NODES = 5_000L
+        /**
+         * The nodes a move is searched for, as a soft mark: past it no further iteration is begun, and the one under
+         * way is finished whole, so that every position kept is scored by a search that ended on a whole iteration
+         * (see [SearchBudget.softNodes] and [HARD_NODES_TIMES]). Ten thousand since November 2026; the generations
+         * before were played to a hard count, which stopped the search wherever it ran out: 5,000 a move for the first
+         * few, 2,000 for the rest through the fiftieth.
+         */
+        const val DEFAULT_NODES = 10_000L
+
+        /**
+         * How many times the soft mark a search may run before it is stopped wherever it has got to. An iteration
+         * takes a small multiple of the nodes of the one before, so one begun just under the mark ends well under ten
+         * times it as a rule; the ceiling is for the rare iteration that blows up, which would otherwise hold a game
+         * up, and the iteration it cuts short is thrown away, the last whole one standing as the answer.
+         */
+        const val HARD_NODES_TIMES = 10L
 
         const val RANDOM_PLIES = 8
 
@@ -217,14 +265,23 @@ class DataGen(
         const val MAX_PLIES = 400
 
         /**
-         * How far below the best a move may score and still be drawn: thirty, three times what the engine plays with,
-         * because at a few thousand nodes the search's own view of its second move stands further under its first than
-         * a search of that move alone would put it. Measured at 300 and at 2,000 nodes over forty five searches of
-         * three positions: at ten, no move but the best was ever drawn; at thirty, one in six was.
+         * How far below the best a move may score and still be drawn: five since November 2026, thirty before.
+         *
+         * Thirty was chosen at 300 and 2,000 nodes, where a draw among forty five searches of three positions came one
+         * time in six at thirty and never at ten. But that was to a hard count of nodes, and a search the count stops
+         * in the middle of an iteration has no list of moves nearly as good to draw from; nearly every search was so
+         * stopped, so the best move was played nearly every time. Over 3,691 games at a hard 2,000 and thirty, 7.6% of
+         * moves were drawn among several and 4.4% were not the best. Searched to whole iterations, past a soft mark of
+         * 10,000 nodes, every search has the list, and thirty drew among several at 36.0% of moves and played another
+         * than the best at 24.6%: games much weaker than their search. At ten that was 20.8% and 14.1%, and at five
+         * 16.3% and 10.8%, so many positions have moves within a few centipawns of each other. Five keeps the games
+         * near what the search would play, moves that close being as good as each other, and still parts games from
+         * like openings at about one move in ten. Each of the three at the soft mark was measured over some 1,550
+         * games, all four runs from the same seed.
          */
-        const val VARY_DELTA = 30
+        const val VARY_DELTA = 5
 
-        /** Plenty for a search of a few thousand nodes, and small enough to empty before every game. */
+        /** Plenty for a search of some tens of thousands of nodes, and small enough to empty before every game. */
         const val TABLE_MEGABYTES = 4
     }
 }
@@ -334,6 +391,9 @@ private class Playing(
     private val written = AtomicLong()
     private val games = AtomicLong()
     private val results = Array(GameResult.entries.size) { AtomicLong() }
+    private val moves = AtomicLong()
+    private val drawn = AtomicLong()
+    private val notBest = AtomicLong()
     private val started = System.nanoTime()
 
     fun run() {
@@ -374,6 +434,9 @@ private class Playing(
             written.addAndGet(lines.size.toLong())
             games.incrementAndGet()
             results[game.result.ordinal].incrementAndGet()
+            moves.addAndGet(game.moves.toLong())
+            drawn.addAndGet(game.drawn.toLong())
+            notBest.addAndGet(game.notBest.toLong())
         }
     }
 
@@ -382,8 +445,18 @@ private class Playing(
         val tally = GameResult.entries.joinToString(", ") { "${it.name.lowercase()} ${results[it.ordinal].get()}" }
 
         println(
-            "%,d positions from %,d games in %.0f s, %.0f a second (%s)"
-                .format(Locale.ROOT, written.get(), games.get(), seconds, written.get() / seconds, tally)
+            ("%,d positions from %,d games in %.0f s, %.0f a second (%s); " +
+                    "%.1f%% of moves drawn among several, %.1f%% not the best")
+                .format(
+                    Locale.ROOT,
+                    written.get(),
+                    games.get(),
+                    seconds,
+                    written.get() / seconds,
+                    tally,
+                    100.0 * drawn.get() / maxOf(moves.get(), 1L),
+                    100.0 * notBest.get() / maxOf(moves.get(), 1L),
+                )
         )
     }
 }

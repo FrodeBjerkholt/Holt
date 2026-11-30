@@ -90,8 +90,9 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   switch words.
 - `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`:
   self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
-  each move is drawn among those within `vary` centipawns of the best, 30 unless given, and `vary=0` plays the best
-  every time; `start=` begins each game from a starting position of the variant drawn at random.
+  each move is searched to a soft mark of `nodes`, 10,000 unless given, and drawn among those within `vary`
+  centipawns of the best, 5 unless given, and `vary=0` plays the best every time; `start=` begins each game from a
+  starting position of the variant drawn at random.
 - `RunHeldBack <positions[,more]> <network> [network...]`: the held-back error of each network over the positions,
   a line each with the error first, the number every network of the pile is judged by beside its match. Each file of
   positions gets a file of records beside it, `<name>.records`, which is what is mapped into memory and read; it is

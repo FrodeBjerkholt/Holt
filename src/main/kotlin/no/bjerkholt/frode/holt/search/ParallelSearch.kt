@@ -168,8 +168,9 @@ class ParallelSearch(
      * reproducible: the threads race for the table, so the same position searched twice under the same limits may
      * answer differently.
      *
-     * The budget's soft limit is the first thread's alone as well. It is the one whose answer is reported, so it is
-     * the one to say when enough time has gone, and the others stop when it does. See [Search.search].
+     * The budget's soft limits, in time and in nodes, are the first thread's alone as well. It is the one whose answer
+     * is reported, so it is the one to say when enough has been spent, and the others stop when it does. See
+     * [Search.search].
      */
     fun search(
         budget: SearchBudget,

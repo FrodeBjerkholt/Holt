@@ -80,7 +80,10 @@
   From the thirty third generation on, a network taught from the whole pile has taken the jar's place for
   every billion positions added, without a match; this is the one taught from the first forty nine generations.
   From the forty eighth generation on, a generation is a billion positions, fifty runs of twenty million played on this
-  machine and on a MacBook Pro M5 Max beside it, and a network is taught for each.
+  machine and on a MacBook Pro M5 Max beside it, and a network is taught for each. The fiftieth generation, the last
+  whose games were searched to a hard count of 2,000 nodes a move, took every run so played and came to more than a
+  billion; from the fifty first on the games are searched to a soft mark of 10,000 nodes, past which no further
+  iteration is begun.
 
 ## Variants
 

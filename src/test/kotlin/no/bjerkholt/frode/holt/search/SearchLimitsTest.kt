@@ -23,6 +23,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
+import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
@@ -60,6 +62,23 @@ internal class SearchLimitsTest :
             result.bestMove shouldEqual reports.last().bestMove
             result.score shouldEqual reports.last().score
             result.nodes shouldEqual search.visited
+        }
+
+        test("past a soft mark in nodes the iteration under way is finished whole and no other is begun") {
+            val soft = 20_000L
+            val reports = mutableListOf<SearchResult>()
+
+            val result = Search(chess(kiwipete)).search(SearchBudget(softNodes = soft)) { reports += it }
+
+            // It stopped on the first iteration to end past the mark, not before and not after.
+            result.nodes shouldBeGreaterThanOrEqual soft
+            reports[reports.size - 2].nodes shouldBeLessThan soft
+            // And that iteration was whole: a search to the same depth visits as many nodes.
+            Search(chess(kiwipete)).search(result.depth).nodes shouldEqual result.nodes
+        }
+
+        test("a helper thread's budget has no soft mark in nodes either") {
+            SearchBudget(softNodes = 5_000, nodes = 50_000).withoutSoftLimit() shouldEqual SearchBudget(nodes = 50_000)
         }
 
         test("a stop given during an iteration keeps the last whole one, and is cleared for the next search") {

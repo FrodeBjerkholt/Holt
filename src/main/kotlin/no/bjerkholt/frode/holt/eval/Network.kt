@@ -520,7 +520,9 @@ class Network(
          *
          * From the forty eighth generation on a generation is a billion positions, fifty runs of twenty million played
          * on this machine and on a MacBook Pro M5 Max beside it, taken in the order they were done, and a network is
-         * taught from the whole pile for each.
+         * taught from the whole pile for each. The fiftieth generation, the last whose games were searched to a hard
+         * count of 2,000 nodes a move, took every run so played and came to more than a billion; from the fifty first
+         * on the games are searched to a soft mark of 10,000 nodes, past which no further iteration is begun.
          *
          * This one, like every network since the sixteenth generation's, was taught by bullet on the GPU rather than
          * by Holt's own trainer, set up to teach as the trainer does. On one pile the two gave networks that played

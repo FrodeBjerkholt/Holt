@@ -21,9 +21,13 @@ The jar holds four command-line tools beside the engine, each started by its cla
   them all; an unknown word stops the run.
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
-  [bullet](https://github.com/jw1912/bullet)'s tools read. Moves are drawn among those within `vary` centipawns of the
-  best (30 by default) so that games diverge. Each thread's random sequence is drawn from the seed, so runs given seeds
-  one apart play games of their own.
+  [bullet](https://github.com/jw1912/bullet)'s tools read. Each move is searched to a soft mark of `nodes` (10,000 by
+  default): past it no further iteration is begun and the one under way is finished, with a hard stop at ten times
+  the mark; the generations through the fiftieth were played to a hard count, 2,000 for all but the first few. Moves
+  are drawn among those within `vary` centipawns of the best (5 by default, 30 through the fiftieth generation) so
+  that games diverge. Each thread's random sequence is drawn from the seed, so runs given seeds one apart play games
+  of their own. Each line it prints on how it is going gives the shares of all moves played that were drawn among
+  several and that were not the best.
 - **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given,
   the held-back error every network of the pile is measured by: the mean squared error, through the curve that turns
   a score into a result, against half the game's result and half the search's score, worked out from the network as

@@ -202,6 +202,10 @@ internal class RootSearch(
             // asked for.
             if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
             if (spent(steady, depth, best.bestMove)) break
+
+            // Past the soft mark in nodes no further iteration is begun; this one was finished
+            // whole. See [SearchBudget.softNodes].
+            if (nodes >= budget.softNodes) break
         }
 
         return reported(best).copy(nodes = nodes)
