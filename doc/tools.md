@@ -21,7 +21,7 @@ The jar holds four command-line tools beside the engine, each started by its cla
   them all; an unknown word stops the run.
 - **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
   the engine against itself and writes quiet positions as `FEN | score | result`, the text format
-  [bullet](https://github.com/jw1912/bullet)'s tools read. Each move is searched to a soft mark of `nodes` (10,000 by
+  [bullet](https://github.com/jw1912/bullet)'s tools read. Each move is searched to a soft mark of `nodes` (5,000 by
   default): past it no further iteration is begun and the one under way is finished, with a hard stop at ten times
   the mark; the generations through the fiftieth were played to a hard count, 2,000 for all but the first few. Moves
   are drawn among those within `vary` centipawns of the best (5 by default, 30 through the fiftieth generation) so

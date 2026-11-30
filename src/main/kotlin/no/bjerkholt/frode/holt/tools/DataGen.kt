@@ -233,11 +233,13 @@ class DataGen(
         /**
          * The nodes a move is searched for, as a soft mark: past it no further iteration is begun, and the one under
          * way is finished whole, so that every position kept is scored by a search that ended on a whole iteration
-         * (see [SearchBudget.softNodes] and [HARD_NODES_TIMES]). Ten thousand since November 2026; the generations
-         * before were played to a hard count, which stopped the search wherever it ran out: 5,000 a move for the first
-         * few, 2,000 for the rest through the fiftieth.
+         * (see [SearchBudget.softNodes] and [HARD_NODES_TIMES]). Five thousand since the end of November 2026: ten
+         * thousand came first, the same day, and played about half as many positions a second, so that a generation of
+         * a billion would have taken some eleven or twelve days. The generations before were played to a hard count,
+         * which stopped the search wherever it ran out: 5,000 a move for the first few, 2,000 for the rest through the
+         * fiftieth.
          */
-        const val DEFAULT_NODES = 10_000L
+        const val DEFAULT_NODES = 5_000L
 
         /**
          * How many times the soft mark a search may run before it is stopped wherever it has got to. An iteration
@@ -276,8 +278,10 @@ class DataGen(
          * than the best at 24.6%: games much weaker than their search. At ten that was 20.8% and 14.1%, and at five
          * 16.3% and 10.8%, so many positions have moves within a few centipawns of each other. Five keeps the games
          * near what the search would play, moves that close being as good as each other, and still parts games from
-         * like openings at about one move in ten. Each of the three at the soft mark was measured over some 1,550
-         * games, all four runs from the same seed.
+         * like openings at about one move in ten. Each of the three at the soft mark of 10,000, the mark then, was
+         * measured over some 1,550 games, all four runs from the same seed. At the 5,000 that took its place the first
+         * minute of play on two machines gave much the same at five: 15.4% and 16.0% drawn among several, 10.4% and
+         * 10.7% not the best; it was not measured again over a seed of its own.
          */
         const val VARY_DELTA = 5
 
