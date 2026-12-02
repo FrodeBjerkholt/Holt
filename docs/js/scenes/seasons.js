@@ -345,7 +345,7 @@
 
       function groundY(x) {
         const u = (x - G.crestX) / (x < G.crestX ? G.crestL : G.crestR);
-        return H * (0.905 - 0.18 * bell(u)) + (G.gNoise(x / (W * 0.05)) - 0.5) * H * 0.014;
+        return H * (0.905 - G.rise * bell(u)) + (G.gNoise(x / (W * 0.05)) - 0.5) * H * 0.014;
       }
 
       function makeRidge(spec, x0, w) {
@@ -380,8 +380,15 @@
         G.fjellK = clamp((W / H) / 1.6, 0.55, 1);
         G.gapX = W * mapX(0.6);
         G.crestX = W * mapX(0.78);
-        G.crestL = W * 0.45;
-        G.crestR = W * 0.42;
+        // The house's metre comes from the stage's height, bounded by its width (u also sizes the smoke), and
+        // the rise is shaped so that the house stands on grass. On a stage held upright the rise's share of
+        // the width is narrower than the house and the captions sit right under it, so there the house is
+        // bounded tighter, the rise is a little higher and as wide as the house needs for the grass to reach
+        // well past both of its ends, and the house stands nearer the crest.
+        const u = clamp(H * 0.115, 44, W * (portrait ? 0.17 : 0.2)), m = u * 0.09;
+        G.rise = portrait ? 0.23 : 0.18;
+        G.crestL = portrait ? Math.max(W * 0.45, 60 * m) : W * 0.45;
+        G.crestR = portrait ? Math.max(W * 0.42, 50 * m) : W * 0.42;
         G.PAR = clamp(W / 90, 6, 18);
         G.mg = G.PAR * 1.3 + 10;
         G.sc = H / 900;
@@ -407,12 +414,15 @@
         TREES_FRONT.forEach((t) => add(t, false));
         G.trees = trees;
 
-        // The house stands on the near slope just below the crest, where the cabin stood before it. Its metre
-        // keeps it a little larger than that cabin, at the scene's loose scale: a true one would fill a third of
-        // the stage. u still sizes the smoke.
-        const u = clamp(H * 0.115, 44, W * 0.2);
-        const cx = W * mapX(0.775);
-        G.house = { u, cx, yb: groundY(cx) + H * 0.028, m: u * 0.09 };
+        // The house stands on the near slope below the crest, where the cabin stood before it, a metre right
+        // of where it stood so that its footprint, which the projection throws to the left, is centred on the
+        // rise. Its metre keeps it a little larger than that cabin, at the scene's loose scale: a true one would
+        // fill a third of the stage. It stands far enough down the slope for grass to show behind every wall:
+        // the back wall is drawn 1.44 m up the screen from the front, and the shore falls away at both ends
+        // of an 18 m house, so a small offset left its corners in the lake. Upright, the captions beneath
+        // allow less, and the wider, higher rise makes up for it.
+        const cx = W * mapX(0.775) + m;
+        G.house = { u, cx, yb: groundY(cx) + H * (portrait ? 0.045 : 0.07), m };
       }
 
       /* ---------- Building the static layers ---------- */
@@ -861,7 +871,7 @@
           tc.drawImage(Ls.black, t.x - t.w0 * 4, t.by - t.w0 * 1.1, t.w0 * 8, t.w0 * 2.2);
         }
         tc.globalAlpha = 0.4;
-        tc.drawImage(Ls.black, G.house.cx - 14 * G.house.m, G.house.yb - 1.6 * G.house.m, 22 * G.house.m, 3.2 * G.house.m);
+        tc.drawImage(Ls.black, G.house.cx - 14.5 * G.house.m, G.house.yb - 1.6 * G.house.m, 26 * G.house.m, 3.2 * G.house.m);
         // A few stones by the shore.
         for (let i = 0; i < 4; i++) {
           const x = W * (0.24 + 0.14 * r()), y = groundY(x) + H * (0.01 + 0.03 * r());
@@ -1192,26 +1202,37 @@
       }
 
       /* ---------- The house ----------
-         The owner's home on the rise, the same house as in the hero's forest: a white Norwegian house of
-         vertical boards and battens under a steep roof of red pantiles, a red-rendered chimney on the ridge,
-         the cross gable turned to us with a window up in the gable and a glazed double door over a landing
-         and two steps, tall small-paned windows, and a flagstone terrace with a table and two chairs on its
-         lawn. It is laid out in metres and projected a little from the front left (what lies farther back
-         moves up and to the left). What never changes is painted once here, into a few canvases: the house
-         itself, its lamp-lit panes for the dark months, the leaves that lie on it in autumn, and its snow in
-         two depths, a dusting and the full blanket, so that tint() can let the winter build on it by p. */
+         The owner's home on the rise, the same house as in the hero's forest, both laid out from the same
+         photograph: a white Norwegian house of vertical boards and battens under a steep roof of red
+         pantiles, gabled at both ends, a red-rendered chimney astride the ridge, and the entrance in the
+         middle of the long side, in a cross gable turned to us. The house is symmetric about that gable: the
+         upper floor is inside the roof, so the main eave sits low, just above the one window of the front
+         wall on each side of it; the gable is a full-height wall with two windows side by side up under its
+         peak, and below them a window to the left and the glazed double door to the right, the lamp between
+         them, over a landing and two steps down to the flagstone terrace, where a table and two chairs stand
+         on the lawn. Every window has one cross, four panes a little taller than wide. It is laid out in
+         metres and projected a little from the front left (what lies farther back moves up and to the left),
+         which is what makes the left half look the longer. What never changes is painted once
+         here, into a few canvases: the house itself, its lamp-lit panes for the dark months, the leaves that
+         lie on it in autumn, and its snow in two depths, a dusting and the full blanket, so that tint() can
+         let the winter build on it by p. */
 
       const KA = 0.38; // screen metres leftwards per metre of depth
       const KV = 0.16; // screen metres upwards per metre of depth
 
       function buildHouse() {
         const Hs = G.house, { cx, yb, m } = Hs;
-        const base = layer(cx - 15.5 * m, yb - 11.8 * m, 26 * m, 14.6 * m, G.sT);
+        const base = layer(cx - 15.5 * m, yb - 11.4 * m, 26 * m, 14.2 * m, G.sT);
         const glow = sameAs(base), leaves = sameAs(base), dust = sameAs(base), drift = sameAs(base), T = sameAs(base);
         const fine = m * G.sT >= 8;  // battens, muntins and tile columns only where they are more than a pixel apart
         const hair = Math.max(0.5 / G.sT, m * 0.04);
         const X = (x, a) => cx + (x - KA * a) * m;
         const Y = (y, a) => yb - (y + KV * a) * m;
+        // A wall as a mapping from its own two coordinates to the screen: a wall facing us at depth a is
+        // reached along x, the left end wall along its depth, so what is drawn on the end wall comes out
+        // leaning and foreshortened as the projection foreshortens the wall itself.
+        const front = (a) => (h, y) => [X(h, a), Y(y, a)];
+        const end = (x) => (h, y) => [X(x, h), Y(y, h)];
         const r = rng(4040);
         const C = {
           wall: '#f3eee6', wallWarm: '#f8e8d4', wallShade: '#b6acba', board: '#c6bcb2', trim: '#ffffff',
@@ -1238,6 +1259,16 @@
           c.lineTo(X(x1, a1), Y(y1, a1));
           c.stroke();
         };
+        // A rectangle on a wall, h0..h1 along it and y0..y1 up it, as a path to fill.
+        const quad = (at, h0, y0, h1, y1) => {
+          const p0 = at(h0, y0), p1 = at(h1, y0), p2 = at(h1, y1), p3 = at(h0, y1);
+          c.beginPath();
+          c.moveTo(p0[0], p0[1]);
+          c.lineTo(p1[0], p1[1]);
+          c.lineTo(p2[0], p2[1]);
+          c.lineTo(p3[0], p3[1]);
+          c.closePath();
+        };
         const battens = (x0, x1, a, y0, y1) => {
           if (!fine) return;
           c.strokeStyle = C.board;
@@ -1247,9 +1278,11 @@
           c.globalAlpha = 1;
         };
 
-        // The roof slopes, as quads along the eaves and back along the ridge, shared by every canvas.
-        const mainSlope = [[-9.4, 5.0, -0.45], [4.4, 5.0, -0.45], [4.4, 9, 4], [-9.4, 9, 4]];
-        const wingSlope = [[-3.45, 5.0, -3.4], [-3.45, 5.0, -0.45], [0, 9, 4], [0, 9, -3.4]];
+        // The roof slopes, as quads along the eaves and back up to the ridge, shared by every canvas. The
+        // gable's eave is higher than the main one, so its left slope runs back over the main roof until the
+        // main slope has climbed to its height, and from there the two meet in the valley up to the ridge.
+        const mainSlope = [[-9.4, 3.4, -0.45], [9.4, 3.4, -0.45], [9.4, 8.3, 4.5], [-9.4, 8.3, 4.5]];
+        const wingSlope = [[-3.45, 5.2, -3.4], [-3.45, 5.2, 1.37], [0, 8.3, 4.5], [0, 8.3, -3.4]];
         const quadPts = (q) => q.map((v) => [X(v[0], v[2]), Y(v[1], v[2])]);
         const roofPath = new Path2D();
         for (const q of [mainSlope, wingSlope]) {
@@ -1259,18 +1292,22 @@
           roofPath.closePath();
         }
         Hs.roofPath = roofPath;
-        Hs.lawn = [X(-3, -3), Y(0, -3), 11.5 * m, 1.5 * m];
+        Hs.lawn = [X(0, -3), Y(0, -3), 12.5 * m, 1.6 * m];
 
-        // The windows: on the wall at depth a, cols x rows of panes. Each goes into the house (white frame,
-        // sky in the glass, white muntins) and into the glow canvas (lamp-lit panes, dark muntins, a warm
-        // spill on the boards round it), and is noted for the halo the frame draws.
+        // The windows: cols x rows of panes on the wall `at`, h0..h1 along it and y0..y1 up it. Each goes into
+        // the house (white frame, sky in the glass, white muntins, a white sill) and into the glow canvas
+        // (lamp-lit panes, dark muntins, a warm spill on the boards round it), and is noted for the halo the
+        // frame draws. Everything is a quad on the wall, so on the end wall the whole window leans with it.
         const win = [];
-        const casement = (x0, y0, x1, y1, a, cols, rows, dim) => {
-          const gx = X(x0, a), gy = Y(y1, a), gw = (x1 - x0) * m, gh = (y1 - y0) * m, f = 0.1;
+        const casement = (h0, y0, h1, y1, at, cols, rows, dim) => {
+          const f = 0.1, p0 = at(h0, y0), p1 = at(h1, y0), p2 = at(h1, y1);
+          const gw = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), gh = p0[1] - p2[1];
+          const ccx = (p0[0] + p2[0]) * 0.5, ccy = (p0[1] + p2[1]) * 0.5;
+          const sill = Math.max(hair / m, 0.09);
           for (let pass = 0; pass < 2; pass++) {
             c = pass ? glow.c : base.c;
             if (pass) {
-              const ccx = gx + gw * 0.5, ccy = gy + gh * 0.5, rad = Math.max(gw, gh) * 1.3;
+              const rad = Math.max(gw, gh) * 1.3;
               const sg = c.createRadialGradient(ccx, ccy, 0, ccx, ccy, rad);
               sg.addColorStop(0, css(C.glowRgb, dim ? 0.12 : 0.26));
               sg.addColorStop(1, css(C.glowRgb, 0));
@@ -1278,36 +1315,52 @@
               c.fillRect(ccx - rad, ccy - rad, rad * 2, rad * 2);
             } else {
               c.fillStyle = C.trim;
-              c.fillRect(gx - f * m, gy - f * m, gw + 2 * f * m, gh + 2 * f * m);
+              quad(at, h0 - f, y0 - f, h1 + f, y1 + f);
+              c.fill();
             }
             const pane = pass ? (dim ? C.paneDim : C.pane) : C.glass;
-            const pg = c.createLinearGradient(0, gy, 0, gy + gh);
+            const pg = c.createLinearGradient(0, p2[1], 0, p0[1]);
             pg.addColorStop(0, pane[0]);
             pg.addColorStop(1, pane[1]);
             c.fillStyle = pg;
-            c.fillRect(gx, gy, gw, gh);
+            quad(at, h0, y0, h1, y1);
+            c.fill();
             if (fine) {
               c.strokeStyle = pass ? C.muntinLit : C.muntin;
               c.lineWidth = Math.max(hair, 0.05 * m);
               c.globalAlpha = pass ? 0.65 : 0.9;
-              for (let i = 1; i < cols; i++) line(x0 + ((x1 - x0) * i) / cols, y0, a, x0 + ((x1 - x0) * i) / cols, y1, a);
-              for (let j = 1; j < rows; j++) line(x0, y0 + ((y1 - y0) * j) / rows, a, x1, y0 + ((y1 - y0) * j) / rows, a);
+              c.beginPath();
+              for (let i = 1; i < cols; i++) {
+                const h = h0 + ((h1 - h0) * i) / cols, q0 = at(h, y0), q1 = at(h, y1);
+                c.moveTo(q0[0], q0[1]);
+                c.lineTo(q1[0], q1[1]);
+              }
+              for (let j = 1; j < rows; j++) {
+                const y = y0 + ((y1 - y0) * j) / rows, q0 = at(h0, y), q1 = at(h1, y);
+                c.moveTo(q0[0], q0[1]);
+                c.lineTo(q1[0], q1[1]);
+              }
+              c.stroke();
               c.globalAlpha = 1;
             }
             if (!pass) {
               c.fillStyle = C.trim;
-              c.fillRect(gx - 0.18 * m, gy + gh + f * m, gw + 0.36 * m, Math.max(hair, 0.09 * m));
+              quad(at, h0 - 0.18, y0 - f - sill, h1 + 0.18, y0 - f);
+              c.fill();
             }
           }
-          win.push([gx + gw * 0.5, gy + gh * 0.5, Math.max(gw, gh) * 1.8, dim ? 0.45 : 1]);
-          // The sill's snow: a dusting first, a thicker line later.
+          win.push([ccx, ccy, Math.max(gw, gh) * 1.8, dim ? 0.45 : 1]);
+          // The sill's snow: a dusting first, a thicker line later, when a line settles on the frame's top too.
           c = dust.c;
           c.fillStyle = C.snow;
-          c.fillRect(gx - 0.18 * m, gy + gh + f * m - 0.06 * m, gw + 0.36 * m, Math.max(hair, 0.1 * m));
+          quad(at, h0 - 0.18, y0 - f - 0.04, h1 + 0.18, y0 - f + Math.max(hair / m, 0.06));
+          c.fill();
           c = drift.c;
           c.fillStyle = C.snow;
-          c.fillRect(gx - 0.2 * m, gy + gh + f * m - 0.16 * m, gw + 0.4 * m, Math.max(hair, 0.22 * m));
-          c.fillRect(gx - f * m, gy - f * m - 0.08 * m, gw + 2 * f * m, 0.1 * m);
+          quad(at, h0 - 0.2, y0 - f - 0.06, h1 + 0.2, y0 - f + Math.max(hair / m, 0.16));
+          c.fill();
+          quad(at, h0 - f, y1 + f - 0.02, h1 + f, y1 + f + 0.08);
+          c.fill();
         };
 
         // A roof slope in the house canvas: pantiles reddening towards the right, the courses as lines across,
@@ -1382,135 +1435,158 @@
 
         for (const L of [base, glow, leaves, dust, drift]) world(L);
 
-        // The terrace: flagstones from the main wall out past the gable, where the chairs stand.
+        // The terrace: flagstones along the whole front, out past the gable, where the chairs stand.
         c = base.c;
         c.lineCap = 'butt';
         c.fillStyle = C.stone;
-        path([[-8, 0, 0], [3.8, 0, 0], [3.8, 0, -6.5], [-8, 0, -6.5]]);
+        path([[-8, 0, 0], [8, 0, 0], [8, 0, -6.5], [-8, 0, -6.5]]);
         c.fill();
         if (fine) {
           c.strokeStyle = C.stoneLine;
           c.lineWidth = hair;
           c.globalAlpha = 0.45;
-          for (let x = -7.4; x < 3.8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
-          for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 3.8, 0, a);
+          for (let x = -7.4; x < 8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
+          for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 8, 0, a);
           c.globalAlpha = 1;
         }
         c = drift.c;
         c.fillStyle = C.snow;
-        path([[-8.3, 0, 0.2], [4.1, 0, 0.2], [4.1, 0, -6.9], [-8.3, 0, -6.9]]);
+        path([[-8.3, 0, 0.2], [8.3, 0, 0.2], [8.3, 0, -6.9], [-8.3, 0, -6.9]]);
         c.fill();
 
-        // The main block, long and low to the left: its end wall in shade, its front white.
+        // The main block, long and low, the same length each side of the gable. Its left end wall is in
+        // shade, with a window up in the gable and one on the ground floor towards the back, and the railing
+        // of the small deck along its foot; the right end wall is hidden by the projection apart from its
+        // verge. The front is white under the low eave, with one window in the middle of each half.
         c = base.c;
         c.fillStyle = C.wallShade;
-        path([[-9, 0, 0], [-9, 0, 8], [-9, 4.9, 8], [-9, 9, 4], [-9, 4.9, 0]]);
+        path([[-9, 0, 0], [-9, 0, 9], [-9, 3.4, 9], [-9, 8.3, 4.5], [-9, 3.4, 0]]);
         c.fill();
-        const wg = c.createLinearGradient(X(-9, 0), 0, X(4, 0), 0);
+        casement(4.0, 4.6, 5.0, 5.9, end(-9), 2, 2, true);
+        casement(5.6, 1.0, 6.8, 2.4, end(-9), 2, 2, false);
+        c = base.c;
+        c.strokeStyle = C.trim;
+        c.lineWidth = Math.max(hair, 0.08 * m);
+        line(-9.9, 1.0, 0.8, -9.9, 1.0, 8.2);
+        if (fine) {
+          c.lineWidth = Math.max(hair, 0.05 * m);
+          for (let a = 0.8; a <= 8.2; a += 0.925) line(-9.9, 0.1, a, -9.9, 1.0, a);
+        }
+        const wg = c.createLinearGradient(X(-9, 0), 0, X(9, 0), 0);
         wg.addColorStop(0, C.wall);
         wg.addColorStop(1, C.wallWarm);
         c.fillStyle = wg;
-        path([[-9, 0, 0], [4, 0, 0], [4, 4.9, 0], [-9, 4.9, 0]]);
+        path([[-9, 0, 0], [9, 0, 0], [9, 3.4, 0], [-9, 3.4, 0]]);
         c.fill();
-        battens(-9, 4, 0, 0, 4.9);
-        casement(-8.2, 0.9, -6.9, 2.7, 0, 2, 3, false);
-        casement(-5.6, 0.9, -4.3, 2.7, 0, 2, 3, false);
-        casement(-8.1, 3.3, -7.0, 4.5, 0, 2, 2, true);
-        casement(-5.5, 3.3, -4.4, 4.5, 0, 2, 2, false);
+        battens(-9, 9, 0, 0, 3.4);
+        casement(-6.6, 1.0, -5.5, 2.4, front(0), 2, 2, false);
+        casement(5.5, 1.0, 6.6, 2.4, front(0), 2, 2, false);
 
         slope(mainSlope, 1);
-        // The fascia along the eaves, and the bargeboards of the left gable, an inverted V seen from the side.
+        // The fascia along the eave, the bargeboards of the left gable, an inverted V seen from the side, and
+        // the front verge of the right one, all that shows of it.
         c = base.c;
         c.strokeStyle = C.trim;
         c.lineWidth = Math.max(hair, 0.2 * m);
-        line(-9.4, 5.0, -0.45, 4.4, 5.0, -0.45);
+        line(-9.4, 3.45, -0.45, 9.4, 3.45, -0.45);
         c.lineWidth = Math.max(hair, 0.24 * m);
-        line(-9.4, 4.95, -0.45, -9.4, 9.1, 4);
-        line(-9.4, 9.1, 4, -9.4, 4.95, 8.45);
+        line(-9.4, 3.35, -0.45, -9.4, 8.4, 4.5);
+        line(-9.4, 8.4, 4.5, -9.4, 3.35, 9.45);
+        line(9.4, 3.35, -0.45, 9.4, 8.4, 4.5);
 
-        // The chimney, red-rendered, on the ridge with a thin cap; the smoke rises from its top.
+        // The chimney, red-rendered, astride the ridge with a thin cap; the smoke rises from its top. Its
+        // shaded side stops at the ridge line, where the back slope hides the rest of it.
         c.fillStyle = C.chimneyShade;
-        path([[-5.3, 8.65, 3.6], [-5.3, 10.4, 3.6], [-5.3, 10.4, 4.4], [-5.3, 9, 4.4]]);
+        path([[-5.3, 7.9, 4.1], [-5.3, 9.9, 4.1], [-5.3, 9.9, 4.9], [-5.3, 8.3, 4.5]]);
         c.fill();
         c.fillStyle = C.chimney;
-        path([[-5.3, 8.65, 3.6], [-4.5, 8.65, 3.6], [-4.5, 10.4, 3.6], [-5.3, 10.4, 3.6]]);
+        path([[-5.3, 7.9, 4.1], [-4.5, 7.9, 4.1], [-4.5, 9.9, 4.1], [-5.3, 9.9, 4.1]]);
         c.fill();
         c.fillStyle = C.trim;
-        path([[-5.42, 10.4, 3.5], [-4.38, 10.4, 3.5], [-4.38, 10.55, 3.5], [-5.42, 10.55, 3.5]]);
+        path([[-5.42, 9.9, 4.0], [-4.38, 9.9, 4.0], [-4.38, 10.05, 4.0], [-5.42, 10.05, 4.0]]);
         c.fill();
         for (const L of [dust, drift]) {
           c = L.c;
           c.fillStyle = C.snow;
-          path([[-5.45, 10.4, 3.5], [-4.35, 10.4, 3.5], [-4.35, L === dust ? 10.6 : 10.8, 3.5], [-5.45, L === dust ? 10.6 : 10.8, 3.5]]);
+          path([[-5.45, 9.9, 4.0], [-4.35, 9.9, 4.0], [-4.35, L === dust ? 10.1 : 10.3, 4.0], [-5.45, L === dust ? 10.1 : 10.3, 4.0]]);
           c.fill();
         }
-        Hs.chx = X(-4.9, 3.8);
-        Hs.chy = Y(10.55, 3.8);
+        Hs.chx = X(-4.9, 4.3);
+        Hs.chy = Y(10.05, 4.3);
 
-        // The cross gable: its left wall in shade, its left slope a narrow red face, then the gable itself with
-        // the window up in it and the glazed door below, white bargeboards along the verges.
+        // The cross gable: its left wall in shade, which the main roof simply dies into, its left slope a
+        // narrow red face with a fascia along its eave, then the gable itself: the two windows up under the
+        // peak, the window and the glazed double door below with the lamp between them, and white bargeboards
+        // along the verges.
         c = base.c;
         c.fillStyle = C.wallShade;
-        path([[-3, 0, -3], [-3, 0, 0], [-3, 4.9, 0], [-3, 4.9, -3]]);
+        path([[-3, 0, -3], [-3, 0, 0], [-3, 5.2, 0], [-3, 5.2, -3]]);
         c.fill();
         slope(wingSlope, 0.35);
         c = base.c;
+        c.strokeStyle = C.trim;
+        c.lineWidth = Math.max(hair, 0.16 * m);
+        line(-3.45, 5.25, -3.4, -3.45, 5.25, 1.37);
         const fg = c.createLinearGradient(X(-3, -3), 0, X(3, -3), 0);
         fg.addColorStop(0, C.wall);
         fg.addColorStop(1, C.wallWarm);
         c.fillStyle = fg;
-        path([[-3, 0, -3], [3, 0, -3], [3, 4.9, -3], [3, 5.3, -3], [0, 9, -3], [-3, 5.3, -3], [-3, 4.9, -3]]);
+        path([[-3, 0, -3], [3, 0, -3], [3, 5.2, -3], [0, 8.3, -3], [-3, 5.2, -3]]);
         c.fill();
-        battens(-3, 3, -3, 0, 5.3);
+        battens(-3, 3, -3, 0, 5.2);
         if (fine) {
           c.strokeStyle = C.board;
           c.lineWidth = hair;
           c.globalAlpha = 0.3;
-          for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.3, -3, x, 9 - 1.233 * Math.abs(x), -3);
+          for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.2, -3, x, 8.3 - 1.033 * Math.abs(x), -3);
           c.globalAlpha = 1;
         }
-        casement(-0.8, 5.9, 0.8, 7.1, -3, 4, 2, true);
+        casement(-1.45, 5.4, -0.45, 6.6, front(-3), 2, 2, false);
+        casement(0.45, 5.4, 1.45, 6.6, front(-3), 2, 2, true);
+        casement(-2.3, 1.0, -1.2, 2.4, front(-3), 2, 2, false);
+        // The double door: a white surround, then two leaves glazed over most of their height, a rail across
+        // each, so that by night they are lit like the windows.
         c = base.c;
         c.fillStyle = C.trim;
-        path([[-1.1, 0.45, -3], [1.1, 0.45, -3], [1.1, 2.7, -3], [-1.1, 2.7, -3]]);
+        path([[-0.05, 0.45, -3], [2.05, 0.45, -3], [2.05, 2.65, -3], [-0.05, 2.65, -3]]);
         c.fill();
-        casement(-0.95, 0.5, -0.05, 2.5, -3, 1, 3, false);
-        casement(0.05, 0.5, 0.95, 2.5, -3, 1, 3, false);
+        casement(0.15, 0.5, 0.95, 2.45, front(-3), 1, 2, false);
+        casement(1.05, 0.5, 1.85, 2.45, front(-3), 1, 2, false);
         c = base.c;
         c.strokeStyle = C.trim;
         c.lineWidth = Math.max(hair, 0.26 * m);
-        line(-3.55, 4.9, -3.45, 0, 9.25, -3.45);
-        line(0, 9.25, -3.45, 3.55, 4.9, -3.45);
+        line(-3.55, 5.1, -3.45, 0, 8.4, -3.45);
+        line(0, 8.4, -3.45, 3.55, 5.1, -3.45);
         c.strokeStyle = C.roofLine;
         c.lineWidth = hair;
         c.globalAlpha = 0.35;
-        line(-3.55, 4.75, -3.45, 0, 9.1, -3.45);
-        line(0, 9.1, -3.45, 3.55, 4.75, -3.45);
+        line(-3.55, 4.95, -3.45, 0, 8.25, -3.45);
+        line(0, 8.25, -3.45, 3.55, 4.95, -3.45);
         c.globalAlpha = 1;
         // Snow along the top of the bargeboards.
         c = drift.c;
         c.strokeStyle = C.snow;
         c.lineWidth = Math.max(hair, 0.18 * m);
-        line(-3.55, 5.05, -3.45, 0, 9.4, -3.45);
-        line(0, 9.4, -3.45, 3.55, 5.05, -3.45);
+        line(-3.55, 5.25, -3.45, 0, 8.55, -3.45);
+        line(0, 8.55, -3.45, 3.55, 5.25, -3.45);
 
-        // The landing and two steps down to the terrace, and the lamp beside the door.
+        // The landing and two steps down to the terrace before the door, and the lamp on the wall left of it.
         const step = (y, a0, a1, ySide) => {
           c = base.c;
           c.fillStyle = C.stoneLight;
-          path([[-1.45, y, a0], [1.45, y, a0], [1.45, y, a1], [-1.45, y, a1]]);
+          path([[-0.45, y, a0], [2.45, y, a0], [2.45, y, a1], [-0.45, y, a1]]);
           c.fill();
           c.fillStyle = C.stoneLine;
-          path([[-1.45, y, a1], [1.45, y, a1], [1.45, ySide, a1], [-1.45, ySide, a1]]);
+          path([[-0.45, y, a1], [2.45, y, a1], [2.45, ySide, a1], [-0.45, ySide, a1]]);
           c.fill();
           c = drift.c;
           c.fillStyle = C.snow;
-          path([[-1.5, y + 0.1, a0], [1.5, y + 0.1, a0], [1.5, y + 0.1, a1], [-1.5, y + 0.1, a1]]);
+          path([[-0.5, y + 0.1, a0], [2.5, y + 0.1, a0], [2.5, y + 0.1, a1], [-0.5, y + 0.1, a1]]);
           c.fill();
           c = dust.c;
           c.fillStyle = C.snow;
           c.globalAlpha = 0.6;
-          path([[-1.45, y, a0], [1.45, y, a0], [1.45, y, a1], [-1.45, y, a1]]);
+          path([[-0.45, y, a0], [2.45, y, a0], [2.45, y, a1], [-0.45, y, a1]]);
           c.fill();
           c.globalAlpha = 1;
         };
@@ -1518,13 +1594,13 @@
         step(0.22, -4.1, -4.8, 0);
         c = base.c;
         c.fillStyle = C.furniture;
-        c.fillRect(X(1.3, -3), Y(2.4, -3), 0.14 * m, 0.22 * m);
+        c.fillRect(X(-0.57, -3), Y(2.3, -3), 0.14 * m, 0.22 * m);
         c = glow.c;
         c.fillStyle = C.lamp;
         c.beginPath();
-        c.arc(X(1.35, -3), Y(2.3, -3), Math.max(1 / G.sT, 0.11 * m), 0, TAU);
+        c.arc(X(-0.5, -3), Y(2.2, -3), Math.max(1 / G.sT, 0.11 * m), 0, TAU);
         c.fill();
-        win.push([X(1.35, -3), Y(2.3, -3), 0.5 * m, 0.5]);
+        win.push([X(-0.5, -3), Y(2.2, -3), 0.5 * m, 0.5]);
 
         // The table and its two chairs on the terrace, capped with snow in winter.
         const seat = (x, a) => {
@@ -1561,7 +1637,8 @@
         // Snow banked along the foot of the walls, in the blanket only.
         c = drift.c;
         c.fillStyle = C.snow;
-        path([[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3], [3.2, 0, -3.2], [-9.2, 0, -0.2]]);
+        path([[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3], [3, 0.3, 0], [9, 0.3, 0],
+          [9.2, 0, -0.2], [3.2, 0, -0.2], [3.2, 0, -3.2], [-3.2, 0, -3.2], [-3.2, 0, -0.2], [-9.2, 0, -0.2]]);
         c.fill();
 
         // Autumn leaves, lying on the terrace, the lawn and the lower courses of the roof.
@@ -1578,8 +1655,8 @@
             x = bx + (tx - bx) * t;
             y = by + (ty - by) * t;
           } else if (i < 65) {
-            const ax = -8 + 11.8 * r(), aa = -6.5 * r();
-            if (ax > -3 && aa > -3) continue;
+            const ax = -8 + 16 * r(), aa = -6.5 * r();
+            if (ax > -3 && ax < 3 && aa > -3) continue;
             x = X(ax, aa);
             y = Y(0, aa);
           } else {
@@ -1596,8 +1673,13 @@
         c.globalAlpha = 1;
 
         Hs.win = win;
-        // Light on the ground before the ground-floor windows and the door: centre, radii, strength.
-        Hs.pools = [[X(-7.55, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3], [X(-4.95, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3], [X(0, -5.8), Y(0, -5.8), 3.0 * m, 1.0 * m, 0.36]];
+        // Light on the ground before the ground-floor windows and the door: centre, radii, strength. The
+        // end wall's window lays a fainter one on the grass beyond the deck.
+        Hs.pools = [
+          [X(-6.05, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3], [X(6.05, -1.9), Y(0, -1.9), 2.3 * m, 0.7 * m, 0.3],
+          [X(-1.75, -4.9), Y(0, -4.9), 2.3 * m, 0.7 * m, 0.3], [X(1.0, -5.8), Y(0, -5.8), 3.0 * m, 1.0 * m, 0.36],
+          [X(-10.8, 6.2), Y(0, 6.2), 1.8 * m, 0.55 * m, 0.16],
+        ];
         Ls.house = { base, glow, leaves, dust, drift, T };
       }
 
@@ -1918,8 +2000,8 @@
               const Hs = G.house;
               const dx = Hs.cx - S.sunX, dy = Math.max(8, Hs.yb - G.hY);
               const d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
-              const len = 9.6 * Hs.m * len0 * 0.8;
-              const xa = Hs.cx - 9.2 * Hs.m, xb = Hs.cx + 4.4 * Hs.m, yb = Hs.yb;
+              const len = 9.0 * Hs.m * len0 * 0.8;
+              const xa = Hs.cx - 9.2 * Hs.m, xb = Hs.cx + 9.4 * Hs.m, yb = Hs.yb;
               c.moveTo(xa, yb);
               c.lineTo(xb, yb);
               c.lineTo(xb + ux * len, yb + uy * len);

@@ -969,12 +969,15 @@
 
     /* ---------------- The house ----------------
        The owner's home, standing in the second depth of the grove: a white Norwegian house of vertical boards
-       and battens under a steep roof of red pantiles, its cross gable turned to us with a window up in the
-       gable and a glazed double door over a few steps, and a flagstone terrace with a table and two chairs in
-       front. It is laid out in metres and projected a little from the front left (what lies farther back moves
-       up and to the left), painted into its layer before that layer's trunks, so they stand in front of it, and
-       hazed by the layer's fog as they are. By night the lit panes are kept out of that haze and given their
-       glow afterwards, so the light reads as light and not as a paler patch of wall. */
+       and battens under a steep roof of red pantiles, the upper floor inside that roof so the eave of the main
+       block sits low over its front windows, and in the middle of the long side a cross gable turned to us
+       with two windows side by side up in it, a window and a glazed double door below, a few steps down to a
+       flagstone terrace with a table and two chairs. Every window has one cross, as the owner's have, and the
+       house is symmetric about the gable, as the owner says it is. It is laid out in metres from a photo
+       of the house (the same layout the seasons scene paints) and projected a little from the front left (what
+       lies farther back moves up and to the left), painted into its layer before that layer's trunks, so they
+       stand in front of it, and hazed by the layer's fog as they are. By night the lit panes are kept out of
+       that haze and given their glow afterwards, so the light reads as light and not as a paler patch of wall. */
 
     const KA = 0.38; // screen metres leftwards per metre of depth
     const KV = 0.16; // screen metres upwards per metre of depth
@@ -1013,10 +1016,13 @@
         g.globalAlpha = 1;
       };
       const r = mulberry32(cfg.seed ^ 0x40c5e);
-      // The silhouette, for the fog pass: round the main block, over the chimney and down the cross gable.
-      h.outline = [[-9.2, 0, -0.2], [-9.2, 0, 8], [-9.2, 4.9, 8], [-9.4, 9.1, 4], [-5.4, 9.1, 4], [-5.4, 10.55, 3.5],
-        [-4.4, 10.55, 3.5], [-4.4, 9.1, 4], [4.4, 9.1, 4], [4.4, 4.95, -0.45], [4, 0, 0], [3.2, 0, -3.2],
-        [3.55, 4.9, -3.45], [0, 9.3, -3.45], [-3.55, 4.9, -3.45], [-3.2, 0, -3.2]].map((p) => [X(p[0], p[2]), Y(p[1], p[2])]);
+      // The silhouette, for the fog pass: round the main block, over the chimney, along the ridge and down the
+      // right verge to the ground, then out to the foot of the cross gable, which stands nearer. The gable's
+      // verges lie inside the main block's outline, so they are left out: a polygon that folded back over
+      // itself would cut a hole with the even-odd clip.
+      h.outline = [[-9.2, 0, -0.2], [-9.2, 0, 9.45], [-9.4, 3.4, 9.45], [-9.4, 8.3, 4.5], [-5.42, 8.3, 4.5],
+        [-5.42, 10.05, 4.9], [-4.38, 10.05, 4.0], [-4.38, 8.3, 4.5], [9.4, 8.3, 4.5], [9.4, 3.4, -0.45],
+        [9.2, 0, -0.2], [3.2, 0, -3.2], [-3.2, 0, -3.2]].map((p) => [X(p[0], p[2]), Y(p[1], p[2])]);
       g.save();
       g.globalAlpha = 1;
       g.lineCap = 'butt';
@@ -1028,19 +1034,19 @@
         g.fillStyle = C.lawn;
         g.globalAlpha = 0.7;
         g.beginPath();
-        g.ellipse(X(-3, -3), Y(0, -3), 13 * m, 1.6 * m, 0, 0, TAU);
+        g.ellipse(X(0, -3), Y(0, -3), 16 * m, 1.8 * m, 0, 0, TAU);
         g.fill();
         g.globalAlpha = 1;
       }
       g.fillStyle = C.stone;
-      path([[-8, 0, 0], [3.8, 0, 0], [3.8, 0, -6.5], [-8, 0, -6.5]]);
+      path([[-8, 0, 0], [8.8, 0, 0], [8.8, 0, -6.5], [-8, 0, -6.5]]);
       g.fill();
       if (fine && !night) {
         g.strokeStyle = C.stoneLine;
         g.lineWidth = hair;
         g.globalAlpha = 0.45;
-        for (let x = -7.4; x < 3.8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
-        for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 3.8, 0, a);
+        for (let x = -7.4; x < 8.8; x += 0.6) line(x, 0, 0, x, 0, -6.5);
+        for (let a = -0.6; a > -6.5; a -= 0.6) line(-8, 0, a, 8.8, 0, a);
         g.globalAlpha = 1;
       }
 
@@ -1048,7 +1054,7 @@
       if (!night) {
         const Ls = 9.6 * m * 0.42;
         const sx = -0.965 * Ls, sy = 0.26 * Ls;
-        const base = [[-9, 0, 0], [-3, 0, 0], [-3, 0, -3], [3, 0, -3]];
+        const base = [[-9, 0, 0], [-3, 0, 0], [-3, 0, -3], [3, 0, -3], [3, 0, 0], [9, 0, 0]];
         const lg = g.createLinearGradient(X(-3, 0), Y(0, 0), X(-3, 0) + sx, Y(0, 0) + sy);
         lg.addColorStop(0, rgba(P.shadowRgb, P.shadowA * 0.9));
         lg.addColorStop(1, rgba(P.shadowRgb, 0));
@@ -1063,11 +1069,21 @@
         g.fill();
       }
 
-      // A window: white frame and sill, glass cut into small panes by muntins. By night the glass is the
-      // lamp-lit room behind it, with a warm spill on the boards around, and the pane is noted for the fog
-      // pass to spare and the glow to come.
-      const casement = (x0, y0, x1, y1, a, cols, rows, dim) => {
-        const gx = X(x0, a), gy = Y(y1, a), gw = (x1 - x0) * m, gh = (y1 - y0) * m;
+      // A window: white frame and sill, glass cut into panes by muntins, one cross unless told otherwise. On a
+      // wall facing us it lies at a depth a between x0 and x1; on the end wall (end set) it lies along the depth
+      // instead, between the depths x0 and x1 at the wall's x given as a, and the projection foreshortens and
+      // shears it as it does the wall, so every piece of it is drawn as a quad in metres and not as a rectangle
+      // on the screen. By night the glass is the lamp-lit room behind it, with a warm spill on the boards
+      // around, and its screen box is noted for the fog pass to spare and the glow to come.
+      const casement = (x0, y0, x1, y1, a, cols, rows, dim, end) => {
+        const at = end
+          ? (u, v) => [a, y0 + (y1 - y0) * v, x0 + (x1 - x0) * u]
+          : (u, v) => [x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, a];
+        const w = x1 - x0, ht = y1 - y0;
+        const quad = (u0, v0, u1, v1) => path([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]);
+        const cs = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)].map((p) => [X(p[0], p[2]), Y(p[1], p[2])]);
+        const gx = Math.min(cs[0][0], cs[1][0], cs[2][0], cs[3][0]), gy = Math.min(cs[0][1], cs[1][1], cs[2][1], cs[3][1]);
+        const gw = Math.max(cs[0][0], cs[1][0], cs[2][0], cs[3][0]) - gx, gh = Math.max(cs[0][1], cs[1][1], cs[2][1], cs[3][1]) - gy;
         if (night) {
           const cx = gx + gw * 0.5, cy = gy + gh * 0.5, rad = Math.max(gw, gh) * 1.3;
           const sg = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
@@ -1078,41 +1094,56 @@
         }
         const f = 0.1;
         g.fillStyle = C.trim;
-        g.fillRect(gx - f * m, gy - f * m, gw + 2 * f * m, gh + 2 * f * m);
+        quad(-f / w, -f / ht, 1 + f / w, 1 + f / ht);
+        g.fill();
         const pane = night ? (dim ? C.paneDim : C.pane) : C.glass;
         const pg = g.createLinearGradient(0, gy, 0, gy + gh);
         pg.addColorStop(0, pane[0]);
         pg.addColorStop(1, pane[1]);
         g.fillStyle = pg;
-        g.fillRect(gx, gy, gw, gh);
+        quad(0, 0, 1, 1);
+        g.fill();
         if (fine) {
           g.strokeStyle = night ? C.muntin : C.trim;
           g.lineWidth = Math.max(hair, 0.05 * m);
           g.globalAlpha = night ? 0.65 : 0.9;
-          for (let i = 1; i < cols; i++) line(x0 + ((x1 - x0) * i) / cols, y0, a, x0 + ((x1 - x0) * i) / cols, y1, a);
-          for (let j = 1; j < rows; j++) line(x0, y0 + ((y1 - y0) * j) / rows, a, x1, y0 + ((y1 - y0) * j) / rows, a);
+          for (let i = 1; i < cols; i++) line(...at(i / cols, 0), ...at(i / cols, 1));
+          for (let j = 1; j < rows; j++) line(...at(0, j / rows), ...at(1, j / rows));
           g.globalAlpha = 1;
         }
         g.fillStyle = night ? C.snow : C.trim;
-        g.fillRect(gx - 0.18 * m, gy + gh + f * m, gw + 0.36 * m, Math.max(hair, 0.09 * m));
+        quad(-0.18 / w, -(f + Math.max(hair / m, 0.09)) / ht, 1 + 0.18 / w, -f / ht);
+        g.fill();
         if (night) lit.push([gx, gy, gw, gh, dim ? 0.45 : 1]);
       };
 
-      // The main block, long and low to the left: its end wall in shade, its front white.
+      // The main block, long and low, 18 m from gable to gable with the entrance in the middle of its front, as
+      // the owner says: its left end wall in shade, with a window up in the gable and one towards the back end
+      // (the right end wall is hidden by the projection), its front white with one window each side of the
+      // cross gable.
       g.fillStyle = C.wallShade;
-      path([[-9, 0, 0], [-9, 0, 8], [-9, 4.9, 8], [-9, 9, 4], [-9, 4.9, 0]]);
+      path([[-9, 0, 0], [-9, 0, 9], [-9, 3.4, 9], [-9, 8.3, 4.5], [-9, 3.4, 0]]);
       g.fill();
-      const wg = g.createLinearGradient(X(-9, 0), 0, X(4, 0), 0);
+      casement(4.0, 4.6, 5.0, 5.9, -9, 2, 2, true, true);
+      casement(5.6, 1.0, 6.8, 2.4, -9, 2, 2, false, true);
+      // The low white railing of the small deck along the foot of that wall.
+      if (fine) {
+        g.strokeStyle = C.trim;
+        g.lineWidth = hair;
+        g.globalAlpha = 0.8;
+        line(-9.6, 0.95, 0.4, -9.6, 0.95, 8.6);
+        for (let a = 0.4; a <= 8.6; a += 1.025) line(-9.6, 0, a, -9.6, 0.95, a);
+        g.globalAlpha = 1;
+      }
+      const wg = g.createLinearGradient(X(-9, 0), 0, X(9, 0), 0);
       wg.addColorStop(0, C.wall);
       wg.addColorStop(1, C.wallWarm);
       g.fillStyle = wg;
-      path([[-9, 0, 0], [4, 0, 0], [4, 4.9, 0], [-9, 4.9, 0]]);
+      path([[-9, 0, 0], [9, 0, 0], [9, 3.4, 0], [-9, 3.4, 0]]);
       g.fill();
-      battens(-9, 4, 0, 0, 4.9);
-      casement(-8.2, 0.9, -6.9, 2.7, 0, 2, 3, false);
-      casement(-5.6, 0.9, -4.3, 2.7, 0, 2, 3, false);
-      casement(-8.1, 3.3, -7.0, 4.5, 0, 2, 2, true);
-      casement(-5.5, 3.3, -4.4, 4.5, 0, 2, 2, false);
+      battens(-9, 9, 0, 0, 3.4);
+      casement(-6.6, 1.0, -5.5, 2.4, 0, 2, 2, false);
+      casement(5.5, 1.0, 6.6, 2.4, 0, 2, 2, false);
 
       // A roof slope: the pantiles, their courses as lines across the slope, the columns of tiles up it, and
       // by night the snow that lies on it, stopping short of the eaves where a course of red still shows. The
@@ -1187,85 +1218,96 @@
           g.globalAlpha = 1;
         }
       };
-      slope([[-9.4, 5.0, -0.45], [4.4, 5.0, -0.45], [4.4, 9, 4], [-9.4, 9, 4]], 1);
-      // The fascia along the eaves, and the bargeboards of the left gable, an inverted V seen from the side.
+      // The main roof rises from an eave at 3.4 m, low over the front window, to the ridge at 8.3 m, so the
+      // upper floor is inside it, as in the photo.
+      slope([[-9.4, 3.4, -0.45], [9.4, 3.4, -0.45], [9.4, 8.3, 4.5], [-9.4, 8.3, 4.5]], 1);
+      // The fascia along the eaves, the bargeboards of the left gable, an inverted V seen from the side, and
+      // the front bargeboard of the right gable, whose back one lies behind the roof.
       g.strokeStyle = C.trim;
       g.lineWidth = Math.max(hair, 0.2 * m);
-      line(-9.4, 5.0, -0.45, 4.4, 5.0, -0.45);
+      line(-9.4, 3.4, -0.45, 9.4, 3.4, -0.45);
       g.lineWidth = Math.max(hair, 0.24 * m);
-      line(-9.4, 4.95, -0.45, -9.4, 9.1, 4);
-      line(-9.4, 9.1, 4, -9.4, 4.95, 8.45);
+      line(-9.4, 3.35, -0.45, -9.4, 8.4, 4.5);
+      line(-9.4, 8.4, 4.5, -9.4, 3.35, 9.45);
+      line(9.4, 3.35, -0.45, 9.4, 8.4, 4.5);
 
-      // The chimney, red-rendered, sitting on the ridge with a thin cap (snow by night).
+      // The chimney, red-rendered, straddling the ridge with a thin cap (snow by night). Its foot follows the
+      // roof: the front slope on its front face, both slopes on the side we see.
       g.fillStyle = C.chimneyShade;
-      path([[-5.3, 8.65, 3.6], [-5.3, 10.4, 3.6], [-5.3, 10.4, 4.4], [-5.3, 9, 4.4]]);
+      path([[-5.3, 7.9, 4.1], [-5.3, 9.9, 4.1], [-5.3, 9.9, 4.9], [-5.3, 7.9, 4.9], [-5.3, 8.3, 4.5]]);
       g.fill();
       g.fillStyle = C.chimney;
-      path([[-5.3, 8.65, 3.6], [-4.5, 8.65, 3.6], [-4.5, 10.4, 3.6], [-5.3, 10.4, 3.6]]);
+      path([[-5.3, 7.9, 4.1], [-4.5, 7.9, 4.1], [-4.5, 9.9, 4.1], [-5.3, 9.9, 4.1]]);
       g.fill();
       g.fillStyle = night ? C.snow : C.trim;
-      path([[-5.42, 10.4, 3.5], [-4.38, 10.4, 3.5], [-4.38, 10.55, 3.5], [-5.42, 10.55, 3.5]]);
+      path([[-5.42, 9.9, 4.0], [-4.38, 9.9, 4.0], [-4.38, 10.05, 4.0], [-5.42, 10.05, 4.0]]);
       g.fill();
 
-      // The cross gable: its left wall in shade, its left slope a narrow red face, then the gable itself with
-      // the window up in it and the glazed door below, white bargeboards along the verges.
+      // The cross gable in the middle of the front, a full-height wall of 5.2 m with its own roof: its left wall
+      // in shade, standing up out of the main roof that dies into it, its left slope a narrow red face running
+      // back to the main ridge,
+      // then the gable itself with two windows side by side up in it, a window left of centre and the glazed
+      // double door right of it below, and white bargeboards along the verges.
       g.fillStyle = C.wallShade;
-      path([[-3, 0, -3], [-3, 0, 0], [-3, 4.9, 0], [-3, 4.9, -3]]);
+      path([[-3, 0, -3], [-3, 0, 0], [-3, 5.2, 0], [-3, 5.2, -3]]);
       g.fill();
-      slope([[-3.45, 5.0, -3.4], [-3.45, 5.0, -0.45], [0, 9, 4], [0, 9, -3.4]], 0.35);
+      slope([[-3.45, 5.2, -3.4], [-3.45, 5.2, 1.36], [0, 8.3, 4.5], [0, 8.3, -3.4]], 0.35);
       const fg = g.createLinearGradient(X(-3, -3), 0, X(3, -3), 0);
       fg.addColorStop(0, C.wall);
       fg.addColorStop(1, C.wallWarm);
       g.fillStyle = fg;
-      path([[-3, 0, -3], [3, 0, -3], [3, 4.9, -3], [3, 5.3, -3], [0, 9, -3], [-3, 5.3, -3], [-3, 4.9, -3]]);
+      path([[-3, 0, -3], [3, 0, -3], [3, 5.2, -3], [0, 8.3, -3], [-3, 5.2, -3]]);
       g.fill();
-      battens(-3, 3, -3, 0, 5.3);
+      battens(-3, 3, -3, 0, 5.2);
       if (fine) {
         g.strokeStyle = C.board;
         g.lineWidth = hair;
         g.globalAlpha = 0.3;
-        for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.3, -3, x, 9 - 1.233 * Math.abs(x), -3);
+        for (let x = -2.7; x < 2.9; x += 0.3) line(x, 5.2, -3, x, 8.3 - 1.033 * Math.abs(x), -3);
         g.globalAlpha = 1;
       }
-      casement(-0.8, 5.9, 0.8, 7.1, -3, 4, 2, true);
+      casement(-1.45, 5.4, -0.45, 6.6, -3, 2, 2, true);
+      casement(0.45, 5.4, 1.45, 6.6, -3, 2, 2, true);
+      casement(-2.3, 1.0, -1.2, 2.4, -3, 2, 2, false);
       g.fillStyle = C.trim;
-      path([[-1.1, 0.45, -3], [1.1, 0.45, -3], [1.1, 2.7, -3], [-1.1, 2.7, -3]]);
+      path([[0.1, 0.45, -3], [1.9, 0.45, -3], [1.9, 2.5, -3], [0.1, 2.5, -3]]);
       g.fill();
-      casement(-0.95, 0.5, -0.05, 2.5, -3, 1, 3, false);
-      casement(0.05, 0.5, 0.95, 2.5, -3, 1, 3, false);
+      casement(0.22, 0.6, 0.95, 2.35, -3, 1, 2, false);
+      casement(1.05, 0.6, 1.78, 2.35, -3, 1, 2, false);
       g.strokeStyle = C.trim;
       g.lineWidth = Math.max(hair, 0.26 * m);
-      line(-3.55, 4.9, -3.45, 0, 9.25, -3.45);
-      line(0, 9.25, -3.45, 3.55, 4.9, -3.45);
+      line(-3.55, 5.1, -3.45, 0, 8.45, -3.45);
+      line(0, 8.45, -3.45, 3.55, 5.1, -3.45);
       g.strokeStyle = C.roofLine;
       g.lineWidth = hair;
       g.globalAlpha = 0.35;
-      line(-3.55, 4.75, -3.45, 0, 9.1, -3.45);
-      line(0, 9.1, -3.45, 3.55, 4.75, -3.45);
+      line(-3.55, 4.95, -3.45, 0, 8.3, -3.45);
+      line(0, 8.3, -3.45, 3.55, 4.95, -3.45);
       g.globalAlpha = 1;
 
-      // The landing and two steps down to the terrace, and the lamp beside the door.
+      // The landing before the door and two steps down to the terrace, and the lamp on the wall between the
+      // window and the door.
       g.fillStyle = night ? C.snow : C.stoneLight;
-      path([[-1.45, 0.45, -3], [1.45, 0.45, -3], [1.45, 0.45, -4.1], [-1.45, 0.45, -4.1]]);
+      path([[-0.5, 0.45, -3], [2.5, 0.45, -3], [2.5, 0.45, -4.1], [-0.5, 0.45, -4.1]]);
       g.fill();
       g.fillStyle = C.stoneLine;
-      path([[-1.45, 0.45, -4.1], [1.45, 0.45, -4.1], [1.45, 0.22, -4.1], [-1.45, 0.22, -4.1]]);
+      path([[-0.5, 0.45, -4.1], [2.5, 0.45, -4.1], [2.5, 0.22, -4.1], [-0.5, 0.22, -4.1]]);
       g.fill();
       g.fillStyle = night ? C.snow : C.stoneLight;
-      path([[-1.45, 0.22, -4.1], [1.45, 0.22, -4.1], [1.45, 0.22, -4.8], [-1.45, 0.22, -4.8]]);
+      path([[-0.5, 0.22, -4.1], [2.5, 0.22, -4.1], [2.5, 0.22, -4.8], [-0.5, 0.22, -4.8]]);
       g.fill();
       g.fillStyle = C.stoneLine;
-      path([[-1.45, 0.22, -4.8], [1.45, 0.22, -4.8], [1.45, 0, -4.8], [-1.45, 0, -4.8]]);
+      path([[-0.5, 0.22, -4.8], [2.5, 0.22, -4.8], [2.5, 0, -4.8], [-0.5, 0, -4.8]]);
       g.fill();
       if (night) {
         g.fillStyle = C.lamp;
         g.beginPath();
-        g.arc(X(1.35, -3), Y(2.3, -3), Math.max(1 / L.sc, 0.11 * m), 0, TAU);
+        g.arc(X(-0.5, -3), Y(2.2, -3), Math.max(1 / L.sc, 0.11 * m), 0, TAU);
         g.fill();
-        lit.push([X(1.35, -3) - 0.11 * m, Y(2.3, -3) - 0.11 * m, 0.22 * m, 0.22 * m, 0.5]);
+        lit.push([X(-0.5, -3) - 0.11 * m, Y(2.2, -3) - 0.11 * m, 0.22 * m, 0.22 * m, 0.5]);
       } else {
         g.fillStyle = C.furniture;
-        g.fillRect(X(1.3, -3), Y(2.4, -3), 0.14 * m, 0.22 * m);
+        g.fillRect(X(-0.57, -3), Y(2.3, -3), 0.14 * m, 0.22 * m);
       }
 
       // The table and its two chairs on the terrace, capped with snow by night.
@@ -1296,11 +1338,13 @@
         g.fill();
         // Snow banked along the foot of the walls.
         g.beginPath();
-        const foot = [[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3]];
+        const foot = [[-9, 0.3, 0], [-3, 0.3, 0], [-3, 0.3, -3], [3, 0.3, -3], [3, 0.3, 0], [9, 0.3, 0]];
         for (let i = 0; i < foot.length; i++) {
           const p = foot[i];
           if (i === 0) g.moveTo(X(p[0], p[2]), Y(p[1], p[2])); else g.lineTo(X(p[0], p[2]), Y(p[1], p[2]));
         }
+        g.lineTo(X(9.2, -0.2), Y(0, -0.2));
+        g.lineTo(X(3.4, -0.2), Y(0, -0.2));
         g.lineTo(X(3.2, -3.2), Y(0, -3.2));
         g.lineTo(X(-9.2, -0.2), Y(0, -0.2));
         g.closePath();
@@ -1332,7 +1376,10 @@
         g.fillStyle = rg;
         g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
       }
-      const pools = [[-7.55, -1.9, 2.3, 0.7, 0.3], [-4.95, -1.9, 2.3, 0.7, 0.3], [0, -5.8, 3.0, 1.0, 0.34]];
+      // Before the two front windows, the gable's ground-floor window, the door and, fainter, the window at
+      // the back of the end wall.
+      const pools = [[-6.05, -1.9, 2.3, 0.7, 0.3], [6.05, -1.9, 2.3, 0.7, 0.3], [-1.75, -4.9, 2.0, 0.65, 0.3],
+        [1.0, -5.8, 3.0, 1.0, 0.34], [-10.6, 6.2, 1.6, 0.5, 0.18]];
       for (const p of pools) {
         const rad = p[2] * m;
         g.save();
@@ -1349,7 +1396,7 @@
       g.globalCompositeOperation = 'source-over';
       if (m >= 6) {
         const smoke = hexRgb(C.smoke);
-        const sx = X(-4.9, 4), sy = Y(10.55, 4);
+        const sx = X(-4.9, 4.5), sy = Y(10.05, 4.5);
         g.lineCap = 'round';
         let px = sx, py = sy;
         const n = 14;

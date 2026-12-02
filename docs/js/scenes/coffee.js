@@ -2,7 +2,7 @@
    with a Cavalier lying awake in its bed in front of the fire, looking at us.
 
    Painted with canvas 2D. Everything that does not move (the room, the window, the floor and its
-   rag rug, the stove and its log store, the table, the napkin, the beans, the cup, the bed and the
+   rag rug, the stove and its log store, the table, the napkin, the chocolate, the cup, the bed and the
    dog) is painted once per theme into offscreen canvases when the scene mounts or resizes. Each
    frame only composes those layers and draws what is alive: a little snow in the window, the fire
    behind the stove's glass and the light it throws over the room, the dog's breathing, the
@@ -110,7 +110,7 @@
       skirt: '#3e3835', skirtHi: '#706660', rugMix: 0.48, fringe: '#d8c8aa',
       curtain: 'rgba(225,205,190,', curtainFold: 'rgba(40,30,26,', curtainLit: 'rgba(255,240,225,',
       knit: '#dccdb2', knitShade: '#8c7e69', knitHi: '#f3ead8', knitEdge: '#6b5f4e',
-      bean: '#2e1b10', beanHi: '#cba47e', beanCrease: '#100804',
+      choc: '#2b1a10', chocHi: '#b57c4a', chocDark: '#0e0703',
       // White porcelain by firelight: warm where the fire reaches it, cold blue where only the
       // window does, and deep in between.
       cupCold: '#5d6d86', cupDark: '#1b1c21', cupMid: '#5d544c', cupLit: '#e6bd8c', cupHot: '#ffe3bd',
@@ -142,7 +142,7 @@
       skirt: '#ebe6e0', skirtHi: '#ffffff', rugMix: 0.04, fringe: '#f4ead8',
       curtain: 'rgba(255,251,246,', curtainFold: 'rgba(120,105,95,', curtainLit: 'rgba(255,245,230,',
       knit: '#f3eadb', knitShade: '#bcab91', knitHi: '#fffaf2', knitEdge: '#a3927a',
-      bean: '#3a2416', beanHi: '#f0d2ac', beanCrease: '#1a0f08',
+      choc: '#3a2114', chocHi: '#a0704c', chocDark: '#170a05',
       cupCold: '#d8cdbf', cupDark: '#a5978a', cupMid: '#e3d9cc', cupLit: '#fff9f0', cupHot: '#ffffff',
       lipLit: '#ffffff', lipShade: '#c2b5a5', innerLit: '#f7efe4', innerShade: '#c6b8a7', innerDeep: '#6a5c4e',
       foot: '#c7b49b',
@@ -191,16 +191,22 @@
     L.tbx = W * 0.555;
     L.tfx = L.vpX + (L.tbx - L.vpX) * (H - L.vpY) / (L.tableY - L.vpY);
     L.slab = S * 0.034;                   // the table top's thickness, where it is nearest
-    // The window, after the owner's room: a white frame with a narrow top light over one large
-    // clear pane, a deep sill, and sheer curtains on a thin rod above it, tied back at both sides.
-    L.x0 = W * 0.07; L.x1 = W * 0.49; L.y0 = H * 0.075; L.y1 = H * 0.42;
+    // The window, after the owner's house: a white frame a little taller than wide, one cross of
+    // bars in it (a vertical and a horizontal, meeting at the middle) making four panes of a size,
+    // a deep sill, and sheer curtains on a thin rod above it, tied back at both sides. The height
+    // comes from the box; the width follows it, but never past the room the tall box gives it, so
+    // the square box, which is short, gets a smaller window rather than a squat one.
+    L.y0 = H * 0.075; L.y1 = H * 0.44;
+    L.x0 = W * 0.07; L.x1 = L.x0 + Math.min(W * 0.42, (L.y1 - L.y0) * 0.93);
     L.fo = W * 0.022;
     L.fm = Math.max(1.5, W * 0.008);
     L.xm = (L.x0 + L.x1) / 2;
-    L.yT = L.y0 + (L.y1 - L.y0) * 0.2;
+    L.ym = (L.y0 + L.y1) / 2;
     L.panes = new Float32Array([
-      L.x0, L.y0, L.x1 - L.x0, L.yT - L.fm - L.y0,
-      L.x0, L.yT + L.fm, L.x1 - L.x0, L.y1 - L.yT - L.fm,
+      L.x0, L.y0, L.xm - L.fm - L.x0, L.ym - L.fm - L.y0,
+      L.xm + L.fm, L.y0, L.x1 - L.xm - L.fm, L.ym - L.fm - L.y0,
+      L.x0, L.ym + L.fm, L.xm - L.fm - L.x0, L.y1 - L.ym - L.fm,
+      L.xm + L.fm, L.ym + L.fm, L.x1 - L.xm - L.fm, L.y1 - L.ym - L.fm,
     ]);
     L.rodY = L.y0 - L.fo * 2.4;                   // the curtain rod
     L.tieY = L.y0 + (L.y1 - L.y0) * 0.56;          // where each curtain is tied back
@@ -226,6 +232,8 @@
     L.bx = W * 0.81; L.by = H * 0.855; L.bu = S * 0.19;
     L.dogX = L.bx - L.bu * 1.15; L.dogY = L.by - L.bu * 0.95;
     L.dogW = L.bu * 2.3; L.dogH = L.bu * 1.6;
+    // A square of chocolate on the table, left of the napkin and nearer to us; its side.
+    L.chX = W * 0.11; L.chY = H * 0.915; L.chS = R * 0.5;
     // Bounding box of the cup layer (handle on the right).
     L.cupX = L.cx - R * 1.2;
     L.cupY = L.rimY - L.ry - R * 0.12;
@@ -622,7 +630,7 @@
     g.globalAlpha = 1;
   }
 
-  /* The room: wall, window, floor and rug, stove, table, napkin and beans, all in one layer. */
+  /* The room: wall, window, floor and rug, stove, table, napkin and chocolate, all in one layer. */
   function paintRoom(g, L, P, day, dpr, grain) {
     const W = L.W, H = L.H, R = L.R, S = L.S, ty = L.tableY, fy = L.floorY;
     const rnd = mulberry32(1907);
@@ -669,18 +677,26 @@
     g.fillStyle = gr;
     g.fillRect(0, crH, W, H * 0.02);
 
-    // The window's white casing: an outer frame, the transom bar between the top light and the
-    // pane, and inside them the reveal, in shade, that the glass sits back in.
+    // The window's white casing: an outer frame, inside it the reveal, in shade, that the glass
+    // sits back in, and the cross of bars between the four panes. The bars are as white as the
+    // frame and catch the light along the same edges, the top and the left; their other two
+    // sides fall into the reveal's shade, which gives them their thickness.
     g.fillStyle = P.frame;
     g.fillRect(gx - fo, gy - fo, gw + fo * 2, gh + fo * 2);
     g.fillStyle = P.whiteLow;
     g.fillRect(gx - fo * 0.4, gy - fo * 0.4, gw + fo * 0.8, gh + fo * 0.8);
     g.fillStyle = P.frame;
-    g.fillRect(gx, L.yT - L.fm, gw, L.fm * 2);
+    g.fillRect(L.xm - L.fm, gy, L.fm * 2, gh);
+    g.fillRect(gx, L.ym - L.fm, gw, L.fm * 2);
+    g.fillStyle = P.whiteLow;
+    g.fillRect(L.xm + L.fm * 0.6, gy, L.fm * 0.4, gh);
+    g.fillRect(gx, L.ym + L.fm * 0.6, gw, L.fm * 0.4);
     g.globalAlpha = day ? 0.6 : 0.3;
     g.fillStyle = P.frameHi;
     g.fillRect(gx - fo, gy - fo, gw + fo * 2, Math.max(1, fo * 0.12));
     g.fillRect(gx - fo, gy - fo, Math.max(1, fo * 0.12), gh + fo * 2);
+    g.fillRect(L.xm - L.fm, gy, Math.max(1, fo * 0.1), gh);
+    g.fillRect(gx, L.ym - L.fm, gw, Math.max(1, fo * 0.1));
     g.globalAlpha = 1;
     // The sill: deep and white, its front edge catching the light, a shade beneath it.
     const sillH = H * 0.028;
@@ -732,7 +748,8 @@
 
     if (day) {
       // The midnight sun comes in through the window behind and lies on the table towards us,
-      // with the shadow of the transom bar in it.
+      // with the shadow of the window's cross in it: the horizontal bar's lies across the table,
+      // the vertical bar's runs from the window's middle towards us, splaying as the patch does.
       g.save();
       tablePath(g, L);
       g.clip();
@@ -742,17 +759,26 @@
       lg.addColorStop(0.35, rgba(P.sunHalo, 0.35));
       lg.addColorStop(1, rgba(P.sunHalo, 0));
       g.fillStyle = lg;
+      const sx0 = gx - L.fo, sw0 = gw + L.fo * 2, sx1 = gx + W * 0.03, sw1 = gw + W * 0.21;
       g.beginPath();
-      g.moveTo(gx - L.fo, ty);
-      g.lineTo(gx + gw + L.fo, ty);
-      g.lineTo(gx + gw + W * 0.24, H);
-      g.lineTo(gx + W * 0.03, H);
+      g.moveTo(sx0, ty);
+      g.lineTo(sx0 + sw0, ty);
+      g.lineTo(sx1 + sw1, H);
+      g.lineTo(sx1, H);
       g.closePath();
       g.fill();
       g.globalCompositeOperation = 'source-over';
       g.globalAlpha = 0.1;
       g.fillStyle = P.grain;
-      g.fillRect(0, ty + (H - ty) * 0.62, W, (H - ty) * 0.05);
+      g.fillRect(0, ty + (H - ty) * 0.5, W, (H - ty) * 0.05);
+      const u0 = (L.xm - L.fm * 1.5 - sx0) / sw0, u1 = (L.xm + L.fm * 1.5 - sx0) / sw0;
+      g.beginPath();
+      g.moveTo(sx0 + sw0 * u0, ty);
+      g.lineTo(sx0 + sw0 * u1, ty);
+      g.lineTo(sx1 + sw1 * u1, H);
+      g.lineTo(sx1 + sw1 * u0, H);
+      g.closePath();
+      g.fill();
       g.globalAlpha = 1;
       const rg = g.createRadialGradient(L.xm, ty, 0, L.xm, ty, W * 0.55);
       rg.addColorStop(0, rgba(P.sun, 0.55));
@@ -788,9 +814,7 @@
       c.ellipse(L.bx, L.by + u * 0.03, u * 0.98, u * 0.44, 0, 0, TAU);
     });
 
-    paintBean(g, W * 0.09, H * 0.8, R * 0.11, 0.5, P, day, dpr, R);
-    paintBean(g, W * 0.135, H * 0.93, R * 0.1, -0.45, P, day, dpr, R);
-    paintBean(g, W * 0.53, H * 0.95, R * 0.1, 1.25, P, day, dpr, R);
+    paintChocolate(g, L, P, day, dpr);
 
     // The fire's steady light over the room (it flickers on top of this, live), kept off the
     // stove itself, which the fire inside does not light. By night it is the main light: warm, from
@@ -1838,9 +1862,12 @@
     g.fillRect(-w, -h * 0.12, w * 2, h * 0.24);
     g.restore();
     const wx = x0 + w * 0.14, wy = y0 + h * 0.14, ww = w * 0.2, wh = h * 0.17, bar = Math.max(0.8, ww * 0.08);
+    const pw = ww * 0.5 - bar, ph = wh * 0.5 - bar;
     blurFill(g, dpr, w * 0.03, day ? 'rgba(255,240,225,0.16)' : 'rgba(190,205,235,0.1)', (c) => {
-      c.rect(wx, wy, ww, wh * 0.2 - bar);
-      c.rect(wx, wy + wh * 0.2 + bar, ww, wh * 0.8 - bar);
+      c.rect(wx, wy, pw, ph);
+      c.rect(wx + pw + bar * 2, wy, pw, ph);
+      c.rect(wx, wy + ph + bar * 2, pw, ph);
+      c.rect(wx + pw + bar * 2, wy + ph + bar * 2, pw, ph);
     });
     g.restore();
   }
@@ -2163,34 +2190,94 @@
     g.globalAlpha = 1;
   }
 
-  function paintBean(g, x, y, s, ang, P, day, dpr, R) {
-    blurFill(g, dpr, R * 0.04, day ? 'rgba(60,35,20,0.4)' : 'rgba(0,0,0,0.6)', (c) => {
-      c.ellipse(x + s * (day ? 0.25 : -0.3), y + s * 0.35, s * 1.05, s * 0.55, ang * 0.5, 0, TAU);
+  /* A square of dark chocolate broken off a bar, lying on the table by the cup: a top that domes
+     a little inside a bevel, the bar's mould line pressed faintly across it, and the thickness of
+     the piece showing on its front and its right, since it lies turned a little towards us. It is
+     lit as everything on the table is: by night the fire, to the right and behind, warms its right
+     side and casts its shadow left; by day the window behind lights its back edge and the shadow
+     comes towards us. The top is drawn in the table's plane (squashed and turned), the sides in
+     the picture, straight down from the top's edges. */
+  function paintChocolate(g, L, P, day, dpr) {
+    const R = L.R, x = L.chX, y = L.chY, h = L.chS / 2, SQ = 0.34, rot = 0.32, t = L.chS * 0.26;
+    const c0 = Math.cos(rot), s0 = Math.sin(rot);
+    const pt = (u, v) => [x + u * c0 - v * s0, y + (u * s0 + v * c0) * SQ];
+    const quad = (c, a, b, d, e) => {
+      c.beginPath();
+      c.moveTo(a[0], a[1]);
+      c.lineTo(b[0], b[1]);
+      c.lineTo(d[0], d[1]);
+      c.lineTo(e[0], e[1]);
+      c.closePath();
+    };
+    const drop = (p) => [p[0], p[1] + t];
+    // A tone of the chocolate: f runs from -1 (its darkest shade) through 0 (the plain brown) to 1
+    // (its warm sheen).
+    const tone = (f) => (f < 0 ? mixHex(P.choc, P.chocDark, -f) : mixHex(P.choc, P.chocHi, f));
+    const A = pt(-h, -h), B = pt(h, -h), C = pt(h, h), D = pt(-h, h);
+    blurFill(g, dpr, R * 0.05, day ? 'rgba(60,35,20,0.45)' : 'rgba(0,0,0,0.65)', (c) => {
+      c.ellipse(x + h * (day ? 0.2 : -0.4), y + t * 0.9, h * 1.3, h * 0.62, rot * 0.5, 0, TAU);
     });
+    // The two sides that show: the front always in shade, the right one in the fire by night.
+    quad(g, D, C, drop(C), drop(D));
+    g.fillStyle = tone(day ? -0.55 : -0.75);
+    g.fill();
+    quad(g, B, C, drop(C), drop(B));
+    g.fillStyle = tone(day ? -0.35 : 0.65);
+    g.fill();
+    // The top, in the table's plane. The bevel is four slopes, each lit by where it faces: by
+    // night the right and the back take the fire, by day the back and the left take the window.
     g.save();
     g.translate(x, y);
-    g.rotate(ang);
-    g.scale(1, 0.72);
-    const bg = g.createRadialGradient(s * 0.25, -s * 0.3, 0, 0, 0, s * 1.1);
-    bg.addColorStop(0, mixHex(P.bean, P.beanHi, 0.35));
-    bg.addColorStop(0.6, P.bean);
-    bg.addColorStop(1, P.beanCrease);
-    g.fillStyle = bg;
-    g.beginPath();
-    g.ellipse(0, 0, s, s * 0.68, 0, 0, TAU);
-    g.fill();
-    g.strokeStyle = P.beanCrease;
-    g.lineWidth = s * 0.13;
+    g.scale(1, SQ);
+    g.rotate(rot);
+    const b = h * 0.22, i = h - b;
+    const slopes = day ? [0.7, -0.3, -0.6, 0.4] : [0.35, 0.7, -0.6, -0.2];   // back, right, front, left
+    const o = [[-h, -h], [h, -h], [h, h], [-h, h]], n = [[-i, -i], [i, -i], [i, i], [-i, i]];
+    for (let k = 0; k < 4; k++) {
+      const k2 = (k + 1) % 4;
+      quad(g, o[k], o[k2], n[k2], n[k]);
+      g.fillStyle = tone(slopes[k]);
+      g.fill();
+    }
+    // The plateau domes towards the light and falls into shade away from it.
+    const lx = day ? -h * 0.3 : h * 0.3, ly = -h * 0.35;
+    const dg = g.createRadialGradient(lx, ly, 0, 0, 0, h * 1.35);
+    dg.addColorStop(0, tone(0.3));
+    dg.addColorStop(0.55, P.choc);
+    dg.addColorStop(1, tone(-0.4));
+    g.fillStyle = dg;
+    g.fillRect(-i, -i, i * 2, i * 2);
+    // The mould's line, pressed in: a dark edge with a lit edge beside it.
     g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(-s * 0.78, 0);
-    g.bezierCurveTo(-s * 0.3, -s * 0.22, s * 0.3, s * 0.22, s * 0.78, 0);
-    g.stroke();
     g.globalAlpha = 0.45;
-    g.fillStyle = P.beanHi;
+    g.strokeStyle = P.chocDark;
+    g.lineWidth = h * 0.08;
     g.beginPath();
-    g.ellipse(s * 0.3, -s * 0.36, s * 0.28, s * 0.1, -0.2, 0, TAU);
-    g.fill();
+    g.moveTo(-i * 0.75, h * 0.03);
+    g.lineTo(i * 0.75, h * 0.03);
+    g.stroke();
+    g.globalAlpha = 0.3;
+    g.strokeStyle = P.chocHi;
+    g.lineWidth = h * 0.05;
+    g.beginPath();
+    g.moveTo(-i * 0.75, -h * 0.04);
+    g.lineTo(i * 0.75, -h * 0.04);
+    g.stroke();
+    // A soft highlight along the top edges that face the light.
+    g.globalAlpha = day ? 0.5 : 0.55;
+    g.strokeStyle = day ? '#ffffff' : P.ember2;
+    g.lineWidth = h * 0.09;
+    g.beginPath();
+    if (day) {
+      g.moveTo(-h, h * 0.8);
+      g.lineTo(-h, -h);
+      g.lineTo(h * 0.8, -h);
+    } else {
+      g.moveTo(-h * 0.8, -h);
+      g.lineTo(h, -h);
+      g.lineTo(h, h * 0.8);
+    }
+    g.stroke();
     g.restore();
     g.globalAlpha = 1;
   }
@@ -3282,7 +3369,9 @@
     g.fillRect(0, 0, s, s);
   }
 
-  // The window as it reflects in the coffee: four soft bright panes.
+  // The window as it reflects in the coffee: four soft bright panes about a cross, squashed flat
+  // by the surface seen from above. The bars are kept to whole pixels so the cross survives the
+  // blur in a sprite only a few pixels tall.
   function paintWinRefl(c, dpr) {
     const g = c.getContext('2d');
     if (!g) return;
@@ -3291,9 +3380,13 @@
     g.shadowColor = 'rgba(255,241,222,1)';
     g.shadowBlur = h * 0.25 * dpr;
     g.fillStyle = 'rgba(255,241,222,0.9)';
-    const px = w * 0.15, py = h * 0.22, pw = w * 0.7, ph = h * 0.56, bar = Math.max(1, h * 0.05);
-    g.fillRect(px, py, pw, ph * 0.2 - bar / 2);
-    g.fillRect(px, py + ph * 0.2 + bar / 2, pw, ph * 0.8 - bar / 2);
+    const px = w * 0.15, py = h * 0.22, pw = w * 0.7, ph = h * 0.56;
+    const vb = Math.max(1, w * 0.03), hb = Math.max(1, h * 0.06);
+    const cw = (pw - vb) / 2, ch = (ph - hb) / 2;
+    g.fillRect(px, py, cw, ch);
+    g.fillRect(px + cw + vb, py, cw, ch);
+    g.fillRect(px, py + ch + hb, cw, ch);
+    g.fillRect(px + cw + vb, py + ch + hb, cw, ch);
   }
 
   // A thin, marbled skin of crema, painted once and turned slowly every frame.
