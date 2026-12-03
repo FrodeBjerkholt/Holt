@@ -468,8 +468,8 @@ internal class SearchAspirationTest :
             nameFn = { "a window round the last score arrives near where no window arrives, from $it" },
             listOf(quiet, freeQueen, tactical),
         ) { fen ->
-            val windowed = search(fen, 8, failHighReduction = false)
-            val wide = search(fen, 8, aspiration = false)
+            val windowed = search(fen, 9, failHighReduction = false)
+            val wide = search(fen, 9, aspiration = false)
 
             // Near, and no nearer than that. Nothing a search returns under a window is the same
             // as what it returns without one: a reduction decides how deep to look by asking where
@@ -526,6 +526,14 @@ internal class SearchAspirationTest :
             // bounds of 200, 290 and 200, and a window returning its edge there would still land
             // some five hundred under, so the test was moved to eight plies rather than its bound
             // widened.
+            //
+            // The network with stages of the game, December 2026, has the wide search dip at eight
+            // plies in the quiet position, 343, 411, 210 and 484 at six to nine, while the windowed
+            // one reads 348, 380, 424 and 424: a drift of 214 at eight over the bound of 200, and
+            // 5, 31 and 60 at the others. That is the wide search wavering, not a window returning
+            // its edge, since 424 is no edge of a window round 380, so the test went to nine plies,
+            // where the drift is 60, 7 and 103 with that network and 2, 69 and 10 with the one
+            // before it, again rather than the bound widened.
             windowed.depth shouldEqual wide.depth
             abs(windowed.score - wide.score) shouldBeLessThan maxOf(200, abs(wide.score.cp) / 5)
         }
@@ -1171,12 +1179,28 @@ internal class TwofoldDrawTest :
             result.score shouldEqual Score.DRAW
         }
 
-        test("waiting for the third occurrence, the same search sees only what it is behind by") {
-            // How far behind is the network's to say, and each network says it differently:
-            // the seventeen generations' one put it below -500, the thirty two generations'
-            // one at -442, the forty generations' one at -438 and the forty five generations' one
-            // at -292. What matters is that it is a loss, far from the draw found above.
-            search(perpetual, 5, twofoldDraws = false).score.cp shouldBeLessThan -200
+        test(
+            "waiting for the third occurrence, the same search calls it a draw only once the line comes round again"
+        ) {
+            // At five plies the line does not come round a third time, so the search ends in the
+            // network's opinion of a position, and each network says it differently: the
+            // seventeen generations' one put it below -500, the thirty two generations' one at
+            // -442, the forty generations' one at -438, the forty five generations' one at -292
+            // and the fifty generations' one at -510. The network with stages of the game
+            // (December 2026) says 15, at three, four and five plies alike: in its stage for nine
+            // pieces or fewer it seems to have learnt the perpetual, and puts a queen checking an
+            // open king near a draw, while the same position with the queen on a1 and no check to
+            // give is -2375 to it and -2619 to the one before. So how far behind it is cannot be
+            // asserted, only that it is not the draw found above.
+            val short = search(perpetual, 5, twofoldDraws = false)
+            short.score shouldNotEqual search(perpetual, 5, twofoldDraws = true).score
+
+            // The root comes round a third time at the eighth ply, as the line is forced for both
+            // sides, and from there the rule alone gives the draw, whatever the network thinks:
+            // both networks above say 0 from eight plies on, with the check that keeps it.
+            val deep = search(perpetual, 8, twofoldDraws = false)
+            deep.bestMove.toString() shouldEqual "h5e8"
+            deep.score shouldEqual Score.DRAW
         }
 
         test("calling the first repetition a draw changes the search") {

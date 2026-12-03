@@ -52,9 +52,9 @@ Vector API, which is still an incubator module. [Build and run](doc/building.md)
   move, futility, late move and SEE pruning, ProbCut, singular extensions, and late move reductions in fractions of
   a ply; a lockless transposition table shared by any number of threads; correction history and time management
   scaled by how sure the search is.
-- **Evaluation.** A `(768x4 -> 1024)x2 -> 1x8` NNUE network in integer arithmetic, trained on 9.3 billion positions
-  from fifty generations of Holt's own games, each generation played by the network taught on everything
-  before it. The rings on the right are those generations.
+- **Evaluation.** A `(768x4x4p -> 1024)x2 -> 1x8` NNUE network in integer arithmetic, its first layer kept apart by
+  stage of the game, trained on 9.3 billion positions from fifty generations of Holt's own games, each generation
+  played by the network taught on everything before it. The rings on the right are those generations.
 - **Variants.** Chess960 and Chess324 beside standard chess, Syzygy tablebases, Polyglot opening books, and numbered
   starting positions for both variants.
 - **Board.** Bitboards with magic bitboards, a fully legal move generator from pin and check masks, incremental

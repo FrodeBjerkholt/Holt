@@ -457,7 +457,7 @@ class Network(
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
         /** The name of the network carried in the jar, beside the classes. */
-        const val EMBEDDED_NAME = "gen50-1024-k4o8.nn"
+        const val EMBEDDED_NAME = "gen50-1024-k4x4p-o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
@@ -483,21 +483,22 @@ class Network(
 
         /**
          * The network the engine plays with unless it is given another, read from the jar the first time it is asked
-         * for and kept: it is six megabytes of whole numbers and every board wants the same one.
+         * for and kept: it is twenty five megabytes of whole numbers and every board wants the same one.
          *
-         * It is 1024 wide, with four king buckets and eight output buckets, and was trained on 9,347.9 million
-         * positions of Holt's own play in fifty generations: the first played by the evaluation that was written down,
-         * each later one by the network taught from everything before it. Both halves of that are worth having: at the
-         * same number of positions, games the network played make a network 32 Elo stronger than games the written
-         * evaluation played, and keeping the older, weaker positions as well rather than starting afresh is worth
-         * another 45. The generations add up, until the shape is full: at 128 wide the fifth generation's network
-         * played 35 Elo above the one taught from the first 230.4 million positions, and at 64 wide that pile played
-         * 41 above the same shape on the first 110.4 million, which played 24 above 97.9 million, which played 136
-         * above the first 37.9 million; the sixth generation, a third more positions at 128 wide, was worth 4 Elo over
-         * 2,000 games, which is nothing a match can see, and the seventh, a quarter more at 256 wide, 8 over 1,000,
-         * and the eighth, a fifth more, 10 over 1,000. The seventh was the first played with a move drawn among those
-         * within thirty centipawns of the best rather than the best every time, and it did no harm that shows. Three
-         * generations at the edge of what a match can see said the plain shape was full again at this width.
+         * It is 1024 wide, with four king buckets, each with its first layer kept apart by four stages of the game,
+         * and eight output buckets, and was trained on 9,347.9 million positions of Holt's own play in fifty
+         * generations: the first played by the evaluation that was written down, each later one by the network taught
+         * from everything before it. Both halves of that are worth having: at the same number of positions, games the
+         * network played make a network 32 Elo stronger than games the written evaluation played, and keeping the
+         * older, weaker positions as well rather than starting afresh is worth another 45. The generations add up,
+         * until the shape is full: at 128 wide the fifth generation's network played 35 Elo above the one taught from
+         * the first 230.4 million positions, and at 64 wide that pile played 41 above the same shape on the first
+         * 110.4 million, which played 24 above 97.9 million, which played 136 above the first 37.9 million; the sixth
+         * generation, a third more positions at 128 wide, was worth 4 Elo over 2,000 games, which is nothing a match
+         * can see, and the seventh, a quarter more at 256 wide, 8 over 1,000, and the eighth, a fifth more, 10 over
+         * 1,000. The seventh was the first played with a move drawn among those within thirty centipawns of the best
+         * rather than the best every time, and it did no harm that shows. Three generations at the edge of what a
+         * match can see said the plain shape was full again at this width.
          *
          * What paid next was not width but shape. On the nine generations' 850.2 million positions a network with four
          * king buckets and eight output buckets beat the plain one taught from the same positions, with the same seed
@@ -537,6 +538,14 @@ class Network(
          * count of 2,000 nodes a move, took every run so played and came to more than a billion; from the fifty first
          * on the games are searched to a soft mark of nodes, past which no further iteration is begun: 10,000 for the
          * fifty first generation's first three runs, 5,000 since.
+         *
+         * The stages came after the fifty generations, in December 2026, as Triumviratus 8.0 has them: a set of
+         * first-layer weights for each of four stages told by the pieces left, up to nine, ten to fifteen, sixteen to
+         * twenty three, and more, each a shared base and a part of its own while it was taught. Taught from the same
+         * positions in the same way as the network without them, it beat that one by 16.3 +/- 12.1 Elo over 1,702
+         * games from unbalanced openings, and its held back error was 0.025109 against 0.025429. Its first layer is
+         * four times as large, though a position reads only the quarter for its stage; what that costs in speed is in
+         * the games, which were played on the clock.
          *
          * This one, like every network since the sixteenth generation's, was taught by bullet on the GPU rather than
          * by Holt's own trainer, set up to teach as the trainer does. On one pile the two gave networks that played
