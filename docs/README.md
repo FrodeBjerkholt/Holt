@@ -68,5 +68,5 @@ under that contract, link its CSS in `index.html`, and put a `data-scene` elemen
 
 The games come from the author's match folder, as cutechess-cli recorded them; the scores beside the moves are what
 each engine reported from its own side. The figures in the page (positions, generations, games, the score against
-Calvin 6.1.1) are from the README and the match folder on 27 November 2026, and will go stale as Holt goes on; they are
+Calvin 6.1.1) are from the README on 3 December 2026 and the match folder on 27 November 2026, and will go stale as Holt goes on; they are
 written in `index.html` by hand.
