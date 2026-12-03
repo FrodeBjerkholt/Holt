@@ -20,3 +20,54 @@ java --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
 [Vector API](https://openjdk.org/jeps/529), which is still an incubator module, and a jar cannot ask for one on its
 own behalf. The flag belongs on every command that runs Holt, including the engine entry in a GUI and the [tools](tools.md)
 below. Started without it, Holt says so and stops rather than failing later with the clock running.
+
+## Large pages
+
+Large pages are worth asking for. With `-XX:+UseLargePages` the virtual machine keeps the heap, where the network and
+the transposition table live, and its compiled code on pages of two megabytes instead of four kilobytes, so far fewer
+memory lookups miss the processor's table of pages. Holt then searches about five percent more nodes a second and
+visits exactly the same nodes: bench to depth 14 went from 673,523 to 709,447 nodes a second and to depth 16 from
+821,552 to 862,710, eight alternating pairs each, in December 2026.
+
+```bash
+java -Xmx512m -XX:+UseSerialGC -XX:+UseLargePages --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
+```
+
+Give the heap a size with it. On Windows, large pages are taken whole when the virtual machine starts, so without
+`-Xmx` it would ask for a quarter of the machine's memory at once; even with `-Xmx512m` the process holds about 800 MB
+from the start, as the space for compiled code is taken whole too. With the serial collector, 512 MB holds the network
+and a transposition table of up to about 320 MB; for a larger `Hash`, raise `-Xmx` with it.
+
+### Setting it up on Windows
+
+Windows lets a program lock large pages in memory only if the user has the right to, and no one has it unless it is
+given. It takes a minute, once:
+
+1. Press Win+R, type `secpol.msc` and press Enter. This opens Local Security Policy, which comes with Windows Pro,
+   Enterprise and Education; Windows Home does not have it.
+2. Open **Local Policies**, then **User Rights Assignment**.
+3. Double-click **Lock pages in memory** (in a Norwegian Windows, **Låse sider i minnet**).
+4. Choose **Add User or Group…**, type your user name, press **Check Names** and then **OK** twice.
+5. Sign out and in again, or restart. The right comes with the sign-in, so programs started before it do not have it.
+
+To see that it took, run `whoami /priv` in a new terminal: **SeLockMemoryPrivilege** should be in the list. It is
+shown as disabled, which is how Windows lists a right a program has yet to switch on; the virtual machine switches it
+on itself. Then ask the virtual machine what it got:
+
+```bash
+java -Xmx512m -XX:+UseLargePages -Xlog:pagesize -version
+```
+
+The line for the heap should say `page_size=2M`. Without the right the virtual machine warns that it cannot use large
+pages and goes on with small ones, so a command with the flag always runs, only not faster. Large pages must also be
+found free and unbroken in memory: on a machine that has been up a long time the request can fail even with the right,
+and `page_size=4K` then usually means that a restart is needed.
+
+In a GUI, put `-XX:+UseLargePages` beside `-Xmx` in the engine's command, before `-jar`.
+
+### Linux and macOS
+
+On Linux, `-XX:+UseTransparentHugePages` in place of `-XX:+UseLargePages` asks the kernel for huge pages without any
+set-up, as long as `/sys/kernel/mm/transparent_hugepage/enabled` is `madvise` or `always`, which it is on most
+distributions. It has not been measured with Holt. On macOS the virtual machine does not support large pages for the
+heap; it ignores the flag.
