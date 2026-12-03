@@ -70,6 +70,10 @@
 - The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
   is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
+- A network may also keep its first layer apart by stage of the game (`768x4x4p`): four sets of switches for every
+  king bucket, told by the number of pieces on the board (up to nine, ten to fifteen, sixteen to twenty three, more),
+  as Triumviratus 8.0 does. A capture that crosses into another stage has both accumulators refreshed from the cache.
+  The file says its stages in its header; a network without them is written byte for byte as before
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
 - The network was trained on 9,347.9 million positions from fifty generations of self-play, each generation
   played by the network trained on everything before it. The networks through the fifteenth generation were

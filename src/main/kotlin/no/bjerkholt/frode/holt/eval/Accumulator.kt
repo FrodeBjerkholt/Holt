@@ -47,6 +47,10 @@ import no.bjerkholt.frode.holt.core.Square
  * rebuild starts from that and adds and takes away only the pieces that have come and gone since, a handful as a rule
  * where the board has thirty two. The sums come out the same to the last bit, since they are added up in whole numbers
  * that wrap the same way in any order. Stockfish keeps the same cache, which its authors call Finny tables.
+ *
+ * A network that keeps the stages of the game apart (see [Shape.phase]) has a third such case: a capture that takes
+ * the board from one stage into the next has both sums built again, in the new stage's sets of switches, from the
+ * cache, which keeps a sum for every stage as it does for every king bucket.
  */
 class Accumulator(val network: Network, val refreshCache: Boolean = true, val stacked: Boolean = true) {
 
@@ -68,6 +72,18 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     private var changes = IntArray(if (stacked) PLIES_HELD * MOST_CHANGES else 0)
     private var counts = IntArray(if (stacked) PLIES_HELD else 0)
 
+    // Whether the network keeps the stages of the game apart, see Shape.phase, which is the only
+    // time the pieces on the board have to be counted.
+    private val phased = network.shape.phases > 1
+
+    // How many pieces are on the board at each ply, kept only where the stages are kept apart. A
+    // move's pieces come and go one at a time, so the count is only whole once the move is: a
+    // ply's stage is settled when the next move begins and when its sums are asked for, see
+    // settlePhase. Without the stack, the count as the board stands and the stage the sums are in.
+    private var pieceCounts = IntArray(if (stacked && phased) PLIES_HELD else 0)
+    private var pieceCount = 0
+    private var phase = 0
+
     // Where the rows that a ply adds and takes away begin, gathered before they are summed.
     private val addedRows = IntArray(MOST_CHANGES)
     private val removedRows = IntArray(MOST_CHANGES)
@@ -83,7 +99,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     // The refresh cache: by point of view, white first, and by key (see Shape.key), the sum last
     // built for that set of switches, and the pieces it was built for as a bitboard for each
     // piece. Null until a key is first used.
-    private val keyCount = if (network.shape.mirrors) network.shape.kingBuckets * 2 else 1
+    private val keyCount = network.shape.switchSets * 2
     private val cachedSums = Array(2) { arrayOfNulls<ShortArray>(keyCount) }
     private val cachedPieces = Array(2) { arrayOfNulls<LongArray>(keyCount) }
 
@@ -97,7 +113,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     val stale: Boolean
         get() =
             if (stacked) states[top * 2] != KNOWN || states[top * 2 + 1] != KNOWN
-            else whiteKey.isStale || blackKey.isStale
+            else whiteKey.isStale || blackKey.isStale || (phased && network.shape.phase(pieceCount) != phase)
 
     fun add(piece: Piece, square: Square) = update(piece, square, adding = true)
 
@@ -111,6 +127,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         if (!stacked) return
 
         if (top + 1 == counts.size) grow(counts.size * 2)
+        if (phased) settlePhase()
 
         val below = top * 2
         top++
@@ -121,6 +138,32 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         states[here] = WAITING
         states[here + 1] = WAITING
         counts[top] = 0
+        if (phased) pieceCounts[top] = pieceCounts[top - 1]
+    }
+
+    /**
+     * Puts the ply the board is at into the stage of the game its count of pieces says, now that the move that made it
+     * is whole: where the stage has changed, a capture having crossed from one into the next, both points of view take
+     * that stage's sets of switches and their sums are to be built again. A count that is wrong, which a ply whose
+     * sums were already to be built again may have, is put right from the board when they are, and every ply above it
+     * is built from the board too until then.
+     *
+     * Not done as the pieces come and go, since a move takes its pieces up before it puts them down, and a count taken
+     * between the two may be in another stage than the move ends in.
+     */
+    private fun settlePhase() {
+        val here = top * 2
+        val shape = network.shape
+        val phase = shape.phase(pieceCounts[top])
+
+        for (side in 0..1) {
+            val key = ViewKey(keys[here + side])
+
+            if (shape.phaseOf(key) != phase) {
+                keys[here + side] = shape.inPhase(key, phase).packed
+                states[here + side] = REBUILD
+            }
+        }
     }
 
     /**
@@ -147,6 +190,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         states = states.copyOf(plies * 2)
         changes = changes.copyOf(plies * MOST_CHANGES)
         counts = counts.copyOf(plies)
+        if (phased) pieceCounts = pieceCounts.copyOf(plies)
     }
 
     /**
@@ -164,8 +208,12 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         val weights = network.featureWeights
         val hidden = network.shape.hidden
 
+        // The sums are kept in the stage they were built in until they are asked for; a stage
+        // that has changed by then has both built again, see stale and freshen.
+        if (phased) pieceCount += if (adding) 1 else -1
+
         if (adding && piece.type == PieceType.KING && network.shape.mirrors) {
-            val key = network.shape.key(piece.isWhite, square)
+            val key = network.shape.key(piece.isWhite, square, phase)
 
             if (piece.isWhite && key != whiteKey) whiteKey = ViewKey.STALE
             if (!piece.isWhite && key != blackKey) blackKey = ViewKey.STALE
@@ -192,9 +240,16 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     private fun writeDown(piece: Piece, square: Square, adding: Boolean) {
         val here = top * 2
 
+        if (phased) pieceCounts[top] += if (adding) 1 else -1
+
         if (adding && piece.type == PieceType.KING && network.shape.mirrors) {
             val side = if (piece.isWhite) 0 else 1
-            val key = network.shape.key(piece.isWhite, square)
+            val key =
+                network.shape.key(
+                    piece.isWhite,
+                    square,
+                    if (phased) network.shape.phaseOf(ViewKey(keys[here + side])) else 0,
+                )
 
             if (key.packed != keys[here + side]) {
                 keys[here + side] = key.packed
@@ -405,9 +460,15 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
      */
     fun freshen(board: Board) {
         if (stacked) {
+            if (phased) settlePhase()
             if (states[top * 2] != KNOWN) bringUp(board, side = 0)
             if (states[top * 2 + 1] != KNOWN) bringUp(board, side = 1)
             return
+        }
+
+        if (phased && network.shape.phase(pieceCount) != phase) {
+            whiteKey = ViewKey.STALE
+            blackKey = ViewKey.STALE
         }
 
         if (whiteKey.isStale) rebuild(board, white = true)
@@ -488,7 +549,16 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
 
     /** Builds the sums of the point of view [white] again from [board] into [sums], and answers the key it used. */
     private fun rebuildInto(board: Board, white: Boolean, sums: ShortArray): ViewKey {
-        val key = network.shape.key(white, if (white) board.whiteKingSquare else board.blackKingSquare)
+        val pieces = if (phased) board.occupied.countOneBits() else 0
+        val phase = network.shape.phase(pieces)
+        val key = network.shape.key(white, if (white) board.whiteKingSquare else board.blackKingSquare, phase)
+
+        // The count as the board has it, which puts right one a ply was set up with or left
+        // wrong, see settlePhase.
+        if (phased) {
+            if (stacked) pieceCounts[top] = pieces else pieceCount = pieces
+            if (!stacked) this.phase = phase
+        }
 
         if (refreshCache) refreshFromCache(board, white, key, sums) else buildFromNothing(board, white, key, sums)
 

@@ -33,7 +33,10 @@ value class ViewKey(val packed: Int) {
 
     constructor(bucket: Int, mirrored: Boolean) : this(bucket * 2 + (if (mirrored) 1 else 0))
 
-    /** The king bucket whose set of switches this point of view uses. */
+    /**
+     * The set of switches this point of view uses: its king bucket, counted on from the first of its stage of the
+     * game's sets where the network keeps the stages apart. See [Shape.key].
+     */
     val bucket: Int
         get() = packed shr 1
 

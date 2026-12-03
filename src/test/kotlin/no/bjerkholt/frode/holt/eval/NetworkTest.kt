@@ -219,6 +219,25 @@ internal class NetworkTest :
             chess.accumulator!!.white.toList() shouldEqual fresh.white.toList()
         }
 
+        listOf(true, false).forEach { stacked ->
+            test("a position set up over another starts the sums from its own kings and stage, by ply $stacked") {
+                // Kiwipete has thirty two pieces and both kings at home, on the e file and so
+                // mirrored; the ending has five, in the first stage, and both kings on the c and
+                // b files, in other buckets or no longer mirrored.
+                val network = randomBucketNetwork(phases = 4)
+                val chess = DefaultChess(FEN(kiwipete))
+                Evaluators.of(network, stacked = stacked).of(chess, chess.whiteSide, chess.blackSide)
+
+                chess.load(FEN("8/2k5/3p4/8/2P5/1K6/8/6R1 w - -"))
+
+                val kept = chess.accumulator!!
+                if (kept.stale) kept.freshen(chess)
+                val fresh = Accumulator(network, refreshCache = false, stacked = false).also { it.refresh(chess) }
+                kept.white.toList() shouldEqual fresh.white.toList()
+                kept.black.toList() shouldEqual fresh.black.toList()
+            }
+        }
+
         test("the score is the same with the colours changed and the board turned round") {
             val network = randomNetwork()
 

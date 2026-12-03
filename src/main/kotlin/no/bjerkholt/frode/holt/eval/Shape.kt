@@ -22,14 +22,14 @@ import no.bjerkholt.frode.holt.core.Square
 
 /**
  * The shape of a [Network]: how many numbers the board is summed up in for each point of view, how many sets of
- * switches there are, one for each region a king may stand in, and how many sets of output weights, one for each band
- * of piece counts.
+ * switches there are, one for each region a king may stand in and each stage of the game, and how many sets of output
+ * weights, one for each band of piece counts.
  *
- * The three go everywhere together. A network is built to them and a file of one begins with them, bullet teaches to
- * them, and every count of weights follows from them. So they are one thing here rather than three numbers handed
- * round beside each other, and what a shape may be is said once, below. One bucket of each is the first format, the
- * plain `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which sees the board in no mirror; more of either
- * is the second. See [Network] for what the buckets buy.
+ * They go everywhere together. A network is built to them and a file of one begins with them, bullet teaches to them,
+ * and every count of weights follows from them. So they are one thing here rather than four numbers handed round
+ * beside each other, and what a shape may be is said once, below. One bucket of each is the first format, the plain
+ * `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which sees the board in no mirror; more of any is the
+ * second. See [Network] for what the buckets buy.
  *
  * A class and not a value class, which holds one value: a shape is made a few times a run and read at a node, never
  * made at one.
@@ -41,12 +41,18 @@ data class Shape(
     val kingBuckets: Int = 1,
     /** How many sets of output weights there are, one for each band of piece counts. See [outputBucket]. */
     val outputBuckets: Int = 1,
+    /**
+     * How many stages of the game the switches are kept apart for, each with its own sets of them, one for each king
+     * bucket: one, or four. See [phase].
+     */
+    val phases: Int = 1,
 ) {
 
     init {
         require(hidden >= 1) { "hidden must be at least one: $hidden" }
         require(kingBuckets == 1 || kingBuckets == 4 || kingBuckets == 8) { "king buckets: $kingBuckets" }
         require(outputBuckets >= 1) { "output buckets: $outputBuckets" }
+        require(phases == 1 || phases == 4) { "phases: $phases" }
     }
 
     /**
@@ -60,11 +66,18 @@ data class Shape(
      * Whether this is the second format, which a file of the network says of itself in a header. See [Network.write].
      */
     val bucketed: Boolean
-        get() = kingBuckets > 1 || outputBuckets > 1
+        get() = kingBuckets > 1 || outputBuckets > 1 || phases > 1
 
-    /** How many numbers the rows come to: [hidden] for each of the 768 switches, and that over again a king bucket. */
+    /**
+     * How many sets of 768 switches there are: one for each king bucket, and that over again for each stage of the
+     * game. A [ViewKey]'s bucket counts them, the stages one after another and the king buckets within each.
+     */
+    val switchSets: Int
+        get() = phases * kingBuckets
+
+    /** How many numbers the rows come to: [hidden] for each of the 768 switches, and that over again a set of them. */
     val featureWeightCount: Int
-        get() = kingBuckets * Network.FEATURES * hidden
+        get() = switchSets * Network.FEATURES * hidden
 
     /**
      * How many numbers the last step's weights come to: one for each of both sides' sums, and that over again an
@@ -92,18 +105,38 @@ data class Shape(
         }
 
     /**
-     * What a point of view with its king on [kingSquare] uses of a network of this shape: the bucket and whether it
-     * sees the board in a mirror. The first format has one bucket and never mirrors, so its key is always
-     * [ViewKey.PLAIN].
+     * What a point of view with its king on [kingSquare] uses of a network of this shape in stage [phase] of the game:
+     * the set of switches and whether it sees the board in a mirror. The first format has one set and never mirrors,
+     * so its key is always [ViewKey.PLAIN].
      */
-    fun key(white: Boolean, kingSquare: Square): ViewKey {
-        if (kingBuckets == 1) return ViewKey.PLAIN
+    fun key(white: Boolean, kingSquare: Square, phase: Int = 0): ViewKey {
+        if (kingBuckets == 1) return if (phase == 0) ViewKey.PLAIN else ViewKey(phase, mirrored = false)
 
         val view = if (white) kingSquare.index else kingSquare.index xor 56
         val mirror = (view and 7) >= 4
 
-        return ViewKey(kingBucket(if (mirror) view xor 7 else view), mirror)
+        return ViewKey(phase * kingBuckets + kingBucket(if (mirror) view xor 7 else view), mirror)
     }
+
+    /**
+     * The stage of the game a position with [pieces] pieces on the board is in, kings and pawns counted: with four, up
+     * to nine pieces, ten to fifteen, sixteen to twenty three, and twenty four or more, as Triumviratus 8.0 cuts them.
+     * Both points of view are in the same stage, so that a capture that crosses from one into the next has both sums
+     * built again, and no other move changes it: a promotion takes a pawn away for the piece it puts down.
+     *
+     * A piece means one thing in the middle game and another with little left, and the king buckets and the output
+     * buckets already say so in part, where the king stands and how much an advantage is worth. Sets of switches of
+     * their own for each stage say it in the sums themselves, for no more work at a node than a set for each king
+     * bucket costs: a position still adds and takes away the rows of one set.
+     */
+    fun phase(pieces: Int): Int = if (phases == 1) 0 else PHASES_4[pieces.coerceIn(0, PHASES_4.size - 1)]
+
+    /** The stage of the game the set of switches [key] stands for is kept for. See [phase]. */
+    fun phaseOf(key: ViewKey): Int = key.bucket / kingBuckets
+
+    /** The key [key] would be in stage [phase] of the game: the same king bucket and mirror in that stage's sets. */
+    fun inPhase(key: ViewKey, phase: Int): ViewKey =
+        ViewKey(phase * kingBuckets + key.bucket % kingBuckets, key.mirrored)
 
     /**
      * Which of the output buckets a position with [pieces] pieces on the board uses: the first for up to five pieces,
@@ -112,14 +145,25 @@ data class Shape(
     fun outputBucket(pieces: Int): Int =
         if (outputBuckets == 1) 0 else ((pieces - 2) / 4).coerceIn(0, outputBuckets - 1)
 
-    /** The shape as the README writes it: `(768 -> 256)x2 -> 1`, or `(768x4 -> 256)x2 -> 1x8` with buckets. */
+    /**
+     * The shape as the README writes it: `(768 -> 256)x2 -> 1`, or `(768x4 -> 256)x2 -> 1x8` with buckets, and
+     * `(768x4x4p -> 1024)x2 -> 1x8` with four stages of the game as well.
+     */
     override fun toString(): String =
         "(768" +
             (if (kingBuckets > 1) "x$kingBuckets" else "") +
+            (if (phases > 1) "x${phases}p" else "") +
             " -> $hidden)x2 -> 1" +
             (if (outputBuckets > 1) "x$outputBuckets" else "")
 
     companion object {
+        /**
+         * The stage of the game for each count of pieces on the board, from none to thirty two, with four stages. See
+         * [phase].
+         */
+        private val PHASES_4 =
+            IntArray(33) { pieces -> if (pieces <= 9) 0 else if (pieces <= 15) 1 else if (pieces <= 23) 2 else 3 }
+
         /**
          * Which of four king buckets each square of the a to d half of the board falls in, from a point of view whose
          * own back rank is at the bottom: the two files next to the corner on the first two ranks, the two next to the

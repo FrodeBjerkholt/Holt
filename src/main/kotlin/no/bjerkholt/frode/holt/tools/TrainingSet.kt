@@ -97,8 +97,9 @@ private constructor(
                 i++
             }
 
-            val whiteKey = shape.key(true, Square(if (white) ownKing else otherKing))
-            val blackKey = shape.key(false, Square(if (white) otherKing else ownKing))
+            val phase = shape.phase(squares.countOneBits())
+            val whiteKey = shape.key(true, Square(if (white) ownKing else otherKing), phase)
+            val blackKey = shape.key(false, Square(if (white) otherKing else ownKing), phase)
 
             left = squares
             i = 0

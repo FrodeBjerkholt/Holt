@@ -24,6 +24,7 @@ import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.search.Search
 
@@ -39,6 +40,118 @@ internal class AccumulatorTest :
 
             kept.white.toList() shouldEqual fresh.white.toList()
             kept.black.toList() shouldEqual fresh.black.toList()
+        }
+
+        listOf(1, 4).forEach { buckets ->
+            listOf(true, false).forEach { stacked ->
+                test(
+                    "sums kept through captures from one stage of the game into the next are the sums built from " +
+                        "nothing, $buckets buckets, by ply $stacked"
+                ) {
+                    val network = randomBucketNetwork(kingBuckets = buckets, phases = 4)
+                    val chess = DefaultChess(FEN(kiwipete))
+                    Evaluators.of(network, stacked = stacked).of(chess, chess.whiteSide, chess.blackSide)
+                    val random = Random(29)
+                    val stages = mutableSetOf<Int>()
+                    val nulls = ArrayDeque<Boolean>()
+                    var deepest = 0
+
+                    repeat(3000) {
+                        if (chess.gameState.finished || (nulls.isNotEmpty() && random.nextInt(5) == 0)) {
+                            if (nulls.removeLast()) chess.unmakeNull() else chess.unmake()
+                        } else if (chess.checkers.isEmpty() && random.nextInt(10) == 0) {
+                            chess.makeNull()
+                            nulls.addLast(true)
+                        } else {
+                            val moves = chess.legalMoves.toList()
+                            // Captures more often than chance would, so that the board goes down
+                            // through every stage, and back up as they are taken back.
+                            val captures = moves.filter { chess.getPiece(it.to) != Piece.NONE }
+                            val move =
+                                if (captures.isNotEmpty() && random.nextInt(2) == 0)
+                                    captures[random.nextInt(captures.size)]
+                                else moves[random.nextInt(moves.size)]
+                            chess.make(move)
+                            nulls.addLast(false)
+                        }
+
+                        stages += network.shape.phase(chess.occupied.countOneBits())
+                        // Plies of the stack, which a null move does not take.
+                        deepest = maxOf(deepest, nulls.count { !it })
+
+                        // Asked for as an evaluation asks, only where the sums say they are stale.
+                        if (random.nextInt(3) == 0) {
+                            val kept = chess.accumulator!!
+                            if (kept.stale) kept.freshen(chess)
+                            val fresh =
+                                Accumulator(network, refreshCache = false, stacked = false).also { it.refresh(chess) }
+
+                            kept.white.toList() shouldEqual fresh.white.toList()
+                            kept.black.toList() shouldEqual fresh.black.toList()
+                        }
+                    }
+
+                    stages shouldEqual setOf(0, 1, 2, 3)
+                    // Deeper than the plies the stack holds to begin with, so that it has grown.
+                    (deepest > 128) shouldEqual true
+                }
+            }
+        }
+
+        test("a capture taken back from before the sums were set up has them built again in its own stage") {
+            // Twenty four pieces, so that the first capture takes the board into the stage below,
+            // and taking it back brings it up again.
+            val network = randomBucketNetwork(phases = 4)
+            val chess = DefaultChess(FEN("r3kb1r/ppp2ppp/2n5/3q4/3Q4/2N5/PPP2PPP/R3KB1R w KQkq -"))
+            val plies = 6
+
+            // Captures where there are any, so that the plies taken back cross from one stage to
+            // another, made before the sums are set up, so that the counts below them are not
+            // known.
+            repeat(plies) {
+                val moves = chess.legalMoves.toList()
+                chess.make(moves.firstOrNull { chess.getPiece(it.to) != Piece.NONE } ?: moves.first())
+            }
+            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+
+            repeat(plies) {
+                chess.unmake()
+                checkSums(chess, network)
+            }
+        }
+
+        test("moves made after one taken back from before the sums were set up, unasked, come out right") {
+            // As above, but the plies above the one taken back are made without the sums being
+            // asked for, so that the count left wrong at the bottom is carried up through them.
+            val network = randomBucketNetwork(phases = 4)
+            val chess = DefaultChess(FEN("r3kb1r/ppp2ppp/2n5/3q4/3Q4/2N5/PPP2PPP/R3KB1R w KQkq -"))
+
+            fun captureOrFirst() {
+                val moves = chess.legalMoves.toList()
+                chess.make(moves.firstOrNull { chess.getPiece(it.to) != Piece.NONE } ?: moves.first())
+            }
+
+            repeat(4) { captureOrFirst() }
+            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            chess.unmake()
+            chess.unmake()
+            repeat(3) { captureOrFirst() }
+
+            checkSums(chess, network)
+        }
+
+        test("a search visits the same nodes with the sums kept by ply or move by move, cache or none, in stages") {
+            // Sixteen pieces, so that the first capture takes the board into the next stage down.
+            val fen = "r3k2r/pp3p2/2n5/3q4/3Q4/2N5/PP3P2/R3K2R w KQkq -"
+            val network = randomBucketNetwork(phases = 4)
+
+            fun nodes(stacked: Boolean, refreshCache: Boolean): Long =
+                Search(DefaultChess(FEN(fen)), Evaluators.of(network, refreshCache, stacked)).search(Depth(7)).nodes
+
+            val byPly = nodes(stacked = true, refreshCache = true)
+            nodes(stacked = false, refreshCache = true) shouldEqual byPly
+            nodes(stacked = true, refreshCache = false) shouldEqual byPly
+            nodes(stacked = false, refreshCache = false) shouldEqual byPly
         }
 
         listOf(1, 4, 8).forEach { buckets ->

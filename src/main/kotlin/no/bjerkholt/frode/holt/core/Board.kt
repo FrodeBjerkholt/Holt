@@ -315,6 +315,12 @@ open class DefaultBoard : Board {
             (square.kingMoves() and king)) and occupied
 
     override fun afterSetup() {
+        // The sums are built from where the kings stand and, for a network kept apart by stage of
+        // the game, from how many pieces there are, which calculate() works out: before it they are
+        // those of whatever the board held before, and a position set up over another was summed
+        // with the old kings' buckets and the old stage. The position calculates again afterwards,
+        // which does no harm.
+        calculate()
         accumulator?.refresh(this)
 
         whiteKingStartingSquare = whiteKing.square

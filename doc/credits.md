@@ -71,6 +71,12 @@ king-bucketed, mirrored, output-bucketed network shape, in the line of Stockfish
 [`CaptureHistory.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/CaptureHistory.kt),
 [`Search.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 
+**[Triumviratus](https://github.com/Tors3/Triumviratus)** (GPL-3.0): first-layer switches kept apart by stage of the
+game, one set for each stage told by the count of pieces on the board, with its cuts at nine, fifteen and twenty three
+pieces, as its 8.0 network does it, taught as a base shared by the stages plus each stage's own part
+([`Shape.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/eval/Shape.kt),
+[`Accumulator.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/eval/Accumulator.kt)).
+
 **[Gigantua](https://github.com/Gigantua/Gigantua)** (no licence stated): the approach of the legal move generator,
 generating only legal moves from pin and check masks (`LegalMoves.kt`).
 

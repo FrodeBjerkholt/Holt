@@ -21,6 +21,7 @@ package no.bjerkholt.frode.holt.eval
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
+import no.bjerkholt.frode.holt.core.Square
 
 internal class ShapeTest :
     FunSpec({
@@ -53,5 +54,40 @@ internal class ShapeTest :
             shouldThrow<IllegalArgumentException> { Shape(8, kingBuckets = 3) }.message shouldEqual "king buckets: 3"
             shouldThrow<IllegalArgumentException> { Shape(8, outputBuckets = 0) }.message shouldEqual
                 "output buckets: 0"
+            shouldThrow<IllegalArgumentException> { Shape(8, phases = 2) }.message shouldEqual "phases: 2"
+        }
+
+        test("a shape with stages of the game keeps a set of switches for every king bucket in every stage") {
+            val staged = Shape(8, kingBuckets = 4, outputBuckets = 8, phases = 4)
+
+            staged.switchSets shouldEqual 16
+            staged.featureWeightCount shouldEqual 16 * 768 * 8
+            staged.bucketed shouldEqual true
+            staged.toString() shouldEqual "(768x4x4p -> 8)x2 -> 1x8"
+            Shape(8, phases = 4).bucketed shouldEqual true
+        }
+
+        test("the stage of the game goes up at ten, sixteen and twenty four pieces, and there is one without stages") {
+            val staged = Shape(8, kingBuckets = 4, phases = 4)
+
+            listOf(2 to 0, 9 to 0, 10 to 1, 15 to 1, 16 to 2, 23 to 2, 24 to 3, 32 to 3).forEach { (pieces, phase) ->
+                staged.phase(pieces) shouldEqual phase
+            }
+            (0..32).forEach { Shape(8, kingBuckets = 4).phase(it) shouldEqual 0 }
+        }
+
+        test("a key in a stage of the game is its king bucket counted on by that stage's sets, mirror and all") {
+            val staged = Shape(8, kingBuckets = 4, phases = 4)
+
+            staged.key(true, Square.g1, phase = 2) shouldEqual ViewKey(bucket = 8, mirrored = true)
+            staged.key(true, Square.d4, phase = 3) shouldEqual ViewKey(bucket = 14, mirrored = false)
+            staged.key(false, Square.e8, phase = 1) shouldEqual ViewKey(bucket = 5, mirrored = true)
+            staged.phaseOf(ViewKey(bucket = 14, mirrored = false)) shouldEqual 3
+            staged.inPhase(ViewKey(bucket = 14, mirrored = true), 0) shouldEqual ViewKey(bucket = 2, mirrored = true)
+            staged.inPhase(ViewKey(bucket = 1, mirrored = false), 3) shouldEqual ViewKey(bucket = 13, mirrored = false)
+
+            // One king bucket and stages: no mirror, the stage is the set.
+            Shape(8, phases = 4).key(true, Square.g1, phase = 2) shouldEqual ViewKey(bucket = 2, mirrored = false)
+            Shape(8, phases = 4).key(true, Square.g1) shouldEqual ViewKey.PLAIN
         }
     })

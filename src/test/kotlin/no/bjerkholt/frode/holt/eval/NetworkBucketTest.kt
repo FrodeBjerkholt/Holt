@@ -36,9 +36,10 @@ internal fun randomBucketNetwork(
     kingBuckets: Int = 4,
     outputBuckets: Int = 8,
     seed: Long = 3,
+    phases: Int = 1,
 ): Network {
     val random = Random(seed)
-    val shape = Shape(hidden, kingBuckets, outputBuckets)
+    val shape = Shape(hidden, kingBuckets, outputBuckets, phases)
 
     return Network(
         shape,
@@ -130,6 +131,22 @@ internal class NetworkBucketTest :
                     Square.a8 to ViewKey(bucket = 7, mirrored = false),
                 )
                 .forEach { (square, key) -> eightBuckets.key(true, square) shouldEqual key }
+        }
+
+        test("a network with stages of the game reads back as it was written, and says its stages in the header") {
+            val network = randomBucketNetwork(hidden = 8, phases = 4)
+            val bytes = ByteArrayOutputStream().also { network.write(it) }.toByteArray()
+            val read = Network.read(bytes.inputStream())
+
+            bytes[12] shouldEqual 4.toByte()
+            bytes[13] shouldEqual 0.toByte()
+            read.shape shouldEqual Shape(8, kingBuckets = 4, outputBuckets = 8, phases = 4)
+            read.featureWeights.toList() shouldEqual network.featureWeights.toList()
+            read.outputWeights.toList() shouldEqual network.outputWeights.toList()
+
+            // Without stages the short is nought, as it was before there were any.
+            val plain = ByteArrayOutputStream().also { randomBucketNetwork(hidden = 8).write(it) }.toByteArray()
+            plain[12] shouldEqual 0.toByte()
         }
 
         test("a network of eight king buckets reads back as it was written") {

@@ -63,13 +63,20 @@ import no.bjerkholt.frode.holt.core.Square
  * The last step has [Shape.outputBuckets] sets of weights too, chosen by how many pieces are on the board, since an
  * advantage is worth more with little left. A network of the first format is the second with one bucket of each and no
  * mirror, and is read and summed exactly as it always was.
+ *
+ * A network of the second format may also keep the switches apart by stage of the game, [Shape.phases] of them told by
+ * how many pieces are on the board, each stage with its own sets for every king bucket, as Triumviratus 8.0's network
+ * keeps four, which it calls experts. A position still adds and takes away the rows of one set from each point of
+ * view, the same work as before, though four times as many rows lie in memory, so whether a node costs what it did is
+ * for a measurement to say; what certainly costs more is a capture that takes the board from one stage into the next,
+ * after which both sums are built again.
  */
 class Network(
     /** How wide the network is and how many buckets of each kind it has, which every count below follows from. */
     val shape: Shape,
     /**
      * A row of [Shape.hidden] for each of the 768 switches, one row after another, and that over again for each king
-     * bucket.
+     * bucket, and all of that over again for each stage of the game.
      */
     val featureWeights: ShortArray,
     /** What the running sums start from. */
@@ -292,8 +299,10 @@ class Network(
 
     /**
      * Writes the network as [read] reads it: the first format as bullet writes it, and the second behind a header of
-     * eight shorts, the letters H, N and 2, the king buckets, the width, the output buckets and two noughts, so that a
-     * reader can tell the two apart and a file of the first format is a file of the first format still.
+     * eight shorts, the letters H, N and 2, the king buckets, the width, the output buckets, the stages of the game
+     * and a nought, so that a reader can tell the two apart and a file of the first format is a file of the first
+     * format still. One stage is written as nought, as the spare short always was, so that a network without stages is
+     * written to the byte as it was before they came.
      */
     fun write(stream: OutputStream) {
         val second = shape.bucketed
@@ -306,7 +315,7 @@ class Network(
             buffer.putShort(shape.kingBuckets.toShort())
             buffer.putShort(hidden.toShort())
             buffer.putShort(shape.outputBuckets.toShort())
-            buffer.putShort(0)
+            buffer.putShort(if (shape.phases == 1) 0 else shape.phases.toShort())
             buffer.putShort(0)
         }
 
@@ -339,7 +348,10 @@ class Network(
         /** The header a file of the second format begins with: the letters H, N and 2. */
         val MAGIC: ShortArray = shortArrayOf('H'.code.toShort(), 'N'.code.toShort(), '2'.code.toShort())
 
-        /** The header's length in shorts: the magic, the king buckets, the width, the output buckets, two spare. */
+        /**
+         * The header's length in shorts: the magic, the king buckets, the width, the output buckets, the stages of the
+         * game (nought for one), one spare.
+         */
         const val HEADER_SHORTS = 8
 
         // The switch of a piece on a square from each point of view, plain and mirrored, before the
@@ -359,9 +371,9 @@ class Network(
         }
 
         /**
-         * The switch for [piece] on [square] from the point of view that [key] describes (see [Shape.key]): the king
-         * bucket's set of 768, and within it the piece and the square as that side sees them, in a mirror if the key
-         * says so.
+         * The switch for [piece] on [square] from the point of view that [key] describes (see [Shape.key]): the set of
+         * 768 for its king bucket and stage of the game, and within it the piece and the square as that side sees
+         * them, in a mirror if the key says so.
          */
         fun feature(white: Boolean, key: ViewKey, piece: Piece, square: Square): Int {
             val table =
@@ -420,13 +432,14 @@ class Network(
             val kingBuckets = if (second) buffer.get(3).toInt() else 1
             val hidden = if (second) buffer.get(4).toInt() else (shorts - 1) / (FEATURES + 3)
             val outputBuckets = if (second) buffer.get(5).toInt() else 1
+            val phases = if (second) maxOf(buffer.get(6).toInt(), 1) else 1
             val notANetwork = { "not a (768 -> n)x2 -> 1 network, nor one of the second format: ${bytes.size} bytes" }
 
             // A file too short for the first format works its width out as none, which is no shape
             // at all, so that is asked before the shape is made.
             require(hidden > 0 && bytes.size % ALIGNMENT == 0, notANetwork)
 
-            val shape = Shape(hidden, kingBuckets, outputBuckets)
+            val shape = Shape(hidden, kingBuckets, outputBuckets, phases)
             val used = (if (second) HEADER_SHORTS else 0) + shape.shortCount
 
             require(used <= shorts && (shorts - used) * 2 < ALIGNMENT, notANetwork)
