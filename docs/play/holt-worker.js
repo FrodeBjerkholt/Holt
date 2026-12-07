@@ -1,9 +1,49 @@
 /* Holt — the worker that runs the engine. The WebAssembly module searches synchronously, so it lives in a worker
    of its own and the page stays responsive; every finished depth comes back as a message while it thinks.
    Messages in: { cmd: 'init', net }, { cmd: 'new', fen }, { cmd: 'play', uci }, { cmd: 'undo' },
-   { cmd: 'go', millis, depth }. Messages out: progress, ready, state, info, moved, error. */
+   { cmd: 'go', millis, depth }, { cmd: 'analyse', token, lines }, { cmd: 'stop' }.
+   Messages out: progress, ready, state, info, moved, analysis, error.
+
+   An analysis goes on until the page says otherwise, in slices: each slice is one call into the module, asked
+   for one depth more than the last finished, and the next slice is scheduled behind the message queue, so that
+   a move or a stop sent meanwhile is seen between two. The module keeps its table between the calls, so a slice
+   passes the depths already done quickly and goes on from where the one before was cut off; a depth that does
+   not fit one slice is finished over several. A slice is capped at a second and a half while the depths are
+   cheap and at three times what the last depth took after that, up to four seconds, which is the longest a move
+   waits to be seen; a depth that is not finished in three such slices is where the analysis stays. */
 
 let api = null;
+
+const SLICE_LEAST = 1500;  // the cap on a slice while the depths come quickly
+const SLICE_MOST = 4000;   // the cap on a slice deeper down, and so the longest wait before a move is seen
+const TRIES = 3;           // how many slices a depth may fail to finish in before the analysis stays where it is
+let analysing = null;      // { token, lines, depth, cap, tries, deepest } while an analysis runs
+
+function analyseSlice() {
+  const a = analysing;
+  if (!a) return;
+  const found = JSON.parse(api.analyse(a.cap, a.depth, a.lines));
+  if (analysing !== a) return;
+  if (found.error) {
+    analysing = null;
+    postMessage({ type: 'analysis', token: a.token, error: found.error });
+    return;
+  }
+  if (found.reached > a.deepest) {
+    a.deepest = found.reached;
+    postMessage({ type: 'analysis', token: a.token, analysis: found.analysis });
+  }
+  if (found.reached >= a.depth) {
+    a.depth += 1;
+    a.tries = 0;
+    a.cap = Math.min(SLICE_MOST, Math.max(SLICE_LEAST, found.analysis.time * 3));
+  } else if (++a.tries >= TRIES) {
+    analysing = null;
+    postMessage({ type: 'analysis', token: a.token, done: true });
+    return;
+  }
+  setTimeout(analyseSlice, 0);
+}
 
 self.holtReport = (line) => {
   try { postMessage({ type: 'info', info: JSON.parse(line) }); } catch (e) { /* a line that is not JSON is dropped */ }
@@ -54,8 +94,15 @@ function answer(json, type, extra) {
 
 onmessage = (e) => {
   const m = e.data || {};
+  analysing = null; // whatever comes, the position or the wish has changed
   try {
     switch (m.cmd) {
+      case 'analyse':
+        analysing = { token: m.token, lines: Math.max(1, m.lines | 0), depth: 1, cap: SLICE_LEAST, tries: 0, deepest: 0 };
+        setTimeout(analyseSlice, 0);
+        break;
+      case 'stop':
+        break;
       case 'init':
         init(m.net).catch((err) => postMessage({ type: 'error', message: String(err && err.message || err), fatal: true }));
         break;

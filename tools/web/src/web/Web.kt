@@ -37,6 +37,7 @@ import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.of
 import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.RootLine
 import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
@@ -66,6 +67,9 @@ private const val HASH_MEGABYTES = 32
 
 /** How many moves of a line are written out to the page. */
 private const val LONGEST_LINE = 12
+
+/** The most lines an analysis may ask for at once. */
+private const val MOST_LINES = 8
 
 private var network: Network? = null
 private var evaluators: Evaluators? = null
@@ -148,9 +152,9 @@ fun undo(): String {
 fun search(millis: Int, depth: Int): String {
     val evaluate = evaluators ?: return error("the network is not loaded")
 
-    val searching =
-        searcher
-            ?: ParallelSearch(position, evaluate, table, threads = 1, options = SearchOptions()).also { searcher = it }
+    val searching = searcherFor(evaluate)
+
+    searching.findLines(1)
 
     val started = System.nanoTime()
     val allowed = millis.coerceAtLeast(50).toLong()
@@ -168,6 +172,53 @@ fun search(millis: Int, depth: Int): String {
 
     return "{\"bestmove\":\"$move\",\"san\":\"${move.toSAN(position)}\",${scoreJson(result.score)},\"depth\":${result.depth.plies}}"
 }
+
+/**
+ * Analyses the position for [lines] lines at once, to [depth] but for no longer than [millis] milliseconds, and
+ * answers the deepest finished iteration with every line's score and moves, and how deep that was. The page asks
+ * depth by depth, since a call into the module cannot be interrupted, and stops between two: the table keeps what
+ * the step before found, so a step passes the depths below its own quickly. Nothing is reported on the way.
+ */
+@JsExport
+fun analyse(millis: Int, depth: Int, lines: Int): String {
+    val evaluate = evaluators ?: return error("the network is not loaded")
+
+    if (position.gameState.finished) return error("the game is over")
+
+    val searching = searcherFor(evaluate)
+
+    searching.findLines(lines.coerceIn(1, MOST_LINES))
+
+    val started = System.nanoTime()
+    val allowed = millis.coerceAtLeast(50).toLong()
+    val budget =
+        SearchBudget(
+            depth = Depth(depth.coerceIn(1, Search.MAX_DEPTH.plies)),
+            maxMillis = allowed,
+            softMillis = allowed,
+        )
+
+    var deepest = ""
+    var reached = 0
+
+    searching.search(
+        budget,
+        onIteration = {
+            deepest = analysis(it, started)
+            reached = it.depth.plies
+        },
+    )
+    searching.findLines(1)
+
+    if (deepest.isEmpty()) return error("no line found")
+
+    return "{\"reached\":$reached,\"analysis\":$deepest}"
+}
+
+/** The search over the game's position, made the first time it is wanted and kept for the game. */
+private fun searcherFor(evaluate: Evaluators): ParallelSearch =
+    searcher
+        ?: ParallelSearch(position, evaluate, table, threads = 1, options = SearchOptions()).also { searcher = it }
 
 /** The game as it stands, as one JSON object. */
 @JsExport
@@ -219,6 +270,23 @@ private fun info(result: SearchResult, started: Long): String {
     return "{\"depth\":${result.depth.plies},\"seldepth\":${result.selectiveDepth.index}," +
         "${scoreJson(result.score)},\"nodes\":${result.nodes},\"nps\":$nps,\"time\":$millis," +
         "\"pv\":[${principalVariation(result.bestMove, result.depth)}]}"
+}
+
+/**
+ * One finished depth of an analysis: the depth, the counts, and every line found, the best first, each with its
+ * first move, its score from the mover's side and its moves in algebraic notation.
+ */
+private fun analysis(result: SearchResult, started: Long): String {
+    val millis = (System.nanoTime() - started) / 1_000_000
+    val nps = result.nodes * 1000 / millis.coerceAtLeast(1)
+    val lines = listOf(RootLine(result.bestMove, result.score)) + result.otherLines
+    val written =
+        lines.joinToString(",") { line ->
+            "{\"uci\":\"${line.move}\",${scoreJson(line.score)},\"pv\":[${principalVariation(line.move, result.depth)}]}"
+        }
+
+    return "{\"depth\":${result.depth.plies},\"seldepth\":${result.selectiveDepth.index}," +
+        "\"nodes\":${result.nodes},\"nps\":$nps,\"time\":$millis,\"lines\":[$written]}"
 }
 
 /** `"cp":N` or `"mate":N`, mate in moves and negative when it is the mover who is mated, as UCI has it. */

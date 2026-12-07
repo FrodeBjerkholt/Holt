@@ -80,6 +80,7 @@ export const {
     play,
     undo,
     search,
+    analyse,
     state,
     memory,
     _start

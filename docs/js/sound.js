@@ -13,7 +13,7 @@
    season from the scroll progress main.js reports as 'holt:grove'. Every level is ramped with
    setTargetAtTime, so sections, seasons and themes crossfade instead of switching. The whole thing is
    meant to stay at the level of a quiet room and under a couple of percent of a core: about eighty
-   nodes, no ScriptProcessor and no worklet. window.HoltSound exposes enabled(), set(on) and level(), the
+   nodes, no ScriptProcessor and no worklet. window.HoltSound exposes enabled(), set(on), cue(name) and level(), the
    last read from an analyser on the master output so a test can see that something plays. */
 (() => {
   'use strict';
@@ -455,9 +455,15 @@
     master.connect(soften);
     soften.connect(analyser);
     analyser.connect(ctx.destination);
+    // The board's cues go in beside the master, so that fading the ambience out does not swallow a move that
+    // was just made, and through the same softening.
+    const cues = gain(0.9);
+    cues.connect(soften);
     graph = {
       master,
       analyser,
+      cues,
+      buf,
       wind: windVoice(buf, master),
       birds: birdVoice(master),
       cuckoo: cuckooVoice(master),
@@ -484,6 +490,69 @@
   function stopTimer() {
     clearInterval(timer);
     timer = 0;
+  }
+
+  /* ---------------- The board's cues ---------------- */
+
+  // What the play page sounds when a piece is set down, one is taken, a check is given and a mate: a few
+  // nodes each, written at the clock and gone within two seconds. A knock is a burst of the noise through a
+  // bandpass, wood on wood; a thump a sine falling in pitch, the table under the piece; a bell a few partials
+  // dying at their own rates, the higher the sooner.
+  function knock(t, f, q, level, decay) {
+    const src = ctx.createBufferSource();
+    src.buffer = graph.buf;
+    const band = filter('bandpass', f, q);
+    const env = gain(0);
+    env.gain.setValueAtTime(level, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    src.connect(band);
+    band.connect(env);
+    env.connect(graph.cues);
+    src.start(t, Math.random());
+    src.stop(t + decay + 0.05);
+  }
+  function thump(t, f, level, decay) {
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.5, t + decay);
+    const env = gain(0);
+    env.gain.setValueAtTime(level, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    osc.connect(env);
+    env.connect(graph.cues);
+    osc.start(t);
+    osc.stop(t + decay + 0.05);
+  }
+  function bell(t, f, level, decay, partials) {
+    partials.forEach(([ratio, share]) => {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = f * ratio;
+      const env = gain(0);
+      env.gain.setValueAtTime(level * share, t);
+      env.gain.exponentialRampToValueAtTime(0.0005, t + decay / (1 + ratio * 0.3));
+      osc.connect(env);
+      env.connect(graph.cues);
+      osc.start(t);
+      osc.stop(t + decay + 0.1);
+    });
+  }
+  const CUES = {
+    // A piece set down: a dry knock and the table's thump under it.
+    move(t) { knock(t, 1900, 6, 0.5, 0.07); thump(t, 190, 0.35, 0.09); },
+    // A piece taken: heavier, lower, and the taken piece's own click a moment after.
+    capture(t) { knock(t, 1100, 4, 0.7, 0.1); thump(t, 120, 0.5, 0.14); knock(t + 0.045, 2400, 7, 0.35, 0.05); },
+    // Check: one clear high bell.
+    check(t) { bell(t, 880, 0.3, 0.5, [[1, 1], [2, 0.4], [3.01, 0.15]]); },
+    // Mate: a low bell, a second lower one after it, and the table under them.
+    mate(t) {
+      bell(t, 330, 0.35, 1.8, [[1, 1], [1.5, 0.5], [2, 0.5], [2.76, 0.25], [4, 0.12]]);
+      bell(t + 0.35, 220, 0.35, 2.2, [[1, 1], [2, 0.4], [3, 0.15]]);
+      thump(t, 70, 0.4, 0.5);
+    },
+  };
+  function cue(name) {
+    if (!on || !ctx || !graph || ctx.state !== 'running' || !CUES[name]) return;
+    CUES[name](ctx.currentTime + 0.01);
   }
 
   /* ---------------- On and off ---------------- */
@@ -584,6 +653,7 @@
   window.HoltSound = {
     enabled: () => on,
     set: (v) => setOn(v, false),
+    cue,
     level() {
       if (!graph || ctx.state !== 'running') return 0;
       graph.analyser.getFloatTimeDomainData(samples);

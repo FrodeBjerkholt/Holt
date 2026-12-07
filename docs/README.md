@@ -67,6 +67,24 @@ playing the side to move, and it is the link the engine prints a position as (`P
 FEN's blanks as plus signs), so a position in a log is looked at with a click; *Play as White* and *Play as Black*
 begin a fresh game from the start.
 
+*Analyse* in the controls has Holt analyse the position while it is the visitor's move, for the number of lines
+chosen beside it, one to five: the panel lists each line's score and moves, a click on a line plays its first move,
+the bar follows the best line, and an arrow on the board shows each line's first move, drawn as lichess draws them,
+the best line's thick, each line after it thinner and fainter by a fixed share, and thinner again the further its
+score is from the best's. It goes on until a move is
+made, and goes on again after Holt's reply. A call into the module cannot be interrupted, so the worker analyses
+in slices: each slice is one call asked for one depth more than the last finished, with the next slice scheduled
+behind the message queue, where a move or a stop is seen; the table keeps what the slices before found, so a slice
+passes the depths already done quickly and goes on from where the one before was cut off, and a depth that does
+not fit one slice is finished over several. A slice is capped at a second and a half while the depths come quickly
+and at three times what the last depth took after that, up to four seconds, which is the longest a move waits to be
+seen; a depth not finished in three such slices is where the analysis stays, and the panel then shows its depth
+without the dots. Every ask carries a token, and an answer to an earlier ask is dropped.
+
+When the site's sound is on, a move on the board sounds: a dry knock for a piece set down, a heavier one for a
+capture, a high bell for a check and a low double bell for mate, all synthesised in `js/sound.js` as the ambience is
+(see *Sound* below). They follow the same button, so a visitor who has not asked for sound hears none.
+
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
 is a change to `data-net`, not a rebuild. The browser searches about a quarter as fast as the JVM: 300 to 330
@@ -94,7 +112,10 @@ The page has a layer of natural sound, off by default: browsers hold sound back 
 be met by a crackling fire from a tab. The *Sound off* button beside the theme toggle turns it on, and the choice is
 kept in `localStorage` under `holt-sound`; a remembered *on* still waits silently for the first click or key. The
 play page has the same button and the same choice, and sounds like the front page's quiet sections: a faint wind far
-off over the board, and the wind in the trunks over the footer.
+off over the board, and the wind in the trunks over the footer. The board's own cues, a knock for a move, a heavier
+one for a capture, a bell for check and a lower double bell for mate, are a few nodes each, written at the clock
+through `window.HoltSound.cue(name)` and gone within two seconds; they go in beside the master, so the fade of the
+ambience does not swallow a move just made.
 
 Everything is synthesised in `js/sound.js` with the Web Audio API, from looping white noise through filters that
 drift on slow oscillators and from a few oscillators for the tonal parts; no sound file is fetched. What plays is

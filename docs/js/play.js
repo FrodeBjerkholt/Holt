@@ -27,6 +27,10 @@
   let millis = 3000;         // Holt's time a move
   let pending = null;        // a new game asked for while the worker was busy or loading: { human, fen }
   let selected = -1;         // the square of the piece the visitor picked, or -1
+  let analysing = false;     // the visitor wants the position analysed while it is their move
+  let lineCount = 3;         // how many lines the analysis looks for
+  let analysisToken = 0;     // which analysis the worker's answers belong to; older ones are dropped
+  let analysis = null;       // the last analysis shown: { depth, lines: [{ uci, cp|mate, pv }] }
   let lastEval = null;       // the last score shown, from White's side: { white: 0..1, text }
   let evals = [];            // the score after each of Holt's moves, by the number of plies, for taking back
   let pieces = [];           // the pieces on the board: { sq, type, colour, el }
@@ -50,7 +54,11 @@
   const squaresEl = h('div', 'hb-squares');
   const piecesEl = h('div', 'hb-pieces is-in');
   const promo = h('div', 'pl-promo');
-  board.append(squaresEl, piecesEl, promo);
+  const arrows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  arrows.setAttribute('class', 'pl-arrows');
+  arrows.setAttribute('viewBox', '0 0 8 8');
+  arrows.setAttribute('aria-hidden', 'true');
+  board.append(squaresEl, piecesEl, arrows, promo);
   boardWrap.appendChild(board);
   stage.appendChild(boardWrap);
 
@@ -60,6 +68,7 @@
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   const movesEl = h('div', 'pl-moves');
+  const analysisEl = h('div', 'pl-analysis');
   const controls = h('div', 'pl-controls');
   const fenEl = h('div', 'pl-fen');
 
@@ -79,9 +88,23 @@
     timeSel.appendChild(o);
   });
   timeWrap.appendChild(timeSel);
-  controls.append(bWhite, bBlack, bBack, bFlip, bPgn, timeWrap);
+  const analyseWrap = h('label', 'pl-check');
+  const analyseBox = document.createElement('input');
+  analyseBox.type = 'checkbox';
+  analyseWrap.append(analyseBox, h('span', null, 'Analyse'));
+  const linesWrap = h('label', 'pl-select');
+  const linesSel = document.createElement('select');
+  for (let n = 1; n <= 5; n++) {
+    const o = document.createElement('option');
+    o.value = String(n);
+    o.textContent = n === 1 ? '1 line' : n + ' lines';
+    if (n === lineCount) o.selected = true;
+    linesSel.appendChild(o);
+  }
+  linesWrap.append(linesSel);
+  controls.append(bWhite, bBlack, bBack, bFlip, bPgn, timeWrap, analyseWrap, linesWrap);
 
-  side.append(players, status, movesEl, controls, fenEl);
+  side.append(players, status, analysisEl, movesEl, controls, fenEl);
   root.append(evalBar, stage, side);
   mount.appendChild(root);
 
@@ -303,25 +326,121 @@
     void blackText;
   }
 
-  function showInfo(info) {
+  /* A score the engine gave from the mover's side, as the text shown and White's share of the bar. */
+  function scoreOf(scored) {
     const mover = state.turn === 'w' ? 1 : -1;
-    let text;
-    let white;
-    if (info.mate !== undefined) {
-      const forWhite = info.mate * mover;
-      text = (forWhite > 0 ? '+' : '−') + 'M' + Math.abs(info.mate);
-      white = forWhite > 0 ? 1 : 0;
-    } else {
-      const cp = info.cp * mover;
-      text = (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(1);
-      white = share(cp);
+    if (scored.mate !== undefined) {
+      const forWhite = scored.mate * mover;
+      return { text: (forWhite > 0 ? '+' : '−') + 'M' + Math.abs(scored.mate), white: forWhite > 0 ? 1 : 0 };
     }
+    const cp = scored.cp * mover;
+    return { text: (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(1), white: share(cp) };
+  }
+
+  function showInfo(info) {
+    const { text, white } = scoreOf(info);
     updateEval(white, text);
     const line = (info.pv || []).join(' ');
     setStatus('<strong>Holt is thinking.</strong> Depth ' + info.depth + ', ' + text + ', ' +
       Math.round(info.nps / 1000) + 'k nodes a second.' +
       (line ? '<span class="pl-line">' + line + '</span>' : ''));
   }
+
+  /* ================================================================ Analysis */
+
+  /* Asks the worker for an analysis of the position as it stands, when the visitor wants one and it is their move;
+     otherwise makes sure none runs. Every ask has a new token, so an answer to an earlier one is dropped. */
+  function requestAnalysis() {
+    dropAnalysis();
+    if (!analysing || !ready || !state || state.over || thinking || state.turn !== human) {
+      send({ cmd: 'stop' });
+      return;
+    }
+    send({ cmd: 'analyse', token: analysisToken, lines: lineCount });
+  }
+
+  function dropAnalysis() {
+    analysisToken += 1;
+    analysis = null;
+    renderAnalysis();
+    drawArrows();
+  }
+
+  function renderAnalysis() {
+    analysisEl.classList.toggle('is-on', analysing);
+    analysisEl.innerHTML = '';
+    if (!analysing) return;
+    const head = h('div', 'pl-analysis__head');
+    head.appendChild(h('span', null, lineCount === 1 ? 'Analysis' : 'Analysis, ' + lineCount + ' lines'));
+    head.appendChild(h('span', null, analysis ? 'depth ' + analysis.depth + (analysis.done ? '' : '…') : (state && state.over ? 'game over' : 'thinking…')));
+    analysisEl.appendChild(head);
+    if (!analysis) return;
+    analysis.lines.forEach((line, i) => {
+      const row = h('div', 'pl-arow' + (i === 0 ? ' is-first' : ''));
+      row.appendChild(h('span', 'pl-ascore', scoreOf(line).text));
+      const text = h('span', 'pl-aline');
+      (line.pv || []).forEach((san, j) => {
+        if (j > 0) text.appendChild(document.createTextNode(' '));
+        text.appendChild(h('span', j === 0 ? 'pl-afirst' : null, san));
+      });
+      row.appendChild(text);
+      row.title = 'Play ' + (line.pv && line.pv[0] ? line.pv[0] : line.uci);
+      row.addEventListener('click', () => { if (mayMove() && state.legal.includes(line.uci)) playMove(line.uci); });
+      analysisEl.appendChild(row);
+    });
+  }
+
+  /* An arrow for each line's first move, as lichess draws them: the best line's thick, and each line after it
+     thinner and fainter by a fixed share, so the order is read at a glance, and thinner again the further its
+     score lies from the best's, measured on the same curve as the bar. Drawn in square units, the best last so it
+     lies on top. */
+  function drawArrows() {
+    while (arrows.firstChild) arrows.removeChild(arrows.firstChild);
+    if (!analysis || !analysing) return;
+    const best = scoreOf(analysis.lines[0]).white;
+    const centre = (sq) => { const c = cellOf(sq); return [c.col + 0.5, c.row + 0.5]; };
+    const drawn = analysis.lines.map((line, i) => {
+      const gap = Math.min(1, Math.abs(scoreOf(line).white - best) * 4);
+      const byRank = Math.pow(0.74, i);
+      return { line, width: 0.22 * byRank * (0.5 + 0.5 * (1 - gap)), opacity: 0.9 * Math.pow(0.88, i) * (0.6 + 0.4 * (1 - gap)) };
+    });
+    drawn.reverse().forEach(({ line, width, opacity }) => {
+      const [x1, y1] = centre(sqIndex(line.uci.slice(0, 2)));
+      const [x2, y2] = centre(sqIndex(line.uci.slice(2, 4)));
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.5) return;
+      const ux = dx / len, uy = dy / len;      // along the arrow
+      const nx = -uy, ny = ux;                 // across it
+      const start = 0.3;                       // the shaft begins a little out of the square's centre
+      const head = Math.min(0.45, len * 0.4);  // the head's length
+      const half = Math.max(0.17, width * 1.5); // and half its width at the base
+      const sx = x1 + ux * start, sy = y1 + uy * start;
+      const bx = x2 - ux * head, by = y2 - uy * head;
+      const w = width / 2;
+      const pts = [
+        [sx + nx * w, sy + ny * w], [bx + nx * w, by + ny * w], [bx + nx * half, by + ny * half], [x2, y2],
+        [bx - nx * half, by - ny * half], [bx - nx * w, by - ny * w], [sx - nx * w, sy - ny * w],
+      ];
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'pl-arrow');
+      path.setAttribute('d', 'M' + pts.map((p) => p[0].toFixed(3) + ' ' + p[1].toFixed(3)).join('L') + 'Z');
+      path.setAttribute('opacity', opacity.toFixed(2));
+      arrows.appendChild(path);
+    });
+  }
+
+  /* ================================================================ Sounds */
+
+  /* What the last move sounds like, when the site's sound is on: a mate, a check, a capture or a plain move. */
+  function soundOf(st) {
+    const san = st.moves[st.moves.length - 1] || '';
+    if (st.over && st.reason === 'checkmate') return 'mate';
+    if (san.indexOf('+') >= 0) return 'check';
+    if (san.indexOf('x') >= 0) return 'capture';
+    return 'move';
+  }
+  function cue(name) { if (window.HoltSound && window.HoltSound.cue) window.HoltSound.cue(name); }
 
   /* ================================================================ The engine */
 
@@ -361,7 +480,9 @@
           updateEval(seen.white, seen.text);
         }
         render();
+        if (m.tag === 'moved') cue(soundOf(state));
         if (m.tag === 'moved' || m.tag === 'new') afterMove();
+        requestAnalysis();
         break;
       case 'info':
         if (thinking) showInfo(m.info);
@@ -372,6 +493,20 @@
         selected = -1;
         evals[state.plies] = lastEval;
         render();
+        cue(soundOf(state));
+        requestAnalysis();
+        break;
+      case 'analysis':
+        if (m.token !== analysisToken) break;
+        if (m.error) { analysing = false; analyseBox.checked = false; renderAnalysis(); drawArrows(); break; }
+        if (m.done) { if (analysis) { analysis.done = true; renderAnalysis(); } break; }
+        analysis = m.analysis;
+        renderAnalysis();
+        drawArrows();
+        if (analysis.lines.length) {
+          const { text, white } = scoreOf(analysis.lines[0]);
+          updateEval(white, text);
+        }
         break;
       case 'error':
         thinking = false;
@@ -387,6 +522,7 @@
   function afterMove() {
     if (!state || state.over || state.turn === human) return;
     thinking = true;
+    dropAnalysis();
     render();
     setStatus('<strong>Holt is thinking.</strong>');
     send({ cmd: 'go', millis, depth: 99 });
@@ -528,8 +664,11 @@
     pieces.forEach((p) => place(p.el, p.sq));
     markSquares();
     renderPlayers();
+    drawArrows();
     if (lastEval) updateEval(lastEval.white, lastEval.text);
   });
+  analyseBox.addEventListener('change', () => { analysing = analyseBox.checked; requestAnalysis(); });
+  linesSel.addEventListener('change', () => { lineCount = parseInt(linesSel.value, 10) || 1; requestAnalysis(); });
   bBack.addEventListener('click', () => {
     if (!ready || thinking || !state || !state.plies) return;
     // Both the engine's reply and the visitor's move go, so that it is the visitor's turn again; after a
