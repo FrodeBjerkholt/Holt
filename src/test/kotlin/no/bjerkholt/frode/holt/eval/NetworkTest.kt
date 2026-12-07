@@ -31,6 +31,7 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.set
@@ -319,6 +320,31 @@ internal class NetworkTest :
             val result = Search(chess, Evaluators.of(randomNetwork())).search(Depth(4))
 
             chess.legalMoves.contains(result.bestMove) shouldEqual true
+        }
+
+        test("an evaluator holds the score to what an evaluation may say, however far the network adds up") {
+            // Every sum at the top of its clamp and every weight as large as the trainers let it be
+            // comes to some two hundred and fifty pawns either way at sixteen wide, which the
+            // network answers as it adds up and the evaluator holds to the edge.
+            fun extreme(weight: Int): Network =
+                Network(
+                    16,
+                    ShortArray(Network.FEATURES * 16),
+                    ShortArray(16) { Network.FEATURE_SCALE.toShort() },
+                    ShortArray(32) { weight.toShort() },
+                    0,
+                )
+
+            val top = ShortArray(16) { Network.FEATURE_SCALE.toShort() }
+            (extreme(127).evaluate(top, top, 0) > Score.MAX_EVAL.cp) shouldEqual true
+            (extreme(-127).evaluate(top, top, 0) < -Score.MAX_EVAL.cp) shouldEqual true
+
+            for ((network, expected) in listOf(extreme(127) to Score.MAX_EVAL, extreme(-127) to -Score.MAX_EVAL)) {
+                val chess = board(kiwipete, network)
+
+                Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate() shouldEqual expected
+                Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide).evaluate() shouldEqual expected
+            }
         }
     })
 

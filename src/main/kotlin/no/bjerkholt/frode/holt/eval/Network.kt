@@ -582,7 +582,13 @@ class NetworkEvaluator(
         val own = if (ownWhite) accumulator.white else accumulator.black
         val other = if (ownWhite) accumulator.black else accumulator.white
 
-        return Score(network.evaluate(own, other, network.shape.outputBucket(board.occupied.countOneBits())))
+        val raw = network.evaluate(own, other, network.shape.outputBucket(board.occupied.countOneBits()))
+
+        // Held to what an evaluation may say, see [Score.MAX_EVAL]: the sums and weights can add up
+        // far past it, for a network given from outside or a board of many queens, and past it the
+        // table's copy of the evaluation would differ from this, and further still a search would
+        // take an evaluation for a win proved.
+        return Score(raw.coerceIn(-Score.MAX_EVAL.cp, Score.MAX_EVAL.cp))
     }
 }
 

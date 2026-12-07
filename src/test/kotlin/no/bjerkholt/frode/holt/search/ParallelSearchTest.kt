@@ -34,6 +34,8 @@ import no.bjerkholt.frode.holt.core.follow
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.replica
 import no.bjerkholt.frode.holt.core.toFEN
+import no.bjerkholt.frode.holt.eval.Evaluators
+import no.bjerkholt.frode.holt.eval.StaticEvaluator
 import no.bjerkholt.frode.holt.uci.moveFor
 
 /** The four knight moves that put the board back where it started. */
@@ -270,5 +272,28 @@ internal class ParallelSearchTest :
             // The count quoted is the group's, so it runs ahead of what one thread has done.
             reported.last().nodes shouldBeGreaterThan 0
             result.nodes shouldBeGreaterThan 0
+        }
+
+        test(
+            "a helper thread that falls over, with an error as with an exception, is reported and the search answers"
+        ) {
+            // The caller's board is given its two evaluators first, so the replica's are the ones
+            // that fall over, at the helper's first evaluation. The group stops with the helper,
+            // as it does when any thread finishes, and the first thread still has a move.
+            var made = 0
+            val failing = Evaluators { position, own, enemy ->
+                made++
+                if (made <= 2) Evaluators.DEFAULT.of(position, own, enemy)
+                else
+                    object : StaticEvaluator {
+                        override fun evaluate(): Score = throw StackOverflowError("a helper's")
+                    }
+            }
+            val group = ParallelSearch(board(freeQueen), failing, table = TranspositionTable(8), threads = 2)
+
+            val result = group.search(Depth(4))
+
+            (result.bestMove != Move.NONE) shouldEqual true
+            (group.failure is StackOverflowError) shouldEqual true
         }
     })

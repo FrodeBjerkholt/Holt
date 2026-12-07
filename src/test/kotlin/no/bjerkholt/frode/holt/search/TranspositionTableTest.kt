@@ -131,6 +131,12 @@ internal class TranspositionEntryTest :
             entry.move.type shouldEqual MoveType.PROMOTION
             entry.move.promoteTo shouldEqual PieceType.QUEEN
         }
+
+        test("the field for the evaluation holds exactly what an evaluator may say") {
+            // An evaluator holds its score to Score.MAX_EVAL, and the search reads the table's copy
+            // in place of asking again, so the two edges have to be the same number.
+            TranspositionEntry.EVAL_OFFSET - 1 shouldEqual Score.MAX_EVAL.cp
+        }
     })
 
 internal class TranspositionTableTest :

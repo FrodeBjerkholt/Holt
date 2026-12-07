@@ -120,8 +120,8 @@ value class TranspositionEntry(val data: Long) {
 
         /**
          * The static evaluation of the position, in the fifteen bits above the principal bit, kept as a count from
-         * [EVAL_OFFSET] so that nought can mean none: an evaluation is a few pawns either way and never near the edge,
-         * so the field holds every one the network gives.
+         * [EVAL_OFFSET] so that nought can mean none. The field holds [Score.MAX_EVAL] either way, which is what an
+         * evaluator holds its score to, so it holds every evaluation there is.
          */
         const val EVAL_SHIFT = 49
         const val EVAL_OFFSET = 16384

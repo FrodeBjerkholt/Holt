@@ -612,8 +612,12 @@ class Uci(
                 tellPlayed(result, played, request.started)
 
                 played.move
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // An error as well as an exception: a stack overflow or the memory running out
+                // would otherwise end this thread with no move sent, and the GUI would wait for
+                // ever. The trace goes to the error stream for whoever reads it.
                 output("info string search failed: ${e.message ?: e}")
+                if (e is Error) e.printStackTrace()
                 Move.NONE
             }
 

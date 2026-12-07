@@ -126,6 +126,14 @@ value class Score(val cp: Int) : Comparable<Score> {
 
         /** Any score this large is a mate, or a win the tablebases proved. */
         val LONGEST_TABLEBASE_WIN = Score(LONGEST_MATE.cp - MAX_PLY)
+
+        /**
+         * The most a static evaluation may say, either way: a hundred and sixty pawns, which no position is worth, and
+         * far below [LONGEST_TABLEBASE_WIN], so that no evaluation reads as a mate or a win proved. An evaluator holds
+         * its score to it, and it is what the transposition table's field for the evaluation holds, so a search that
+         * reads the table's copy in place of asking again gets the same number either way.
+         */
+        val MAX_EVAL = Score(16383)
     }
 }
 

@@ -113,13 +113,14 @@ class ParallelSearch(
         get() = searches.size
 
     /**
-     * What went wrong on a helper thread during the last search, if anything did.
+     * What went wrong on a helper thread during the last search, if anything did: an exception, or an error such as a
+     * stack overflow, which is as likely in a search and is caught the same.
      *
      * A helper falling over costs a thread's worth of work and not the answer, so the group carries on and the caller
      * is left to decide whether anybody should be told.
      */
     @Volatile
-    var failure: Exception? = null
+    var failure: Throwable? = null
         private set
 
     /**
@@ -199,7 +200,7 @@ class ParallelSearch(
                 thread(name = "$HELPER_NAME $index", isDaemon = true) {
                     try {
                         answers[index] = searches[index].search(budget.withoutSoftLimit())
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         failure = e
                     } finally {
                         stop()

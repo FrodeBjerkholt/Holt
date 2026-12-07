@@ -96,7 +96,8 @@ internal class ScoreTest :
             (Score.MATE > Score.LONGEST_MATE) shouldEqual true
             (Score.LONGEST_MATE > Score.TABLEBASE_WIN) shouldEqual true
             (Score.TABLEBASE_WIN > Score.LONGEST_TABLEBASE_WIN) shouldEqual true
-            (Score.LONGEST_TABLEBASE_WIN > Score.DRAW) shouldEqual true
+            (Score.LONGEST_TABLEBASE_WIN > Score.MAX_EVAL) shouldEqual true
+            (Score.MAX_EVAL > Score.DRAW) shouldEqual true
             Score.DRAW shouldEqual Score(0)
             (Score.LONGEST_MATE - Score.LONGEST_TABLEBASE_WIN) shouldEqual MAX_PLY
         }
