@@ -21,20 +21,21 @@ package no.bjerkholt.frode.holt.core
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 
-/** A position prints as a link to the lichess board editor, which is how one is looked at from a log. */
-internal class LichessTest :
+/** A position prints as a link to the play page of the website, which is how one is looked at from a log. */
+internal class PlayPageTest :
     FunSpec({
-        test("a FEN prints as a link to the board editor with its blanks made underscores") {
+        test("a FEN prints as a link to the play page with its blanks made plus signs") {
             FEN.STARTING_POSITION.toString() shouldEqual
-                "https://lichess.org/editor/rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR_w_KQkq_-_0_1"
-            Lichess.editorURI(FEN("8/8/8/8/8/8/8/K6k w - -")) shouldEqual
-                "https://lichess.org/editor/8/8/8/8/8/8/8/K6k_w_-_-"
+                "https://frodebjerkholt.github.io/Holt/play.html?fen=rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR+w+KQkq+-+0+1"
+            PlayPage.uri(FEN("8/8/8/8/8/8/8/K6k w - -")) shouldEqual
+                "https://frodebjerkholt.github.io/Holt/play.html?fen=8/8/8/8/8/8/8/K6k+w+-+-"
         }
 
         test("a position prints as the link to the position it holds") {
             val position = DefaultPosition()
             position.load(FEN("4k3/8/8/8/8/8/8/4K2R w K - 5 40"))
 
-            position.toString() shouldEqual "https://lichess.org/editor/4k3/8/8/8/8/8/8/4K2R_w_K_-_5_40"
+            position.toString() shouldEqual
+                "https://frodebjerkholt.github.io/Holt/play.html?fen=4k3/8/8/8/8/8/8/4K2R+w+K+-+5+40"
         }
     })

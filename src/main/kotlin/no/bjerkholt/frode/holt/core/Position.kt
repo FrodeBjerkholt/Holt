@@ -766,7 +766,7 @@ open class DefaultPosition(
             (square.file != File.H && getPiece(square.right()) == piece)
 
     override fun toString(): String {
-        return Lichess.editorURI(FEN(this))
+        return PlayPage.uri(FEN(this))
     }
 
     private fun makeNormal(move: Move): HistoryElement {

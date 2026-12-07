@@ -54,7 +54,7 @@ value class FEN(val string: String) : Comparable<FEN> {
     override fun compareTo(other: FEN): Int = string.compareTo(other.string)
 
     override fun toString(): String {
-        return Lichess.editorURI(this)
+        return PlayPage.uri(this)
     }
 
     companion object {

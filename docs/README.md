@@ -63,7 +63,9 @@ each (the FEN, whose turn it is, check, whether the game is over and how, the le
 SAN) and, while it thinks, a line per finished depth with the score, the speed and the principal variation. The
 search runs on the worker's thread with one thread and a 32 MB table, to the time the visitor chose, and the page
 stays responsive meanwhile. `play.html?fen=...` begins from a position instead of the start, with the visitor
-playing the side to move; *Play as White* and *Play as Black* begin a fresh game from the start.
+playing the side to move, and it is the link the engine prints a position as (`PlayPage` in the core, with the
+FEN's blanks as plus signs), so a position in a log is looked at with a click; *Play as White* and *Play as Black*
+begin a fresh game from the start.
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
