@@ -2,7 +2,7 @@
 
 # Building and running
 
-Holt is built with Maven and needs JDK 26, for Maven itself too: `.mvn/jvm.config` gives Maven's JVM an option
+Holt is built with Maven and needs JDK 27, for Maven itself too: `.mvn/jvm.config` gives Maven's JVM an option
 (`--sun-misc-unsafe-memory-access=allow`) that older JDKs do not know, so that the Kotlin compiler can use
 `sun.misc.Unsafe` without a warning on every build.
 

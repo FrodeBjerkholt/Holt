@@ -23,10 +23,10 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
-    - name: Set up JDK 26
+    - name: Set up JDK 27
       uses: actions/setup-java@v6
       with:
-        java-version: '26'
+        java-version: '27'
         distribution: 'temurin'
         cache: maven
     - name: Build with Maven
@@ -34,7 +34,7 @@ jobs:
 
     # Uploads the full dependency graph to GitHub for Dependabot's alerts. GitHub's automatic dependency submission
     # cannot do it: it runs Maven on the runner's default JDK, which refuses the option in .mvn/jvm.config, so it is
-    # turned off in the repository's settings and done here, on the JDK 26 set up above. Only a push to main submits;
+    # turned off in the repository's settings and done here, on the JDK 27 set up above. Only a push to main submits;
     # a pull request's token may not write.
     - name: Update dependency graph
       if: github.event_name == 'push'

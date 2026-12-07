@@ -1,6 +1,6 @@
 # Holt: standing notes for Claude
 
-Holt is a UCI chess engine written in Kotlin (Maven, JDK 26), package `no.bjerkholt.frode.holt`, licensed
+Holt is a UCI chess engine written in Kotlin (Maven, JDK 27), package `no.bjerkholt.frode.holt`, licensed
 GPL-3.0-or-later. These notes hold what every session needs whatever machine it runs on. The state of the work
 is not kept here: it is in the session's plan and memory, or in a hand-over document the owner points to.
 
