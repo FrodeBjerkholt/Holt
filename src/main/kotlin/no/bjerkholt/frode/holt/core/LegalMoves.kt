@@ -363,8 +363,17 @@ fun Position.vouchesFor(move: Move): Boolean {
     }
 
     if (checkers.isMultipleOneBits() || !(checkMask contains to)) return false
-    if (straightPins contains from && !(straightPins contains to)) return false
-    if (diagonalPins contains from && !(diagonalPins contains to)) return false
+
+    // A pinned piece stays on its pin, the line from the king through it. The mask holds every
+    // such line of its kind, so a square on another piece's pin is in it too, and a move that left
+    // its own line for that one would pass by the mask alone: a queen pinned on a file moving
+    // diagonally onto the rank an own knight is pinned along. The move is held to the step that
+    // follows the pin as well: a rook's along a rank or file, a bishop's along a diagonal, a pawn's
+    // push along a file and its capture along a diagonal, and no step at all for a knight.
+    val straightPinned = straightPins contains from
+    val diagonalPinned = diagonalPins contains from
+    if (straightPinned && !(straightPins contains to)) return false
+    if (diagonalPinned && !(diagonalPins contains to)) return false
 
     if (piece.type == PieceType.PAWN) {
         val promotes = to.rank == ownSide.pawnsPromotionRank
@@ -374,13 +383,15 @@ fun Position.vouchesFor(move: Move): Boolean {
         val delta = to.index - from.index
 
         return when (delta) {
-            side.pawnForwardDelta -> target == Piece.NONE
+            side.pawnForwardDelta -> !diagonalPinned && target == Piece.NONE
             side.pawnPushDelta ->
-                from.rank == side.pawnsFirstRank &&
+                !diagonalPinned &&
+                    from.rank == side.pawnsFirstRank &&
                     target == Piece.NONE &&
                     getPiece(from + side.pawnForwardDelta) == Piece.NONE
             side.pawnCapturesLeftDelta,
-            side.pawnCapturesRightDelta -> target != Piece.NONE && abs(to.file.index - from.file.index) == 1
+            side.pawnCapturesRightDelta ->
+                !straightPinned && target != Piece.NONE && abs(to.file.index - from.file.index) == 1
             else -> false
         }
     }
@@ -388,12 +399,19 @@ fun Position.vouchesFor(move: Move): Boolean {
     if (type != MoveType.NORMAL) return false
 
     val reach =
-        when (piece.type) {
-            PieceType.KNIGHT -> from.knightMoves()
-            PieceType.BISHOP -> from.bishopAttacks(occupied)
-            PieceType.ROOK -> from.rookAttacks(occupied)
-            else -> from.queenAttacks(occupied)
-        }
+        if (straightPinned) {
+            if (piece.type != PieceType.ROOK && piece.type != PieceType.QUEEN) return false
+            from.rookAttacks(occupied)
+        } else if (diagonalPinned) {
+            if (piece.type != PieceType.BISHOP && piece.type != PieceType.QUEEN) return false
+            from.bishopAttacks(occupied)
+        } else
+            when (piece.type) {
+                PieceType.KNIGHT -> from.knightMoves()
+                PieceType.BISHOP -> from.bishopAttacks(occupied)
+                PieceType.ROOK -> from.rookAttacks(occupied)
+                else -> from.queenAttacks(occupied)
+            }
 
     return reach contains to
 }

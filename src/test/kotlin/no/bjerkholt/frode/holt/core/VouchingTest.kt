@@ -45,6 +45,13 @@ internal class VouchingTest :
                 "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6",
                 "4k3/1P4P1/8/8/8/8/8/4K3 w - -",
                 "4k3/8/8/8/8/8/p5p1/1N2K2N b - -",
+                // Two pins of one kind, so that the other's line is in the mask too. See below.
+                "4r2k/8/8/8/8/4Q3/8/r2NK3 w - -",
+                "k7/8/7b/2b3Q1/3N4/4K3/8/8 w - -",
+                "7k/8/1b6/2N5/8/4K3/3P4/2b5 w - -",
+                "7k/8/8/8/8/2b5/3P4/4K3 w - -",
+                "4r2k/8/8/8/8/8/4N3/r2BK3 w - -",
+                "4r2k/8/8/8/8/4B3/8/r2NK3 w - -",
             )
 
         fun load(fen: String): DefaultPosition = DefaultPosition().also { it.load(FEN(fen)) }
@@ -76,6 +83,39 @@ internal class VouchingTest :
                     withClue("$fen $move") { position.vouchesFor(move) shouldEqual expected }
                 }
             }
+        }
+
+        test("a pinned piece is vouched for along its own pin only, not onto another of the same kind") {
+            // The queen on e3 is pinned along the file by the rook on e8, the knight on d1 along
+            // the rank by the rook on a1, so both lines are in the straight pins. The queen may go
+            // along its file, onto its pinner too, and not onto the rank through c1.
+            val queenOnFile = load("4r2k/8/8/8/8/4Q3/8/r2NK3 w - -")
+            queenOnFile.vouchesFor(Move(Square.e3, Square.e2)) shouldEqual true
+            queenOnFile.vouchesFor(Move(Square.e3, Square.e8)) shouldEqual true
+            queenOnFile.vouchesFor(Move(Square.e3, Square.c1)) shouldEqual false
+            queenOnFile.vouchesFor(Move(Square.d1, Square.c3)) shouldEqual false
+
+            // A queen pinned along a diagonal, by the bishop on h6, going along the rank to take
+            // the bishop on c5 that pins the knight on d4: the line from the king to that bishop
+            // is in the diagonal pins, and the queen has left its own.
+            val queenOnDiagonal = load("k7/8/7b/2b3Q1/3N4/4K3/8/8 w - -")
+            queenOnDiagonal.vouchesFor(Move(Square.g5, Square.f4)) shouldEqual true
+            queenOnDiagonal.vouchesFor(Move(Square.g5, Square.h6)) shouldEqual true
+            queenOnDiagonal.vouchesFor(Move(Square.g5, Square.c5)) shouldEqual false
+
+            // A pawn pinned along a diagonal, by the bishop on c1, pushing two squares onto the
+            // diagonal the knight on c5 is pinned along. A pawn pinned from ahead may take its
+            // pinner, and may not push.
+            load("7k/8/1b6/2N5/8/4K3/3P4/2b5 w - -").vouchesFor(Move(Square.d2, Square.d4)) shouldEqual false
+            val pawnFromAhead = load("7k/8/8/8/8/2b5/3P4/4K3 w - -")
+            pawnFromAhead.vouchesFor(Move(Square.d2, Square.c3)) shouldEqual true
+            pawnFromAhead.vouchesFor(Move(Square.d2, Square.d3)) shouldEqual false
+            pawnFromAhead.vouchesFor(Move(Square.d2, Square.d4)) shouldEqual false
+
+            // A knight pinned along the file jumping onto the rank the bishop on d1 is pinned
+            // along, and a bishop pinned along the file stepping onto that rank.
+            load("4r2k/8/8/8/8/8/4N3/r2BK3 w - -").vouchesFor(Move(Square.e2, Square.c1)) shouldEqual false
+            load("4r2k/8/8/8/8/4B3/8/r2NK3 w - -").vouchesFor(Move(Square.e3, Square.c1)) shouldEqual false
         }
 
         test("a move the pieces could never make is not vouched for") {
