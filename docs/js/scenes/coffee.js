@@ -1,9 +1,10 @@
 /* Holt — Kaffe: a white cup of black coffee steaming on a birch table, by a soapstone wood stove
    with a Cavalier lying awake in its bed in front of the fire, looking at us.
 
-   Painted with canvas 2D. Everything that does not move (the room, the window, the floor and its
-   rag rug, the stove and its log store, the table, the napkin, the chocolate, the cup, the bed and the
-   dog) is painted once per theme into offscreen canvases when the scene mounts or resizes. Each
+   Painted with canvas 2D. Everything that does not move (the room, the window, a family
+   photograph on the wall, the floor and its rag rug, the stove and its log store, the table, the
+   chessboard beyond the cup with its game, the napkin, the cup, the bed and the dog) is painted once per theme
+   into offscreen canvases when the scene mounts or resizes. Each
    frame only composes those layers and draws what is alive: a little snow in the window, the fire
    behind the stove's glass and the light it throws over the room, the dog's breathing, the
    coffee's surface, and the steam, which is the point of the picture.
@@ -110,7 +111,14 @@
       skirt: '#3e3835', skirtHi: '#706660', rugMix: 0.48, fringe: '#d8c8aa',
       curtain: 'rgba(225,205,190,', curtainFold: 'rgba(40,30,26,', curtainLit: 'rgba(255,240,225,',
       knit: '#dccdb2', knitShade: '#8c7e69', knitHi: '#f3ead8', knitEdge: '#6b5f4e',
-      choc: '#2b1a10', chocHi: '#b57c4a', chocDark: '#0e0703',
+      // The chessboard by firelight: maple and walnut squares in a walnut border with its
+      // coordinates, boxwood and ebonised pieces, each with its core, its lit side and its shaded
+      // side, on green felt.
+      bdLight: '#7d6750', bdDark: '#3b2819', bdBorder: '#30201a', bdEdge: '#1c110a', bdHi: '#c9a070',
+      bdCoord: '#b08f68', felt: '#0c1a10',
+      pcW: '#b49a74', pcWHi: '#f3cf9c', pcWLo: '#4a3c2e', pcB: '#2c211a', pcBHi: '#a07a56', pcBLo: '#0a0604',
+      // The photograph's frame, black wood, and its white mount, grey in the dark.
+      phFrame: '#0b0908', phFrameHi: '#7a6a5a', phMount: '#7d746c',
       // White porcelain by firelight: warm where the fire reaches it, cold blue where only the
       // window does, and deep in between.
       cupCold: '#5d6d86', cupDark: '#1b1c21', cupMid: '#5d544c', cupLit: '#e6bd8c', cupHot: '#ffe3bd',
@@ -142,7 +150,10 @@
       skirt: '#ebe6e0', skirtHi: '#ffffff', rugMix: 0.04, fringe: '#f4ead8',
       curtain: 'rgba(255,251,246,', curtainFold: 'rgba(120,105,95,', curtainLit: 'rgba(255,245,230,',
       knit: '#f3eadb', knitShade: '#bcab91', knitHi: '#fffaf2', knitEdge: '#a3927a',
-      choc: '#3a2114', chocHi: '#a0704c', chocDark: '#170a05',
+      bdLight: '#f0ddbc', bdDark: '#8c6848', bdBorder: '#7a5840', bdEdge: '#4e3826', bdHi: '#fff4dc',
+      bdCoord: '#f4e2c2', felt: '#1e3a28',
+      pcW: '#efdbb4', pcWHi: '#fffaf0', pcWLo: '#9a8262', pcB: '#2a1d15', pcBHi: '#8a6a4e', pcBLo: '#0e0906',
+      phFrame: '#1f1a17', phFrameHi: '#8a7f76', phMount: '#f4f0ea',
       cupCold: '#d8cdbf', cupDark: '#a5978a', cupMid: '#e3d9cc', cupLit: '#fff9f0', cupHot: '#ffffff',
       lipLit: '#ffffff', lipShade: '#c2b5a5', innerLit: '#f7efe4', innerShade: '#c6b8a7', innerDeep: '#6a5c4e',
       foot: '#c7b49b',
@@ -168,8 +179,9 @@
     L.S = S;
     const R = S * 0.15;
     L.R = R;
-    L.cx = W * 0.33;
-    L.baseY = H * 0.85;
+    // The cup stands right of the middle and near, so that the board beyond it shows at the left.
+    L.cx = W * 0.4;
+    L.baseY = H * 0.87;
     L.Hc = R * 0.98;
     L.rimY = L.baseY - L.Hc;
     L.ry = R * 0.3;                       // rim ellipse: seen slightly from above
@@ -232,8 +244,25 @@
     L.bx = W * 0.81; L.by = H * 0.855; L.bu = S * 0.19;
     L.dogX = L.bx - L.bu * 1.15; L.dogY = L.by - L.bu * 0.95;
     L.dogW = L.bu * 2.3; L.dogH = L.bu * 1.6;
-    // A square of chocolate on the table, left of the napkin and nearer to us; its side.
-    L.chX = W * 0.11; L.chY = H * 0.915; L.chS = R * 0.5;
+    // The chessboard on the table beyond the cup, running out of the picture's left edge. A
+    // tournament board (squares of 5.5 cm against the cup's 4.5 cm radius) is wider than this
+    // table is deep, so it is as wide as the table lets it be: its near edge just behind the
+    // napkin, its far edge a little inside the table's. It is slid to the right as far as the
+    // table allows, so that its a-file stays in the picture: its far right corner sits a little
+    // inside the table's right edge at that depth (the edge runs from tbx at tableY towards the
+    // vanishing point), and its right edge runs from there towards us, behind the cup, which
+    // hides the board's near right corner. Then its thickness and its foreshortening per square
+    // of depth (see bdK).
+    L.bdY1 = L.baseY - R * 0.57; L.bdT = R * 0.12;
+    const farY = L.tableY + H * 0.02;
+    L.bdW = Math.min(R * 4.4, bdWidthFor(L, farY));
+    const farRight = L.vpX + (L.tbx - L.vpX) * (farY - L.vpY) / (L.tableY - L.vpY) - S * 0.025;
+    L.bdX1 = L.vpX + (farRight - L.vpX) * (L.bdY1 - L.vpY) / (farY - L.vpY);
+    L.bdQ = (L.bdW / (L.bdY1 - L.vpY)) * BD_SQ / BD_T;
+    // The family photograph on the wall, at eye height, midway between the tied-back curtain and
+    // the stove, about a third of the stove's width wide and a little taller than wide.
+    L.phW = L.stR * 0.68; L.phH = L.phW * 1.22; L.phY = H * 0.26;
+    L.phX = (curtainEdges(L, 1, L.phY)[0] + L.stX - L.stR * 1.035) / 2;
     // Bounding box of the cup layer (handle on the right).
     L.cupX = L.cx - R * 1.2;
     L.cupY = L.rimY - L.ry - R * 0.12;
@@ -630,7 +659,8 @@
     g.globalAlpha = 1;
   }
 
-  /* The room: wall, window, floor and rug, stove, table, napkin and chocolate, all in one layer. */
+  /* The room: wall, window, photograph, floor and rug, stove, table, chessboard and napkin, all in
+     one layer. */
   function paintRoom(g, L, P, day, dpr, grain) {
     const W = L.W, H = L.H, R = L.R, S = L.S, ty = L.tableY, fy = L.floorY;
     const rnd = mulberry32(1907);
@@ -741,58 +771,21 @@
       g.restore();
     }
     paintCurtains(g, L, P, day, dpr);
+    paintPhoto(g, L, P, day, dpr);
 
     paintFloor(g, L, P, day, rnd, dpr);
     paintStove(g, L, P, day, dpr);
     paintTable(g, L, P, day, rnd, dpr);
 
-    if (day) {
-      // The midnight sun comes in through the window behind and lies on the table towards us,
-      // with the shadow of the window's cross in it: the horizontal bar's lies across the table,
-      // the vertical bar's runs from the window's middle towards us, splaying as the patch does.
-      g.save();
-      tablePath(g, L);
-      g.clip();
-      g.globalCompositeOperation = 'screen';
-      const lg = g.createLinearGradient(0, ty, 0, H);
-      lg.addColorStop(0, rgba(P.sun, 0.75));
-      lg.addColorStop(0.35, rgba(P.sunHalo, 0.35));
-      lg.addColorStop(1, rgba(P.sunHalo, 0));
-      g.fillStyle = lg;
-      const sx0 = gx - L.fo, sw0 = gw + L.fo * 2, sx1 = gx + W * 0.03, sw1 = gw + W * 0.21;
-      g.beginPath();
-      g.moveTo(sx0, ty);
-      g.lineTo(sx0 + sw0, ty);
-      g.lineTo(sx1 + sw1, H);
-      g.lineTo(sx1, H);
-      g.closePath();
-      g.fill();
-      g.globalCompositeOperation = 'source-over';
-      g.globalAlpha = 0.1;
-      g.fillStyle = P.grain;
-      g.fillRect(0, ty + (H - ty) * 0.5, W, (H - ty) * 0.05);
-      const u0 = (L.xm - L.fm * 1.5 - sx0) / sw0, u1 = (L.xm + L.fm * 1.5 - sx0) / sw0;
-      g.beginPath();
-      g.moveTo(sx0 + sw0 * u0, ty);
-      g.lineTo(sx0 + sw0 * u1, ty);
-      g.lineTo(sx1 + sw1 * u1, H);
-      g.lineTo(sx1 + sw1 * u0, H);
-      g.closePath();
-      g.fill();
-      g.globalAlpha = 1;
-      const rg = g.createRadialGradient(L.xm, ty, 0, L.xm, ty, W * 0.55);
-      rg.addColorStop(0, rgba(P.sun, 0.55));
-      rg.addColorStop(1, rgba(P.sun, 0));
-      g.globalCompositeOperation = 'screen';
-      g.translate(0, ty);
-      g.scale(1, 0.35);
-      g.translate(0, -ty);
-      g.fillStyle = rg;
-      g.fillRect(0, ty - W * 0.6, W, W * 1.2);
-      g.restore();
-    }
+    if (day) paintSunPatch(g, L, P, (c) => tablePath(c, L));
 
+    g.save();
+    tablePath(g, L);
+    g.clip();
     paintNapkin(g, L, P, day, dpr);
+    g.restore();
+    // The board goes in before the cup's shadows, which fall across its near edge.
+    paintBoard(g, L, P, day, dpr);
 
     // Shadows. By day they are cast towards us by the sun from behind; by night the bed's falls
     // towards us from the fire behind it (the cup's, cast left by the fire, is drawn live).
@@ -813,8 +806,6 @@
     blurFill(g, dpr, u * 0.035, day ? 'rgba(40,25,15,0.45)' : 'rgba(0,0,0,0.6)', (c) => {
       c.ellipse(L.bx, L.by + u * 0.03, u * 0.98, u * 0.44, 0, 0, TAU);
     });
-
-    paintChocolate(g, L, P, day, dpr);
 
     // The fire's steady light over the room (it flickers on top of this, live), kept off the
     // stove itself, which the fire inside does not light. By night it is the main light: warm, from
@@ -961,6 +952,12 @@
     mg.fillStyle = gr;
     mg.fillRect(0, 0, W, L.tableY);
     mg.fillRect(L.tbx, L.tableY, W - L.tbx, L.floorY - L.tableY);
+    // The photograph hangs on the wall and is as far off, but at its size the wall's blur would
+    // take its frame away with the figures, so it is left half as soft.
+    mg.globalCompositeOperation = 'destination-out';
+    mg.fillStyle = 'rgba(0,0,0,0.55)';
+    mg.fillRect(L.phX - L.phW * 0.55, L.phY - L.phH * 0.55, L.phW * 1.1, L.phH * 1.1);
+    mg.globalCompositeOperation = 'source-over';
     // The stove stays sharp below its top, which softens a little.
     mg.globalCompositeOperation = 'destination-out';
     const top = L.stTop + L.ryTop * 2 + L.slabT;
@@ -1874,6 +1871,95 @@
 
   // The table top's outline: it runs out of the picture on the left and towards us, and its right
   // end shows, receding towards the vanishing point.
+  /* The midnight sun through the window, lying on a surface of the table towards us (clip draws
+     the surface: the table top, or the board on it), with the shadow of the window's cross in it:
+     the horizontal bar's lies across, the vertical bar's runs from the window's middle towards us,
+     splaying as the patch does. */
+  function paintSunPatch(g, L, P, clip) {
+    const W = L.W, H = L.H, ty = L.tableY, gx = L.x0, gw = L.x1 - L.x0;
+    g.save();
+    clip(g);
+    g.clip();
+    g.globalCompositeOperation = 'screen';
+    const lg = g.createLinearGradient(0, ty, 0, H);
+    lg.addColorStop(0, rgba(P.sun, 0.75));
+    lg.addColorStop(0.35, rgba(P.sunHalo, 0.35));
+    lg.addColorStop(1, rgba(P.sunHalo, 0));
+    g.fillStyle = lg;
+    const sx0 = gx - L.fo, sw0 = gw + L.fo * 2, sx1 = gx + W * 0.03, sw1 = gw + W * 0.21;
+    g.beginPath();
+    g.moveTo(sx0, ty);
+    g.lineTo(sx0 + sw0, ty);
+    g.lineTo(sx1 + sw1, H);
+    g.lineTo(sx1, H);
+    g.closePath();
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 0.1;
+    g.fillStyle = P.grain;
+    g.fillRect(0, ty + (H - ty) * 0.5, W, (H - ty) * 0.05);
+    const u0 = (L.xm - L.fm * 1.5 - sx0) / sw0, u1 = (L.xm + L.fm * 1.5 - sx0) / sw0;
+    g.beginPath();
+    g.moveTo(sx0 + sw0 * u0, ty);
+    g.lineTo(sx0 + sw0 * u1, ty);
+    g.lineTo(sx1 + sw1 * u1, H);
+    g.lineTo(sx1 + sw1 * u0, H);
+    g.closePath();
+    g.fill();
+    g.globalAlpha = 1;
+    const rg = g.createRadialGradient(L.xm, ty, 0, L.xm, ty, W * 0.55);
+    rg.addColorStop(0, rgba(P.sun, 0.55));
+    rg.addColorStop(1, rgba(P.sun, 0));
+    g.globalCompositeOperation = 'screen';
+    g.translate(0, ty);
+    g.scale(1, 0.35);
+    g.translate(0, -ty);
+    g.fillStyle = rg;
+    g.fillRect(0, ty - W * 0.6, W, W * 1.2);
+    g.restore();
+  }
+
+  // The window's cold light over the far left of the table by night; the caller has clipped to
+  // the surface it lies on.
+  function paintWinCold(g, L) {
+    const W = L.W;
+    g.save();
+    g.globalCompositeOperation = 'screen';
+    g.translate(L.xm, L.tableY);
+    g.scale(1, 0.45);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.5);
+    gr.addColorStop(0, 'rgba(110,140,190,0.16)');
+    gr.addColorStop(1, 'rgba(110,140,190,0)');
+    g.fillStyle = gr;
+    g.fillRect(-W, -W, W * 2, W * 2);
+    g.restore();
+  }
+
+  /* The window's reflection in a surface of the table (clip draws it; null means the caller has
+     clipped already): its four panes mirrored below the sill, smeared down towards us. Seen from
+     above a reflection in the top is foreshortened, so the panes come out short, and the finish
+     spreads them into a soft glow with a brighter heart. gain scales it: the board's lacquer gives
+     less back than the oiled birch. */
+  function paintTableRefl(g, L, P, day, dpr, clip, gain) {
+    const W = L.W, ty = L.tableY;
+    g.save();
+    if (clip) {
+      clip(g);
+      g.clip();
+    }
+    g.globalCompositeOperation = 'screen';
+    const fs = 0.28, pn = L.panes;
+    for (const pass of [[W * 0.05, 1.9, (day ? 0.22 : 0.09) * gain], [W * 0.012, 1, (day ? 0.3 : 0.12) * gain]]) {
+      blurFill(g, dpr, pass[0], day ? rgba(P.sunHalo, pass[2]) : 'rgba(170,190,230,' + pass[2] + ')', (c) => {
+        for (let i = 0; i < pn.length; i += 4) {
+          const top = ty + (L.y1 - pn[i + 1] - pn[i + 3]) * fs * pass[1], bot = ty + (L.y1 - pn[i + 1]) * fs * pass[1];
+          c.rect(pn[i], top, pn[i + 2], bot - top);
+        }
+      });
+    }
+    g.restore();
+  }
+
   function tablePath(g, L) {
     g.beginPath();
     g.moveTo(-2, L.tableY);
@@ -2004,32 +2090,9 @@
       g.fillStyle = gr;
       g.fillRect(0, ty, W, th);
       // And the window's cold light lies over its far left, the one cool thing against the fire.
-      g.globalCompositeOperation = 'screen';
-      g.save();
-      g.translate(L.xm, ty);
-      g.scale(1, 0.45);
-      gr = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.5);
-      gr.addColorStop(0, 'rgba(110,140,190,0.16)');
-      gr.addColorStop(1, 'rgba(110,140,190,0)');
-      g.fillStyle = gr;
-      g.fillRect(-W, -W, W * 2, W * 2);
-      g.restore();
-      g.globalCompositeOperation = 'source-over';
+      paintWinCold(g, L);
     }
-    // The window's reflection in the satin oil: its four panes mirrored below the sill, smeared
-    // down the table towards us. Seen from above a reflection in the top is foreshortened, so the
-    // panes come out short, and the oiled birch spreads them into a soft glow with a brighter heart.
-    g.globalCompositeOperation = 'screen';
-    const fs = 0.28, pn = L.panes;
-    for (const pass of [[W * 0.05, 1.9, day ? 0.22 : 0.09], [W * 0.012, 1, day ? 0.3 : 0.12]]) {
-      blurFill(g, dpr, pass[0], day ? rgba(P.sunHalo, pass[2]) : 'rgba(170,190,230,' + pass[2] + ')', (c) => {
-        for (let i = 0; i < pn.length; i += 4) {
-          const top = ty + (L.y1 - pn[i + 1] - pn[i + 3]) * fs * pass[1], bot = ty + (L.y1 - pn[i + 1]) * fs * pass[1];
-          c.rect(pn[i], top, pn[i + 2], bot - top);
-        }
-      });
-    }
-    g.globalCompositeOperation = 'source-over';
+    paintTableRefl(g, L, P, day, dpr, null, 1);
     g.restore();
     // Back edge of the table catching light, and the wall's contact shadow above it.
     const cs = g.createLinearGradient(0, ty - H * 0.04, 0, ty);
@@ -2116,8 +2179,11 @@
   /* A folded wool napkin under the cup, with knitted stitches (columns of small Vs). */
   function paintNapkin(g, L, P, day, dpr) {
     const R = L.R;
-    const nx = L.cx + R * 0.08, ny = L.baseY + R * 0.02;
-    const hw = R * 1.3, hh = R * 1.15, rad = R * 0.18, SQ = 0.34, rot = -0.12;
+    // It sits under the cup, a touch to the right towards the handle; narrow enough that, with the
+    // cup at W * 0.4, its right end stays on the table, and the table's outline clips it besides, so
+    // that no corner of it ever reaches the floor and the dog's bed.
+    const nx = L.cx + R * 0.12, ny = L.baseY + R * 0.02;
+    const hw = R * 1.0, hh = R * 1.1, rad = R * 0.18, SQ = 0.34, rot = -0.12;
     const plane = (c, ox, oy) => {
       c.translate(nx + ox, ny + oy);
       c.scale(1, SQ);
@@ -2190,96 +2256,556 @@
     g.globalAlpha = 1;
   }
 
-  /* A square of dark chocolate broken off a bar, lying on the table by the cup: a top that domes
-     a little inside a bevel, the bar's mould line pressed faintly across it, and the thickness of
-     the piece showing on its front and its right, since it lies turned a little towards us. It is
-     lit as everything on the table is: by night the fire, to the right and behind, warms its right
-     side and casts its shadow left; by day the window behind lights its back edge and the shadow
-     comes towards us. The top is drawn in the table's plane (squashed and turned), the sides in
-     the picture, straight down from the top's edges. */
-  function paintChocolate(g, L, P, day, dpr) {
-    const R = L.R, x = L.chX, y = L.chY, h = L.chS / 2, SQ = 0.34, rot = 0.32, t = L.chS * 0.26;
-    const c0 = Math.cos(rot), s0 = Math.sin(rot);
-    const pt = (u, v) => [x + u * c0 - v * s0, y + (u * s0 + v * c0) * SQ];
-    const quad = (c, a, b, d, e) => {
-      c.beginPath();
+  /* The chessboard on the table, and the position on it. It is a tournament board, wider than
+     the picture, and it lies beyond the cup: we sit at the table on White's side with the coffee
+     in front of us and the game further on, rank 1 the near edge and rank 8 the far one, the
+     a-file at the left and the h-file at the right. The cup hides the board's near right corner,
+     the picture's left edge cuts its near left one, and its far edge lies just inside the
+     table's. Across it u runs from 0 at the left outer edge to BD_T at the right, into it v from 0
+     at the near outer edge to BD_T at the far one, both in squares; the border takes BD_B squares
+     on every side. BD_SQ is how flat it lies: a square's depth to its width where the board is
+     nearest, the floor's own DS, steeper than the cup's rim, which stands nearer the eye. */
+  const BD_B = 0.42, BD_T = 8 + 2 * BD_B, BD_SQ = 0.46;
+
+  // Kasparov-Topalov, Wijk aan Zee 1999, after 24.Rxd4!!, Black to move.
+  const BD_FEN = 'b2r3r/k4p1p/p2q1np1/NppP4/3R1Q2/P4PPB/1PP4P/1K2R3';
+
+  // Staunton proportions: heights in squares (a 9.5 cm king on 5.5 cm squares), and the half-widths
+  // of each turned piece's profile, in squares, up its body in fractions of its height: a base
+  // on its felt, a stem with its collars, and the head that names it. The knight is not turned,
+  // but it faces along the board, towards the enemy camp, so we see its head from the front or
+  // the back, which is near enough symmetrical for a profile too: a neck rising to the cheeks,
+  // the face, and the brow, with the ears drawn on top.
+  const PIECE_H = { p: 0.9, r: 1.0, n: 1.15, b: 1.3, q: 1.55, k: 1.73 };
+  const PROFILE = {
+    p: [[0, 0.26], [0.1, 0.26], [0.14, 0.2], [0.2, 0.15], [0.4, 0.11], [0.5, 0.1], [0.55, 0.17], [0.6, 0.17],
+      [0.64, 0.1], [0.7, 0.13], [0.8, 0.17], [0.9, 0.15], [0.97, 0.07], [1, 0]],
+    r: [[0, 0.3], [0.1, 0.3], [0.15, 0.23], [0.25, 0.2], [0.6, 0.18], [0.68, 0.18], [0.72, 0.26], [0.78, 0.26],
+      [0.8, 0.25], [1, 0.25], [1, 0]],
+    b: [[0, 0.32], [0.1, 0.32], [0.15, 0.24], [0.25, 0.17], [0.5, 0.13], [0.55, 0.2], [0.6, 0.2], [0.64, 0.12],
+      [0.7, 0.16], [0.8, 0.17], [0.9, 0.12], [0.95, 0.05], [1, 0]],
+    q: [[0, 0.35], [0.1, 0.35], [0.15, 0.26], [0.27, 0.18], [0.55, 0.13], [0.6, 0.21], [0.65, 0.21], [0.69, 0.13],
+      [0.78, 0.15], [0.86, 0.2], [0.9, 0.21], [0.93, 0.15], [0.95, 0.06], [1, 0]],
+    k: [[0, 0.37], [0.1, 0.37], [0.15, 0.28], [0.27, 0.19], [0.55, 0.14], [0.6, 0.23], [0.65, 0.23], [0.69, 0.14],
+      [0.76, 0.16], [0.82, 0.2], [0.87, 0.2], [0.89, 0.1], [0.9, 0.04], [1, 0]],
+  };
+  PROFILE.n = [[0, 0.33], [0.1, 0.33], [0.15, 0.22], [0.25, 0.16], [0.45, 0.14], [0.55, 0.17], [0.63, 0.21],
+    [0.72, 0.19], [0.8, 0.16], [0.86, 0.17], [0.9, 0.14], [0.9, 0]];
+  // Where each turned piece's collars are, up its height, for the rings the lathe leaves.
+  const COLLARS = { p: [0.14, 0.57], r: [0.15, 0.7], b: [0.15, 0.57], q: [0.15, 0.62], k: [0.15, 0.62], n: [0.15] };
+
+  // The board's foreshortening at depth v: its lines run to the room's vanishing point, so a
+  // length at v is this fraction of the same length at the near edge, and the ranks come
+  // closer together towards the far side as 1/depth.
+  function bdK(L, v) { return 1 / (1 + v * L.bdQ); }
+
+  // The picture's point of the board's (u, v).
+  function bdPoint(L, u, v, out) {
+    const k = bdK(L, v);
+    out[0] = L.vpX + (L.bdX1 - L.bdW * (BD_T - u) / BD_T - L.vpX) * k;
+    out[1] = L.vpY + (L.bdY1 - L.vpY) * k;
+    return out;
+  }
+
+  // The width of the board at its near edge that puts its far edge at farY, from the perspective
+  // in bdK: the board must lie on the table, so it can be no wider than the table is deep.
+  function bdWidthFor(L, farY) {
+    const d = L.bdY1 - L.vpY;
+    return (d / (farY - L.vpY) - 1) * d / BD_SQ;
+  }
+
+  /* A wooden tournament board on the table beyond the cup, its left part out of the picture and
+     its near right corner behind the cup: walnut and maple squares with a faint grain, a plain
+     walnut border carrying the coordinates in a small serif, a slab whose near face shows, and on
+     it the position after Kasparov's 24.Rxd4!!, the rook just landed on d4 with the queen on f4
+     beside it, Black's queen on d6 and knight on f6, the king on a7 and the knight on a5 down the
+     left edge, White's king on b1 nearest us, Black's rooks along the far edge. The board is
+     lit as the table is: by night the fire warms its right and the right side of every piece and
+     throws their shadows left; by day the sun from the window lies on it as on the table and
+     lights the pieces' left, and their shadows come towards us. */
+  function paintBoard(g, L, P, day, dpr) {
+    const T = BD_T, b = BD_B, R = L.R, W = L.W;
+    const nl = bdPoint(L, 0, 0, [0, 0]), nr = bdPoint(L, T, 0, [0, 0]);
+    const fr = bdPoint(L, T, T, [0, 0]), fl = bdPoint(L, 0, T, [0, 0]);
+    const t = L.bdT, tf = t * bdK(L, T);   // the slab's thickness, near and far
+    const quad = (c, a, b2, d, e) => {
       c.moveTo(a[0], a[1]);
-      c.lineTo(b[0], b[1]);
+      c.lineTo(b2[0], b2[1]);
       c.lineTo(d[0], d[1]);
       c.lineTo(e[0], e[1]);
       c.closePath();
     };
-    const drop = (p) => [p[0], p[1] + t];
-    // A tone of the chocolate: f runs from -1 (its darkest shade) through 0 (the plain brown) to 1
-    // (its warm sheen).
-    const tone = (f) => (f < 0 ? mixHex(P.choc, P.chocDark, -f) : mixHex(P.choc, P.chocHi, f));
-    const A = pt(-h, -h), B = pt(h, -h), C = pt(h, h), D = pt(-h, h);
-    blurFill(g, dpr, R * 0.05, day ? 'rgba(60,35,20,0.45)' : 'rgba(0,0,0,0.65)', (c) => {
-      c.ellipse(x + h * (day ? 0.2 : -0.4), y + t * 0.9, h * 1.3, h * 0.62, rot * 0.5, 0, TAU);
+    const top = (c) => { c.beginPath(); quad(c, nl, nr, fr, fl); };
+    // Its shadow on the table, thin since it lies flat: towards us and to the right by day,
+    // towards us and to the left by night.
+    const dx = day ? R * 0.06 : -R * 0.1, dy = day ? R * 0.08 : R * 0.05;
+    blurFill(g, dpr, R * 0.08, day ? 'rgba(60,35,20,0.4)' : 'rgba(0,0,0,0.55)', (c) => {
+      c.moveTo(nl[0] + dx, nl[1] + t + dy);
+      c.lineTo(nr[0] + dx, nr[1] + t + dy);
+      c.lineTo(fr[0] + dx, fr[1] + tf + dy * 0.5);
+      c.lineTo(fl[0] + dx, fl[1] + tf + dy * 0.5);
+      c.closePath();
     });
-    // The two sides that show: the front always in shade, the right one in the fire by night.
-    quad(g, D, C, drop(C), drop(D));
-    g.fillStyle = tone(day ? -0.55 : -0.75);
+    // The near face, in shade either way, and the right end when it faces us, which is when the
+    // board's right edge lies left of the vanishing point; the fire lights that end by night.
+    g.beginPath();
+    quad(g, nl, nr, [nr[0], nr[1] + t], [nl[0], nl[1] + t]);
+    g.fillStyle = day ? P.bdEdge : mixHex(P.bdEdge, '#000000', 0.3);
     g.fill();
-    quad(g, B, C, drop(C), drop(B));
-    g.fillStyle = tone(day ? -0.35 : 0.65);
-    g.fill();
-    // The top, in the table's plane. The bevel is four slopes, each lit by where it faces: by
-    // night the right and the back take the fire, by day the back and the left take the window.
-    g.save();
-    g.translate(x, y);
-    g.scale(1, SQ);
-    g.rotate(rot);
-    const b = h * 0.22, i = h - b;
-    const slopes = day ? [0.7, -0.3, -0.6, 0.4] : [0.35, 0.7, -0.6, -0.2];   // back, right, front, left
-    const o = [[-h, -h], [h, -h], [h, h], [-h, h]], n = [[-i, -i], [i, -i], [i, i], [-i, i]];
-    for (let k = 0; k < 4; k++) {
-      const k2 = (k + 1) % 4;
-      quad(g, o[k], o[k2], n[k2], n[k]);
-      g.fillStyle = tone(slopes[k]);
+    if (L.bdX1 < L.vpX) {
+      g.beginPath();
+      quad(g, nr, fr, [fr[0], fr[1] + tf], [nr[0], nr[1] + t]);
+      g.fillStyle = day ? mixHex(P.bdEdge, '#000000', 0.2) : mixHex(P.bdEdge, P.ember, 0.45);
       g.fill();
     }
-    // The plateau domes towards the light and falls into shade away from it.
-    const lx = day ? -h * 0.3 : h * 0.3, ly = -h * 0.35;
-    const dg = g.createRadialGradient(lx, ly, 0, 0, 0, h * 1.35);
-    dg.addColorStop(0, tone(0.3));
-    dg.addColorStop(0.55, P.choc);
-    dg.addColorStop(1, tone(-0.4));
-    g.fillStyle = dg;
-    g.fillRect(-i, -i, i * 2, i * 2);
-    // The mould's line, pressed in: a dark edge with a lit edge beside it.
+    // The top: the border, then the squares, a1 dark, each with a few strokes of grain running
+    // across the board, as the maple and walnut strips are glued up.
+    top(g);
+    let gr = g.createLinearGradient(0, nl[1], 0, fl[1]);
+    gr.addColorStop(0, P.bdBorder);
+    gr.addColorStop(1, day ? mixHex(P.bdBorder, P.bdHi, 0.2) : mixHex(P.bdBorder, '#000000', 0.2));
+    g.fillStyle = gr;
+    g.fill();
+    const rnd = mulberry32(2403);
+    const p = [0, 0], q = [0, 0], r = [0, 0], s = [0, 0];
     g.lineCap = 'round';
-    g.globalAlpha = 0.45;
-    g.strokeStyle = P.chocDark;
-    g.lineWidth = h * 0.08;
-    g.beginPath();
-    g.moveTo(-i * 0.75, h * 0.03);
-    g.lineTo(i * 0.75, h * 0.03);
-    g.stroke();
-    g.globalAlpha = 0.3;
-    g.strokeStyle = P.chocHi;
-    g.lineWidth = h * 0.05;
-    g.beginPath();
-    g.moveTo(-i * 0.75, -h * 0.04);
-    g.lineTo(i * 0.75, -h * 0.04);
-    g.stroke();
-    // A soft highlight along the top edges that face the light.
-    g.globalAlpha = day ? 0.5 : 0.55;
-    g.strokeStyle = day ? '#ffffff' : P.ember2;
-    g.lineWidth = h * 0.09;
-    g.beginPath();
-    if (day) {
-      g.moveTo(-h, h * 0.8);
-      g.lineTo(-h, -h);
-      g.lineTo(h * 0.8, -h);
-    } else {
-      g.moveTo(-h * 0.8, -h);
-      g.lineTo(h, -h);
-      g.lineTo(h, h * 0.8);
+    for (let fi = 0; fi < 8; fi++) {
+      for (let rk = 0; rk < 8; rk++) {
+        const u0 = b + fi, v0 = b + rk, light = ((fi + rk) & 1) === 1;
+        bdPoint(L, u0, v0, p);
+        bdPoint(L, u0 + 1, v0, q);
+        bdPoint(L, u0 + 1, v0 + 1, r);
+        bdPoint(L, u0, v0 + 1, s);
+        g.beginPath();
+        quad(g, p, q, r, s);
+        g.fillStyle = light ? P.bdLight : P.bdDark;
+        g.fill();
+        g.strokeStyle = light ? P.bdDark : P.bdLight;
+        for (let n = 0; n < 3; n++) {
+          const f = 0.1 + rnd() * 0.8, f2 = clamp(f + (rnd() - 0.5) * 0.12, 0.05, 0.95);
+          g.globalAlpha = 0.05 + rnd() * 0.07;
+          g.lineWidth = 0.5 + rnd() * 0.8;
+          g.beginPath();
+          g.moveTo(lerp(p[0], s[0], f) + 1, lerp(p[1], s[1], f));
+          g.lineTo(lerp(q[0], r[0], f2) - 1, lerp(q[1], r[1], f2));
+          g.stroke();
+        }
+      }
     }
-    g.stroke();
-    g.restore();
     g.globalAlpha = 1;
+    // The groove where the squares meet the border.
+    g.beginPath();
+    quad(g, bdPoint(L, b, b, p), bdPoint(L, T - b, b, q), bdPoint(L, T - b, T - b, r), bdPoint(L, b, T - b, s));
+    g.strokeStyle = 'rgba(0,0,0,0.4)';
+    g.lineWidth = Math.max(0.7, t * 0.08);
+    g.stroke();
+    paintCoordinates(g, L, P);
+    // The light over the top, as the table has it: by night its darkening towards the left, the
+    // window's cold breath over the far left and the fire's warmth from the right; by day the sun
+    // through the window, with the cross's shadow in it. Then the window's reflection, fainter
+    // in the board's lacquer than in the oiled birch. Lastly the light on the near arris.
+    g.save();
+    top(g);
+    g.clip();
+    if (!day) {
+      gr = g.createLinearGradient(0, 0, L.tfx, 0);
+      gr.addColorStop(0, 'rgba(8,6,6,0.4)');
+      gr.addColorStop(0.45, 'rgba(8,6,6,0.1)');
+      gr.addColorStop(1, 'rgba(240,160,90,0.2)');
+      g.fillStyle = gr;
+      g.fillRect(0, fl[1] - 2, W, nl[1] - fl[1] + 4);
+      paintWinCold(g, L);
+    }
+    g.restore();
+    if (day) paintSunPatch(g, L, P, top);
+    paintTableRefl(g, L, P, day, dpr, top, 0.6);
+    g.globalAlpha = day ? 0.7 : 0.45;
+    g.strokeStyle = day ? P.bdHi : P.ember2;
+    g.lineWidth = Math.max(1, t * 0.1);
+    g.beginPath();
+    g.moveTo(nl[0], nl[1] + 0.5);
+    g.lineTo(nr[0], nr[1] + 0.5);
+    g.stroke();
+    g.globalAlpha = 1;
+
+    // The pieces, far rank first so the near ones stand in front. File f sits at u = b + f, a
+    // being the leftmost, rank r at v = b + r - 1, rank 1 being the nearest: the FEN's first rank
+    // is the eighth.
+    const ranks = BD_FEN.split('/');
+    const c = [0, 0];
+    for (let r8 = 0; r8 < 8; r8++) {
+      const v = b + 7 - r8 + 0.5, s8 = (L.bdW / T) * bdK(L, v);
+      let f = 0;
+      for (const ch of ranks[r8]) {
+        if (ch >= '1' && ch <= '8') { f += ch.charCodeAt(0) - 48; continue; }
+        bdPoint(L, b + f + 0.5, v, c);
+        paintPiece(g, ch, c[0], c[1], s8, P, day);
+        f++;
+      }
+    }
+  }
+
+  /* The coordinates on the border, as a tournament board has them: the file letters a-h along
+     the near edge and the far one, the rank numbers 1-8 up the sides, each edge's marks printed
+     upright for the player sitting at it, so White's, ours, read upright and Black's stand on
+     their heads. Each is laid flat in the board's plane, foreshortened as the board is there. */
+  function paintCoordinates(g, L, P) {
+    const T = BD_T, b = BD_B, sq = L.bdW / T;
+    const pt = [0, 0];
+    g.save();
+    g.fillStyle = P.bdCoord;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = Math.max(6, sq * 0.3).toFixed(1) + 'px Georgia, "Times New Roman", serif';
+    g.globalAlpha = 0.85;
+    const mark = (text, u, v, turn) => {
+      bdPoint(L, u, v, pt);
+      const k = bdK(L, v);
+      g.save();
+      g.translate(pt[0], pt[1]);
+      g.scale(k, k * k * BD_SQ);
+      g.rotate(turn);
+      g.fillText(text, 0, 0);
+      g.restore();
+    };
+    for (let i = 0; i < 8; i++) {
+      const n = String(i + 1), l = String.fromCharCode(97 + i);
+      mark(l, b + i + 0.5, b * 0.5, 0);                // the near edge, White's letters
+      mark(l, b + i + 0.5, T - b * 0.5, Math.PI);      // the far edge, Black's
+      mark(n, b * 0.5, b + i + 0.5, 0);                // the left side, White's numbers
+      mark(n, T - b * 0.5, b + i + 0.5, Math.PI);      // the right side, Black's
+    }
+    g.restore();
+  }
+
+  // A turned piece's half-width at height t, from its profile.
+  function profileAt(pr, t) {
+    for (let i = 1; i < pr.length; i++) {
+      if (pr[i][0] >= t) {
+        const a = pr[i - 1], c = pr[i];
+        return c[0] === a[0] ? c[1] : lerp(a[1], c[1], (t - a[0]) / (c[0] - a[0]));
+      }
+    }
+    return 0;
+  }
+
+  /* One chess piece, wooden Staunton, light boxwood for White and dark stained for Black, standing
+     with the centre of its base at (x, y) on a square s wide at that depth. The body is its turned
+     profile mirrored (the knight its own outline), shaded across as a cylinder: a highlight down
+     the lit side, the core shadow towards the other, a little light back off the table at the far
+     edge; the collars the lathe left show as rings, the base sits on its felt, its rim and the
+     top of the head catch the light, and a cast shadow lies across the squares, long and leftward
+     from the fire by night, short and towards us from the window by day. Then what names it:
+     the king's cross, the queen's crown and ball, the rook's crenellations, the bishop's slit
+     mitre and ball, the knight's ears and, facing the enemy camp, its mane seen from behind for
+     White or its eyes and muzzle for Black. */
+  function paintPiece(g, ch, x, y, s, P, day) {
+    const white = ch === ch.toUpperCase(), k = ch.toLowerCase();
+    const h = s * PIECE_H[k], SQ = BD_SQ;
+    const col = white ? P.pcW : P.pcB, hi = white ? P.pcWHi : P.pcBHi, lo = white ? P.pcWLo : P.pcBLo;
+    const bw = PROFILE[k][0][1] * s;
+    // Its cast shadow.
+    g.save();
+    g.translate(x, y);
+    let gr;
+    if (day) {
+      const len = h * 0.7 * SQ;
+      g.translate(bw * 0.4, len * 0.5);
+      gr = g.createRadialGradient(0, -len * 0.4, 0, 0, 0, len * 0.75 + bw);
+      gr.addColorStop(0, 'rgba(50,30,18,0.5)');
+      gr.addColorStop(0.5, 'rgba(50,30,18,0.25)');
+      gr.addColorStop(1, 'rgba(50,30,18,0)');
+      g.scale(bw * 1.1 / (len * 0.75 + bw), 1);
+    } else {
+      const len = h * 1.1;
+      g.rotate(0.12);
+      g.translate(-len * 0.5, 0);
+      gr = g.createRadialGradient(len * 0.4, 0, 0, 0, 0, len * 0.6 + bw);
+      gr.addColorStop(0, 'rgba(0,0,0,0.6)');
+      gr.addColorStop(0.5, 'rgba(0,0,0,0.3)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.scale(1, bw * 0.55 / (len * 0.6 + bw));
+    }
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(0, 0, h * 2, 0, TAU);
+    g.fill();
+    g.restore();
+    // The felt under the base, showing as a dark rim beneath it.
+    g.fillStyle = P.felt;
+    g.beginPath();
+    g.ellipse(x, y + Math.max(0.6, s * 0.02), bw * 1.03, bw * 1.03 * SQ, 0, 0, TAU);
+    g.fill();
+    // The body: the profile mirrored; the knight gets its two ears on top.
+    g.beginPath();
+    const pr = PROFILE[k];
+    for (let i = 0; i < pr.length; i++) {
+      const px = x - pr[i][1] * s, py = y - pr[i][0] * h;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    for (let i = pr.length - 1; i >= 0; i--) g.lineTo(x + pr[i][1] * s, y - pr[i][0] * h);
+    g.closePath();
+    gr = g.createLinearGradient(x - bw, 0, x + bw, 0);
+    const stops = [[0, mixHex(lo, col, 0.35)], [0.3, mixHex(col, lo, 0.7)], [0.55, col], [0.75, hi], [0.9, mixHex(col, hi, 0.5)], [1, col]];
+    for (const st of stops) gr.addColorStop(day ? 1 - st[0] : st[0], st[1]);
+    g.fillStyle = gr;
+    g.fill();
+    if (k === 'n') {
+      g.beginPath();
+      for (const e of [-1, 1]) {
+        g.moveTo(x + e * s * 0.03, y - h * 0.88);
+        g.lineTo(x + e * s * 0.1, y - h);
+        g.lineTo(x + e * s * 0.17, y - h * 0.86);
+        g.closePath();
+      }
+      g.fill();
+    }
+    // The rings at the collars and the base's rim, where the turned wood rounds over.
+    g.strokeStyle = lo;
+    g.globalAlpha = 0.3;
+    g.lineWidth = Math.max(0.6, s * 0.025);
+    for (const tc of COLLARS[k]) {
+      const w = profileAt(PROFILE[k], tc) * s;
+      g.beginPath();
+      g.ellipse(x, y - tc * h, w, w * SQ, 0, 0, Math.PI);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = mixHex(col, hi, 0.5);
+    g.beginPath();
+    g.ellipse(x, y - h * 0.1, bw, bw * SQ, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = col;
+    g.beginPath();
+    g.ellipse(x, y - h * 0.1, bw * 0.8, bw * 0.8 * SQ, 0, 0, TAU);
+    g.fill();
+    // What names it.
+    const lw = Math.max(0.8, s * 0.05);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    if (k === 'k') {
+      g.strokeStyle = day ? col : mixHex(col, hi, 0.4);
+      g.lineWidth = lw * 1.3;
+      g.beginPath();
+      g.moveTo(x, y - h * 0.88);
+      g.lineTo(x, y - h * 1.03);
+      g.moveTo(x - s * 0.08, y - h * 0.97);
+      g.lineTo(x + s * 0.08, y - h * 0.97);
+      g.stroke();
+    } else if (k === 'q') {
+      // The crown's points, notched into the rim, and the ball above.
+      g.fillStyle = lo;
+      for (let i = -2; i <= 2; i++) {
+        const px = x + i * s * 0.085;
+        g.beginPath();
+        g.moveTo(px - s * 0.035, y - h * 0.9);
+        g.lineTo(px + s * 0.035, y - h * 0.9);
+        g.lineTo(px, y - h * 0.86);
+        g.closePath();
+        g.fill();
+      }
+      g.fillStyle = mixHex(col, hi, 0.5);
+      g.beginPath();
+      g.arc(x, y - h * 0.98, s * 0.05, 0, TAU);
+      g.fill();
+    } else if (k === 'r') {
+      // The crown: its lit top, and three crenellations cut into it.
+      g.fillStyle = mixHex(col, hi, 0.45);
+      g.beginPath();
+      g.ellipse(x, y - h, s * 0.25, s * 0.25 * SQ, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = lo;
+      for (const px of [-0.19, -0.04, 0.11]) g.fillRect(x + px * s, y - h - 1, s * 0.08, h * 0.1 + 1);
+    } else if (k === 'b') {
+      g.strokeStyle = lo;
+      g.lineWidth = lw;
+      g.beginPath();
+      g.moveTo(x + s * 0.02, y - h * 0.92);
+      g.lineTo(x + s * 0.13, y - h * 0.74);
+      g.stroke();
+      g.fillStyle = mixHex(col, hi, 0.5);
+      g.beginPath();
+      g.arc(x, y - h * 0.98, s * 0.035, 0, TAU);
+      g.fill();
+    } else if (k === 'n') {
+      // White's knights look away up the board, so we see the mane down the back of the neck;
+      // Black's look at us, so we see the eyes, the muzzle and the nostrils.
+      g.fillStyle = lo;
+      g.strokeStyle = lo;
+      g.lineWidth = lw;
+      if (white) {
+        g.globalAlpha = 0.6;
+        g.beginPath();
+        g.moveTo(x, y - h * 0.9);
+        g.lineTo(x, y - h * 0.4);
+        for (let i = 0; i < 4; i++) {
+          const ty = y - h * (0.5 + i * 0.1);
+          g.moveTo(x, ty);
+          g.lineTo(x - s * 0.06, ty + h * 0.05);
+        }
+        g.stroke();
+        g.globalAlpha = 1;
+      } else {
+        g.globalAlpha = 0.35;
+        g.beginPath();
+        g.ellipse(x, y - h * 0.6, s * 0.13, h * 0.06, 0, 0, TAU);
+        g.fill();
+        g.globalAlpha = 1;
+        for (const e of [-1, 1]) {
+          g.beginPath();
+          g.arc(x + e * s * 0.09, y - h * 0.78, lw * 0.8, 0, TAU);
+          g.fill();
+          g.beginPath();
+          g.arc(x + e * s * 0.05, y - h * 0.58, lw * 0.5, 0, TAU);
+          g.fill();
+        }
+      }
+    }
+    // Light on the top of the head.
+    if (k !== 'k' && k !== 'r') {
+      g.globalAlpha = 0.5;
+      g.fillStyle = hi;
+      g.beginPath();
+      g.ellipse(x + (day ? -1 : 1) * s * 0.02, y - h * (k === 'n' ? 0.86 : 0.95), s * 0.05, s * 0.03, 0, 0, TAU);
+      g.fill();
+      g.globalAlpha = 1;
+    }
+  }
+
+  /* A framed family photograph on the wall between the window and the stove: a thin dark wooden
+     frame with a white mount round a small print of five people standing close together on a
+     summer's day, two grown-ups and three young ones, the youngest a little shorter than the
+     rest. Across the room a photograph is only shapes and colours, hair, skin and clothes, and
+     that is all it is painted as; nobody in particular. Its glass catches the stove's glow at its
+     lower right by night and the window's light at its upper left by day, and it throws a soft
+     shadow on the wall away from whichever lights it. By night the print is dim, lit from the
+     stove's side. */
+  function paintPhoto(g, L, P, day, dpr) {
+    const w = L.phW, h = L.phH, x0 = L.phX - w / 2, y0 = L.phY - h / 2;
+    const fw = Math.max(1.5, w * 0.055), mw = w * 0.1;   // the frame's width and the mount's
+    blurFill(g, dpr, w * 0.1, day ? 'rgba(40,30,25,0.35)' : 'rgba(0,0,0,0.5)', (c) => {
+      c.rect(x0 + (day ? w * 0.08 : -w * 0.07), y0 + (day ? h * 0.05 : -h * 0.02), w, h);
+    });
+    g.fillStyle = P.phFrame;
+    g.fillRect(x0, y0, w, h);
+    // The moulding's lit edges: the top and left by day, the right and bottom by the fire.
+    const be = Math.max(0.7, fw * 0.3);
+    g.globalAlpha = 0.7;
+    g.fillStyle = P.phFrameHi;
+    if (day) {
+      g.fillRect(x0, y0, w, be);
+      g.fillRect(x0, y0, be, h);
+    } else {
+      g.fillRect(x0 + w - be, y0, be, h);
+      g.fillRect(x0, y0 + h - be, w, be);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = P.phMount;
+    g.fillRect(x0 + fw, y0 + fw, w - fw * 2, h - fw * 2);
+    // The print, a little above the mount's centre, as mounts are cut. It is painted small and
+    // scaled up, so that it is soft, as it would be seen from here.
+    const px = x0 + fw + mw, py = y0 + fw + mw * 0.95, pw = w - (fw + mw) * 2, ph = h - (fw + mw) * 2;
+    const small = makeCanvas(pw * dpr / 2, ph * dpr / 2);
+    const sg = small.getContext('2d');
+    if (sg) {
+      paintPrint(sg, small.width, small.height, day);
+      g.save();
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(small, px, py, pw, ph);
+      g.restore();
+    }
+    // The mount's cut edge, a thin shade round the print.
+    g.strokeStyle = day ? 'rgba(60,45,35,0.4)' : 'rgba(0,0,0,0.5)';
+    g.lineWidth = 1;
+    g.strokeRect(px - 0.5, py - 0.5, pw + 1, ph + 1);
+    // The glass.
+    g.save();
+    g.beginPath();
+    g.rect(x0 + fw, y0 + fw, w - fw * 2, h - fw * 2);
+    g.clip();
+    g.globalCompositeOperation = 'screen';
+    let gr;
+    if (day) {
+      gr = g.createLinearGradient(x0, y0, x0 + w * 0.8, y0 + h);
+      gr.addColorStop(0, 'rgba(235,240,255,0.4)');
+      gr.addColorStop(0.45, 'rgba(235,240,255,0.08)');
+      gr.addColorStop(1, 'rgba(235,240,255,0)');
+    } else {
+      gr = g.createRadialGradient(x0 + w * 1.05, y0 + h * 0.95, 0, x0 + w * 1.05, y0 + h * 0.95, w * 1.1);
+      gr.addColorStop(0, rgba(P.ember2, 0.45));
+      gr.addColorStop(0.5, rgba(P.ember, 0.12));
+      gr.addColorStop(1, rgba(P.ember, 0));
+    }
+    g.fillStyle = gr;
+    g.fillRect(x0, y0, w, h);
+    g.restore();
+  }
+
+  /* The print in the frame, w by h pixels: a pale sky over a far blue-green hill and a meadow,
+     and five figures in a row, close, the grown-ups in the middle and the youngest in front. Each
+     is legs, a coat, a head and hair, and nothing more; the colours are a photograph's, not the
+     room's. By night it is dimmed, more at its left than its right, which is the stove's side. */
+  function paintPrint(g, w, h, day) {
+    let gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#c6d6e6');
+    gr.addColorStop(0.5, '#e4e9ea');
+    gr.addColorStop(0.62, '#7f9c8a');
+    gr.addColorStop(0.7, '#6f8f62');
+    gr.addColorStop(1, '#8aa060');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#6d8aa0';
+    g.beginPath();
+    g.ellipse(w * 0.3, h * 0.6, w * 0.6, h * 0.08, 0, 0, TAU);
+    g.ellipse(w * 0.95, h * 0.58, w * 0.4, h * 0.1, 0, 0, TAU);
+    g.fill();
+    // [x of the centre, top of the head, width, coat, trousers, hair, long hair], as fractions.
+    const F = [
+      [0.31, 0.2, 0.2, '#35496c', '#3b3e47', '#5a4332', false],    // the father
+      [0.69, 0.27, 0.18, '#9c4b3c', '#2b2b31', '#d6b67a', true],    // the mother
+      [0.12, 0.31, 0.16, '#5d7c5a', '#2f3341', '#c9a267', true],    // the elder daughter
+      [0.87, 0.21, 0.19, '#737b84', '#2d3039', '#3a2a1e', false],   // the son
+      [0.5, 0.39, 0.15, '#c9a23f', '#425173', '#8a6a46', true],     // the youngest
+    ];
+    for (const f of F) {
+      const cx = f[0] * w, top = f[1] * h, bw = f[2] * w, hr = w * 0.052;
+      const neck = top + hr * 2.1, hip = neck + (h - neck) * 0.5;
+      g.fillStyle = f[4];
+      g.fillRect(cx - bw * 0.4, hip - 1, bw * 0.8, h - hip + 2);
+      g.fillStyle = f[3];
+      g.beginPath();
+      g.moveTo(cx - bw * 0.5, neck + hr * 0.6);
+      g.quadraticCurveTo(cx - bw * 0.5, neck - hr * 0.2, cx - bw * 0.2, neck - hr * 0.3);
+      g.lineTo(cx + bw * 0.2, neck - hr * 0.3);
+      g.quadraticCurveTo(cx + bw * 0.5, neck - hr * 0.2, cx + bw * 0.5, neck + hr * 0.6);
+      g.lineTo(cx + bw * 0.46, hip + hr * 0.3);
+      g.lineTo(cx - bw * 0.46, hip + hr * 0.3);
+      g.closePath();
+      g.fill();
+      if (f[6]) {
+        // Long hair, hanging to the shoulders behind the face.
+        g.fillStyle = f[5];
+        g.beginPath();
+        g.ellipse(cx, top + hr * 1.6, hr * 1.25, hr * 1.7, 0, 0, TAU);
+        g.fill();
+      }
+      g.fillStyle = '#e6c1a3';
+      g.beginPath();
+      g.ellipse(cx, top + hr, hr * 0.92, hr, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = f[5];
+      g.beginPath();
+      g.ellipse(cx, top + hr * 0.78, hr * 0.98, hr * 0.78, 0, Math.PI, TAU);
+      g.fill();
+    }
+    if (!day) {
+      gr = g.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0, 'rgba(10,7,6,0.74)');
+      gr.addColorStop(1, 'rgba(30,16,8,0.5)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    }
   }
 
   function cupBodyPath(g, L) {
