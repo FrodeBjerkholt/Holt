@@ -37,7 +37,7 @@
         <jdk.version>26</jdk.version>
         <kotlin.compiler.jvmTarget>${jdk.version}</kotlin.compiler.jvmTarget>
         <maven.compiler.release>${jdk.version}</maven.compiler.release>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <kotest.version>6.2.7</kotest.version>
     </properties>
 
