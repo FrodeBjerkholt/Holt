@@ -28,8 +28,9 @@ and talk UCI to it by hand.
 The name is the second half of the author's: *bjerk* is birch, and a *holt* is a small wood. So Holt has a birch
 grove for a home at **[frodebjerkholt.github.io/Holt](https://frodebjerkholt.github.io/Holt/)**, where the house
 stands among the birches under the aurora, a cup of coffee steams by the stove with the dog beside it, and the
-engine replays a game or two it has played, with its own thoughts beside the moves. The page is in
-[`docs/`](docs/) and needs nothing but a browser.
+engine replays a game or two it has played, with its own thoughts beside the moves. On the
+[play page](https://frodebjerkholt.github.io/Holt/play.html) the visitor plays against Holt itself, compiled to
+WebAssembly and running in the browser. The site is in [`docs/`](docs/) and needs nothing but a browser.
 
 ## Quick start
 

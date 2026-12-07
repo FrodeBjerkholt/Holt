@@ -1,7 +1,8 @@
 # The Holt website
 
-This folder is Holt's website: a single page about the engine, its birch-grove identity and a few of the games it has
-played. It is plain HTML, CSS and JavaScript with no build step, so GitHub Pages can serve it as it is.
+This folder is Holt's website: a page about the engine, its birch-grove identity and a few of the games it has
+played, and a second page where the visitor plays against it, the engine itself running in the browser as
+WebAssembly. It is plain HTML, CSS and JavaScript with no build step, so GitHub Pages can serve it as it is.
 
 ## Publishing
 
@@ -38,6 +39,10 @@ To bring the site up to date:
 | Path | What it is |
 | --- | --- |
 | `index.html` | The page: every section, its copy, and the mount points for the scenes (`data-scene="..."`) |
+| `play.html` | The page that plays against Holt: the same nav and footer, and the mount point `#play`, whose `data-net` names the network to fetch and `data-worker` the worker |
+| `js/play.js` | The game: the board (the board scene's pieces and squares through `window.HoltBoardKit`), moving by drag or by two clicks, the promotion chooser, the evaluation bar, the panel with the moves and the controls, and the talk with the worker |
+| `css/play.css` | What playing adds to the board scene's styles: the selected square and the dots, the chooser, the bar, the panel |
+| `play/` | The engine for the browser: `holt.wasm` and the `.mjs` files beside it, built by `tools/web/build.sh` from the Kotlin sources; `holt-worker.js`, which runs it off the page's thread; and the network file the page fetches |
 | `css/tokens.css` | The design tokens: type, spacing, motion, and the two themes, `night` (the polar night, the default) and `day` (the midnight sun) |
 | `css/base.css` | Layout, typography, the nav, buttons, cards, the pinned grove, the terminal, the footer |
 | `css/scenes/*.css` | Each scene's own styles, prefixed `hs-` or `hb-` |
@@ -48,6 +53,22 @@ To bring the site up to date:
 | `data/terminal.js` | A real UCI session with the jar, replayed in the terminal |
 | `dev/*.html` | A page for each scene on its own, for working on it, and `banner.html`, which renders the images the README shows; not linked from the site |
 | `assets/` | The favicon, which is also the source of Holt's mark (the H as two birch trunks with kings' crosses and a snowy branch; the navigation and the banner page repeat its paths), and the images the repository's README shows: the banner in both themes, the rings and the cup |
+
+## Playing against Holt
+
+`play.html` loads `js/play.js`, which starts `play/holt-worker.js` as a module worker. The worker fetches the network
+named by `data-net`, imports `play/holt.mjs`, the module the Kotlin/Wasm compiler wrote, and hands the network's
+words to it; from then on the page sends it `new`, `play`, `undo` and `go`, and gets the position back as JSON after
+each (the FEN, whose turn it is, check, whether the game is over and how, the legal moves and the moves so far in
+SAN) and, while it thinks, a line per finished depth with the score, the speed and the principal variation. The
+search runs on the worker's thread with one thread and a 32 MB table, to the time the visitor chose, and the page
+stays responsive meanwhile. `play.html?fen=...` begins from a position instead of the start, with the visitor
+playing the side to move; *Play as White* and *Play as Black* begin a fresh game from the start.
+
+The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
+(see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
+is a change to `data-net`, not a rebuild. The browser searches about a quarter as fast as the JVM: 300 to 330
+thousand nodes a second on the author's Mac against 1.4 million, the same nodes to the same depth.
 
 ## Scenes
 

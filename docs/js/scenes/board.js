@@ -906,4 +906,7 @@
     // Exposed for tests; the page does not use these.
     _internals: { parseMovetext, parseScore, buildGame, piecesFromFen, whiteValue, sqIndex, sqName },
   };
+
+  /* The pieces and the small helpers are shared with the play page (js/play.js), which draws the same board. */
+  window.HoltBoardKit = { FILES, sqIndex, sqName, pieceSvg, piecesFromFen, h };
 })();

@@ -38,6 +38,17 @@ The jar holds four command-line tools beside the engine, each started by its cla
 [`tools/nnue`](../tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
 records for the tuner of the old hand-written evaluation.
 
+[`tools/web`](../tools/web) builds Holt for the browser, for the website's play page (`docs/play.html`): `build.sh`
+copies the `core`, `eval` and `search` packages and the UCI move parser, lets `patch.py` rewrite the few places
+written for the JVM (the Vector API in the network and the accumulator, `java.io`, `System.nanoTime`,
+`Math.unsignedMultiplyHigh`, threads, the annotations the JVM wants), adds the small sources under `tools/web/src`
+(a `Platform.kt` with those names on top of the browser's `performance.now()`, a Syzygy stub that never finds a
+table, and `Web.kt`, the API the page calls: `loadNetwork`, `newGame`, `play`, `undo`, `search` and `state`, each
+answering JSON), and compiles the lot to WebAssembly with the Kotlin compiler IntelliJ IDEA bundles, in the two steps
+the K2 compiler wants; Binaryen's `wasm-opt` then shrinks the module to a third and makes it half again as fast. The
+result goes to `docs/play/` beside the worker and the network the page fetches. The engine so built is the same
+search over the same network, with one thread, no tablebases and no SIMD: about a quarter of the JVM's speed.
+
 [`tools/spsa`](../tools/spsa) holds the SPSA tuner, outside the build too: it steps the numbers `tune` lists to either
 side, plays the two sides against each other with fastchess, and moves each number towards the side that won, on
 fishtest's schedule. A run is kept in a folder, can be stopped and gone on with, and can be tried out without games.

@@ -1,0 +1,255 @@
+/* Holt — the play page. The board, its squares and its pieces are the board scene's (css/scenes/board.css,
+   the hb- classes); this file adds what playing needs: a selected square, the dots where a piece may go, the
+   promotion chooser, the evaluation bar, the panel beside the board and its controls. */
+
+.play {
+  padding-top: calc(var(--section-pad) * 0.55);
+}
+
+.pl-root {
+  --pl-row: 1.75rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 56fr) minmax(0, 44fr);
+  gap: clamp(1rem, 2.5vw, 2.5rem);
+  align-items: start;
+}
+
+/* ---------- Evaluation bar ---------- */
+.pl-eval {
+  position: relative;
+  width: 14px;
+  align-self: stretch;
+  border-radius: var(--r-pill);
+  background: var(--hb-dark-sq);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.pl-eval__white {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  background: var(--hb-light-sq);
+  transition: height 900ms var(--ease-out), background-color var(--hb-theme);
+}
+.pl-eval.is-flipped .pl-eval__white { bottom: auto; top: 0; }
+.pl-eval__text {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  color: var(--hb-coord-dark);
+  pointer-events: none;
+}
+.pl-eval__text--top { top: 8px; }
+.pl-eval__text--bottom { bottom: 8px; color: var(--hb-coord-light); }
+
+/* ---------- The board ---------- */
+.pl-stage {
+  min-width: 0;
+}
+.pl-root .hb-board { cursor: default; touch-action: none; }
+.pl-root .hb-sq.is-selected::before {
+  opacity: 1;
+  background: var(--hb-last);
+}
+.pl-root .hb-sq.is-target { cursor: pointer; }
+.pl-root .hb-sq .pl-dot {
+  position: absolute;
+  inset: 36%;
+  border-radius: 50%;
+  background: var(--hb-ghost);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 180ms ease-out, transform 220ms var(--ease-out);
+  pointer-events: none;
+  z-index: 2;
+}
+.pl-root .hb-sq.is-target .pl-dot { opacity: 0.55; transform: scale(1); }
+.pl-root .hb-sq.is-target.is-capture .pl-dot {
+  inset: 6%;
+  background: transparent;
+  border: 3px solid var(--hb-ghost);
+  opacity: 0.6;
+}
+.pl-root .hb-piece.is-own { cursor: grab; }
+.pl-root .hb-piece.is-dragging {
+  transition: none;
+  z-index: 5;
+  cursor: grabbing;
+}
+.pl-root .hb-piece.is-dragging svg { filter: drop-shadow(0 6px 8px var(--hb-piece-shadow)); }
+.pl-root .hb-board.is-waiting .hb-piece.is-own { cursor: default; }
+
+/* The promotion chooser: four pieces in the file the pawn lands on. */
+.pl-promo {
+  position: absolute;
+  top: 0;
+  width: 12.5%;
+  height: 50%;
+  display: none;
+  flex-direction: column;
+  z-index: 6;
+  background: var(--birch);
+  box-shadow: var(--shadow);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.pl-promo.is-open { display: flex; }
+.pl-promo.is-bottom { top: auto; bottom: 0; flex-direction: column-reverse; }
+.pl-promo button {
+  flex: 1;
+  padding: 0;
+  background: transparent;
+  transition: background-color var(--dur-fast);
+}
+.pl-promo button:hover { background: var(--ember-glow); }
+.pl-promo button svg { width: 100%; height: 100%; padding: 6%; }
+.pl-promo .hb-pf, .pl-promo .hb-pd { stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.pl-promo .hb-pd { fill: none; }
+.pl-promo.hb-piece--w .hb-pf { fill: var(--hb-w-fill); stroke: var(--hb-w-line); }
+.pl-promo.hb-piece--w .hb-pd { stroke: var(--hb-w-line); }
+.pl-promo.hb-piece--w .hb-pe { fill: var(--hb-w-line); }
+.pl-promo.hb-piece--b .hb-pf { fill: var(--hb-b-fill); stroke: var(--hb-b-line); }
+.pl-promo.hb-piece--b .hb-pd { stroke: var(--hb-b-line); }
+.pl-promo.hb-piece--b .hb-pe { fill: var(--hb-b-line); }
+
+/* ---------- The panel ---------- */
+.pl-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  min-height: 0;
+}
+.pl-players {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.pl-player {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-player__chip {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+}
+.pl-player--w .pl-player__chip { background: var(--hb-w-fill); }
+.pl-player--b .pl-player__chip { background: var(--hb-b-fill); }
+.pl-player__name { color: var(--ink); font-weight: 500; }
+.pl-player__tag {
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--ember);
+}
+.pl-player.is-turn .pl-player__name::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.5rem;
+  border-radius: 50%;
+  background: var(--ember);
+  vertical-align: middle;
+  box-shadow: 0 0 10px var(--ember-glow);
+}
+
+.pl-status {
+  min-height: 3.6em;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.pl-status strong { color: var(--ink); font-weight: 500; }
+.pl-status .pl-line {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-status.is-over { border-color: var(--ember); background: var(--ember-glow); color: var(--ink); }
+.pl-status.is-error { border-color: var(--hb-check); }
+
+.pl-moves {
+  flex: 1 1 auto;
+  min-height: 8rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  scrollbar-width: thin;
+}
+.pl-mrow {
+  display: grid;
+  grid-template-columns: 2.6rem 1fr 1fr;
+  align-items: center;
+  min-height: var(--pl-row);
+}
+.pl-mrow:nth-child(odd) { background: var(--surface); }
+.pl-mnum { padding-left: 0.6rem; color: var(--ink-3); font-family: var(--font-mono); font-size: var(--text-xs); }
+.pl-mv { padding: 0 0.5rem; color: var(--ink-2); }
+.pl-mv.is-last { color: var(--ink); font-weight: 500; }
+.pl-moves__empty { padding: 0.75rem 0.6rem; color: var(--ink-3); }
+
+.pl-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.pl-controls .btn { padding: 0.55rem 1rem; font-size: var(--text-sm); }
+.pl-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-select select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.pl-fen {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  word-break: break-all;
+  user-select: all;
+}
+
+@media (max-width: 820px) {
+  .pl-root {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pl-side {
+    grid-column: 1 / -1;
+  }
+  .pl-moves { max-height: 14rem; }
+}
