@@ -26,6 +26,12 @@ is never chosen. Turn it off for matches or test suites that need the same answe
 With `MultiPV` above one, each line is reported as `info ... multipv N`, and the first line's move is played. At one,
 the search is exactly as without the option.
 
+`go` acts on `depth`, `nodes`, `movetime`, `wtime`, `btime`, `winc`, `binc`, `movestogo`, `infinite` and `ponder`;
+`searchmoves` and `mate` are read past and not acted on. A `go infinite` or `go ponder` holds its `bestmove` back until
+`stop`, or `ponderhit` for a pondering search, however soon the search has run out of depth, found a mate or found
+there is no move, as the protocol asks. A `movetime` of nought is a clock that has run out, one millisecond. An option
+set while a search runs, `Hash` and `Clear Hash` among them, stops the search first, which answers with `bestmove`.
+
 Each iteration is reported in Stockfish's order of fields:
 `info depth D seldepth S [multipv N] score cp X|mate M [lowerbound|upperbound] nodes N nps N hashfull H [tbhits T]
 time T pv ...`. `seldepth` is the furthest from the root any node of the iteration reached, quiescence included, the

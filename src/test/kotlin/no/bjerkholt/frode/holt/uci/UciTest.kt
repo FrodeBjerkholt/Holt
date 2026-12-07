@@ -889,4 +889,10 @@ internal class MoveOverheadTest :
             Limits.parse("wtime 60000 movestogo 20".split(" "), overheadMillis = 100)
                 .millisFor(Color.WHITE) shouldEqual 60_000 / 20 * Limits.HARD_SHARES - 100L
         }
+
+        test("a movetime of nought is a clock that has run out, not the lack of one") {
+            Limits.parse("movetime 0".split(" ")).millisFor(Color.WHITE) shouldEqual 1L
+            Limits.parse("movetime -5".split(" ")).millisFor(Color.WHITE) shouldEqual 1L
+            Limits.parse("movetime soon".split(" ")).millisFor(Color.WHITE) shouldEqual Long.MAX_VALUE
+        }
     })

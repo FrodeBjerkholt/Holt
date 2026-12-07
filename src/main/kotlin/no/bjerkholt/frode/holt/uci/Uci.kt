@@ -147,10 +147,10 @@ class Uci(
      */
     private var multiPv = 1
 
-    /** What is being pondered, until the GUI says what came of it, `ponderhit` or `stop`. Null when nothing is. */
-    private var pondering: Pondering? = null
+    /** The answer held back until the GUI says `stop`, or `ponderhit`, see [Held]. Null when nothing is held. */
+    private var held: Held? = null
 
-    /** The thread searching, or holding a book move back until a pondering is over. Null when the engine is idle. */
+    /** The thread searching, or holding a book move back until the GUI asks for it. Null when the engine is idle. */
     private var worker: Thread? = null
 
     /**
@@ -177,7 +177,10 @@ class Uci(
                 ::resizeTable,
             ),
             UciOption.spin("Threads", 1, 1, ParallelSearch.MAX_THREADS) { wanted -> dropGroup { threads = wanted } },
-            UciOption.button("Clear Hash") { table.clear() },
+            UciOption.button("Clear Hash") {
+                stopSearch()
+                table.clear()
+            },
             UciOption.string("SyzygyPath", ::useTablebases),
             UciOption.string("EvalFile", ::useNetwork),
             UciOption.check("OwnBook", false) { ownBook = it },
@@ -300,8 +303,13 @@ class Uci(
     /**
      * Sizes the table to [megabytes]. A size the virtual machine was not started with the memory for is said and the
      * table left as it was, since a table of many gigabytes can be asked of an engine started with a small heap.
+     *
+     * The search that may be running is stopped first, as for `Clear Hash` and every option a group is built from: its
+     * threads read the table as they go, and one swapped out under them is read half old and half new.
      */
     private fun resizeTable(megabytes: Int) {
+        stopSearch()
+
         try {
             table.resize(megabytes)
         } catch (_: OutOfMemoryError) {
@@ -480,24 +488,30 @@ class Uci(
         val budget: SearchBudget,
         /** When the `go` arrived, by [System.nanoTime]: what the GUI's clock is measured from. */
         val started: Long,
-        /** What the search is pondering, and so waits on before it answers, or null where nothing is pondered. */
-        val pondering: Pondering?,
+        /** What holds the answer back until the GUI asks for it, or null where it is given as soon as it is found. */
+        val held: Held?,
     )
 
     /**
-     * A search thinking on the opponent's time, about the move the opponent is expected to play: what a `go` with
-     * `ponder` in it asks for.
+     * An answer held back until the GUI asks for it: what a `go` with `ponder` or `infinite` in it gets.
      *
-     * The protocol does not let a pondering engine answer by itself, however soon the search has run out of depth or
-     * found a mate: the answer waits until the GUI says what came of the pondering, `ponderhit` or `stop`, which is
-     * what [await] waits for and [release] tells. And the clock the GUI sent is the one the answer will be played
-     * against, which does not start until the opponent has played the move, so the search runs without one until the
-     * `ponderhit`, and is given [maxMillis] and [softMillis] then. See [ponderHit].
+     * The protocol does not let such a search answer by itself, however soon it has run out of depth or found a mate,
+     * or even where the position has no move to find: the answer waits for `stop`, or for `ponderhit` where the search
+     * is pondering, which is what [await] waits for and [release] tells.
+     *
+     * A pondering search thinks on the opponent's time, about the move the opponent is expected to play, and the clock
+     * the GUI sent is the one the answer will be played against, which does not start until the opponent has played
+     * the move: so the search runs without one until the `ponderhit`, and is given [maxMillis] and [softMillis] then.
+     * See [ponderHit].
      */
-    private class Pondering(
+    private class Held(
         /** What the move is allowed once the clock runs, and what it is meant to take. See [Limits.millisFor]. */
         val maxMillis: Long,
         val softMillis: Long,
+        /** Whether the search is pondering, so that a `ponderhit` is for it. Over once the `ponderhit` has come. */
+        var pondering: Boolean,
+        /** Whether the `go` said `infinite`, so that the answer waits for `stop` whatever else is said. */
+        val infinite: Boolean,
     ) {
         private val latch = CountDownLatch(1)
 
@@ -517,23 +531,27 @@ class Uci(
         val allowed = limits.millisFor(position.colorToMove)
         val soft = limits.softMillisFor(position.colorToMove)
 
-        // Pondering keeps what the clock will allow from the moment of `ponderhit` for then. See
-        // [Pondering].
-        val pondering = if (limits.ponder) Pondering(allowed, soft) else null
-        this.pondering = pondering
+        // A pondering or an infinite search holds its answer back, and a pondering one keeps what
+        // the clock will allow from the moment of `ponderhit` for then. See [Held].
+        val held =
+            if (limits.ponder || limits.infinite)
+                Held(allowed, soft, pondering = limits.ponder, infinite = limits.infinite)
+            else null
+        this.held = held
 
-        if (ownBook && answerFromBook(pondering)) return
+        if (ownBook && answerFromBook(held)) return
 
-        // No limit while it ponders, since the clock is not running.
+        // No limit while it ponders, since the clock is not running, and none to an infinite
+        // search.
         val budget =
             SearchBudget(
                 limits.depth,
                 limits.nodes,
-                maxMillis = if (pondering == null) allowed else Long.MAX_VALUE,
-                softMillis = if (pondering == null) soft else Long.MAX_VALUE,
+                maxMillis = if (held == null) allowed else Long.MAX_VALUE,
+                softMillis = if (held == null) soft else Long.MAX_VALUE,
             )
 
-        startSearch(SearchRequest(budget, started, pondering))
+        startSearch(SearchRequest(budget, started, held))
     }
 
     /**
@@ -542,19 +560,19 @@ class Uci(
      * Nothing is searched, so nothing of the clock is spent, and because the book draws among its moves by weight the
      * game takes a different turn each time. See [Book].
      */
-    private fun answerFromBook(pondering: Pondering?): Boolean {
+    private fun answerFromBook(held: Held?): Boolean {
         val fromBook = book?.moveFor(position, random) ?: Move.NONE
 
         if (fromBook == Move.NONE) return false
 
         output("info string book move ${uci(fromBook)}")
 
-        if (pondering == null) {
+        if (held == null) {
             output("bestmove ${uci(fromBook)}")
         } else {
             worker =
                 thread(name = "$NAME book", isDaemon = true) {
-                    pondering.await()
+                    held.await()
                     output("bestmove ${uci(fromBook)}")
                 }
         }
@@ -604,8 +622,8 @@ class Uci(
         searching.failure?.let { output("info string search thread failed: ${it.message}") }
 
         // A search that ended of its own accord, out of depth or on a mate, still has to
-        // wait to be told what came of the move it was pondering.
-        request.pondering?.await()
+        // wait where its answer is held back, for the GUI's `ponderhit` or `stop`.
+        request.held?.await()
 
         output("bestmove ${if (best == Move.NONE) NO_MOVE else uci(best) + ponderAfter(best)}")
     }
@@ -615,14 +633,18 @@ class Uci(
      * search that has been thinking all along is given what is left of it.
      *
      * Nothing is restarted, since the search is on the very position the game has come to, and everything it has
-     * learnt stands. A `ponderhit` with nothing being pondered is taken and ignored, as the protocol allows.
+     * learnt stands. A `ponderhit` with nothing being pondered is taken and ignored, as the protocol allows, and after
+     * the `ponderhit` an infinite search keeps its answer back until `stop` all the same.
      */
     private fun ponderHit() {
-        val hit = pondering ?: return
+        val hit = held?.takeIf { it.pondering } ?: return
 
         search?.ponderHit(maxMillis = hit.maxMillis, softMillis = hit.softMillis)
+        hit.pondering = false
 
-        pondering = null
+        if (hit.infinite) return
+
+        held = null
         hit.release()
     }
 
@@ -696,9 +718,9 @@ class Uci(
 
         search?.stop()
 
-        // A search holding its answer back until the GUI says how the pondering went has been told.
-        pondering?.release()
-        pondering = null
+        // A search holding its answer back until the GUI asked for it has been asked.
+        held?.release()
+        held = null
 
         running.join()
         worker = null

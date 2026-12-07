@@ -43,6 +43,9 @@ private fun waitUntil(millis: Long = 10_000, condition: () -> Boolean): Boolean 
 
 private fun TestEngine.said(prefix: String): Boolean = synchronized(lines) { lines.any { it.startsWith(prefix) } }
 
+// The rook is far enough away that the mating move cannot simply be taken.
+private const val MATE_IN_ONE = "6k1/5ppp/8/8/8/8/8/R6K w - -"
+
 /**
  * Pondering is thinking about the move the opponent is expected to play while they think about it. The protocol has
  * the engine hold its answer back until the GUI says how that went, however soon it has finished, and start the clock
@@ -173,5 +176,66 @@ internal class UciPonderTest :
             engine.send("stop")
 
             engine.said("bestmove") shouldEqual true
+        }
+
+        test("a go infinite does not answer by itself on a mate, or with no move to find, only when the GUI says") {
+            val mate = TestEngine().send("position fen $MATE_IN_ONE", "go infinite")
+
+            waitUntil { mate.said("info depth") } shouldEqual true
+            // Long enough for a mate in one to have long been found and answered, had it been
+            // allowed to.
+            Thread.sleep(500)
+            mate.said("bestmove") shouldEqual false
+
+            mate.send("stop")
+            mate.said("bestmove a1a8") shouldEqual true
+
+            // Stalemated: nothing to search, and still no answer before the stop.
+            val over = TestEngine().send("position fen 7k/5Q2/6K1/8/8/8/8/8 b - -", "go infinite")
+            Thread.sleep(200)
+            over.said("bestmove") shouldEqual false
+
+            over.send("stop")
+            over.said("bestmove") shouldEqual true
+        }
+
+        test("a ponderhit while nothing is pondered leaves a go infinite searching") {
+            val engine = TestEngine().send(startpos, "go infinite")
+
+            waitUntil { engine.said("info depth 2") } shouldEqual true
+            engine.send("ponderhit")
+            Thread.sleep(200)
+            engine.said("bestmove") shouldEqual false
+
+            engine.send("stop")
+            engine.said("bestmove") shouldEqual true
+        }
+
+        test("a go ponder infinite keeps its answer back after the ponderhit until stop") {
+            val engine = TestEngine().send("position fen $MATE_IN_ONE", "go ponder infinite")
+
+            waitUntil { engine.said("info depth") } shouldEqual true
+            engine.send("ponderhit")
+            Thread.sleep(500)
+            engine.said("bestmove") shouldEqual false
+
+            engine.send("stop")
+            engine.said("bestmove") shouldEqual true
+        }
+
+        test("Hash and Clear Hash stop the search they would change the table under, as the other options do") {
+            val engine = TestEngine().send(startpos, "go infinite")
+
+            waitUntil { engine.said("info depth 2") } shouldEqual true
+            engine.send("setoption name Hash value 8")
+            engine.said("bestmove") shouldEqual true
+
+            synchronized(engine.lines) { engine.lines.clear() }
+            engine.send("go infinite")
+            waitUntil { engine.said("info depth 2") } shouldEqual true
+            engine.send("setoption name Clear Hash")
+            engine.said("bestmove") shouldEqual true
+
+            engine.think("go depth 3").any { it.startsWith("bestmove") } shouldEqual true
         }
     })

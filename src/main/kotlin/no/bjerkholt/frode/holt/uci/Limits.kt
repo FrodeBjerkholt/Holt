@@ -142,7 +142,11 @@ data class Limits(
                     when (token) {
                         "depth" -> limits.copy(depth = Depth(value.asInt(limits.depth.plies).coerceIn(1, MAX_PLY)))
                         "nodes" -> limits.copy(nodes = value.asLong(limits.nodes).coerceAtLeast(1))
-                        "movetime" -> limits.copy(moveMillis = value.asLong(limits.moveMillis))
+                        // A `movetime` of nought, which a scripted driver may send, is a clock that
+                        // has run out, as below, and not the lack of one; a word that is no number
+                        // leaves it unset.
+                        "movetime" ->
+                            value?.toLongOrNull()?.let { limits.copy(moveMillis = it.coerceAtLeast(1)) } ?: limits
                         // A clock that has run out, or run past nought as some GUIs let it, is
                         // still a clock. Read as it stands it would look like no clock at all,
                         // and the engine would think until it was told to stop.
