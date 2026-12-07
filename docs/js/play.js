@@ -29,6 +29,7 @@
   let selected = -1;         // the square of the piece the visitor picked, or -1
   let analysing = false;     // the visitor wants the position analysed while it is their move
   let lineCount = 3;         // how many lines the analysis looks for
+  let threats = false;       // the analysis is of what the other side threatens, as if it were to move
   let analysisToken = 0;     // which analysis the worker's answers belong to; older ones are dropped
   let analysis = null;       // the last analysis shown: { depth, lines: [{ uci, cp|mate, pv }] }
   let lastEval = null;       // the last score shown, from White's side: { white: 0..1, text }
@@ -92,6 +93,10 @@
   const analyseBox = document.createElement('input');
   analyseBox.type = 'checkbox';
   analyseWrap.append(analyseBox, h('span', null, 'Analyse'));
+  const threatWrap = h('label', 'pl-check');
+  const threatBox = document.createElement('input');
+  threatBox.type = 'checkbox';
+  threatWrap.append(threatBox, h('span', null, 'Threats'));
   const linesWrap = h('label', 'pl-select');
   const linesSel = document.createElement('select');
   for (let n = 1; n <= 5; n++) {
@@ -102,7 +107,7 @@
     linesSel.appendChild(o);
   }
   linesWrap.append(linesSel);
-  controls.append(bWhite, bBlack, bBack, bFlip, bPgn, timeWrap, analyseWrap, linesWrap);
+  controls.append(bWhite, bBlack, bBack, bFlip, bPgn, timeWrap, analyseWrap, threatWrap, linesWrap);
 
   side.append(players, status, analysisEl, movesEl, controls, fenEl);
   root.append(evalBar, stage, side);
@@ -326,9 +331,10 @@
     void blackText;
   }
 
-  /* A score the engine gave from the mover's side, as the text shown and White's share of the bar. */
-  function scoreOf(scored) {
-    const mover = state.turn === 'w' ? 1 : -1;
+  /* A score the engine gave from the mover's side, as the text shown and White's share of the bar. The mover is
+     the side to move unless the score is from a threat analysis, where it is the other side. */
+  function scoreOf(scored, threat) {
+    const mover = (state.turn === 'w') !== !!threat ? 1 : -1;
     if (scored.mate !== undefined) {
       const forWhite = scored.mate * mover;
       return { text: (forWhite > 0 ? '+' : '−') + 'M' + Math.abs(scored.mate), white: forWhite > 0 ? 1 : 0 };
@@ -356,7 +362,7 @@
       send({ cmd: 'stop' });
       return;
     }
-    send({ cmd: 'analyse', token: analysisToken, lines: lineCount });
+    send({ cmd: 'analyse', token: analysisToken, lines: lineCount, threat: threats });
   }
 
   function dropAnalysis() {
@@ -368,24 +374,33 @@
 
   function renderAnalysis() {
     analysisEl.classList.toggle('is-on', analysing);
+    analysisEl.classList.toggle('is-threat', threats);
     analysisEl.innerHTML = '';
     if (!analysing) return;
     const head = h('div', 'pl-analysis__head');
-    head.appendChild(h('span', null, lineCount === 1 ? 'Analysis' : 'Analysis, ' + lineCount + ' lines'));
-    head.appendChild(h('span', null, analysis ? 'depth ' + analysis.depth + (analysis.done ? '' : '…') : (state && state.over ? 'game over' : 'thinking…')));
+    const what = threats ? 'Threats' : 'Analysis';
+    head.appendChild(h('span', null, lineCount === 1 ? what : what + ', ' + lineCount + ' lines'));
+    let standing;
+    if (analysis) standing = 'depth ' + analysis.depth + (analysis.done ? '' : '…');
+    else if (state && state.over) standing = 'game over';
+    else if (threats && state && state.check) standing = 'none while you are in check';
+    else standing = 'thinking…';
+    head.appendChild(h('span', null, standing));
     analysisEl.appendChild(head);
     if (!analysis) return;
     analysis.lines.forEach((line, i) => {
       const row = h('div', 'pl-arow' + (i === 0 ? ' is-first' : ''));
-      row.appendChild(h('span', 'pl-ascore', scoreOf(line).text));
+      row.appendChild(h('span', 'pl-ascore', scoreOf(line, analysis.threat).text));
       const text = h('span', 'pl-aline');
       (line.pv || []).forEach((san, j) => {
         if (j > 0) text.appendChild(document.createTextNode(' '));
         text.appendChild(h('span', j === 0 ? 'pl-afirst' : null, san));
       });
       row.appendChild(text);
-      row.title = 'Play ' + (line.pv && line.pv[0] ? line.pv[0] : line.uci);
-      row.addEventListener('click', () => { if (mayMove() && state.legal.includes(line.uci)) playMove(line.uci); });
+      if (!analysis.threat) {
+        row.title = 'Play ' + (line.pv && line.pv[0] ? line.pv[0] : line.uci);
+        row.addEventListener('click', () => { if (mayMove() && state.legal.includes(line.uci)) playMove(line.uci); });
+      }
       analysisEl.appendChild(row);
     });
   }
@@ -393,14 +408,14 @@
   /* An arrow for each line's first move, as lichess draws them: the best line's thick, and each line after it
      thinner and fainter by a fixed share, so the order is read at a glance, and thinner again the further its
      score lies from the best's, measured on the same curve as the bar. Drawn in square units, the best last so it
-     lies on top. */
+     lies on top. Threats are drawn in the colour of a check. */
   function drawArrows() {
     while (arrows.firstChild) arrows.removeChild(arrows.firstChild);
     if (!analysis || !analysing) return;
-    const best = scoreOf(analysis.lines[0]).white;
+    const best = scoreOf(analysis.lines[0], analysis.threat).white;
     const centre = (sq) => { const c = cellOf(sq); return [c.col + 0.5, c.row + 0.5]; };
     const drawn = analysis.lines.map((line, i) => {
-      const gap = Math.min(1, Math.abs(scoreOf(line).white - best) * 4);
+      const gap = Math.min(1, Math.abs(scoreOf(line, analysis.threat).white - best) * 4);
       const byRank = Math.pow(0.74, i);
       return { line, width: 0.22 * byRank * (0.5 + 0.5 * (1 - gap)), opacity: 0.9 * Math.pow(0.88, i) * (0.6 + 0.4 * (1 - gap)) };
     });
@@ -423,7 +438,7 @@
         [bx - nx * half, by - ny * half], [bx - nx * w, by - ny * w], [sx - nx * w, sy - ny * w],
       ];
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('class', 'pl-arrow');
+      path.setAttribute('class', 'pl-arrow' + (analysis.threat ? ' is-threat' : ''));
       path.setAttribute('d', 'M' + pts.map((p) => p[0].toFixed(3) + ' ' + p[1].toFixed(3)).join('L') + 'Z');
       path.setAttribute('opacity', opacity.toFixed(2));
       arrows.appendChild(path);
@@ -498,12 +513,19 @@
         break;
       case 'analysis':
         if (m.token !== analysisToken) break;
-        if (m.error) { analysing = false; analyseBox.checked = false; renderAnalysis(); drawArrows(); break; }
+        if (m.error) {
+          analysis = null;
+          if (!m.threat) { analysing = false; analyseBox.checked = false; }
+          renderAnalysis();
+          drawArrows();
+          break;
+        }
         if (m.done) { if (analysis) { analysis.done = true; renderAnalysis(); } break; }
         analysis = m.analysis;
+        analysis.threat = !!m.threat;
         renderAnalysis();
         drawArrows();
-        if (analysis.lines.length) {
+        if (analysis.lines.length && !analysis.threat) {
           const { text, white } = scoreOf(analysis.lines[0]);
           updateEval(white, text);
         }
@@ -668,6 +690,11 @@
     if (lastEval) updateEval(lastEval.white, lastEval.text);
   });
   analyseBox.addEventListener('change', () => { analysing = analyseBox.checked; requestAnalysis(); });
+  threatBox.addEventListener('change', () => {
+    threats = threatBox.checked;
+    if (threats && !analysing) { analysing = true; analyseBox.checked = true; }
+    requestAnalysis();
+  });
   linesSel.addEventListener('change', () => { lineCount = parseInt(linesSel.value, 10) || 1; requestAnalysis(); });
   bBack.addEventListener('click', () => {
     if (!ready || thinking || !state || !state.plies) return;

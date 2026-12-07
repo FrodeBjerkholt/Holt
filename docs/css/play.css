@@ -103,6 +103,10 @@
   stroke-linejoin: round;
   stroke-width: 0.02;
 }
+.pl-arrow.is-threat {
+  fill: var(--hb-check);
+  stroke: var(--hb-check);
+}
 
 /* The promotion chooser: four pieces in the file the pawn lands on. */
 .pl-promo {
@@ -239,6 +243,8 @@
 }
 .pl-arow:hover { background: var(--ember-glow); }
 .pl-arow.is-first .pl-ascore { color: var(--ember); }
+.pl-analysis.is-threat .pl-analysis__head { color: var(--hb-check); }
+.pl-analysis.is-threat .pl-arow.is-first .pl-ascore { color: var(--hb-check); }
 .pl-ascore {
   font-family: var(--font-mono);
   font-size: var(--text-xs);

@@ -176,14 +176,19 @@ fun search(millis: Int, depth: Int): String {
 /**
  * Analyses the position for [lines] lines at once, to [depth] but for no longer than [millis] milliseconds, and
  * answers the deepest finished iteration with every line's score and moves, and how deep that was. The page asks
- * depth by depth, since a call into the module cannot be interrupted, and stops between two: the table keeps what
- * the step before found, so a step passes the depths below its own quickly. Nothing is reported on the way.
+ * in slices, since a call into the module cannot be interrupted, and stops between two: the table keeps what the
+ * slice before found, so a slice passes the depths below its own quickly. Nothing is reported on the way.
+ *
+ * With [threat] the other side is given the move first, by a null move, so the lines are what it threatens: the
+ * moves it would play if it were to move, with their scores from its side. There is no such thing while the side
+ * to move is in check, since a null move out of check is not a position.
  */
 @JsExport
-fun analyse(millis: Int, depth: Int, lines: Int): String {
+fun analyse(millis: Int, depth: Int, lines: Int, threat: Boolean): String {
     val evaluate = evaluators ?: return error("the network is not loaded")
 
     if (position.gameState.finished) return error("the game is over")
+    if (threat && position.checkers.isNotEmpty()) return error("in check")
 
     val searching = searcherFor(evaluate)
 
@@ -201,14 +206,19 @@ fun analyse(millis: Int, depth: Int, lines: Int): String {
     var deepest = ""
     var reached = 0
 
-    searching.search(
-        budget,
-        onIteration = {
-            deepest = analysis(it, started)
-            reached = it.depth.plies
-        },
-    )
-    searching.findLines(1)
+    if (threat) position.makeNull()
+    try {
+        searching.search(
+            budget,
+            onIteration = {
+                deepest = analysis(it, started)
+                reached = it.depth.plies
+            },
+        )
+    } finally {
+        if (threat) position.unmakeNull()
+        searching.findLines(1)
+    }
 
     if (deepest.isEmpty()) return error("no line found")
 

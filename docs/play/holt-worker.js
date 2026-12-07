@@ -1,7 +1,7 @@
 /* Holt — the worker that runs the engine. The WebAssembly module searches synchronously, so it lives in a worker
    of its own and the page stays responsive; every finished depth comes back as a message while it thinks.
    Messages in: { cmd: 'init', net }, { cmd: 'new', fen }, { cmd: 'play', uci }, { cmd: 'undo' },
-   { cmd: 'go', millis, depth }, { cmd: 'analyse', token, lines }, { cmd: 'stop' }.
+   { cmd: 'go', millis, depth }, { cmd: 'analyse', token, lines, threat }, { cmd: 'stop' }.
    Messages out: progress, ready, state, info, moved, analysis, error.
 
    An analysis goes on until the page says otherwise, in slices: each slice is one call into the module, asked
@@ -10,28 +10,29 @@
    passes the depths already done quickly and goes on from where the one before was cut off; a depth that does
    not fit one slice is finished over several. A slice is capped at a second and a half while the depths are
    cheap and at three times what the last depth took after that, up to four seconds, which is the longest a move
-   waits to be seen; a depth that is not finished in three such slices is where the analysis stays. */
+   waits to be seen; a depth that is not finished in three such slices is where the analysis stays. With threat
+   the module gives the other side the move first, so the lines are what it threatens. */
 
 let api = null;
 
 const SLICE_LEAST = 1500;  // the cap on a slice while the depths come quickly
 const SLICE_MOST = 4000;   // the cap on a slice deeper down, and so the longest wait before a move is seen
 const TRIES = 3;           // how many slices a depth may fail to finish in before the analysis stays where it is
-let analysing = null;      // { token, lines, depth, cap, tries, deepest } while an analysis runs
+let analysing = null;      // { token, lines, threat, depth, cap, tries, deepest } while an analysis runs
 
 function analyseSlice() {
   const a = analysing;
   if (!a) return;
-  const found = JSON.parse(api.analyse(a.cap, a.depth, a.lines));
+  const found = JSON.parse(api.analyse(a.cap, a.depth, a.lines, a.threat));
   if (analysing !== a) return;
   if (found.error) {
     analysing = null;
-    postMessage({ type: 'analysis', token: a.token, error: found.error });
+    postMessage({ type: 'analysis', token: a.token, threat: a.threat, error: found.error });
     return;
   }
   if (found.reached > a.deepest) {
     a.deepest = found.reached;
-    postMessage({ type: 'analysis', token: a.token, analysis: found.analysis });
+    postMessage({ type: 'analysis', token: a.token, threat: a.threat, analysis: found.analysis });
   }
   if (found.reached >= a.depth) {
     a.depth += 1;
@@ -39,7 +40,7 @@ function analyseSlice() {
     a.cap = Math.min(SLICE_MOST, Math.max(SLICE_LEAST, found.analysis.time * 3));
   } else if (++a.tries >= TRIES) {
     analysing = null;
-    postMessage({ type: 'analysis', token: a.token, done: true });
+    postMessage({ type: 'analysis', token: a.token, threat: a.threat, done: true });
     return;
   }
   setTimeout(analyseSlice, 0);
@@ -98,7 +99,7 @@ onmessage = (e) => {
   try {
     switch (m.cmd) {
       case 'analyse':
-        analysing = { token: m.token, lines: Math.max(1, m.lines | 0), depth: 1, cap: SLICE_LEAST, tries: 0, deepest: 0 };
+        analysing = { token: m.token, lines: Math.max(1, m.lines | 0), threat: !!m.threat, depth: 1, cap: SLICE_LEAST, tries: 0, deepest: 0 };
         setTimeout(analyseSlice, 0);
         break;
       case 'stop':

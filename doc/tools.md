@@ -44,7 +44,7 @@ written for the JVM (the Vector API in the network and the accumulator, `java.io
 `Math.unsignedMultiplyHigh`, threads, the annotations the JVM wants), adds the small sources under `tools/web/src`
 (a `Platform.kt` with those names on top of the browser's `performance.now()`, a Syzygy stub that never finds a
 table, and `Web.kt`, the API the page calls: `loadNetwork`, `newGame`, `play`, `undo`, `search`, `analyse`, for several
-lines at once, and `state`, each answering JSON), and compiles the lot to WebAssembly with the Kotlin compiler IntelliJ IDEA bundles, in the two steps
+lines at once and, with a null move first, for the other side's threats, and `state`, each answering JSON), and compiles the lot to WebAssembly with the Kotlin compiler IntelliJ IDEA bundles, in the two steps
 the K2 compiler wants; Binaryen's `wasm-opt` then shrinks the module to a third and makes it half again as fast. The
 result goes to `docs/play/` beside the worker and the network the page fetches. The engine so built is the same
 search over the same network, with one thread, no tablebases and no SIMD: about a quarter of the JVM's speed.

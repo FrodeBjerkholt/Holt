@@ -79,7 +79,10 @@ passes the depths already done quickly and goes on from where the one before was
 not fit one slice is finished over several. A slice is capped at a second and a half while the depths come quickly
 and at three times what the last depth took after that, up to four seconds, which is the longest a move waits to be
 seen; a depth not finished in three such slices is where the analysis stays, and the panel then shows its depth
-without the dots. Every ask carries a token, and an answer to an earlier ask is dropped.
+without the dots. Every ask carries a token, and an answer to an earlier ask is dropped. *Threats* beside it turns the
+analysis to what the other side threatens: the engine gives it the move first, by a null move, and the lines are
+what it would play, drawn in the colour of a check and with their scores from its side; the bar does not follow
+them, and there are none while the visitor is in check, since a null move out of check is not a position.
 
 When the site's sound is on, a move on the board sounds: a dry knock for a piece set down, a heavier one for a
 capture, a high bell for a check and a low double bell for mate, all synthesised in `js/sound.js` as the ambience is
