@@ -42,6 +42,7 @@ To bring the site up to date:
 | `css/base.css` | Layout, typography, the nav, buttons, cards, the pinned grove, the terminal, the footer |
 | `css/scenes/*.css` | Each scene's own styles, prefixed `hs-` or `hb-` |
 | `js/main.js` | Theme switching (with a View Transitions sweep), the nav, reveals on scroll, mounting the scenes, the grove's scroll progress, counters, the terminal replay |
+| `js/sound.js` | The ambient sound: wind, birds and fire synthesised with the Web Audio API, mixed by what is on screen; off until the visitor turns it on |
 | `js/scenes/*.js` | The scenes: `forest` (the hero and the footer strip), `bark`, `rings`, `board`, `seasons`, `coffee` |
 | `data/games.js` | Three real games with the engines' own `{score/depth time}` comments, as cutechess-cli wrote them |
 | `data/terminal.js` | A real UCI session with the jar, replayed in the terminal |
@@ -63,6 +64,23 @@ window.HoltScenes.forest = {
 Scenes pre-render what does not move, run their frame loop only while on screen, cap the device pixel ratio, crossfade
 on a theme change, and draw a single still frame when the visitor prefers reduced motion. To add a scene, write one
 under that contract, link its CSS in `index.html`, and put a `data-scene` element where it goes.
+
+## Sound
+
+The page has a layer of natural sound, off by default: browsers hold sound back until a gesture, and nobody should
+be met by a crackling fire from a tab. The *Sound off* button beside the theme toggle turns it on, and the choice is
+kept in `localStorage` under `holt-sound`; a remembered *on* still waits silently for the first click or key.
+
+Everything is synthesised in `js/sound.js` with the Web Audio API, from looping white noise through filters that
+drift on slow oscillators and from a few oscillators for the tonal parts; no sound file is fetched. What plays is
+mixed by how much of each section is on screen, crossfaded over about a second and a half: wind through the birch
+trunks over the hero and the footer, thinner and colder by night; a faint wind far off between them; in the grove
+the season of the scroll, birds in spring over a still lake, warmer wind, insects, more birdsong and a cuckoo in summer,
+dry leaves rustling in autumn, a thin wind and the creak of frozen trunks in winter; and over the coffee the fire
+in the stove, a low rumble, the flame's breath and crackles, which are embers by day. The master sits at a quiet
+room's level under a 9 kHz lowpass. The context is suspended when the tab is hidden or the sound is off, so the
+layer then costs nothing. `window.HoltSound` offers `enabled()`, `set(on)` and `level()`, the last the master's
+output level, for tests.
 
 ## The games and numbers
 

@@ -191,6 +191,8 @@
     if (h && h.handle && h.handle.setProgress) {
       try { h.handle.setProgress(p); } catch (err) { console.error('[holt] seasons.setProgress', err); }
     }
+    // The sound layer follows the season too, and listens for this rather than reading the scroll again.
+    document.dispatchEvent(new CustomEvent('holt:grove', { detail: { p } }));
     // Four seasons, with the first held a little longer so the scene has time to settle.
     const idx = p < 0.27 ? 0 : p < 0.52 ? 1 : p < 0.77 ? 2 : 3;
     if (idx !== lastSeason) {

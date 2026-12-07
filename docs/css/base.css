@@ -496,7 +496,8 @@ code {
   height: 18px;
 }
 
-.theme-toggle {
+.theme-toggle,
+.sound-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
@@ -515,7 +516,8 @@ code {
     background var(--dur-fast);
 }
 
-.theme-toggle:hover {
+.theme-toggle:hover,
+.sound-toggle:hover {
   color: var(--ink);
   border-color: var(--ink-3);
   background: var(--surface);
@@ -568,12 +570,55 @@ code {
   display: inline;
 }
 
-@media (max-width: 520px) {
+/* The sound button beside the theme toggle shares its pill and icon box; a crossed speaker turns into one
+   with waves when aria-pressed says the sound is on. It is hidden where the browser has no Web Audio. */
+.sound-toggle[hidden] {
+  display: none;
+}
+
+.sound-toggle__off {
+  color: var(--ink-3);
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sound-toggle__on {
+  color: var(--ember);
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.sound-toggle[aria-pressed="true"] .sound-toggle__on {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sound-toggle[aria-pressed="true"] .sound-toggle__off {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.sound-toggle__label--on,
+.sound-toggle[aria-pressed="true"] .sound-toggle__label--off {
+  display: none;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-toggle__label--on {
+  display: inline;
+}
+
+/* Two pills with words no longer fit beside the brand and the GitHub link under 900px, so the
+   toggles keep only their icons there; the labels stay for assistive technology through the
+   buttons' aria-labels. */
+@media (max-width: 900px) {
   .theme-toggle__label--day,
-  .theme-toggle__label--night {
+  .theme-toggle__label--night,
+  .sound-toggle__label--off,
+  .sound-toggle__label--on {
     display: none !important;
   }
-  .theme-toggle {
+  .theme-toggle,
+  .sound-toggle {
     padding-inline: 0.6rem;
   }
 }
