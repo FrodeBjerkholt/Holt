@@ -124,11 +124,18 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
             sliderCheckers.merge { ownSide.kingSquare.checkBetween(it) }
     }
 
+    /**
+     * The castlings that are open. The rook may not be pinned: [kingBanned] sees the board as it stands, with the rook
+     * shutting the line from an enemy rook or queen on the back rank to where the king lands, and castling opens it.
+     * Only Chess960 can pin a castling rook, as a queen on a1 pins a rook on b1 to a king on e1, which would castle
+     * onto c1.
+     */
     private fun castling(ownKingBanned: Bitboard) {
         if (
             ownSide.canCastleQueenSide() &&
                 (position.occupied and ownSide.castleQueenSideOccupied).isEmpty() &&
-                (ownKingBanned and ownSide.castleQueenSideAttacked).isEmpty()
+                (ownKingBanned and ownSide.castleQueenSideAttacked).isEmpty() &&
+                !(position.straightPins contains ownSide.queenSideRookSquare)
         ) {
             castleQueenSide()
         }
@@ -136,7 +143,8 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         if (
             ownSide.canCastleKingSide() &&
                 (position.occupied and ownSide.castleKingSideOccupied).isEmpty() &&
-                (ownKingBanned and ownSide.castleKingSideAttacked).isEmpty()
+                (ownKingBanned and ownSide.castleKingSideAttacked).isEmpty() &&
+                !(position.straightPins contains ownSide.kingSideRookSquare)
         ) {
             castleKingSide()
         }

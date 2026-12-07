@@ -165,6 +165,24 @@ internal class Chess960Test :
                 listOf(false)
         }
 
+        test("a castling rook pinned along the back rank keeps the king from castling") {
+            // Only Chess960 can pin a castling rook: a queen on a1 holds the rook on b1 to the king
+            // on e1. Castling would put the king on c1 and the rook on d1, and open the queen's
+            // line to c1. With the rook still on b1 the line is shut, so the king's landing square
+            // does not look attacked, and it is the pin that has to say no. The same for black,
+            // and for a king on c1 that castles without moving.
+            castlingMoves(board("4k3/8/8/8/8/8/8/qR2K3 w Q - 0 1")) shouldEqual emptyList()
+            castlingMoves(board("4k3/8/8/8/8/8/8/qRK5 w Q - 0 1")) shouldEqual emptyList()
+            castlingMoves(board("Qr2k3/8/8/8/8/8/8/4K3 b q - 0 1")) shouldEqual emptyList()
+            // Without the queen the same castling is open, and a rook pinned by nothing more than
+            // a queen that no longer stands on the rank is no pin at all.
+            castlingMoves(board("4k3/8/8/8/8/8/8/1R2K3 w Q - 0 1")).map { it.toString() } shouldEqual listOf("e1c1")
+            castlingMoves(board("4k3/8/8/8/8/8/8/1RK5 w Q - 0 1")).map { it.toString() } shouldEqual listOf("c1c1")
+            // A queen that pins a rook on d1 from b1 attacks the landing square outright, and was
+            // refused before the pin was asked.
+            castlingMoves(board("4k3/8/8/8/8/8/8/1q1RK3 w Q - 0 1")) shouldEqual emptyList()
+        }
+
         test("a piece in the rook's way stops castling, though the king would not pass it") {
             castlingMoves(board("4k3/8/8/8/8/8/8/RN4KR w KQ - 0 1")).map { it.castlesKingSide } shouldEqual
                 listOf(true)
