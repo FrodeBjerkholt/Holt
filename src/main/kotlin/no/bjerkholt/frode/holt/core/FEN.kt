@@ -42,13 +42,60 @@ value class FEN(val string: String) : Comparable<FEN> {
         require(fields[1].lowercase() in setOf("w", "b")) { "the side to move is w or b, not ${fields[1]}: $string" }
 
         piecePlacement(fields[0], position)
+        requireKings(position)
         position.colorToMove = Color.fromFen(fields[1].lowercase())
         castling(fields[2], position)
-        position.enPassantSquare = toEnPassantSquare(fields[3])
+        position.enPassantSquare = toEnPassantSquare(fields[3], position)
         position.halfMoveClock = fields.getOrNull(4)?.toIntOrNull() ?: 0
         position.fullMoveCount = fields.getOrNull(4)?.toIntOrNull()?.let { fields.getOrNull(5)?.toIntOrNull() } ?: 1
 
         position.afterSetup()
+    }
+
+    /**
+     * Refuses a placement without one king a side. Everything the position works out from its kings, the checks and
+     * the pins first, would otherwise fail on the square of a king that is not there, with a message about an index.
+     */
+    private fun requireKings(position: Position) {
+        val white = position.whiteKing.countOneBits()
+        val black = position.blackKing.countOneBits()
+
+        require(white == 1 && black == 1) {
+            "a position has one king a side, and this one has $white white and $black black: $string"
+        }
+    }
+
+    /**
+     * The en passant field: `-`, or the square the pawn of the side that has just moved pushed past, on the sixth rank
+     * with white to move and the third with black, with that pawn ahead of it and nothing on it or behind it. Anything
+     * else is refused: a square taken on trust would have a capture generated that takes a pawn that is not there, and
+     * the key and the sums would be moved for it. Whether a pawn stands ready to take is for the position to say, see
+     * [Position.enPassantSquare].
+     */
+    private fun toEnPassantSquare(field: String, position: Position): Square {
+        if (field == "-") return Square.NONE
+
+        val white = position.colorToMove == Color.WHITE
+        val rank = if (white) '6' else '3'
+
+        require(field.length == 2 && field[0] in 'a'..'h' && field[1] == rank) {
+            "the en passant square is - or a square on rank $rank with ${position.colorToMove.fen} to move, not $field: $string"
+        }
+
+        val square = Square[field]
+        val pushedTo = if (white) square.blackPawnForward else square.whitePawnForward
+        val pushedFrom = if (white) square.whitePawnForward else square.blackPawnForward
+        val pawn = if (white) Piece.BLACK_PAWN else Piece.WHITE_PAWN
+
+        require(
+            position.getPiece(square) == Piece.NONE &&
+                position.getPiece(pushedFrom) == Piece.NONE &&
+                position.getPiece(pushedTo) == pawn
+        ) {
+            "no pawn has just pushed past $field: $string"
+        }
+
+        return square
     }
 
     override fun compareTo(other: FEN): Int = string.compareTo(other.string)
@@ -255,12 +302,6 @@ value class FEN(val string: String) : Comparable<FEN> {
             sb.setLength(sb.length - 1)
 
             return sb.toString()
-        }
-
-        private fun toEnPassantSquare(enPassantSquare: String): Square {
-            return if (enPassantSquare != "-") {
-                Square[enPassantSquare]
-            } else Square.NONE
         }
 
         /**

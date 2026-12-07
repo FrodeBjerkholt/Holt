@@ -174,8 +174,10 @@ object Tuning {
     val PAWN_HISTORY_ORDER_WEIGHT = tunable("PawnHistoryOrderWeight", 129, 0, 256)
     val PAWN_HISTORY_REDUCTION_WEIGHT = tunable("PawnHistoryReductionWeight", 136, 0, 256)
 
-    // The correction history. See CorrectionHistory.
-    val CORRECTION_LIMIT = tunable("CorrectionLimit", 65, 16, 200)
+    // The correction history. See CorrectionHistory. The limit's top is what its table of shorts
+    // holds at the grain of 256: 127 times 256 is the last that fits, and a larger limit would
+    // wrap a saturated average to the other sign.
+    val CORRECTION_LIMIT = tunable("CorrectionLimit", 65, 16, 127)
     val CORRECTION_MAX_WEIGHT = tunable("CorrectionMaxWeight", 128, 32, 256)
     val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
     val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)

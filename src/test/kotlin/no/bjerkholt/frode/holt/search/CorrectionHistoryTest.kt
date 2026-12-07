@@ -110,4 +110,13 @@ internal class CorrectionHistoryTest :
             corrections.correction(Color.WHITE, pawns, 0) shouldEqual 0
             corrections.correction(Color.WHITE, pawns, 2 * full) shouldBeInRange 78..80
         }
+
+        test("the limit's whole range fits the table, which keeps its averages in shorts at the grain") {
+            val limit = Tuning.all.first { it.name == "CorrectionLimit" }
+
+            // A run that tried a limit past this would have every saturated average wrap to the
+            // other sign, and measure a broken engine while believing it measured the limit.
+            (limit.max * CorrectionHistory.GRAIN <= Short.MAX_VALUE) shouldEqual true
+            (CorrectionHistory.LIMIT * CorrectionHistory.GRAIN <= Short.MAX_VALUE) shouldEqual true
+        }
     })

@@ -210,4 +210,32 @@ internal class FENFieldsTest :
 
             fens.all { it.string.split(' ')[2] == "KQkq" } shouldEqual true
         }
+
+        test("a placement without one king a side is refused, saying so, before anything asks where the king is") {
+            shouldThrow<IllegalArgumentException> { position("8/8/8/8/8/8/8/8 w - -") }.message shouldContain
+                "one king a side"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K2K w - -") }.message shouldContain
+                "2 white and 1 black"
+        }
+
+        test(
+            "an en passant field that is no square, on the wrong rank, or behind no pawn that has pushed, is refused"
+        ) {
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - z9") }.message shouldContain
+                "not z9"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - e") }.message shouldContain
+                "not e:"
+            // Taken on trust, the white pawn on f3 would take on e4 and remove a black pawn that is
+            // not there.
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/5P2/8/4K3 w - e4") }.message shouldContain
+                "rank 6 with w to move, not e4"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - e6") }.message shouldContain
+                "no pawn has just pushed past e6"
+            shouldThrow<IllegalArgumentException> { position("4k3/4p3/8/3P4/8/8/8/4K3 w - e6") }.message shouldContain
+                "no pawn has just pushed past e6"
+
+            // The pawn that pushed is there, so the square is read, for either side.
+            position("4k3/8/8/3Pp3/8/8/8/4K3 w - e6").enPassantSquare shouldEqual Square.e6
+            position("4k3/8/8/8/3pP3/8/8/4K3 b - e3").enPassantSquare shouldEqual Square.e3
+        }
     })
