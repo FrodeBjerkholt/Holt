@@ -90,8 +90,11 @@ capture, a high bell for a check and a low double bell for mate, all synthesised
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
-is a change to `data-net`, not a rebuild. The browser searches about a quarter as fast as the JVM: 300 to 330
-thousand nodes a second on the author's Mac against 1.4 million, the same nodes to the same depth.
+is a change to `data-net`, not a rebuild. The page's network is `web256-h256-k4o8.nn`, (768x4 -> 256)x2 -> 1x8,
+1.5 MB, taught for the web on the same data as the jar's 1024-wide one, since Kotlin/Wasm has no SIMD and sums the
+network one number at a time: with it the browser searches about 400 thousand nodes a second on the author's Mac,
+where the jar runs its wide network at 1.4 million, and with the wide network the browser managed 300 to 330
+thousand. Its held-back error is 0.0268 against the wide network's 0.0251; no match has measured the difference.
 
 ## Scenes
 
