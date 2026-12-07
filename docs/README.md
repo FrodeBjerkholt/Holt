@@ -46,7 +46,7 @@ To bring the site up to date:
 | `data/games.js` | Three real games with the engines' own `{score/depth time}` comments, as cutechess-cli wrote them |
 | `data/terminal.js` | A real UCI session with the jar, replayed in the terminal |
 | `dev/*.html` | A page for each scene on its own, for working on it, and `banner.html`, which renders the images the README shows; not linked from the site |
-| `assets/` | The favicon, and the images the repository's README shows: the banner in both themes, the rings and the cup |
+| `assets/` | The favicon, which is also the source of Holt's mark (the H as two birch trunks with kings' crosses and a snowy branch; the navigation and the banner page repeat its paths), and the images the repository's README shows: the banner in both themes, the rings and the cup |
 
 ## Scenes
 

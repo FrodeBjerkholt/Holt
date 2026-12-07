@@ -1,7 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Holt's mark: the H of the name as two birch trunks, each crowned with a king's cross, joined by a
+       snow-laden branch. This file is the source of the mark's geometry; the navigation in index.html
+       and dev/banner.html carry the same paths in their own colours. -->
   <rect width="64" height="64" rx="14" fill="#0b0f16"/>
-  <rect x="26" y="8" width="12" height="48" rx="6" fill="#f1ece2"/>
-  <path d="M28 20h8M28 32h6M30 44h8" stroke="#17150f" stroke-width="3" stroke-linecap="round"/>
-  <rect x="10" y="18" width="7" height="38" rx="3.5" fill="#f1ece2" opacity=".55"/>
-  <rect x="47" y="22" width="7" height="34" rx="3.5" fill="#f1ece2" opacity=".55"/>
+  <rect x="12" y="10" width="12" height="46" rx="5" fill="#f1ece2"/>
+  <rect x="40" y="10" width="12" height="46" rx="5" fill="#f1ece2"/>
+  <path d="M14.5 19h4.5M17.5 27h5M14.5 38h4M16.5 47h5.5M42.5 17h6M45.5 25h4M42.5 36h6.5M45.5 45h4" stroke="#17150f" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24 34.5c5-3 11-3 16-2" stroke="#2a261f" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+  <path d="M24 32.6c5-3 11-3 16-2v2.2c-5-1-11-1-16 2z" fill="#ffffff"/>
+  <rect x="16.5" y="2" width="3" height="9" rx="1" fill="#f2c58b"/>
+  <rect x="13.5" y="4.5" width="9" height="3" rx="1" fill="#f2c58b"/>
+  <rect x="44.5" y="2" width="3" height="9" rx="1" fill="#f2c58b"/>
+  <rect x="41.5" y="4.5" width="9" height="3" rx="1" fill="#f2c58b"/>
 </svg>

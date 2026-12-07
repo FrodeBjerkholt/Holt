@@ -405,9 +405,23 @@ code {
 }
 
 .nav__brand svg {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
 }
+
+/* The mark in the theme's colours: birch trunks with a hairline so they stand on paper by day, bark
+   marks, a branch with snow, and the kings' crosses in ember gold. */
+.mark > rect {
+  fill: var(--birch);
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-opacity: 0.45;
+}
+.mark__bark { stroke: var(--bark); stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.mark__branch { stroke: var(--bark-2); stroke-width: 3.6; stroke-linecap: round; fill: none; }
+.mark__snow { fill: var(--birch); }
+.mark__cross { fill: var(--ember-2); }
+:root[data-theme="day"] .mark__cross { fill: var(--ember); }
 
 .nav__links {
   display: flex;

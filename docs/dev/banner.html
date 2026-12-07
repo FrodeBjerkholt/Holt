@@ -47,8 +47,31 @@
         say(await res.text());
       }
 
-      // The banner: the forest's own canvas, with the hero's title block drawn over it as the page draws it.
-      function compose(forestEl, theme) {
+      // Holt's mark, the H as two birch trunks with kings' crosses and a snowy branch, in the theme's
+      // colours: the same paths as assets/favicon.svg, loaded as an image so the canvas can draw it.
+      function markImage(night) {
+        const birch = night ? '#f1ece2' : '#fbf8f1', bark = night ? '#17150f' : '#1a1813';
+        const branch = night ? '#2a261f' : '#33302a', gold = night ? '#f2c58b' : '#c9792e';
+        const edge = night ? 'none' : 'rgba(132,124,112,0.5)';
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+          + '<rect x="12" y="10" width="12" height="46" rx="5" fill="' + birch + '" stroke="' + edge + '"/>'
+          + '<rect x="40" y="10" width="12" height="46" rx="5" fill="' + birch + '" stroke="' + edge + '"/>'
+          + '<path d="M14.5 19h4.5M17.5 27h5M14.5 38h4M16.5 47h5.5M42.5 17h6M45.5 25h4M42.5 36h6.5M45.5 45h4" stroke="' + bark + '" stroke-width="2" stroke-linecap="round"/>'
+          + '<path d="M24 34.5c5-3 11-3 16-2" stroke="' + branch + '" stroke-width="3.6" stroke-linecap="round" fill="none"/>'
+          + '<path d="M24 32.6c5-3 11-3 16-2v2.2c-5-1-11-1-16 2z" fill="' + birch + '"/>'
+          + '<g fill="' + gold + '"><rect x="16.5" y="2" width="3" height="9" rx="1"/><rect x="13.5" y="4.5" width="9" height="3" rx="1"/>'
+          + '<rect x="44.5" y="2" width="3" height="9" rx="1"/><rect x="41.5" y="4.5" width="9" height="3" rx="1"/></g></svg>';
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        });
+      }
+
+      // The banner: the forest's own canvas, with the hero's title block drawn over it as the page draws it,
+      // and the mark in front of the eyebrow.
+      function compose(forestEl, theme, mark) {
         const src = forestEl.querySelector('canvas');
         const W = 2000, H = 800;
         const c = document.createElement('canvas');
@@ -75,7 +98,7 @@
         g.fillStyle = ember;
         g.font = '500 22px Inter, system-ui, sans-serif';
         g.letterSpacing = '4px';
-        g.fillRect(x, 468, 56, 1.5);
+        g.drawImage(mark, x - 2, 440, 52, 52);
         g.fillText('A CHESS ENGINE FROM THE BIRCH GROVE', x + 76, 476);
         // Title.
         g.letterSpacing = '-8px';
@@ -131,12 +154,12 @@
         const forest = HoltScenes.forest.mount(forestEl, { theme: 'night', reducedMotion: reduced, variant: 'hero', data: HoltData });
         forest.setVisible(true);
         await sleep(3500);
-        await save(compose(forestEl, 'night'), 'banner-night.jpg', 'image/jpeg', 0.88);
+        await save(compose(forestEl, 'night', await markImage(true)), 'banner-night.jpg', 'image/jpeg', 0.88);
 
         say('forest to day');
         forest.setTheme('day');
         await sleep(3500);
-        await save(compose(forestEl, 'day'), 'banner-day.jpg', 'image/jpeg', 0.88);
+        await save(compose(forestEl, 'day', await markImage(false)), 'banner-day.jpg', 'image/jpeg', 0.88);
         forest.setVisible(false);
       }
       window.__renderBanners = renderBanners;
