@@ -86,6 +86,6 @@ Holt is free software, licensed under the [GNU General Public License v3.0](LICE
 version. See [`LICENSE`](LICENSE) for the full text.
 
 <p align="center">
-  <img width="260" src="docs/assets/coffee.jpg" alt="A cup of black coffee steaming on a birch table, a stove burning behind it and a spaniel asleep in its bed"><br>
+  <img width="260" src="docs/assets/coffee.jpg" alt="A cup of black coffee steaming on a birch table, a chessboard beside it, a stove burning behind it and a spaniel awake in its bed"><br>
   <sub>Made with black coffee, in Norway.</sub>
 </p>
