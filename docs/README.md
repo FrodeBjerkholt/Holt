@@ -92,7 +92,9 @@ under that contract, link its CSS in `index.html`, and put a `data-scene` elemen
 
 The page has a layer of natural sound, off by default: browsers hold sound back until a gesture, and nobody should
 be met by a crackling fire from a tab. The *Sound off* button beside the theme toggle turns it on, and the choice is
-kept in `localStorage` under `holt-sound`; a remembered *on* still waits silently for the first click or key.
+kept in `localStorage` under `holt-sound`; a remembered *on* still waits silently for the first click or key. The
+play page has the same button and the same choice, and sounds like the front page's quiet sections: a faint wind far
+off over the board, and the wind in the trunks over the footer.
 
 Everything is synthesised in `js/sound.js` with the Web Audio API, from looping white noise through filters that
 drift on slow oscillators and from a few oscillators for the tonal parts; no sound file is fetched. What plays is

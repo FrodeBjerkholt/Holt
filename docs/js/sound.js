@@ -48,7 +48,8 @@
 
   /* ---------------- What is on screen ---------------- */
 
-  const SECTIONS = ['top', 'name', 'engine', 'game', 'grove', 'kaffe', 'get'];
+  // The front page's sections, and the play page's one, which sounds like the front page's quiet sections.
+  const SECTIONS = ['top', 'name', 'engine', 'game', 'grove', 'kaffe', 'get', 'play-section'];
   const weights = { footer: 0 };
   SECTIONS.forEach((id) => { weights[id] = 0; });
   const watched = SECTIONS.map((id) => document.getElementById(id)).filter(Boolean);
@@ -114,7 +115,7 @@
     const [sp, su, au, wi] = seasons(p);
     const night = theme === 'night' ? 1 : 0;
     // The quiet sections keep the wind far off, at a tenth, so the sound never falls to nothing between them.
-    const room = 0.1 * (w.name + w.engine + w.game + w.get);
+    const room = 0.1 * (w.name + w.engine + w.game + w.get + w['play-section']);
     const wind = Math.min(1, w.top + w.footer + room + g * (0.25 * sp + 0.6 * su + 0.7 * au + 0.7 * wi));
     // How cold the wind sounds: thin by night, and in the grove the winter's is thin whatever the theme.
     const cold = clamp01(night * (1 - g) + g * (0.15 * sp + 0.45 * au + wi));
