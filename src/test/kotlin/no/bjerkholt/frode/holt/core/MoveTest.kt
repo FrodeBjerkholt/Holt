@@ -21,8 +21,6 @@ package no.bjerkholt.frode.holt.core
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import no.bjerkholt.frode.holt.core.Square.Companion.a1
-import no.bjerkholt.frode.holt.core.Square.Companion.a2
-import no.bjerkholt.frode.holt.core.Square.Companion.a4
 import no.bjerkholt.frode.holt.core.Square.Companion.b1
 import no.bjerkholt.frode.holt.core.Square.Companion.c2
 import no.bjerkholt.frode.holt.core.Square.Companion.c4
@@ -44,7 +42,6 @@ class MoveTest :
             move.to shouldBe e4
             move.type shouldBe MoveType.NORMAL
             move.toString() shouldBe "e2e4"
-            move.isOk() shouldBe true
         }
 
         test("Move should pack and unpack promotion moves") {
@@ -99,17 +96,5 @@ class MoveTest :
             Move(((1 shl Move.TYPE_SHIFT) - 1).toUShort()).type shouldBe MoveType.NORMAL
         }
 
-        test("Move null and none values should not be ok") {
-            Move.NULL.isOk() shouldBe false
-            Move.NONE.isOk() shouldBe false
-            Move(a2, a4).isOk() shouldBe true
-        }
-
-        test("Move compareTo should treat equal moves as equal") {
-            val first = Move(c2, c4)
-            val second = Move(c2, c4)
-
-            first.compareTo(second) shouldBe 0
-            first shouldBe second
-        }
+        test("two moves packed from the same squares are the same move") { Move(c2, c4) shouldBe Move(c2, c4) }
     })

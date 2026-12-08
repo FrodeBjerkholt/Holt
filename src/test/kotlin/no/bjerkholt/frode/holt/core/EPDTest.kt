@@ -23,6 +23,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.equals.shouldEqual
+import io.kotest.matchers.equals.shouldNotEqual
 
 // The first Bratko Kopec position, which is the shape almost every published test suite is in.
 private const val BRATKO_KOPEC = "1k1r4/pp1b1R2/3q2pp/4p3/2B5/4Q3/PPP2B2/2K5 b - - bm Qd1+; id \"BK.01\";"
@@ -289,7 +290,7 @@ internal class EPDSuiteTest :
                 val position = DefaultPosition()
                 position.load(epd)
 
-                position.legalMoves.get(SAN(epd.operand(EPD.BEST_MOVE)!!), position).isOk() shouldEqual true
+                position.legalMoves.get(SAN(epd.operand(EPD.BEST_MOVE)!!), position) shouldNotEqual Move.NONE
             }
         }
     })

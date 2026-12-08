@@ -77,21 +77,6 @@ value class Square(val index: Int) : Comparable<Square> {
 
     fun rightUp(): Square = if (file == File.H || rank == Rank.EIGHT) NONE else Square(index + 9)
 
-    fun moveRight(deltaFile: Int): Square {
-        val f: Int = file.index + deltaFile
-        return if (f !in 0..7) NONE else Square(index + deltaFile)
-    }
-
-    fun moveUp(deltaRank: Int): Square {
-        val r: Int = rank.index + deltaRank
-        return if (r !in 0..7) NONE else Square(index + 8 * deltaRank)
-    }
-
-    fun moveDown(deltaRank: Int): Square {
-        val r: Int = rank.index - deltaRank
-        return if (r !in 0..7) NONE else Square(index - 8 * deltaRank)
-    }
-
     fun move(deltaFile: Int, deltaRank: Int): Square {
         val f: Int = file.index + deltaFile
         val r: Int = rank.index + deltaRank
@@ -268,42 +253,4 @@ value class Square(val index: Int) : Comparable<Square> {
             return Square(rank * 8 + file)
         }
     }
-}
-
-@JvmInline
-value class SquareArray(val storage: IntArray) : Collection<Square> {
-
-    constructor(size: Int) : this(IntArray(size))
-
-    constructor(size: Int, init: (Int) -> Square) : this(IntArray(size) { init(it).index })
-
-    operator fun get(index: Int): Square = Square(storage[index])
-
-    operator fun set(index: Int, value: Square) {
-        storage[index] = value.index
-    }
-
-    override val size: Int
-        inline get() = storage.size
-
-    override operator fun iterator(): Iterator<Square> = Iter(storage)
-
-    private class Iter(private val array: IntArray) : Iterator<Square> {
-        private var index = 0
-
-        override fun hasNext() = index < array.size
-
-        override fun next() =
-            if (index < array.size) Square(array[index++]) else throw NoSuchElementException(index.toString())
-    }
-
-    override fun contains(element: Square): Boolean {
-        return storage.contains(element.index)
-    }
-
-    override fun containsAll(elements: Collection<Square>): Boolean {
-        return elements.all { storage.contains(it.index) }
-    }
-
-    override fun isEmpty(): Boolean = this.storage.size == 0
 }

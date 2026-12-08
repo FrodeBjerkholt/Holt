@@ -322,8 +322,8 @@ open class DefaultPosition(
 
     /**
      * How many plies have been played on this board since its position was set up, null moves among them: how far into
-     * [history] the board has got. Not a [Depth], which counts the other way, down to where a search stops, nor
-     * [plies], which counts the game's plies by its move number, the moves before the position was set up among them.
+     * [history] the board has got. Not a [Depth], which counts the other way, down to where a search stops, nor the
+     * game's move number, which counts the moves before the position was set up too.
      */
     var pliesPlayed: Int = 0
         private set

@@ -80,11 +80,11 @@ internal class StateTest :
 
             state.toggleColorToMove()
             state.resetHalfMoveClock()
-            state.decrementFullMoveCount()
+            state.incrementFullMoveCount()
 
             state.colorToMove shouldEqual Color.BLACK
             state.halfMoveClock shouldEqual 0
-            state.fullMoveCount shouldEqual 10
+            state.fullMoveCount shouldEqual 12
         }
 
         test("a value put into the state is the state, and the packed value is its own state") {
@@ -96,7 +96,5 @@ internal class StateTest :
             state.toStateValue() shouldEqual value
             state.fullMoveCount shouldEqual 5
             value.toStateValue() shouldEqual value
-            value.plies shouldEqual 10
-            value.toggleColorToMove().plies shouldEqual 11
         }
     })

@@ -92,15 +92,12 @@ class StateValueTest :
             stateValue.halfMoveClock shouldBe 0
         }
 
-        test("StateValue increment and decrement fullMoveCount") {
+        test("StateValue increments the fullMoveCount") {
             var stateValue = StateValue().withFullMoveCount(10)
             stateValue.fullMoveCount shouldBe 10
 
             stateValue = stateValue.incrementFullMoveCount()
             stateValue.fullMoveCount shouldBe 11
-
-            stateValue = stateValue.decrementFullMoveCount()
-            stateValue.fullMoveCount shouldBe 10
         }
 
         test("StateValue should preserve other fields when updating one") {

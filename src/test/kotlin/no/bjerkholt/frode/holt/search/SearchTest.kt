@@ -2334,9 +2334,7 @@ internal class ForeignTableEntryTest :
             fun plant() {
                 val legal = board.legalMoves.toList()
                 var foreign: Move
-                do foreign = Move(random.nextInt(0x1_0000).toUShort()) while (
-                    foreign == Move.NONE || foreign == Move.NULL || foreign in legal
-                )
+                do foreign = Move(random.nextInt(0x1_0000).toUShort()) while (foreign == Move.NONE || foreign in legal)
 
                 val depth = Depth(random.nextInt(2))
                 val bound = if (random.nextBoolean()) Bound.LOWER else Bound.UPPER

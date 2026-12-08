@@ -152,10 +152,6 @@ fun Move.matches(info: SAN.Info, board: Board): Boolean {
         return type == MoveType.CASTLING && castlesKingSide
     }
 
-    if (this == Move.NULL) {
-        return "0000" == info.san.toString()
-    }
-
     val movedPiece = board.getPiece(from)
 
     if (movedPiece.type != info.pieceType) {

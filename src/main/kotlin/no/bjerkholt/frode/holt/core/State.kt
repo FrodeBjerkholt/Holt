@@ -27,8 +27,6 @@ interface State {
     val enPassantSquare: Square
     val halfMoveClock: Int
     val fullMoveCount: Int
-    val plies: Int
-        get() = fullMoveCount * 2 + if (isBlackToMove()) 1 else 0
 
     fun isWhiteToMove(): Boolean
 
@@ -50,8 +48,6 @@ interface MutableState : State {
     fun resetHalfMoveClock()
 
     fun incrementHalfMoveClock()
-
-    fun decrementFullMoveCount()
 
     fun incrementFullMoveCount()
 
@@ -100,10 +96,6 @@ class DefaultState(var stateValue: StateValue = StateValue()) : MutableState {
 
     override inline fun incrementHalfMoveClock() {
         stateValue = stateValue.incrementHalfMoveClock()
-    }
-
-    override inline fun decrementFullMoveCount() {
-        stateValue = stateValue.decrementFullMoveCount()
     }
 
     override inline fun incrementFullMoveCount() {
@@ -195,8 +187,6 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
     inline fun incrementHalfMoveClock(): StateValue =
         if ((data and HALF_MOVE_CLOCK_MASK) == HALF_MOVE_CLOCK_MASK) this
         else StateValue(data + HALF_MOVE_CLOCK_INCREMENT)
-
-    inline fun decrementFullMoveCount(): StateValue = StateValue(data - FULL_MOVE_COUNT_INCREMENT)
 
     inline fun incrementFullMoveCount(): StateValue = StateValue(data + FULL_MOVE_COUNT_INCREMENT)
 

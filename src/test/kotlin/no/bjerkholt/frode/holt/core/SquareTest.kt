@@ -20,14 +20,12 @@ package no.bjerkholt.frode.holt.core
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.Square.Companion.NONE
 import no.bjerkholt.frode.holt.core.Square.Companion.a1
 import no.bjerkholt.frode.holt.core.Square.Companion.a4
 import no.bjerkholt.frode.holt.core.Square.Companion.a8
 import no.bjerkholt.frode.holt.core.Square.Companion.b1
-import no.bjerkholt.frode.holt.core.Square.Companion.b2
 import no.bjerkholt.frode.holt.core.Square.Companion.b7
 import no.bjerkholt.frode.holt.core.Square.Companion.c2
 import no.bjerkholt.frode.holt.core.Square.Companion.c6
@@ -117,14 +115,6 @@ internal class SquareTest :
         }
 
         test("a step of several squares is checked against the edge as a whole") {
-            e4.moveRight(3) shouldEqual h4
-            e4.moveRight(4) shouldEqual NONE
-            e4.moveRight(-4) shouldEqual a4
-            e4.moveRight(-5) shouldEqual NONE
-            e4.moveUp(4) shouldEqual e8
-            e4.moveUp(5) shouldEqual NONE
-            e4.moveDown(3) shouldEqual Square["e1"]
-            e4.moveDown(4) shouldEqual NONE
             e4.move(2, 1) shouldEqual g6.down()
             e4.move(-4, 4) shouldEqual a8
             e4.move(-5, 4) shouldEqual NONE
@@ -175,23 +165,5 @@ internal class SquareTest :
             ),
         ) { (target, firstStep) ->
             e4.getMoveDirection(target)(e4) shouldEqual firstStep
-        }
-
-        test("an array of squares is read and written by index") {
-            val array = SquareArray(3) { Square[it * 9] }
-
-            array[0] shouldEqual a1
-            array[1] shouldEqual b2
-            array[2].toString() shouldEqual "c3"
-            array.size shouldEqual 3
-            array.isEmpty() shouldEqual false
-            (b2 in array) shouldEqual true
-            (h8 in array) shouldEqual false
-            array.containsAll(listOf(a1, b2)) shouldEqual true
-
-            array[2] = h8
-
-            array.toList() shouldContainExactly listOf(a1, b2, h8)
-            SquareArray(0).isEmpty() shouldEqual true
         }
     })

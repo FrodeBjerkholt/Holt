@@ -43,7 +43,7 @@ value class MoveType(val mask: Int) : Comparable<MoveType> {
 
 /** Based on [Stockfish's Move type](https://github.com/official-stockfish/Stockfish/blob/master/src/types.h) */
 @JvmInline
-value class Move(val data: UShort) : Comparable<Move> {
+value class Move(val data: UShort) {
 
     companion object {
         // The sixteen bits are laid out as Stockfish lays them: 0-5 the square moved to, 6-11 the
@@ -56,12 +56,9 @@ value class Move(val data: UShort) : Comparable<Move> {
         const val TYPE_MASK = 0b11 shl TYPE_SHIFT
 
         /**
-         * The null move, b1 to b1. No move goes from a square to itself, so nothing on the board is mistaken for it;
-         * the value is Stockfish's.
+         * No move at all, a1 to a1. No move goes from a square to itself, so nothing on the board is mistaken for it.
+         * It is what a pass is written down as, see Position.makeNull.
          */
-        val NULL: Move = Move(65U)
-
-        /** No move at all, a1 to a1, told from every move as [NULL] is. */
         val NONE: Move = Move(0U)
 
         inline fun enPassant(from: Square, to: Square): Move =
@@ -124,8 +121,6 @@ value class Move(val data: UShort) : Comparable<Move> {
     inline val landing: Square
         inline get() = if (type == MoveType.CASTLING) castlingKingDestination else to
 
-    inline fun isOk(): Boolean = this != NULL && this != NONE
-
     inline fun withTo(to: Square): Move = Move((data.toInt() + to.index).toUShort())
 
     /**
@@ -152,9 +147,5 @@ value class Move(val data: UShort) : Comparable<Move> {
             MoveType.CASTLING -> "${from}${castlingKingDestination}"
             else -> "${from}${to}"
         }
-    }
-
-    override fun compareTo(other: Move): Int {
-        return toString().compareTo(other.toString())
     }
 }
