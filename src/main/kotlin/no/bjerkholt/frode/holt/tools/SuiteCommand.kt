@@ -182,7 +182,9 @@ private fun printUsage() {
     val arguments =
         listOf(
             "file" to "the suite to run, ERET unless given",
-            "nodes" to "nodes each position may have on each thread, ${Suite.DEFAULT_NODES} unless given",
+            "nodes" to
+                "nodes each position may have on each thread, ${Suite.DEFAULT_NODES} unless given, or no limit " +
+                    "where a depth is given",
             "hash" to "megabytes of table, ${Suite.DEFAULT_HASH_MEGABYTES} unless given",
             "threads" to "threads to search on, ${Suite.DEFAULT_THREADS} unless given",
             "${DEPTH}N" to "every position searched to depth N, however many nodes it takes",
@@ -277,16 +279,30 @@ private class RunSettings(
             val delta = line.int(DELTA) ?: RootSearch.ASPIRATION_DELTA
             val switches = SWITCHES.filter { line.has(it.word) }
 
+            // A depth given instead of a node count turns the run round: every position is
+            // searched to the same depth and what is measured is what that cost. It is the one way
+            // to ask what a search technique is worth, since a budget in nodes fixes the cost and
+            // lets the depth vary. So a depth given alone lifts the node budget, which would
+            // otherwise cut a deep position short of the depth asked for; a node count given beside
+            // it is a ceiling the run keeps.
+            val depth =
+                line.int(DEPTH)?.let {
+                    require(it in 1..Search.MAX_DEPTH.plies) {
+                        "depth must be from 1 to ${Search.MAX_DEPTH.plies}: $it"
+                    }
+                    Depth(it)
+                }
+            val nodes = line.long(1, "nodes", if (depth != null) Long.MAX_VALUE else Suite.DEFAULT_NODES)
+            require(nodes >= 1) { "nodes must be at least one: $nodes" }
+            val hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES)
+            require(hash >= 1) { "hash must be at least one megabyte: $hash" }
+
             return RunSettings(
                 path = positional.getOrNull(0) ?: "src/test/resources/eret.epd",
-                nodes = line.long(1, "nodes", Suite.DEFAULT_NODES),
-                hash = line.int(2, "hash", Suite.DEFAULT_HASH_MEGABYTES),
+                nodes = nodes,
+                hash = hash,
                 threads = threads,
-                // A depth given instead of a node count turns the run round: every position is
-                // searched to the same depth and what is measured is what that cost. It is the one
-                // way to ask what a search technique is worth, since a budget in nodes fixes the
-                // cost and lets the depth vary.
-                depth = line.int(DEPTH)?.let { Depth(it) } ?: Search.MAX_DEPTH,
+                depth = depth ?: Search.MAX_DEPTH,
                 delta = delta,
                 options =
                     switches.fold(SearchOptions(aspirationDelta = delta)) { options, switch ->
@@ -308,7 +324,8 @@ private class RunSettings(
 private fun printHeader(settings: RunSettings, suite: Suite) {
     with(settings) {
         println(
-            "$path, ${suite.records.size} records, $nodes nodes a position a thread, " +
+            "$path, ${suite.records.size} records, " +
+                (if (nodes < Long.MAX_VALUE) "$nodes nodes a position a thread, " else "") +
                 "${if (depth < Search.MAX_DEPTH) "depth $depth, " else ""}$threads thread(s), $hash MB of table, $judge, " +
                 if (options.aspiration) "aspiration window of $delta" else "widest window"
         )

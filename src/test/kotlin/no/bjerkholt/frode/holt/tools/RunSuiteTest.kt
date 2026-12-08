@@ -47,6 +47,49 @@ internal class RunSuiteTest :
             File("no-such-suite.epd").exists() shouldEqual false
         }
 
+        fun run(vararg arguments: String): String {
+            val main = Class.forName("no.bjerkholt.frode.holt.RunSuite").getMethod("main", Array<String>::class.java)
+            val printed = ByteArrayOutputStream()
+            val out = System.out
+
+            System.setOut(PrintStream(printed, true, Charsets.UTF_8))
+            try {
+                main.invoke(null, arrayOf(*arguments))
+            } finally {
+                System.setOut(out)
+            }
+
+            return printed.toString(Charsets.UTF_8)
+        }
+
+        test("a depth given alone lifts the node budget, and one given with a node count keeps it") {
+            // One quiet position, so that the run to a depth is over in a moment and reaches it.
+            val suite = File.createTempFile("one-position", ".epd").apply { deleteOnExit() }
+            suite.writeText("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - bm e5; id \"one\";\n")
+
+            // The hash size and the thread count can only follow a node count, so a run to a depth
+            // alone takes their defaults.
+            val byDepth = run(suite.path, "depth=4")
+            byDepth.lines().first() shouldContain "records, depth 4, 4 thread(s), "
+
+            val held = run(suite.path, "${Suite.DEFAULT_NODES}", "64", "1", "depth=4")
+            held.lines().first() shouldContain
+                "${Suite.DEFAULT_NODES} nodes a position a thread, depth 4, 1 thread(s), "
+        }
+
+        test("a depth, a node count or a hash size the run cannot use is refused, saying so") {
+            val main = Class.forName("no.bjerkholt.frode.holt.RunSuite").getMethod("main", Array<String>::class.java)
+
+            fun refused(vararg arguments: String): String =
+                (shouldThrow<InvocationTargetException> { main.invoke(null, arrayOf(*arguments)) }.cause
+                        as IllegalArgumentException)
+                    .message!!
+
+            refused("src/test/resources/eret.epd", "depth=0") shouldContain "depth must be from 1 to"
+            refused("src/test/resources/eret.epd", "0") shouldContain "nodes must be at least one"
+            refused("src/test/resources/eret.epd", "1000", "0") shouldContain "hash must be at least one"
+        }
+
         test("help lists every word with what it does, and runs nothing") {
             val main = Class.forName("no.bjerkholt.frode.holt.RunSuite").getMethod("main", Array<String>::class.java)
             val printed = ByteArrayOutputStream()
