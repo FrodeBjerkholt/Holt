@@ -31,6 +31,7 @@ import java.nio.file.Path
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
@@ -346,17 +347,28 @@ internal class SyzygyFilesTest :
                 .toFile()
                 .deleteOnExit()
 
-        // The first 144 of the 272 bytes of KQvK.rtbw, as a download that stopped short leaves
-        // them: the
-        // header, the one sparse index entry and the block lengths are all there, and of the two
-        // blocks of
-        // values only the first sixteen bytes of the first.
-        val cutShortKQvK =
+        // The 272 bytes of KQvK.rtbw: the header, the one sparse index entry, the block lengths,
+        // the
+        // pair table of seventeen symbols from byte 38, and from byte 128 the two blocks of values.
+        val wholeKQvK =
             "71e8235d3100ee566500800400060f000200000007010f000f000f000b00" +
                 "05000200000011000bb0000330000d10000ee00010000100000009900008" +
                 "10000110000440000230000dd00004000102f0ff00f0ff06600008800000" +
                 "000000000040295e391c0000000000000000000000000000000000000000" +
-                "0000000000000000e30c09dc1463295d3ffc6629d8660c8e"
+                "0000000000000000e30c09dc1463295d3ffc6629d8660c8e76ab9dc14630" +
+                "65739dd1bffc6629d8660c8e76ab9dc1463065739dd1bffffffffffffff2" +
+                "04210842108023291d948eca23b291d8c509d2a05066502120d4a8652849" +
+                "fffffea47000000000000000000000000000000000000000000000000000" +
+                "00000000000000000000000000000000af0d561da4523cb21a8cf05e9bc5" +
+                "cc6e"
+
+        // The first 144 bytes, as a download that stopped short leaves them: of the two blocks of
+        // values only the first sixteen bytes of the first.
+        val cutShortKQvK = wholeKQvK.take(2 * 144)
+
+        // Symbol 13, which stands for the value 2 (bytes 77 to 79 read 02 f0 ff: the left half 2,
+        // the right NO_SYMBOL), written over as the pair of itself and itself, 0d d0 00.
+        val cyclicKQvK = wholeKQvK.replaceRange(2 * 77, 2 * 80, "0dd000")
 
         fun table(name: String): TablebaseFile = TablebaseFile(name, Path.of(name), dtz = false)
 
@@ -522,6 +534,31 @@ internal class SyzygyFilesTest :
                     result.tablebaseHits shouldEqual 0L
                 }
         }
+
+        test("a file whose pair table leads back to itself is given up when it is mapped, and the probe goes on")
+            .config(timeout = 20.seconds) {
+                // A symbol that is a pair of itself has no end to be taken apart to, and before
+                // the check a probe whose index led into it never came back: this position's did,
+                // found by probing every KQvK position with black to move. The timeout is for that.
+                val directory = emptyDirectory()
+                tableFile(directory, "KQvK.rtbw", cyclicKQvK)
+                val reported = mutableListOf<String>()
+                val hung = "k7/8/8/8/8/8/8/KQ6 b - - 0 1"
+
+                Tablebases.open(directory.toString()) { reported += it }
+                    .use { tables ->
+                        val file = tables.wdl(table("KQvK").key)!!
+                        tables.segment(file) shouldEqual null
+                        file.failure!! shouldContain "symbol 13 of a pair table leads back to itself"
+                        reported shouldEqual listOf(file.failure)
+                        reported[0] shouldContain "KQvK.rtbw"
+
+                        val probe = SyzygyProbe(tables, DefaultChess(FEN(hung)))
+                        probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                        probe.succeeded shouldEqual false
+                        reported.size shouldEqual 1
+                    }
+            }
 
         test("a search with an empty set of tables is the search with none, node for node") {
             val fen = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"

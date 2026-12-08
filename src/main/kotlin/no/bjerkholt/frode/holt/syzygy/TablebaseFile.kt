@@ -407,10 +407,25 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
      * The data is compressed by recursive pairing: a symbol is either a value or a pair of other symbols, which may
      * themselves be pairs. A symbol's length is its two halves' lengths and one more. Walked with a stack rather than
      * by recursion, since a tree of thousands of symbols can run deeper than a thread's stack comfortably goes.
+     *
+     * The walk also makes sure the pairs lead down to values: a half past the end of the table, or one that leads back
+     * to the symbol it is a half of, is a file written over, and is refused here, where the file is being mapped,
+     * since a probe taking such a symbol apart would never come to an end. A half is on its way down while it has been
+     * reached and not yet finished with, so one met again in that state closes a ring.
      */
     private fun setSymbolLengths(segment: MemorySegment, table: PairsData, symbols: Int) {
         val visited = BooleanArray(symbols)
+        val finished = BooleanArray(symbols)
         val stack = IntArray(symbols * 2 + 1)
+
+        fun half(symbol: Int, half: Int) {
+            check(half in 0 ..< symbols) {
+                "$path is written over: symbol $symbol of a pair table has a half past its end"
+            }
+            check(!visited[half] || finished[half]) {
+                "$path is written over: symbol $symbol of a pair table leads back to itself"
+            }
+        }
 
         for (root in 0 ..< symbols) {
             if (visited[root]) continue
@@ -427,15 +442,19 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
 
                     if (right == NO_SYMBOL) {
                         table.symbolLength[symbol] = 0
+                        finished[symbol] = true
                         top--
                         continue
                     }
 
                     val left = left(segment, table, symbol)
+                    half(symbol, right)
+                    half(symbol, left)
                     if (!visited[right]) stack[top++] = right
                     if (!visited[left]) stack[top++] = left
                 } else {
                     top--
+                    finished[symbol] = true
 
                     if (right != NO_SYMBOL) {
                         val left = left(segment, table, symbol)

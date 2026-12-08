@@ -28,7 +28,9 @@ the search is exactly as without the option.
 
 A file under `SyzygyPath` that is no table, or is cut short or written over past its header, is said as
 `info string tablebase left out: ...` the first time a search needs it, with what was wrong, and the search goes on
-without it; the other tables are read as before. `RunSuite` says the same on the error stream.
+without it; the other tables are read as before. A file written over in its pair table, so that a symbol leads back to
+itself or past the table's end, is refused the same way as it is mapped, before any probe. `RunSuite` says the same on
+the error stream.
 
 `go` acts on `depth`, `nodes`, `movetime`, `wtime`, `btime`, `winc`, `binc`, `movestogo`, `infinite` and `ponder`;
 `searchmoves` and `mate` are read past and not acted on. A `go infinite` or `go ponder` holds its `bestmove` back until
