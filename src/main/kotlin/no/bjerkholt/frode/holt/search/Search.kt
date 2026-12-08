@@ -767,19 +767,20 @@ class Search(
             val quiet = !position.isTactical(move)
             val checking = position.givesCheck(move)
             val killer = picker.isKiller(move)
+            val passable = mayBePassedOver(checking, killer, bestScore)
+
+            // A quiet move is left out past the limit, before anything else is worked out for it.
+            if (passable && quiet && searched >= quietLimit) continue
 
             // Worked out before the pruning asks, since a quiet move is judged by the depth it
-            // would
-            // be searched to, which is this much less than the node's.
+            // would be searched to, which is this much less than the node's.
             val reduction = reductionFor(move, ply, depth, searched, quiet, killer, checking, kind)
             val searchedDepth = if (reducedDepthPruning && quiet) depth - reduction else depth
 
-            if (mayBePassedOver(checking, killer, bestScore)) {
-                // A quiet move is left out past the limit, or where the most it can be hoped to
-                // bring does not reach alpha.
+            if (passable) {
+                // A quiet move is left out where the most it can be hoped to bring does not reach
+                // alpha.
                 if (quiet) {
-                    if (searched >= quietLimit) continue
-
                     val hope =
                         if (reducedDepthPruning) reducedFutilityValue(futilityFloor, searchedDepth) else futility
 
