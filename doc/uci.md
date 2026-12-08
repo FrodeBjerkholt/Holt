@@ -26,6 +26,10 @@ is never chosen. Turn it off for matches or test suites that need the same answe
 With `MultiPV` above one, each line is reported as `info ... multipv N`, and the first line's move is played. At one,
 the search is exactly as without the option.
 
+A file under `SyzygyPath` that is no table, or is cut short or written over past its header, is said as
+`info string tablebase left out: ...` the first time a search needs it, with what was wrong, and the search goes on
+without it; the other tables are read as before. `RunSuite` says the same on the error stream.
+
 `go` acts on `depth`, `nodes`, `movetime`, `wtime`, `btime`, `winc`, `binc`, `movestogo`, `infinite` and `ponder`;
 `searchmoves` and `mate` are read past and not acted on. A `go infinite` or `go ponder` holds its `bestmove` back until
 `stop`, or `ponderhit` for a pondering search, however soon the search has run out of depth, found a mate or found

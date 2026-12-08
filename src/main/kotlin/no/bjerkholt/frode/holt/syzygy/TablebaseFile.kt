@@ -134,6 +134,7 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
 
     @Volatile private var segment: MemorySegment? = null
 
+    /** Why the file is not read, once it is not: it was not a table, or a probe fell off it. See [giveUp]. */
     @Volatile
     var failure: String? = null
         private set
@@ -163,8 +164,11 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
     fun tableFor(sideToMove: Int, leadFile: Int): PairsData =
         tables[if (dtz) 0 else sideToMove][if (hasPawns) leadFile else 0]
 
-    /** The file in memory and ready to read, mapping it first if nobody has, or null if it cannot be. */
-    fun segment(arena: Arena): MemorySegment? {
+    /**
+     * The file in memory and ready to read, mapping it first if nobody has, or null if it cannot be: [failure] then
+     * says why, and [report] was told the once, when the mapping failed.
+     */
+    fun segment(arena: Arena, report: (String) -> Unit): MemorySegment? {
         segment?.let {
             return it
         }
@@ -192,10 +196,29 @@ internal class TablebaseFile(val name: String, private val path: Path, val dtz: 
                 segment = mapped
                 return mapped
             } catch (e: Exception) {
-                failure = e.message ?: e.toString()
+                giveUp(e.message ?: e.toString(), report)
                 return null
             }
         }
+    }
+
+    /**
+     * Gives the file up after a probe fell off it: the header read well, but the body is not all there or not what the
+     * header says, as a download that stopped short or a disk that wrote over it leaves a file. Every probe after this
+     * finds no segment and goes on as if the table were not there, and [report] is told, once. The mapping itself
+     * stays with the arena, since another thread may be reading it still.
+     */
+    fun giveUp(cause: IndexOutOfBoundsException, report: (String) -> Unit) =
+        giveUp("$path is cut short or written over past its header: ${cause.message ?: cause}", report)
+
+    private fun giveUp(reason: String, report: (String) -> Unit) {
+        synchronized(this) {
+            if (failure != null) return
+            failure = reason
+            segment = null
+        }
+
+        report(reason)
     }
 
     private fun setUp(segment: MemorySegment) {

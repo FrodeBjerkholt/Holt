@@ -34,6 +34,7 @@ import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Piece
@@ -340,6 +341,23 @@ internal class SyzygyFilesTest :
         fun tableFiles(directory: Path, vararg names: String, bytes: Int = 0) =
             names.forEach { Files.write(directory.resolve(it), ByteArray(bytes)).toFile().deleteOnExit() }
 
+        fun tableFile(directory: Path, name: String, hex: String) =
+            Files.write(directory.resolve(name), hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+                .toFile()
+                .deleteOnExit()
+
+        // The first 144 of the 272 bytes of KQvK.rtbw, as a download that stopped short leaves
+        // them: the
+        // header, the one sparse index entry and the block lengths are all there, and of the two
+        // blocks of
+        // values only the first sixteen bytes of the first.
+        val cutShortKQvK =
+            "71e8235d3100ee566500800400060f000200000007010f000f000f000b00" +
+                "05000200000011000bb0000330000d10000ee00010000100000009900008" +
+                "10000110000440000230000dd00004000102f0ff00f0ff06600008800000" +
+                "000000000040295e391c0000000000000000000000000000000000000000" +
+                "0000000000000000e30c09dc1463295d3ffc6629d8660c8e"
+
         fun table(name: String): TablebaseFile = TablebaseFile(name, Path.of(name), dtz = false)
 
         val rook = "4k3/8/8/8/8/8/8/R3K3 w - -"
@@ -450,21 +468,59 @@ internal class SyzygyFilesTest :
             }
         }
 
-        test("a file that is no Syzygy file is not mapped, and says why") {
+        test("a file that is no Syzygy file is not mapped, and says why, once") {
             val directory = emptyDirectory()
             tableFiles(directory, "KRvK.rtbw", bytes = 64 + 16) // the length a file has, but not its magic
             tableFiles(directory, "KQvK.rtbw", bytes = 100) // no Syzygy file is this long
+            val reported = mutableListOf<String>()
 
-            Tablebases.open(directory.toString()).use { tables ->
-                val notMagic = tables.wdl(table("KRvK").key)!!
-                val wrongLength = tables.wdl(table("KQvK").key)!!
+            Tablebases.open(directory.toString()) { reported += it }
+                .use { tables ->
+                    val notMagic = tables.wdl(table("KRvK").key)!!
+                    val wrongLength = tables.wdl(table("KQvK").key)!!
 
-                tables.segment(notMagic) shouldEqual null
-                notMagic.failure!! shouldContain "is not a Syzygy file"
-                tables.segment(notMagic) shouldEqual null
-                tables.segment(wrongLength) shouldEqual null
-                wrongLength.failure!! shouldContain "which no Syzygy file is"
-            }
+                    tables.segment(notMagic) shouldEqual null
+                    notMagic.failure!! shouldContain "is not a Syzygy file"
+                    tables.segment(notMagic) shouldEqual null
+                    tables.segment(wrongLength) shouldEqual null
+                    wrongLength.failure!! shouldContain "which no Syzygy file is"
+
+                    reported shouldEqual listOf(notMagic.failure, wrongLength.failure)
+                    reported[0] shouldContain "KRvK.rtbw"
+                    reported[1] shouldContain "KQvK.rtbw"
+                }
+        }
+
+        test(
+            "a file cut short past its header is given up at the probe that falls off it, said once, and the search goes on"
+        ) {
+            val directory = emptyDirectory()
+            tableFile(directory, "KQvK.rtbw", cutShortKQvK)
+            val reported = mutableListOf<String>()
+            val queenDown = "8/8/8/4k3/8/8/8/3QK3 b - - 0 1"
+
+            Tablebases.open(directory.toString()) { reported += it }
+                .use { tables ->
+                    val file = tables.wdl(table("KQvK").key)!!
+                    tables.segment(file) shouldNotEqual null // the header reads as a table's
+
+                    val probe = SyzygyProbe(tables, DefaultChess(FEN(queenDown)))
+                    probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                    probe.succeeded shouldEqual false
+
+                    file.failure!! shouldContain "cut short or written over"
+                    tables.segment(file) shouldEqual null
+                    reported shouldEqual listOf(file.failure)
+                    reported[0] shouldContain "KQvK.rtbw"
+
+                    probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                    probe.succeeded shouldEqual false
+                    reported.size shouldEqual 1
+
+                    val result = Search(DefaultChess(FEN(queenDown)), tablebases = tables).search(Depth(6))
+                    result.bestMove shouldNotEqual Move.NONE
+                    result.tablebaseHits shouldEqual 0L
+                }
         }
 
         test("a search with an empty set of tables is the search with none, node for node") {

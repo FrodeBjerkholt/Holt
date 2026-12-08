@@ -292,8 +292,10 @@ private class RunSettings(
                 switches = switches,
                 evaluators = evaluators,
                 judge = judge,
-                // Tables to probe, in the directories named after the flag. See Tablebases.open.
-                tablebases = line.value(SYZYGY)?.let { Tablebases.open(it) },
+                // Tables to probe, in the directories named after the flag; one given up is said on
+                // the error stream, clear of the results. See Tablebases.open.
+                tablebases =
+                    line.value(SYZYGY)?.let { Tablebases.open(it) { System.err.println("tablebase left out: $it") } },
             )
         }
     }

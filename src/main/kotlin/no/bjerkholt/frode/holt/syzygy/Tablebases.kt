@@ -33,10 +33,18 @@ import no.bjerkholt.frode.holt.core.File
  * released in one go by [close]. Nothing may be probed after that, so a caller replacing the set stops its searches
  * first.
  *
+ * A file that turns out not to be a table, at its mapping or when a probe falls off it, is given up and the searches
+ * go on without it, as if it had never been found; [report] is told the once, so that an engine can pass it on to
+ * whoever put the file there. See [TablebaseFile.giveUp].
+ *
  * The file format and the probing follow Ronald de Man's Syzygy tables as Stockfish reads them, in `tbprobe.cpp`.
  */
-class Tablebases private constructor(private val arena: Arena, files: List<Pair<TablebaseFile, TablebaseFile?>>) :
-    AutoCloseable {
+class Tablebases
+private constructor(
+    private val arena: Arena,
+    files: List<Pair<TablebaseFile, TablebaseFile?>>,
+    private val report: (String) -> Unit,
+) : AutoCloseable {
 
     /** How many material combinations were found, each counted once however many sides it covers. */
     val count: Int = files.size
@@ -81,7 +89,10 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
 
     internal fun dtz(key: MaterialKey): TablebaseFile? = find(key).let { if (it < 0) null else dtz[it] }
 
-    internal fun segment(file: TablebaseFile): MemorySegment? = file.segment(arena)
+    internal fun segment(file: TablebaseFile): MemorySegment? = file.segment(arena, report)
+
+    /** Gives [file] up after a probe fell off it, and tells [report]. See [TablebaseFile.giveUp]. */
+    internal fun giveUp(file: TablebaseFile, cause: IndexOutOfBoundsException) = file.giveUp(cause, report)
 
     override fun close() = arena.close()
 
@@ -96,9 +107,10 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
         /**
          * The tables in these directories, separated as the platform separates paths: by semicolons on Windows and
          * colons elsewhere. A leading `~` is the home directory. Directories that do not exist are passed over, so a
-         * wrong path gives an empty set rather than an error.
+         * wrong path gives an empty set rather than an error. [report] is told of a file given up, with why, the first
+         * time a search needs it; nothing hears of it unless given.
          */
-        fun open(paths: String): Tablebases {
+        fun open(paths: String, report: (String) -> Unit = {}): Tablebases {
             val wdlPaths = LinkedHashMap<String, Path>()
             val dtzPaths = HashMap<String, Path>()
 
@@ -121,7 +133,7 @@ class Tablebases private constructor(private val arena: Arena, files: List<Pair<
                         dtzPaths[name]?.let { TablebaseFile(name, it, dtz = true) }
                 }
 
-            return Tablebases(Arena.ofShared(), files)
+            return Tablebases(Arena.ofShared(), files, report)
         }
 
         /**

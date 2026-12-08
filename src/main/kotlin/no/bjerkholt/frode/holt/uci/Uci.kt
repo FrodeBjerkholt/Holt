@@ -295,7 +295,9 @@ class Uci(
 
         if (path == null) return
 
-        val found = Tablebases.open(path)
+        // A file that is no table, or not all there, is said the first time a search needs it,
+        // from that search's thread, and the search goes on without it.
+        val found = Tablebases.open(path) { output("info string tablebase left out: $it") }
         tablebases = found
         output("info string found $found")
     }
