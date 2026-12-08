@@ -259,21 +259,19 @@ internal object RecordFile {
 
         while (true) {
             val byte = stream.read()
+            val ended = byte == '\n'.code
 
-            if (byte < 0) {
+            if (byte >= 0) read++
+
+            if (ended || byte < 0) {
                 line.fill(0, length, maxOf(previous, length) + 1)
-                if (length > 0 && each(line, length, false)) through = read
+                // A line that ended in a new line is passed whether or not it was kept, since its
+                // bytes are read
+                // either way; a last line without one is passed only where it was kept.
+                val kept = length > 0 && each(line, length, ended)
+                if (ended || kept) through = read
+                if (byte < 0) return through
 
-                return through
-            }
-
-            read++
-
-            if (byte == '\n'.code) {
-                line.fill(0, length, maxOf(previous, length) + 1)
-                if (length > 0) each(line, length, true)
-
-                through = read
                 previous = length
                 length = 0
             } else if (byte != '\r'.code && length < PositionLine.MAX_LINE - 1) {
