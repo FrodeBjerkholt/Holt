@@ -24,6 +24,7 @@ import java.io.Writer
 import java.util.Locale
 import java.util.SplittableRandom
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 import kotlin.random.Random
@@ -327,10 +328,12 @@ private class Adjudication {
  * position of that variant drawn at random, and without it from the ordinary one.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
- * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, so a run
- * that is stopped by hand leaves a file that can be used and added to later. The seed is printed; a run without one
- * takes the clock's, so that two runs never play the same games. Runs given seeds close together play games of their
- * own as well: each thread's sequence is drawn from the seed by [threadSeeds], not counted on from it.
+ * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, and a run
+ * that is stopped by hand closes the file before the machine goes down, so what it leaves can be read whole, a `.gz`
+ * with its trailer too, and added to later. A thread that fails stops the run the same way, and the failure is thrown
+ * once the file is closed. The seed is printed; a run without one takes the clock's, so that two runs never play the
+ * same games. Runs given seeds close together play games of their own as well: each thread's sequence is drawn from
+ * the seed by [threadSeeds], not counted on from it.
  */
 fun runDataGen(args: Array<String>) {
     Network.requireVectorApi()
@@ -360,7 +363,12 @@ fun runDataGen(args: Array<String>) {
     val threads = line.int(3, "threads", 1)
     val seed = line.long(4, "seed", System.nanoTime())
 
+    // Stopped here rather than played: no positions would write nothing and say it was done, and
+    // a search of no nodes has no move to play.
+    require(wanted >= 1) { "positions must be at least one: $wanted" }
+    require(nodes >= 1) { "nodes must be at least one: $nodes" }
     require(threads >= 1) { "threads must be at least one: $threads" }
+    require(vary >= 0) { "vary= must be nought or more: $vary" }
 
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
@@ -377,9 +385,13 @@ fun runDataGen(args: Array<String>) {
  * One run of the generator from the command line: games on [threads] threads until [wanted] positions have been
  * written to [output], with a word now and then on how it is going. Each thread makes its own generator, with
  * [newGenerator], and draws from a random sequence of its own that [seed] and its number decide, by [threadSeeds].
+ *
+ * The file is closed by [stop], which a shutdown hook calls while the run goes, so that a run stopped by hand leaves a
+ * whole file: a compressed one is of no use without the trailer its closing writes. A thread that fails stops the run
+ * too, and [run] throws the failure once the file is closed and the count said.
  */
-private class Playing(
-    output: File,
+internal class Playing(
+    private val output: File,
     private val wanted: Long,
     private val threads: Int,
     seed: Long,
@@ -392,7 +404,21 @@ private class Playing(
             .let { if (output.isCompressed) GZIPOutputStream(it, true) else it }
             .bufferedWriter()
 
+    /** Whether the threads are to begin no more games: enough are in, the run was stopped, or a thread failed. */
+    @Volatile private var stopping = false
+
+    /** Whether the file is closed, which only [stop] does; read and written under the writer's lock. */
+    private var closed = false
+
+    /** The first thread's failure, where one failed. */
+    private val failure = AtomicReference<Throwable?>()
+
     private val written = AtomicLong()
+
+    /** How many positions have been written so far. */
+    val positions: Long
+        get() = written.get()
+
     private val games = AtomicLong()
     private val results = Array(GameResult.entries.size) { AtomicLong() }
     private val moves = AtomicLong()
@@ -400,7 +426,20 @@ private class Playing(
     private val notBest = AtomicLong()
     private val started = System.nanoTime()
 
+    /**
+     * Plays until enough positions are in, or [stop] is called, or a thread fails, and closes the file. A failure is
+     * thrown after that, with what was written said, so that the command ends as a failed one does and the file is
+     * still whole.
+     */
     fun run() {
+        // The machine going down by hand, or by a signal, runs this before it is gone: the file is
+        // closed under its lock, so a game half written is finished first, and the count is said.
+        val hook = Thread {
+            stop()
+            report()
+        }
+        Runtime.getRuntime().addShutdownHook(hook)
+
         val workers = List(threads) { index -> Thread { play(index) } }
 
         workers.forEach { it.start() }
@@ -416,31 +455,72 @@ private class Playing(
             }
         }
 
+        stop()
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook)
+        } catch (e: IllegalStateException) {
+            // The machine is going down already, and the hook has run or is running: nothing to
+            // take back.
+        }
+
         report()
 
-        writer.close()
+        failure.get()?.let {
+            throw IllegalStateException(
+                "a thread failed, and the run stopped with $positions positions in $output",
+                it,
+            )
+        }
     }
 
-    /** What the thread numbered [index] does: games, written whole, until enough positions are in. */
+    /**
+     * Stops the run and closes the file: no thread begins another game, a game being written is finished, and one that
+     * is not yet is dropped whole. Called a second time it does nothing, so the end of a run and a shutdown that comes
+     * at the same moment do not fall over each other.
+     */
+    fun stop() {
+        stopping = true
+
+        synchronized(writer) {
+            if (closed) return
+            closed = true
+            writer.close()
+        }
+    }
+
+    /**
+     * What the thread numbered [index] does: games, written whole, until enough positions are in or the run is
+     * stopped. A failure, an error as well as an exception, is kept for [run] to throw and stops the run: the other
+     * threads finish the game they are on, write it, and begin no more, so that the file is whole with what was good.
+     */
     private fun play(index: Int) {
-        val generator = newGenerator()
-        val random = Random(seeds[index])
+        try {
+            val generator = newGenerator()
+            val random = Random(seeds[index])
 
-        while (written.get() < wanted) {
-            val game = generator.play(random) ?: continue
-            val lines = game.lines()
+            while (!stopping && written.get() < wanted) {
+                val game = generator.play(random) ?: continue
+                val lines = game.lines()
 
-            synchronized(writer) {
-                lines.forEach { writer.appendLine(it) }
-                writer.flush()
+                synchronized(writer) {
+                    // Closed under this lock by a stop that came while the game was played: the
+                    // game is lost whole rather than written in part.
+                    if (closed) return
+
+                    lines.forEach { writer.appendLine(it) }
+                    writer.flush()
+                }
+
+                written.addAndGet(lines.size.toLong())
+                games.incrementAndGet()
+                results[game.result.ordinal].incrementAndGet()
+                moves.addAndGet(game.moves.toLong())
+                drawn.addAndGet(game.drawn.toLong())
+                notBest.addAndGet(game.notBest.toLong())
             }
-
-            written.addAndGet(lines.size.toLong())
-            games.incrementAndGet()
-            results[game.result.ordinal].incrementAndGet()
-            moves.addAndGet(game.moves.toLong())
-            drawn.addAndGet(game.drawn.toLong())
-            notBest.addAndGet(game.notBest.toLong())
+        } catch (e: Throwable) {
+            failure.compareAndSet(null, e)
+            stopping = true
         }
     }
 

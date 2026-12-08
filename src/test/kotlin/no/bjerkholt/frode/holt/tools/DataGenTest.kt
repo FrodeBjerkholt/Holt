@@ -18,16 +18,22 @@
 */
 package no.bjerkholt.frode.holt.tools
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.equals.shouldNotEqual
+import io.kotest.matchers.string.shouldContain
+import java.io.File
+import java.util.zip.GZIPInputStream
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.GameResult
 import no.bjerkholt.frode.holt.core.Score
+import no.bjerkholt.frode.holt.eval.Evaluators
 
 internal class DataGenTest :
     FunSpec({
@@ -123,5 +129,77 @@ internal class DataGenTest :
 
             seeds.toSet().size shouldEqual seeds.size
             threadSeeds(7, 16).toList() shouldEqual threadSeeds(7, 16).toList()
+        }
+    })
+
+/** A run from the command line: the file it leaves whole, finished, stopped by hand or failed. */
+internal class PlayingTest :
+    FunSpec({
+        val line =
+            Regex("""^[pnbrqkPNBRQK1-8/]+ [wb] (-|[KQkq]+) (-|[a-h][36]) \d+ \d+ \| -?\d+ \| (1\.0|0\.5|0\.0)$""")
+
+        fun output(): File = File.createTempFile("holt-datagen", ".gz").also { it.deleteOnExit() }
+
+        /** The lines of a compressed file read to its end, which fails where the trailer is not there. */
+        fun linesOf(file: File): List<String> =
+            GZIPInputStream(file.inputStream()).bufferedReader().use { it.readLines() }
+
+        fun playing(output: File, wanted: Long, threads: Int = 2, seed: Long = 1) =
+            Playing(output, wanted, threads, seed) { DataGen(nodes = 200) }
+
+        test("a run writes whole games until enough positions are in, and a run after it adds to the file") {
+            val output = output()
+
+            val first = playing(output, wanted = 10)
+            first.run()
+            val once = linesOf(output)
+
+            (once.size >= 10) shouldEqual true
+            once.size.toLong() shouldEqual first.positions
+            once.forEach { line.matches(it) shouldEqual true }
+
+            val second = playing(output, wanted = 10, seed = 2)
+            second.run()
+
+            linesOf(output).size.toLong() shouldEqual first.positions + second.positions
+        }
+
+        test("a run stopped while it goes leaves the file closed and whole, with the games written before the stop") {
+            val output = output()
+            val run = playing(output, wanted = Long.MAX_VALUE)
+            val runner = thread { run.run() }
+
+            while (run.positions == 0L) Thread.sleep(10)
+            run.stop()
+            runner.join(30_000)
+
+            runner.isAlive shouldEqual false
+            linesOf(output).size.toLong() shouldEqual run.positions
+            run.stop() // a second time, as the end of a run and a shutdown together would
+        }
+
+        test("a thread that fails stops the run, which closes the file and throws the failure") {
+            val output = output()
+            val broken = Evaluators { _, _, _ -> throw IllegalArgumentException("a broken network") }
+            val run = Playing(output, wanted = 10, threads = 2, seed = 1) { DataGen(nodes = 200, evaluators = broken) }
+
+            val thrown = shouldThrow<IllegalStateException> { run.run() }
+
+            thrown.message!! shouldContain "0 positions"
+            thrown.cause!!.message!! shouldContain "a broken network"
+            linesOf(output) shouldEqual emptyList()
+        }
+
+        test("a run of no positions or no nodes is refused before it begins") {
+            val output = output().path
+
+            shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(output, "0")) }.message!! shouldContain
+                "positions"
+            shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(output, "10", "0")) }.message!! shouldContain
+                "nodes"
+            shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(output, "10", "100", "0")) }
+                .message!! shouldContain "threads"
+            shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(output, "10", "100", "1", "1", "vary=-1")) }
+                .message!! shouldContain "vary"
         }
     })
