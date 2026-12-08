@@ -114,7 +114,7 @@
       // The chessboard by firelight: maple and walnut squares in a walnut border with its
       // coordinates, boxwood and ebonised pieces, each with its core, its lit side and its shaded
       // side, on green felt.
-      bdLight: '#7d6750', bdDark: '#3b2819', bdBorder: '#30201a', bdEdge: '#1c110a', bdHi: '#c9a070',
+      bdLight: '#c4a97e', bdDark: '#1c1008', bdBorder: '#30201a', bdEdge: '#1c110a', bdHi: '#c9a070',
       bdCoord: '#b08f68', felt: '#0c1a10',
       pcW: '#b49a74', pcWHi: '#f3cf9c', pcWLo: '#4a3c2e', pcB: '#2c211a', pcBHi: '#a07a56', pcBLo: '#0a0604',
       // The photograph's frame, black wood, and its white mount, grey in the dark.
@@ -150,7 +150,7 @@
       skirt: '#ebe6e0', skirtHi: '#ffffff', rugMix: 0.04, fringe: '#f4ead8',
       curtain: 'rgba(255,251,246,', curtainFold: 'rgba(120,105,95,', curtainLit: 'rgba(255,245,230,',
       knit: '#f3eadb', knitShade: '#bcab91', knitHi: '#fffaf2', knitEdge: '#a3927a',
-      bdLight: '#f0ddbc', bdDark: '#8c6848', bdBorder: '#7a5840', bdEdge: '#4e3826', bdHi: '#fff4dc',
+      bdLight: '#fbf1dc', bdDark: '#4e3018', bdBorder: '#7a5840', bdEdge: '#4e3826', bdHi: '#fff4dc',
       bdCoord: '#f4e2c2', felt: '#1e3a28',
       pcW: '#efdbb4', pcWHi: '#fffaf0', pcWLo: '#9a8262', pcB: '#2a1d15', pcBHi: '#8a6a4e', pcBLo: '#0e0906',
       phFrame: '#1f1a17', phFrameHi: '#8a7f76', phMount: '#f4f0ea',

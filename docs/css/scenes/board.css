@@ -1,12 +1,14 @@
 /* Holt — the board scene. Everything is coloured through custom properties, so the page's theme switch recolours
-   the board, the pieces and the graph through the transitions below. */
+   the board, the pieces and the graph through the transitions below. The squares are the two browns of lichess's
+   board, the light a shade dimmer by night: close enough in tone that the pieces, not the squares, are what the eye
+   lands on. */
 
 :root,
 :root[data-theme="night"] {
-  --hb-light-sq: #e7dccb;
-  --hb-dark-sq: #4a3526;
-  --hb-coord-light: rgba(74, 53, 38, 0.72);
-  --hb-coord-dark: rgba(231, 220, 203, 0.58);
+  --hb-light-sq: #e6cfab;
+  --hb-dark-sq: #ad825e;
+  --hb-coord-light: rgba(173, 130, 94, 0.9);
+  --hb-coord-dark: rgba(230, 207, 171, 0.85);
   --hb-w-fill: #f1ece2;
   --hb-w-line: #17150f;
   --hb-b-fill: #1b1813;
@@ -24,10 +26,10 @@
 }
 
 :root[data-theme="day"] {
-  --hb-light-sq: #ecdfca;
-  --hb-dark-sq: #6b4e3a;
-  --hb-coord-light: rgba(107, 78, 58, 0.78);
-  --hb-coord-dark: rgba(236, 223, 202, 0.66);
+  --hb-light-sq: #f0d9b5;
+  --hb-dark-sq: #b58863;
+  --hb-coord-light: rgba(181, 136, 99, 0.95);
+  --hb-coord-dark: rgba(240, 217, 181, 0.9);
   --hb-w-fill: #f8f3ea;
   --hb-w-line: #1a1813;
   --hb-b-fill: #1f1b15;
