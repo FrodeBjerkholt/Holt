@@ -187,7 +187,14 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
 
     inline fun resetHalfMoveClock(): StateValue = StateValue(data and HALF_MOVE_CLOCK_MASK_INV)
 
-    inline fun incrementHalfMoveClock(): StateValue = StateValue(data + HALF_MOVE_CLOCK_INCREMENT)
+    /**
+     * One more on the clock, or the clock as it is once it stands at the top of its field: a plain add would carry
+     * into the move count there. A game is drawn at a hundred, so a clock held at 255 is read the same as one that ran
+     * on: as a draw, and as reaching back further than any position kept.
+     */
+    inline fun incrementHalfMoveClock(): StateValue =
+        if ((data and HALF_MOVE_CLOCK_MASK) == HALF_MOVE_CLOCK_MASK) this
+        else StateValue(data + HALF_MOVE_CLOCK_INCREMENT)
 
     inline fun decrementFullMoveCount(): StateValue = StateValue(data - FULL_MOVE_COUNT_INCREMENT)
 
@@ -204,16 +211,23 @@ value class StateValue(val data: Int = 0) : Comparable<StateValue>, State {
         const val EN_PASSANT_SQUARE_MASK = 0b111111 shl EN_PASSANT_SQUARE_SHIFT
         const val EN_PASSANT_SQUARE_MASK_INV = EN_PASSANT_SQUARE_MASK.inv()
 
-        /** Eight bits, leaving room for the 150 plies of the 75 move rule and for any counter a FEN may carry. */
+        /**
+         * Eight bits, leaving room for the 150 plies of the 75 move rule. A FEN with a clock past them is refused, and
+         * a clock that runs on in play stays at the top. See [incrementHalfMoveClock].
+         */
         const val HALF_MOVE_CLOCK_SHIFT = 11
         const val HALF_MOVE_CLOCK_MAX = 0xFF
         const val HALF_MOVE_CLOCK_MASK = HALF_MOVE_CLOCK_MAX shl HALF_MOVE_CLOCK_SHIFT
         const val HALF_MOVE_CLOCK_MASK_INV = HALF_MOVE_CLOCK_MASK.inv()
         const val HALF_MOVE_CLOCK_INCREMENT = 1 shl HALF_MOVE_CLOCK_SHIFT
 
-        /** The remaining thirteen bits, so everything below the field is its inverse. */
+        /**
+         * The remaining thirteen bits, so everything below the field is its inverse. They hold 8191 moves, more than
+         * the longest game the fifty move rule allows, 5,899 moves; a FEN with a move number past them is refused.
+         */
         const val FULL_MOVE_COUNT_SHIFT = 19
         const val FULL_MOVE_COUNT_MASK_INV = (1 shl FULL_MOVE_COUNT_SHIFT) - 1
+        const val FULL_MOVE_COUNT_MAX = (1 shl (32 - FULL_MOVE_COUNT_SHIFT)) - 1
         const val FULL_MOVE_COUNT_INCREMENT = 1 shl FULL_MOVE_COUNT_SHIFT
     }
 }

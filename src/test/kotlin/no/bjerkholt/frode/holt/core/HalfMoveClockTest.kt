@@ -57,6 +57,28 @@ internal class HalfMoveClockTest :
             position.halfMoveClock shouldEqual 10
         }
 
+        test(
+            "a clock at the top of its field stays there through a quiet move and a pass, and the move number counts on"
+        ) {
+            val chess = DefaultChess(FEN("4k3/8/8/8/8/8/4R3/4K3 b - - 255 60"))
+
+            chess.make(chess.legalMoves.first { it.toString() == "e8d8" })
+
+            chess.halfMoveClock shouldEqual 255
+            chess.fullMoveCount shouldEqual 61
+
+            chess.makeNull()
+
+            chess.halfMoveClock shouldEqual 255
+            chess.fullMoveCount shouldEqual 61
+
+            chess.unmakeNull()
+            chess.unmake()
+
+            chess.halfMoveClock shouldEqual 255
+            chess.fullMoveCount shouldEqual 60
+        }
+
         test("reaching a hundred halfmoves is a draw") {
             // A rook, so the game is not already drawn by insufficient material.
             val chess = DefaultChess(FEN("4k3/8/8/8/8/8/4R3/4K3 w - - 99 60"))

@@ -33,7 +33,8 @@ value class FEN(val string: String) : Comparable<FEN> {
      * The placement, the side to move, the castling and the en passant square have to be there and make sense, and a
      * FEN that is not so is refused with a message saying what is wrong with it, rather than failing somewhere inside
      * the reading with a message about an index. The two clocks may be left out, as an EPD record leaves them, and are
-     * then nought and one.
+     * then nought and one; given, each has to fit the field the state keeps it in, rather than be cut to it in
+     * silence.
      */
     fun fill(position: Position) {
         val fields = string.trim().split(WHITESPACE)
@@ -46,8 +47,18 @@ value class FEN(val string: String) : Comparable<FEN> {
         position.colorToMove = Color.fromFen(fields[1].lowercase())
         castling(fields[2], position)
         position.enPassantSquare = toEnPassantSquare(fields[3], position)
-        position.halfMoveClock = fields.getOrNull(4)?.toIntOrNull() ?: 0
-        position.fullMoveCount = fields.getOrNull(4)?.toIntOrNull()?.let { fields.getOrNull(5)?.toIntOrNull() } ?: 1
+        val halfMoveClock = fields.getOrNull(4)?.toIntOrNull()
+        val fullMoveCount = halfMoveClock?.let { fields.getOrNull(5)?.toIntOrNull() }
+
+        require(halfMoveClock == null || halfMoveClock in 0..StateValue.HALF_MOVE_CLOCK_MAX) {
+            "the halfmove clock is 0 to ${StateValue.HALF_MOVE_CLOCK_MAX}, not $halfMoveClock: $string"
+        }
+        require(fullMoveCount == null || fullMoveCount in 0..StateValue.FULL_MOVE_COUNT_MAX) {
+            "the move number is 0 to ${StateValue.FULL_MOVE_COUNT_MAX}, not $fullMoveCount: $string"
+        }
+
+        position.halfMoveClock = halfMoveClock ?: 0
+        position.fullMoveCount = fullMoveCount ?: 1
 
         position.afterSetup()
     }

@@ -211,6 +211,21 @@ internal class FENFieldsTest :
             fens.all { it.string.split(' ')[2] == "KQkq" } shouldEqual true
         }
 
+        test("a clock the state's field cannot hold is refused, saying the range, and one that just fits is kept") {
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - - 256 1") }.message shouldContain
+                "the halfmove clock is 0 to 255, not 256"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - - -1 1") }.message shouldContain
+                "not -1"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/4K3 w - - 0 8192") }
+                .message shouldContain "the move number is 0 to 8191, not 8192"
+
+            position("4k3/8/8/8/8/8/8/4K3 w - - 255 8191").let {
+                it.halfMoveClock shouldEqual 255
+                it.fullMoveCount shouldEqual 8191
+                FEN(it).string shouldEqual "4k3/8/8/8/8/8/8/4K3 w - - 255 8191"
+            }
+        }
+
         test("a placement without one king a side is refused, saying so, before anything asks where the king is") {
             shouldThrow<IllegalArgumentException> { position("8/8/8/8/8/8/8/8 w - -") }.message shouldContain
                 "one king a side"

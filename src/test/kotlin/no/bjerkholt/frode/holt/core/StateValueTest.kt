@@ -141,6 +141,22 @@ class StateValueTest :
             }
         }
 
+        test("StateValue halfMoveClock stays at the top of its field, and the move count beside it is left alone") {
+            val atTheTop = StateValue().withFullMoveCount(77).withHalfMoveClock(StateValue.HALF_MOVE_CLOCK_MAX)
+
+            val incremented = atTheTop.incrementHalfMoveClock()
+
+            incremented.halfMoveClock shouldBe StateValue.HALF_MOVE_CLOCK_MAX
+            incremented.fullMoveCount shouldBe 77
+            incremented shouldBe atTheTop
+
+            // And one short of the top still counts.
+            atTheTop
+                .withHalfMoveClock(StateValue.HALF_MOVE_CLOCK_MAX - 1)
+                .incrementHalfMoveClock()
+                .halfMoveClock shouldBe StateValue.HALF_MOVE_CLOCK_MAX
+        }
+
         test("StateValue fullMoveCount survives a value that reaches the top bit") {
             val stateValue = StateValue().withHalfMoveClock(77).withFullMoveCount(8191)
 
