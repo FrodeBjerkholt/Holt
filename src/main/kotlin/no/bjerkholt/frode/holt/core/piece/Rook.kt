@@ -30,7 +30,7 @@ object Rook {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square[index]).toLong() })
     val attacks =
         Array(64) { index ->
-            Magic.createMagicLookup(Square[index], relevantBlockers(Square[index])) {
+            Magic.createMagicLookup(Square[index], relevantBlockers(Square[index]), Bitboard(Magics.ROOK[index])) {
                 square: Square,
                 blockers: Bitboard ->
                 createAttack(square, blockers)

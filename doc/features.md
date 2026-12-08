@@ -105,7 +105,8 @@
 ## Board representation
 
 - [Bitboards](https://www.chessprogramming.org/Bitboards) with
-  [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces, the magics found at startup
+  [magic bitboards](https://www.chessprogramming.org/Magic_Bitboards) for sliding pieces; the magics are a table in
+  the code, found once by a search the tests run again from the same seed, so nothing is searched for at start
 - A fully legal move generator built from pin and check masks, with a generator of the captures and promotions alone
   for the quiescence search, and a test of whether a move gives check read from squares worked out once a position
 - Incremental [Zobrist](https://www.chessprogramming.org/Zobrist_Hashing) keys in the

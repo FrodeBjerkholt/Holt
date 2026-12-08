@@ -30,7 +30,7 @@ object Bishop {
     val moves = BitboardArray(LongArray(64) { index -> createMoveMask(Square.Companion[index]).toLong() })
     val attacks =
         Array(64) { index ->
-            Magic.createMagicLookup(Square.Companion[index], relevantBlockers(Square.Companion[index])) {
+            Magic.createMagicLookup(Square[index], relevantBlockers(Square[index]), Bitboard(Magics.BISHOP[index])) {
                 square: Square,
                 blockers: Bitboard ->
                 createAttack(square, blockers)

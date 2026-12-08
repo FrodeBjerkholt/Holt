@@ -20,75 +20,45 @@
 
 package no.bjerkholt.frode.holt.core.piece
 
-import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.Bitboard
 import no.bjerkholt.frode.holt.core.BitboardArray
 import no.bjerkholt.frode.holt.core.Square
 
+/**
+ * Builds the attack tables of the sliding pieces. A magic is a multiplier that, applied to the blockers on a square's
+ * mask and shifted down, gives every arrangement of blockers that attacks differently an index of its own into a table
+ * of attack sets. The magics are the constants in [Magics], found once by the search that `MagicTest` keeps, so
+ * nothing is searched for when the engine starts; a magic that does not fit its mask is refused here at once, instead
+ * of two arrangements writing the same slot and one of them attacking wrongly ever after.
+ */
 object Magic {
-    private val random = Random.Default
-
-    fun createMagicLookup(square: Square, mask: Bitboard, valueFunction: ValueFunction): MagicLookup {
-        return createMagicLookup(square, mask, findMagic(square, mask, valueFunction), valueFunction)
-    }
-
     fun createMagicLookup(square: Square, mask: Bitboard, magic: Bitboard, valueFunction: ValueFunction): MagicLookup {
         val bitCountInIndex = mask.countOneBits()
-        val shirt = 64 - bitCountInIndex
+        val shift = 64 - bitCountInIndex
         val permutationCount = 1 shl bitCountInIndex
         val values = BitboardArray(permutationCount)
+        val filled = BooleanArray(permutationCount)
 
         for (i in 0 ..< permutationCount) {
             val blockers = blockersPermutation(i, mask)
-            val key = indexOf(blockers, magic, shirt)
-            values[key] = valueFunction(square, blockers)
+            val key = indexOf(blockers, magic, shift)
+            val value = valueFunction(square, blockers)
+            check(!filled[key] || values[key] == value) {
+                "magic 0x${magic.toLong().toULong().toString(16)} does not fit $square: two arrangements of blockers " +
+                    "with different attacks share index $key"
+            }
+            values[key] = value
+            filled[key] = true
         }
 
-        return MagicLookup(mask, magic, shirt, values)
+        return MagicLookup(mask, magic, shift, values)
     }
 
-    private fun findMagic(square: Square, mask: Bitboard, valueFunction: ValueFunction): Bitboard {
-        val n = mask.countOneBits()
-        val indexSize = 1 shl n
-        val shift = 64 - n
-
-        val attacks = BitboardArray(indexSize)
-        val b = BitboardArray(indexSize)
-
-        for (i in 0 ..< indexSize) {
-            b[i] = blockersPermutation(i, mask)
-            attacks[i] = valueFunction(square, b[i])
-        }
-
-        val used = BitboardArray(indexSize)
-
-        (0..99999999).forEach { _ ->
-            val magic = randomLongFewBits()
-
-            if (((mask * magic) and -0x100000000000000L).countOneBits() < 6) {
-                return@forEach
-            }
-
-            used.fill(0L)
-
-            var failed = false
-            for (i in 0 ..< indexSize) {
-                val j = indexOf(b[i], magic, shift)
-                if (used[j].isEmpty()) used[j] = attacks[i]
-                else if (used[j] != attacks[i]) {
-                    failed = true
-                    break
-                }
-            }
-            if (!failed) return magic
-        }
-        return Bitboard.empty
-    }
-
-    private fun randomLongFewBits(): Bitboard =
-        Bitboard((random.nextLong() and random.nextLong() and random.nextLong()))
-
-    private fun blockersPermutation(iteration: Int, mask: Bitboard): Bitboard {
+    /**
+     * The [iteration]th arrangement of blockers on [mask]: the bits of [iteration] pick the mask's squares, lowest
+     * first.
+     */
+    fun blockersPermutation(iteration: Int, mask: Bitboard): Bitboard {
         var iteration = iteration
         var mask = mask
         var blockers = Bitboard()
@@ -106,7 +76,7 @@ object Magic {
         return blockers
     }
 
-    private fun indexOf(bitboard: Bitboard, magic: Bitboard, shift: Int): Int = ((bitboard * magic) ushr shift).toInt()
+    fun indexOf(bitboard: Bitboard, magic: Bitboard, shift: Int): Int = ((bitboard * magic) ushr shift).toInt()
 
     typealias ValueFunction = (Square, Bitboard) -> Bitboard
 }
