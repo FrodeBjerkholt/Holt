@@ -248,11 +248,20 @@ class Uci(
                 // Taken and ignored: there is nothing extra to report.
                 "debug" -> Unit
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // A GUI sending something the engine cannot make sense of should not be able to take
-            // the engine down with it.
+            // the engine down with it, and neither should the memory running out on a `go` after a
+            // `Threads` the heap has no room for, which at 512 MB it has not for 256. That is an
+            // error rather than an exception, and let through it ended this thread, and with it
+            // the engine, with nothing said to the GUI; its trace goes to the error stream, as a
+            // search's does in [searchAndAnswer].
             // The exception itself where it has no message to give, as a null pointer may not.
             output("info string $command failed: ${e.message ?: e}")
+            if (e is Error) e.printStackTrace()
+
+            // A `go` that failed before its search was started has sent no move, and the GUI has
+            // no other way of learning that none is coming.
+            if (command == "go") output("bestmove $NO_MOVE")
         }
 
         return true

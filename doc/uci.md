@@ -5,7 +5,7 @@
 | Option | Default | What it does |
 | --- | --- | --- |
 | `Hash` | 16 | Transposition table size in MB, 1 to 16384, all of it used; the Java heap (`-Xmx`) has to have room for it |
-| `Threads` | 1 | Search threads |
+| `Threads` | 1 | Search threads, 1 to 256; the heap has to have room for their searches, six to eight megabytes each, so 256 want a heap of two gigabytes |
 | `Clear Hash` | | Empties the transposition table |
 | `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |
 | `EvalFile` | | A network to use instead of the embedded one |
@@ -35,6 +35,11 @@ without it; the other tables are read as before. `RunSuite` says the same on the
 `stop`, or `ponderhit` for a pondering search, however soon the search has run out of depth, found a mate or found
 there is no move, as the protocol asks. A `movetime` of nought is a clock that has run out, one millisecond. An option
 set while a search runs, `Hash` and `Clear Hash` among them, stops the search first, which answers with `bestmove`.
+
+A command the engine cannot carry out is said as `info string <command> failed: ...` and the engine goes on, whether
+it failed on what the GUI sent or on the engine's own account, the memory running out included: a `go` after a
+`Threads` the heap has no room for is answered `info string go failed: Java heap space` and `bestmove (none)`, where
+before it ended the engine with nothing said.
 
 Each iteration is reported in Stockfish's order of fields:
 `info depth D seldepth S [multipv N] score cp X|mate M [lowerbound|upperbound] nodes N nps N hashfull H [tbhits T]

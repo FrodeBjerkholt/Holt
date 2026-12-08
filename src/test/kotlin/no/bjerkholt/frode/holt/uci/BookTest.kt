@@ -233,6 +233,36 @@ internal class UciBookTest :
             said.none { it.startsWith("info depth") } shouldBe true
         }
 
+        test("a go that fails before its search is started still answers, with no move") {
+            // The GUI has no other way of learning that no move is coming. The book's line is the
+            // one thing a `go` says from the thread that reads the commands before its search is
+            // under way, so that is where a test can make the failure happen; in a game it is the
+            // memory running out while the searches are built, see UciCommandTest.
+            val file = bookFile(startKey, "e2", "e4")
+            val said = mutableListOf<String>()
+            val commands =
+                listOf(
+                    "setoption name BookFile value ${file.absolutePath}",
+                    "setoption name OwnBook value true",
+                    "position startpos",
+                    "go depth 30",
+                    "isready",
+                    "quit",
+                )
+
+            Uci(
+                    commands.joinToString("\n", postfix = "\n").reader().buffered(),
+                    { line ->
+                        if (line.startsWith("info string book move")) throw OutOfMemoryError("pretended")
+                        said.add(line)
+                    },
+                )
+                .run()
+
+            // The first line is the book's, said when it was opened.
+            said.drop(1) shouldBe listOf("info string go failed: pretended", "bestmove (none)", "readyok")
+        }
+
         test("with OwnBook left off the book is not asked, and the engine searches as before") {
             val file = bookFile(startKey, "a2", "a3")
 

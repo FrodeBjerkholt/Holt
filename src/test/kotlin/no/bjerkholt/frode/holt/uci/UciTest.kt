@@ -352,6 +352,28 @@ internal class UciCommandTest :
             engine.lines.first() shouldMatch Regex("info string position failed: .*")
             engine.lines.last() shouldEqual "readyok"
         }
+
+        test("an error in a command, not only an exception, is said and the loop goes on") {
+            // The memory running out while a `go` builds the searches for more threads than the
+            // heap
+            // holds is an error, not an exception, and let through it ended the thread reading the
+            // commands, and with it the engine, with nothing said. A test cannot run the heap out
+            // on purpose, so the error is made where it can reach: in what sends the lines.
+            val said = mutableListOf<String>()
+            var mishaps = 0
+            val engine =
+                Uci(
+                    "isready\nisready\nquit\n".reader().buffered(),
+                    { line ->
+                        if (line == "readyok" && mishaps++ == 0) throw OutOfMemoryError("pretended")
+                        said.add(line)
+                    },
+                )
+
+            engine.run()
+
+            said shouldEqual listOf("info string isready failed: pretended", "readyok")
+        }
     })
 
 internal class UciSearchTest :
