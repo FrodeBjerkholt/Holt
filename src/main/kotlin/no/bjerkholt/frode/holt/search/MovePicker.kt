@@ -25,7 +25,6 @@ import no.bjerkholt.frode.holt.core.MoveList
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
-import no.bjerkholt.frode.holt.core.PieceValues
 import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.core.vouchesFor
@@ -117,8 +116,8 @@ class MovePicker(
      * Both are kept rather than the one for this ply's colour, because a ply does not have a colour: a null move hands
      * the turn over without going anywhere, so the same picker can be asked about either side.
      */
-    private val whiteSee = See(position, position.whiteSide, position.blackSide)
-    private val blackSee = See(position, position.blackSide, position.whiteSide)
+    private val whiteSee = See(position, position.whiteSide, position.blackSide, PIECE_VALUES)
+    private val blackSee = See(position, position.blackSide, position.whiteSide, PIECE_VALUES)
 
     private var count = 0
     private var index = 0
@@ -363,11 +362,11 @@ class MovePicker(
 
     /** Most valuable victim first, and among equal victims the least valuable attacker. */
     private fun materialSwing(move: Move): Int {
-        val victim = PieceValues[position.victimOf(move)]
-        val attacker = PieceValues[position.getPiece(move.from).type]
+        val victim = PIECE_VALUES[position.victimOf(move)]
+        val attacker = PIECE_VALUES[position.getPiece(move.from).type]
 
         var value = victim * VICTIM_WEIGHT - attacker
-        if (move.type == MoveType.PROMOTION) value += PieceValues[move.promoteTo] - PieceValues[PieceType.PAWN]
+        if (move.type == MoveType.PROMOTION) value += PIECE_VALUES[move.promoteTo] - PIECE_VALUES.pawn
 
         return value
     }
@@ -385,6 +384,7 @@ class MovePicker(
          * than the sixteen hundred that part a pawn from the next piece up.
          */
         val CAPTURE_HISTORY_DIVISOR = Tuning.CAPTURE_HISTORY_DIVISOR
+        val PIECE_VALUES = Tuning.PIECE_VALUES
 
         /** What [PawnHistory] is read at among the quiet moves' scores, out of [PawnHistory.UNIT_WEIGHT]. */
         val PAWN_HISTORY_ORDER_WEIGHT = Tuning.PAWN_HISTORY_ORDER_WEIGHT

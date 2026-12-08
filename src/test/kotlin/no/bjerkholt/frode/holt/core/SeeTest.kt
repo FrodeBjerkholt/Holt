@@ -61,6 +61,22 @@ internal class SeeTest :
         }
     })
 
+/** The values the exchange is weighed with are the ones it is given, not the defaults it keeps for core's own use. */
+internal class SeeValuesTest :
+    FunSpec({
+        test("the exchange is weighed with the values it is given") {
+            // The bishop takes a knight defended by a pawn: ten centipawns down with the engine's
+            // own
+            // values, an even trade once the knight is worth the bishop.
+            val position = DefaultPosition().also { it.load(FEN("4k3/8/2p5/3n4/4B3/8/8/4K3 w - -")) }
+            val move = position.legalMoves.first { it.toString() == "e4d5" }
+
+            See(position, position.ownSide, position.enemySide).greaterOrEqual(move, 0) shouldEqual false
+            See(position, position.ownSide, position.enemySide, PieceValues(knight = 330))
+                .greaterOrEqual(move, 0) shouldEqual true
+        }
+    })
+
 /**
  * The exchange at its edges: moves that capture nothing, thresholds met before anything is played out, and the king.
  */

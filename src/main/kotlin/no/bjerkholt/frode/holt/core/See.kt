@@ -21,13 +21,28 @@ package no.bjerkholt.frode.holt.core
 import no.bjerkholt.frode.holt.core.piece.bishopAttacks
 import no.bjerkholt.frode.holt.core.piece.rookAttacks
 
-/** Centipawn values used for exchange evaluation and move ordering. */
-object PieceValues {
-    // The king's value is only ever used to rank it as the least desirable attacker; an exchange
-    // that reaches the king has already been decided.
-    private val values = intArrayOf(100, 320, 330, 500, 900, 10000, 0)
+/**
+ * What the pieces are worth, in centipawns, where an exchange is weighed and where the captures are ordered. The
+ * search hands down the values a tuning run may set, since core knows nothing of the search; the engine's own values
+ * are the defaults here, which core and its tests use. The king's value only ever ranks it as the least desirable
+ * attacker: an exchange that reaches the king has already been decided.
+ */
+class PieceValues(
+    val pawn: Int = 100,
+    val knight: Int = 320,
+    val bishop: Int = 330,
+    val rook: Int = 500,
+    val queen: Int = 900,
+) {
+    private val values = intArrayOf(pawn, knight, bishop, rook, queen, KING, 0)
 
     operator fun get(type: PieceType): Int = values[type.index]
+
+    companion object {
+        private const val KING = 10000
+
+        val DEFAULT = PieceValues()
+    }
 }
 
 /**
@@ -36,7 +51,19 @@ object PieceValues {
  * [ownSide] is the colour whose move is being weighed. The exchange itself alternates, so both sides are held and the
  * loop swaps between them rather than working out a colour and then asking the board to take itself apart by it.
  */
-class See(private val position: Position, private val ownSide: Side, private val enemySide: Side) {
+class See(
+    private val position: Position,
+    private val ownSide: Side,
+    private val enemySide: Side,
+    private val values: PieceValues = PieceValues.DEFAULT,
+) {
+    // Copied out of the values so that the swap loop reads each in one load. The loop's locals are
+    // the attackers themselves, so these carry the word.
+    private val pawnValue = values.pawn
+    private val knightValue = values.knight
+    private val bishopValue = values.bishop
+    private val rookValue = values.rook
+    private val queenValue = values.queen
 
     /**
      * Whether [move] wins at least [threshold] centipawns once the whole sequence of recaptures on the destination
@@ -55,12 +82,12 @@ class See(private val position: Position, private val ownSide: Side, private val
         val to = move.to
 
         // What we stand to win by capturing, measured against the threshold.
-        var swap = PieceValues[position.getPiece(to).type] - threshold
+        var swap = values[position.getPiece(to).type] - threshold
         if (swap < 0) return false
 
         // If losing the capturing piece still clears the threshold, nothing later can change the
         // answer.
-        swap = PieceValues[position.getPiece(from).type] - swap
+        swap = values[position.getPiece(from).type] - swap
         if (swap <= 0) return true
 
         var occupied = (position.occupied xor from.toBitboard()) xor to.toBitboard()
@@ -95,7 +122,7 @@ class See(private val position: Position, private val ownSide: Side, private val
             // in stay the ones holding both colours.
             val pawn = sideAttackers and side.pawns
             if (pawn.isNotEmpty()) {
-                swap = PieceValues[PieceType.PAWN] - swap
+                swap = pawnValue - swap
                 if (swap < ownAhead) break
                 occupied = occupied xor pawn.first()
                 attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
@@ -104,7 +131,7 @@ class See(private val position: Position, private val ownSide: Side, private val
 
             val knight = sideAttackers and side.knights
             if (knight.isNotEmpty()) {
-                swap = PieceValues[PieceType.KNIGHT] - swap
+                swap = knightValue - swap
                 if (swap < ownAhead) break
                 occupied = occupied xor knight.first()
                 continue
@@ -112,7 +139,7 @@ class See(private val position: Position, private val ownSide: Side, private val
 
             val bishop = sideAttackers and side.bishops
             if (bishop.isNotEmpty()) {
-                swap = PieceValues[PieceType.BISHOP] - swap
+                swap = bishopValue - swap
                 if (swap < ownAhead) break
                 occupied = occupied xor bishop.first()
                 attackers = attackers or (to.bishopAttacks(occupied) and position.bishopsAndQueens)
@@ -121,7 +148,7 @@ class See(private val position: Position, private val ownSide: Side, private val
 
             val rook = sideAttackers and side.rooks
             if (rook.isNotEmpty()) {
-                swap = PieceValues[PieceType.ROOK] - swap
+                swap = rookValue - swap
                 if (swap < ownAhead) break
                 occupied = occupied xor rook.first()
                 attackers = attackers or (to.rookAttacks(occupied) and position.rooksAndQueens)
@@ -130,7 +157,7 @@ class See(private val position: Position, private val ownSide: Side, private val
 
             val queen = sideAttackers and side.queens
             if (queen.isNotEmpty()) {
-                swap = PieceValues[PieceType.QUEEN] - swap
+                swap = queenValue - swap
                 if (swap < ownAhead) break
                 occupied = occupied xor queen.first()
                 attackers =

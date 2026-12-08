@@ -31,7 +31,6 @@ import no.bjerkholt.frode.holt.core.MoveArray
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
-import no.bjerkholt.frode.holt.core.PieceValues
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
@@ -264,8 +263,8 @@ class Search(
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
-    private val whiteSee = See(position, position.whiteSide, position.blackSide)
-    private val blackSee = See(position, position.blackSide, position.whiteSide)
+    private val whiteSee = See(position, position.whiteSide, position.blackSide, PIECE_VALUES)
+    private val blackSee = See(position, position.blackSide, position.whiteSide, PIECE_VALUES)
 
     /**
      * How many moves on the line to the current node were given two plies for standing far alone, so that the second
@@ -798,7 +797,7 @@ class Search(
                     !quiet &&
                         captureFutility != NO_FUTILITY_VALUE &&
                         move.type != MoveType.PROMOTION &&
-                        captureFutility + PieceValues[position.victimOf(move)] <= alpha
+                        captureFutility + PIECE_VALUES[position.victimOf(move)] <= alpha
                 ) {
                     continue
                 }
@@ -1230,7 +1229,7 @@ class Search(
             // A capture that cannot reach alpha even with what it takes is left out, unless it
             // takes back on the square just taken on or promotes. The hope stands in for the move.
             if (futilityBase != NO_FUTILITY_VALUE && move.type != MoveType.PROMOTION && move.to != recaptureSquare) {
-                val worth = futilityBase + PieceValues[position.victimOf(move)]
+                val worth = futilityBase + PIECE_VALUES[position.victimOf(move)]
 
                 if (worth <= alpha) {
                     bestScore = bestScore max worth
@@ -1930,6 +1929,7 @@ class Search(
         val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
         val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
+        val PIECE_VALUES = Tuning.PIECE_VALUES
 
         /** What [PawnHistory] is read at in [quietHistory], out of [PawnHistory.UNIT_WEIGHT]. */
         val PAWN_HISTORY_REDUCTION_WEIGHT = Tuning.PAWN_HISTORY_REDUCTION_WEIGHT

@@ -19,6 +19,7 @@
 package no.bjerkholt.frode.holt.search
 
 import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.PieceValues
 
 /**
  * A number a tuning run may set: what it is called on the command line, what it is unless set, and the range the run
@@ -101,6 +102,17 @@ object Tuning {
     val SEE_CAPTURE_MARGIN = tunable("SeeCaptureMargin", 101, 40, 200)
     val SEE_QUIET_MARGIN = tunable("SeeQuietMargin", 18, 5, 60)
     val SEE_PRUNING_MAX_DEPTH = Depth(tunable("SeePruningMaxDepth", 6, 3, 10))
+
+    // What the pieces are worth where an exchange is weighed and where the captures are ordered,
+    // for the exchange evaluator and the move picker alike. Core keeps the same numbers as its
+    // defaults and cannot see this class, so Search and MovePicker hand these down to the
+    // evaluators they build. See PieceValues.
+    val SEE_PAWN = tunable("SeePawn", 100, 50, 200)
+    val SEE_KNIGHT = tunable("SeeKnight", 320, 200, 500)
+    val SEE_BISHOP = tunable("SeeBishop", 330, 200, 500)
+    val SEE_ROOK = tunable("SeeRook", 500, 300, 800)
+    val SEE_QUEEN = tunable("SeeQueen", 900, 600, 1400)
+    val PIECE_VALUES = PieceValues(SEE_PAWN, SEE_KNIGHT, SEE_BISHOP, SEE_ROOK, SEE_QUEEN)
 
     // Late move reductions: the table in hundredths, and what the history takes off. See
     // Search.lateMoveReduction.
