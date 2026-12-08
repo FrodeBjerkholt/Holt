@@ -253,4 +253,18 @@ internal class FENFieldsTest :
             position("4k3/8/8/3Pp3/8/8/8/4K3 w - e6").enPassantSquare shouldEqual Square.e6
             position("4k3/8/8/8/3pP3/8/8/4K3 b - e3").enPassantSquare shouldEqual Square.e3
         }
+
+        test("a castling right for a king off its back rank is dropped, as one for a rook that is not there is") {
+            // Kept, the right would have had the king castle from e4 and the pieces set down on g1
+            // and f1, where castling always puts them.
+            val white = position("4k3/8/8/8/4K2R/8/8/8 w K -")
+            white.castlingAbilities shouldEqual CastlingAbilities.NONE
+            white.legalMoves.none { it.type == MoveType.CASTLING } shouldEqual true
+
+            // The other side's right is read as before.
+            position("4k2r/8/8/8/4K2R/8/8/8 w Kk -").castlingAbilities shouldEqual
+                position("4k2r/8/8/8/8/8/8/4K3 w k -").castlingAbilities
+            position("4k2r/8/8/8/4K2R/8/8/8 w Kk -").castlingAbilities shouldEqual
+                position("4k2r/8/8/8/4K2R/8/8/8 w Hh -").castlingAbilities
+        }
     })

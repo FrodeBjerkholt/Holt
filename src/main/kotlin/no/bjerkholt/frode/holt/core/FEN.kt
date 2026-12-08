@@ -322,7 +322,7 @@ value class FEN(val string: String) : Comparable<FEN> {
          * colour stands there, as in chess, and otherwise the outermost rook of the colour on that side of the king
          * along its rank, which is how X-FEN names a Chess960 rook. A file letter, `A` to `H` or `a` to `h`, names the
          * rook's file outright, as Shredder-FEN does. A right whose rook is not there is dropped rather than kept for
-         * a rook that cannot castle, and so is one for a side with no king.
+         * a rook that cannot castle, and so is one for a side with no king or with its king off its back rank.
          */
         private fun castling(field: String, position: Position) {
             var abilities = CastlingAbilities.NONE
@@ -336,6 +336,10 @@ value class FEN(val string: String) : Comparable<FEN> {
                 val color = Color(white)
                 val king = if (white) position.whiteKing.square else position.blackKing.square
                 if (king == Square.NONE) continue
+
+                // A king off its back rank cannot castle, and a right kept for it would have the
+                // castling set the pieces down on the rank's own squares from wherever it stood.
+                if (king.rank != (if (white) Rank.ONE else Rank.EIGHT)) continue
 
                 val rook =
                     when (val lower = letter.lowercaseChar()) {
