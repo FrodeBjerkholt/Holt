@@ -42,6 +42,22 @@ internal class AccumulatorTest :
             kept.black.toList() shouldEqual fresh.black.toList()
         }
 
+        test("without the stack, a move taken back is nothing to do, as a move made is") {
+            val network = randomNetwork()
+            val chess = DefaultChess(FEN(kiwipete))
+            val flat = Accumulator(network, refreshCache = false, stacked = false).also { it.refresh(chess) }
+            val fresh = Accumulator(network, refreshCache = false, stacked = false).also { it.refresh(chess) }
+
+            flat.push()
+            flat.pop()
+            // Taken back below the position set up, which with the stack asks for the sums to be
+            // built again, and without it has nothing to ask.
+            flat.pop()
+
+            flat.white.toList() shouldEqual fresh.white.toList()
+            flat.black.toList() shouldEqual fresh.black.toList()
+        }
+
         listOf(1, 4).forEach { buckets ->
             listOf(true, false).forEach { stacked ->
                 test(

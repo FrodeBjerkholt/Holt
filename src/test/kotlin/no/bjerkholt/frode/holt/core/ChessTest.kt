@@ -235,6 +235,36 @@ internal class ChessTest :
             chess.zobristKey shouldEqual start
         }
 
+        test("a game with a pass in it is followed pass and all, and the original keeps its pass") {
+            // A pass is written down as no move, and no move reads as a1 to a1: unmade and made as
+            // a move it would move the rook on a1 onto itself and take white's queen-side right
+            // with it, or read the piece of an empty a1.
+            for (fen in listOf("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "4k3/8/8/8/8/8/8/4K2R w K - 0 1")) {
+                val original = chess(fen)
+                original.play("h1h2")
+                original.makeNull()
+                original.play("h2h3")
+
+                val replica = original.replica()
+
+                replica.toFEN() shouldEqual original.toFEN()
+                replica.zobristKey shouldEqual original.zobristKey
+                replica.pliesPlayed shouldEqual 3
+                replica.history[1].move shouldEqual Move.NONE
+                original.pliesPlayed shouldEqual 3
+                original.history[1].move shouldEqual Move.NONE
+                original.toFEN() shouldEqual
+                    chess(fen)
+                        .apply {
+                            play("h1h2")
+                            makeNull()
+                            play("h2h3")
+                        }
+                        .toFEN()
+                original.legalMoves.map { it.toString() } shouldContainExactly replica.legalMoves.map { it.toString() }
+            }
+        }
+
         test("a replica is the same game, played from the same opening, and then goes its own way") {
             val original = chess("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
             original.play("e1g1", "e8c8", "d5e6")

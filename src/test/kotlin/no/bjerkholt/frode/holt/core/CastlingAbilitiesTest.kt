@@ -45,6 +45,9 @@ internal class CastlingAbilitiesTest :
             CastlingAbilities.BLACK.toList() shouldContainExactly listOf(BLACK_KING_SIDE, BLACK_QUEEN_SIDE)
             CastlingAbilities.WHITE.containsAll(listOf(WHITE_KING_SIDE, WHITE_QUEEN_SIDE)) shouldEqual true
             CastlingAbilities.WHITE.containsAll(listOf(WHITE_KING_SIDE, BLACK_KING_SIDE)) shouldEqual false
+            // Every set contains all of nothing, the empty one too.
+            CastlingAbilities.WHITE.containsAll(emptyList()) shouldEqual true
+            CastlingAbilities.NONE.containsAll(emptyList()) shouldEqual true
         }
 
         test("a right taken away is gone and the rest stay, and taking it again changes nothing") {

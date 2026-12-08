@@ -57,6 +57,19 @@ internal class ShapeTest :
             shouldThrow<IllegalArgumentException> { Shape(8, phases = 2) }.message shouldEqual "phases: 2"
         }
 
+        test(
+            "a point of view with no king on the board is refused where the king picks the set, and plain where not"
+        ) {
+            // A board without a king is summed up as the biases by a network of one set, which a
+            // test of the sums asks for.
+            Shape(8).key(true, Square.NONE) shouldEqual ViewKey.PLAIN
+
+            for (shape in listOf(Shape(8, kingBuckets = 4), Shape(8, kingBuckets = 8))) {
+                shouldThrow<IllegalArgumentException> { shape.key(true, Square.NONE) }.message shouldEqual
+                    "a point of view needs its king on the board"
+            }
+        }
+
         test("a shape with stages of the game keeps a set of switches for every king bucket in every stage") {
             val staged = Shape(8, kingBuckets = 4, outputBuckets = 8, phases = 4)
 

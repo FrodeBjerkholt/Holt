@@ -107,10 +107,15 @@ data class Shape(
     /**
      * What a point of view with its king on [kingSquare] uses of a network of this shape in stage [phase] of the game:
      * the set of switches and whether it sees the board in a mirror. The first format has one set and never mirrors,
-     * so its key is always [ViewKey.PLAIN].
+     * so its key is always [ViewKey.PLAIN], whether or not there is a king: a board with none is summed up as the
+     * biases, which a test asks for. With more sets than one, a king that is not on the board has no bucket, and is
+     * refused rather than read past the table of them; a position is never without one, see FEN, so this is a word for
+     * a caller's mistake.
      */
     fun key(white: Boolean, kingSquare: Square, phase: Int = 0): ViewKey {
         if (kingBuckets == 1) return if (phase == 0) ViewKey.PLAIN else ViewKey(phase, mirrored = false)
+
+        require(kingSquare != Square.NONE) { "a point of view needs its king on the board" }
 
         val view = if (white) kingSquare.index else kingSquare.index xor 56
         val mirror = (view and 7) >= 4

@@ -31,7 +31,9 @@ value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
     override fun contains(element: CastlingAbility): Boolean = (data and element.mask) != 0
 
     override fun containsAll(elements: Collection<CastlingAbility>): Boolean {
-        val mask = elements.map { it.mask }.reduce { acc, i -> acc or i }
+        // Folded from nothing, so that every set contains all of an empty collection, as a set
+        // does.
+        val mask = elements.fold(0) { acc, ability -> acc or ability.mask }
         return (data and mask) == mask
     }
 

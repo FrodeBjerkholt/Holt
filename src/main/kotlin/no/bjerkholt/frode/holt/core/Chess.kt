@@ -338,10 +338,12 @@ fun DefaultChess.replica(): DefaultChess = DefaultChess().also { it.follow(this)
 fun DefaultChess.follow(other: DefaultChess) {
     val played = (0 ..< other.pliesPlayed).map { other.history[it].move }
 
-    repeat(played.size) { other.unmake() }
+    // A pass the game holds is written down as no move, and is taken back and made again as a
+    // pass: as a move, no move reads as a1 to a1, and would move whatever stands there onto itself.
+    played.asReversed().forEach { if (it == Move.NONE) other.unmakeNull() else other.unmake() }
     val opening = other.toFEN()
-    played.forEach { other.make(it) }
+    played.forEach { if (it == Move.NONE) other.makeNull() else other.make(it) }
 
     load(opening)
-    played.forEach { make(it) }
+    played.forEach { if (it == Move.NONE) makeNull() else make(it) }
 }

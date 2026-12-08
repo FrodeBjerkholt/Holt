@@ -169,9 +169,12 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     /**
      * Says that the move last made has been taken back, which with the stack is going back to the ply below, whose
      * sums are as they were. The board does not tell of the pieces it puts back. A move made before the sums were set
-     * up has no ply below to go back to, so the sums are built again from the board when they are next wanted.
+     * up has no ply below to go back to, so the sums are built again from the board when they are next wanted. Without
+     * the stack there is nothing to do, as for [push]: the one ply there is holds no state to set.
      */
     fun pop() {
+        if (!stacked) return
+
         if (top > 0) {
             top--
         } else {
