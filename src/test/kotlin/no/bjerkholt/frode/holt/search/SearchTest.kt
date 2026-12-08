@@ -413,6 +413,26 @@ internal class SearchTest :
             run(probCut = true).nodes shouldNotEqual run(probCut = false).nodes
         }
 
+        test("the null move, the late move reductions and the killers each change the search when turned off") {
+            // Each is on by default and has been in the search since before anything measured it,
+            // so
+            // its word cannot give an older build's node count back; what can be checked is that
+            // the word does something, and that the three are told apart.
+            fun nodes(options: SearchOptions): Long {
+                val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+
+                return Search(chess, options = options).search(Depth(9)).nodes
+            }
+
+            val asPlayed = nodes(SearchOptions())
+            val withoutNull = nodes(SearchOptions(nullMove = false))
+            val withoutReductions = nodes(SearchOptions(lateMoveReductions = false))
+            val withoutKillers = nodes(SearchOptions(killers = false))
+
+            SearchOptions().let { (it.nullMove && it.lateMoveReductions && it.killers) shouldEqual true }
+            setOf(asPlayed, withoutNull, withoutReductions, withoutKillers).size shouldEqual 4
+        }
+
         test("the shallow look aims a margin above beta, and a little less for a side that is improving") {
             Search.probCutBeta(Score(10), improving = false) shouldEqual Score(10 + Search.PROB_CUT_MARGIN)
             Search.probCutBeta(Score(10), improving = true) shouldEqual

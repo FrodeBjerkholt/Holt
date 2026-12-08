@@ -75,6 +75,9 @@ object Tuning {
     val FUTILITY_MARGIN_1 = tunable("FutilityMargin1", 189, 80, 400)
     val FUTILITY_MARGIN_2 = tunable("FutilityMargin2", 311, 150, 600)
     val FUTILITY_MARGIN_3 = tunable("FutilityMargin3", 512, 250, 900)
+    // The most plies left a node may have and still pass quiet moves over for their hopes: at most
+    // three, since there is a margin for each ply and no more. See Search.futilityValue.
+    val FUTILITY_MAX_DEPTH = Depth(tunable("FutilityMaxDepth", 3, 1, 3))
 
     // Futility where a quiet move is judged by the depth it is searched to once reduced: a margin,
     // more for every ply of that depth, more again where the evaluation already stands above
@@ -193,8 +196,12 @@ object Tuning {
     val CORRECTION_CONTINUATION_WEIGHT = tunable("CorrectionContinuationWeight", 123, 0, 256)
     val CORRECTION_CONTINUATION_2_WEIGHT = tunable("CorrectionContinuation2Weight", 71, 0, 256)
 
-    // The aspiration window. See RootSearch.aspirate.
+    // The aspiration window: how far either side of the last score it opens, the depth it is
+    // first drawn at, and the width past which the guess has failed and it is opened all the way.
+    // See RootSearch.aspirate.
     val ASPIRATION_DELTA = tunable("AspirationDelta", 21, 8, 60)
+    val ASPIRATION_MIN_DEPTH = Depth(tunable("AspirationMinDepth", 4, 1, 8))
+    val ASPIRATION_MAX_DELTA = tunable("AspirationMaxDelta", 1000, 200, 3000)
 
     // The plies each pass of the window that fails high takes off the re-search after it. See
     // FailsHigh.
@@ -214,6 +221,16 @@ object Tuning {
     val SCORE_STABILITY_MARGIN = tunable("ScoreStabilityMargin", 17, 5, 50)
     val EFFORT_BASE = tunable("EffortBase", 1500, 1000, 2500)
     val EFFORT_SLOPE = tunable("EffortSlope", 146, 60, 250)
+    // The depth from which the shares of the nodes say anything about the effort.
+    val EFFORT_MIN_DEPTH = Depth(tunable("EffortMinDepth", 7, 3, 12))
+
+    // The transposition table: the plies of depth an entry is reckoned to lose for every search it
+    // has sat through unused, when a slot is chosen to write over. See TranspositionTable.
+    val AGE_PENALTY = tunable("AgePenalty", 8, 0, 32)
+
+    // The endgame tables: how many plies deeper than asked their result is written into the table.
+    // See Search.tablebaseCutoff.
+    val TABLEBASE_DEPTH_BONUS = tunable("TablebaseDepthBonus", 6, 0, 20)
     val EXPECTED_MOVES = tunable("ExpectedMoves", 29, 15, 60)
     val SOFT_PERCENT = tunable("SoftPercent", 68, 30, 100)
     val HARD_SHARES = tunable("HardShares", 3, 2, 6)

@@ -34,6 +34,22 @@ data class SearchOptions(
      * further: slower, and worse, but it guesses at nothing, which is what makes it useful when a result looks wrong.
      */
     val pruning: Boolean = true,
+    /**
+     * Turning this off stops the search passing a move to see whether the side to move is so far ahead that even doing
+     * nothing holds beta, which ends most nodes that are. See [Search.nullMoveCutoff].
+     */
+    val nullMove: Boolean = true,
+    /**
+     * Turning this off searches every late quiet move to its node's full depth, where with it the moves far down a
+     * well ordered list are searched shallower, by more the later they come. The pruning that judges a quiet move by
+     * the depth it is searched to then judges it by the node's. See [Search.reductionFor].
+     */
+    val lateMoveReductions: Boolean = true,
+    /**
+     * Turning this off keeps no killers: the quiet moves that cut off a sibling node are not remembered for the ply,
+     * so none is tried before the other quiet moves or spared a ply of reduction. See [MovePicker.addKiller].
+     */
+    val killers: Boolean = true,
     /** Turning this off stops the search asking whether a move stands alone, which is how the asking was measured. */
     val singular: Boolean = true,
     /**

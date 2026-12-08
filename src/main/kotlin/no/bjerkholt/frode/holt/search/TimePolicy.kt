@@ -133,7 +133,7 @@ internal class TimePolicy(
             SCORE_STABILITY_PERCENT[scoreSteady.coerceAtMost(SCORE_STABILITY_PERCENT.size - 1)]
 
         /** Below this the iterations are too small for the shares of their nodes to say anything. */
-        private val EFFORT_MIN_DEPTH = Depth(7)
+        private val EFFORT_MIN_DEPTH = Tuning.EFFORT_MIN_DEPTH
 
         private val EFFORT_BASE = Tuning.EFFORT_BASE
 

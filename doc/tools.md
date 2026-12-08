@@ -9,8 +9,8 @@ The jar holds four command-line tools beside the engine, each started by its cla
   Three suites are bundled in `src/test/resources`: the
   [Eigenmann Rapid Engine Test](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test) (the default), the
   [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
-  `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nolmp`, `norfp`,
-  `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
+  `depth=N`, `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nonull`, `nolmr`,
+  `nokillers`, `nolmp`, `norfp`, `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
   technique, and a few that turn optional ones on (`wide`, `nearbest`). Each correction table but the pawns' has one:
   `nominorcorr`, `nonpcorr`, `nocontcorr` and `nocont2corr`; `nopawnhist` leaves out the pawn history, and
   `nofaillowbonus` and `nottcutlearn` the two lesser occasions the quiet tables are taught on, and `noevaldiff` the

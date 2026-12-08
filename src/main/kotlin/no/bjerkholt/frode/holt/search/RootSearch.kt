@@ -657,7 +657,7 @@ internal class RootSearch(
          * The first iterations are so cheap that a window saves nothing measurable on them, and so unsteady that a
          * window drawn round them would be wrong often enough to cost more in re-searches than it saved.
          */
-        val ASPIRATION_MIN_DEPTH = Depth(4)
+        val ASPIRATION_MIN_DEPTH = Tuning.ASPIRATION_MIN_DEPTH
 
         /**
          * How far either side of the last iteration's score the window opens.
@@ -717,7 +717,7 @@ internal class RootSearch(
         const val NEAR_BEST_DELTA = 10
 
         /** Wider than this and the guess has plainly failed, so the window is opened all the way instead. */
-        const val ASPIRATION_MAX_DELTA = 1000
+        val ASPIRATION_MAX_DELTA = Tuning.ASPIRATION_MAX_DELTA
 
         /**
          * How long a search runs, in milliseconds, before a pass of the aspiration window that fails is told as a

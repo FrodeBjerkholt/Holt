@@ -195,6 +195,11 @@ class Search(
      */
     internal var boundReportMillis = RootSearch.BOUND_REPORT_MILLIS
 
+    // The null move and the reductions go with the pruning as a whole as well as each on its own,
+    // so each is one flag here where the search asks.
+    private val nullMove = options.pruning && options.nullMove
+    private val lateMoveReductions = options.pruning && options.lateMoveReductions
+    private val killers = options.killers
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
     private val futilityPruning = options.futilityPruning
@@ -846,7 +851,7 @@ class Search(
 
             // A cutoff: this move was good enough that the rest need not be looked at, so remember
             // it for its siblings.
-            if (quiet) picker.addKiller(move)
+            if (quiet && killers) picker.addKiller(move)
             if (!verifying) rewardCutoff(ply, move, quiet, depth)
 
             break
@@ -1373,7 +1378,7 @@ class Search(
      * variation is the line the result actually rests on.
      */
     private fun nullMoveAllowed(depth: Depth, beta: Score, kind: NodeKind, eval: Score): Boolean {
-        if (!pruning || kind.inCheck || kind.principal || depth < NULL_MOVE_MIN_DEPTH) return false
+        if (!nullMove || kind.inCheck || kind.principal || depth < NULL_MOVE_MIN_DEPTH) return false
         if (!sideHasPieces()) return false
 
         return eval >= beta
@@ -1602,7 +1607,7 @@ class Search(
         checking: Boolean,
         kind: NodeKind,
     ): Int {
-        if (!pruning || kind.inCheck || checking) return 0
+        if (!lateMoveReductions || kind.inCheck || checking) return 0
         if (!quiet && !captureReductions) return 0
         if (depth < LATE_MOVE_MIN_DEPTH || searched < LATE_MOVE_MIN_MOVES) return 0
 
@@ -2014,7 +2019,7 @@ class Search(
             }
 
         /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
-        val FUTILITY_MAX_DEPTH = Depth(3)
+        val FUTILITY_MAX_DEPTH = Tuning.FUTILITY_MAX_DEPTH
 
         /**
          * Centipawns allowed for what a quiet move might gain, by plies left: the usual 200, 300 and 500 as the SPSA
@@ -2148,7 +2153,7 @@ class Search(
          * itself, as good as a search of any depth, so a search of the same position a little deeper than this one is
          * still to take it rather than search again. Six, as Stockfish writes it.
          */
-        const val TABLEBASE_DEPTH_BONUS = 6
+        val TABLEBASE_DEPTH_BONUS = Tuning.TABLEBASE_DEPTH_BONUS
 
         private const val MAX_REDUCTION_INDEX = 63
 

@@ -475,7 +475,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         }
 
         /** Depth an entry is reckoned to lose for every search it has sat through unused. */
-        private const val AGE_PENALTY = 8
+        private val AGE_PENALTY = Tuning.AGE_PENALTY
 
         /** How many clusters [hashfull] reads, Stockfish's thousand. */
         const val HASHFULL_CLUSTERS = 1000
