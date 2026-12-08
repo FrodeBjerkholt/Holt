@@ -113,4 +113,7 @@
   [Polyglot](http://hgm.nubati.net/book_format.html) format, plus keys for pawns, for the minor pieces and kings, and
   for each side's other pieces for the correction history
 - FEN, [EPD](https://www.chessprogramming.org/Extended_Position_Description) and SAN reading and writing; the move
-  generator is checked by perft tests, in Chess960 too
+  generator is checked by perft tests, in Chess960 too. A FEN that no game reaches is refused with a word about what
+  is wrong, rather than read and failed on later: one short of its fields, without one king a side, with an en
+  passant square no pawn has pushed past, with a clock the state cannot hold, or with the king of the side not to
+  move in check

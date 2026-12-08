@@ -35,7 +35,7 @@ internal class HalfMoveClockTest :
                 // be missed.
                 Triple(FEN("4k3/8/8/8/8/8/4B3/4K3 w - - 10 20"), "e2d3", 11),
                 Triple(FEN("4k3/8/8/8/8/8/4N3/4K3 w - - 10 20"), "e2g3", 11),
-                Triple(FEN("4k3/8/8/8/8/8/4Q3/4K3 w - - 10 20"), "e2e7", 11),
+                Triple(FEN("3k4/8/8/8/8/8/4Q3/4K3 w - - 10 20"), "e2e7", 11),
                 Triple(FEN("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 10 20"), "a1b1", 11),
                 Triple(FEN("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 10 20"), "e1f1", 11),
                 // Castling moves no pawn and captures nothing.
@@ -80,8 +80,9 @@ internal class HalfMoveClockTest :
         }
 
         test("reaching a hundred halfmoves is a draw") {
-            // A rook, so the game is not already drawn by insufficient material.
-            val chess = DefaultChess(FEN("4k3/8/8/8/8/8/4R3/4K3 w - - 99 60"))
+            // A rook, so the game is not already drawn by insufficient material; the king it does
+            // not check, since a position with the other king in check is refused.
+            val chess = DefaultChess(FEN("3k4/8/8/8/8/8/4R3/4K3 w - - 99 60"))
 
             chess.gameState.endReason shouldEqual null
 

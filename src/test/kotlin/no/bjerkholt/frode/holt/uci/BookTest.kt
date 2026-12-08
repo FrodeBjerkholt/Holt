@@ -150,7 +150,7 @@ internal class BookTest :
         }
 
         test("a promotion is read with the piece it promotes to") {
-            val chess = board("8/4P3/8/8/8/8/k7/K7 w - - 0 1")
+            val chess = board("8/4P3/8/8/8/8/8/k5K1 w - - 0 1")
             val book = bookOf(Triple(chess.zobristKey.key, bits("e7", "e8", promotion = 4), 100))
 
             book.moveFor(chess).toString() shouldBe "e7e8q"

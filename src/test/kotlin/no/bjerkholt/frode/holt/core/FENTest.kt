@@ -233,6 +233,19 @@ internal class FENFieldsTest :
                 "2 white and 1 black"
         }
 
+        test("a placement with the side not to move in check is refused, saying so, since no game reaches it") {
+            // Taken on trust, the search would capture the king and fail on the square of a king
+            // that is no longer there.
+            shouldThrow<IllegalArgumentException> { position("8/8/8/8/8/2k5/8/Q3K3 w - -") }.message shouldContain
+                "the black king is in check with w to move"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/5n2/8/4K3 b - -") }.message shouldContain
+                "the white king is in check with b to move"
+
+            // The side to move may stand in check: that is a position a game reaches every day.
+            position("8/8/8/8/8/2k5/8/Q3K3 b - -").checkers.isNotEmpty() shouldEqual true
+            position("4k3/8/8/8/8/5n2/8/4K3 w - -").checkers.isNotEmpty() shouldEqual true
+        }
+
         test(
             "an en passant field that is no square, on the wrong rank, or behind no pawn that has pushed, is refused"
         ) {

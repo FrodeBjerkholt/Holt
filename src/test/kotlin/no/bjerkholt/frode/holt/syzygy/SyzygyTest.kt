@@ -323,13 +323,14 @@ internal fun randomPosition(material: String, random: Random): DefaultChess? {
         }
 
     val toMove = if (random.nextBoolean()) "w" else "b"
-    val notToMove = if (toMove == "w") "b" else "w"
 
-    // The side that has just moved cannot have left its own king in check.
-    val other = DefaultChess(FEN("$placement $notToMove - - 0 1"))
-    if (other.checkers.isNotEmpty()) return null
-
-    return DefaultChess(FEN("$placement $toMove - - 0 1"))
+    // The side that has just moved cannot have left its own king in check, and a FEN that has it
+    // so is refused.
+    return try {
+        DefaultChess(FEN("$placement $toMove - - 0 1"))
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 }
 
 /**

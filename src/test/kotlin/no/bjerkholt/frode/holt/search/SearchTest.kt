@@ -1635,8 +1635,9 @@ internal class OneMoveShortcutTest :
         // The bishop checks along the long diagonal and the rook moving in front of the king is the
         // one answer: g7 is attacked, g8 and h7 are the king's own pieces, and nothing can take the
         // bishop. Neither side can force a mate soon, which matters because a mate ends the
-        // iterations at any depth.
-        val oneMove = "6rk/7p/8/8/8/8/1B4K1/8 b - -"
+        // iterations at any depth. The white king stands off the g file, where the rook would have
+        // had it in check with black to move, which no game reaches.
+        val oneMove = "6rk/7p/8/8/8/8/1B3K2/8 b - -"
 
         fun search(oneMoveShortcut: Boolean, maxDepth: Int): SearchResult {
             val chess = DefaultChess(FEN(oneMove))

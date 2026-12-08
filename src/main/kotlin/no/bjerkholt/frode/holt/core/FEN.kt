@@ -61,6 +61,25 @@ value class FEN(val string: String) : Comparable<FEN> {
         position.fullMoveCount = fullMoveCount ?: 1
 
         position.afterSetup()
+        requireOtherKingSafe(position)
+    }
+
+    /**
+     * Refuses a position with the king of the side not to move in check. No game reaches one, since the side that has
+     * just moved would have had to leave its own king in check; set up all the same, the search finds the capture of
+     * the king among its moves and fails on the square of a king that is no longer there. The side to move may stand
+     * in check, as it does in any game. Asked after the position has been set up, since that is when its attacks can
+     * be read.
+     */
+    private fun requireOtherKingSafe(position: Position) {
+        val king = position.enemySide.kingSquare
+        val attacked = (position.attackersTo(king, position.occupied) and position.ownSide.pieces).isNotEmpty()
+
+        require(!attacked) {
+            val sideToMove = Color.fromFen(string.trim().split(WHITESPACE)[1].lowercase())
+            "the ${if (sideToMove == Color.WHITE) "black" else "white"} king is in check with " +
+                "${if (sideToMove == Color.WHITE) "w" else "b"} to move, which no game reaches: $string"
+        }
     }
 
     /**
