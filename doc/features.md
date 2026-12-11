@@ -34,7 +34,8 @@
 - Singular extensions with double extensions, negative extensions and multi-cut
 - [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
   the minor pieces and kings, by each side's other pieces, by the move just played, and by that move together with
-  the one before it, each table read at a weight of its own
+  the one before it, each table read at a weight of its own; the root's evaluation is corrected as every node's is,
+  so that "improving" compares like with like (`norootcorr` leaves it as the network gives it)
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
   twice. None is looked for behind a null move, since a board that comes back only by way of a pass has been
   repeated by no game (`nonullwall` looks behind it as well)

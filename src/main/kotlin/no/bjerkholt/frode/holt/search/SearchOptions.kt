@@ -367,6 +367,12 @@ data class SearchOptions(
      */
     val searchOnWhenMated: Boolean = true,
     /**
+     * Turning this off keeps the root's evaluation on the improving stack as the network gives it, as until December
+     * 2026, where every node below keeps its own with the correction added: the nodes two plies down then measured a
+     * corrected number against an uncorrected one. See [Search.correctedRootEvaluation].
+     */
+    val rootEvalCorrected: Boolean = true,
+    /**
      * Turning this off searches a reduced move that beat alpha again at its full depth and no further, where with it
      * one that beat alpha by a clear margin is searched a ply deeper. See [Search.searchChild].
      */

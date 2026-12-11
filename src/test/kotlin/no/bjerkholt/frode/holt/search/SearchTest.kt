@@ -1198,6 +1198,29 @@ internal class NullWallTest :
         }
     })
 
+internal class RootStaticEvalTest :
+    FunSpec({
+        // A middlegame searched deep enough for the correction tables to have learnt something
+        // about its pawns and pieces.
+        val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+
+        fun searched(corrected: Boolean): Search {
+            val search = Search(DefaultChess(FEN(fen)), options = SearchOptions(rootEvalCorrected = corrected))
+            search.search(Depth(10))
+            return search
+        }
+
+        test("the root keeps its evaluation corrected as every node below it does, unless the search asks otherwise") {
+            // The nodes two plies down measure themselves against the root's number, and theirs
+            // carries the correction: so must the root's, or the two are not alike.
+            val corrected = searched(corrected = true)
+            corrected.staticEvals[Ply.ROOT] shouldNotEqual corrected.evaluate()
+
+            val bare = searched(corrected = false)
+            bare.staticEvals[Ply.ROOT] shouldEqual bare.evaluate()
+        }
+    })
+
 internal class TwofoldDrawTest :
     FunSpec({
         // White is a queen and two rooks down, and has a perpetual check: Qe8+ Kh7, Qh5+ Kg8, and

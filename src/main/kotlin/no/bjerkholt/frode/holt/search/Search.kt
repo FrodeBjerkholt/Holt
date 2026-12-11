@@ -446,6 +446,13 @@ class Search(
         if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
 
     /**
+     * The evaluation of the root with what the correction tables have learnt added, the number every node below it
+     * keeps for itself, so that the nodes two plies down compare like with like. No move leads to the root, so only
+     * the tables of the position itself count. See [correctionAt].
+     */
+    internal fun correctedRootEvaluation(): Score = evaluate() + correctionAt(Ply.ROOT)
+
+    /**
      * The evaluation of the position as the network gives it, read from [entry] where the table wrote it down on an
      * earlier visit and worked out afresh where not. The same number either way, since the network is the same, which
      * is what lets the table's copy stand in for the asking.

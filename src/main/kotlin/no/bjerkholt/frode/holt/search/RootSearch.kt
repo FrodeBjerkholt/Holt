@@ -65,6 +65,7 @@ internal class RootSearch(
     private val failHighReduction = options.failHighReduction
     private val rootNodeOrdering = options.rootNodeOrdering
     private val searchOnWhenMated = options.searchOnWhenMated
+    private val rootEvalCorrected = options.rootEvalCorrected
 
     /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
     private val rootTablebases = RootTablebases(position, tablebases, prober)
@@ -491,9 +492,15 @@ internal class RootSearch(
         picker.reset(transpositionMove = previousBest)
         doublesOnPath = 0
 
-        // For the nodes two plies down to measure themselves against. See [Search.isImproving].
+        // For the nodes two plies down to measure themselves against, corrected as theirs are. See
+        // [Search.isImproving].
         if (pruning && trackImproving) {
-            staticEvals[Ply.ROOT] = if (position.checkers.isNotEmpty()) NO_STATIC_EVAL else evaluate()
+            staticEvals[Ply.ROOT] =
+                when {
+                    position.checkers.isNotEmpty() -> NO_STATIC_EVAL
+                    rootEvalCorrected -> search.correctedRootEvaluation()
+                    else -> evaluate()
+                }
         }
 
         var alpha = originalAlpha
