@@ -140,5 +140,5 @@ The games come from the author's match folder, as cutechess-cli recorded them, t
 11 December 2026 against Calvin 6.1.1 and Bread 4.0.0 (560 games each at two minutes and a second a move, begun
 from the book `8moves_v3.pgn`, so each is shown from its ninth move); the scores beside the moves are what
 each engine reported from its own side. The figures in the page (positions, generations, games, the score against
-Calvin 6.1.1) are from the README on 3 December 2026 and the match folder on 27 November 2026, and will go stale as Holt goes on; they are
+Calvin 6.1.1) are from the README on 3 December 2026 and the match folder on 11 December 2026, and will go stale as Holt goes on; they are
 written in `index.html` by hand.
