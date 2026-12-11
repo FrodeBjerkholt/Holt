@@ -77,8 +77,13 @@ interface Chess : Position {
      * that could repeat once can repeat again, so one earlier occurrence below the root is enough. A position from the
      * game as it was played before the root, or the root itself, is another matter: the players went on from it once
      * already, and there it still takes two. Stockfish draws the line in the same place.
+     *
+     * Nothing behind the last pass is looked at, unless [throughNull] says to. A pass is no move of chess, so a board
+     * that comes back by way of one has not been repeated by any game: it is the null move search asking what would
+     * happen if a side did nothing, and a draw found that way would answer it with a score that no line of play can
+     * reach. Stockfish stops at the pass as well.
      */
-    fun repeats(ply: Ply): Boolean
+    fun repeats(ply: Ply, throughNull: Boolean = false): Boolean
 
     /**
      * What the game has come to at a node [ply] below the root, for a search that wants only to know whether to go on:
@@ -89,8 +94,9 @@ interface Chess : Position {
      * history for a threefold repetition only for the search to scan it again for a twofold one. Here the one scan
      * does for both: with [twofold], [repeats] already calls a line that comes back to a position below the root a
      * draw, and a threefold repetition is a twofold one seen from further on. Without it the rules' own test is made.
+     * Either looks no further back than the last pass unless [throughNull] says to, as [repeats] tells.
      */
-    fun ending(ply: Ply, twofold: Boolean): Ending
+    fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean = false): Ending
 }
 
 open class DefaultChess() : DefaultPosition(), Chess {
@@ -114,9 +120,16 @@ open class DefaultChess() : DefaultPosition(), Chess {
     /** Zobrist key of the position at each ply, so repetitions can be detected. */
     private var keyHistory = LongArray(PLIES_HELD)
 
+    /** The ply the last pass led to, or nought where the game holds none. See [repeats]. */
+    private var lastNull = 0
+
+    /** For each ply a pass led to, the ply the pass before it led to, which taking it back makes the last again. */
+    private var nullsBefore = IntArray(PLIES_HELD)
+
     override fun grow(plies: Int) {
         super.grow(plies)
         keyHistory = keyHistory.copyOf(plies)
+        nullsBefore = nullsBefore.copyOf(plies)
     }
 
     /**
@@ -147,9 +160,9 @@ open class DefaultChess() : DefaultPosition(), Chess {
      * capture or pawn move, since those change the position for good and no earlier key can match. A search asks this
      * at every node, a hundred moves into a game as well as ten, so the second half matters.
      */
-    private fun isRepetition(times: Int): Boolean {
+    private fun isRepetition(times: Int, throughNull: Boolean = false): Boolean {
         val key = polyglot.key
-        val oldest = oldestReversible()
+        val oldest = oldestRepeatable(throughNull)
         var seen = 1
         var ply = pliesPlayed - REPETITION_DISTANCE
 
@@ -163,19 +176,19 @@ open class DefaultChess() : DefaultPosition(), Chess {
         return false
     }
 
-    override fun ending(ply: Ply, twofold: Boolean): Ending {
+    override fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean): Ending {
         if (!hasLegalMove()) return if (checkers.isEmpty()) Ending.DRAWN else Ending.MATED
         if (halfMoveClock >= FIFTY_MOVE_PLIES) return Ending.DRAWN
-        if (if (twofold) repeats(ply) else isRepetition(THREEFOLD)) return Ending.DRAWN
+        if (if (twofold) repeats(ply, throughNull) else isRepetition(THREEFOLD, throughNull)) return Ending.DRAWN
         if (isInsufficientMaterial()) return Ending.DRAWN
 
         return Ending.ONGOING
     }
 
-    override fun repeats(ply: Ply): Boolean {
+    override fun repeats(ply: Ply, throughNull: Boolean): Boolean {
         val key = polyglot.key
         val root = pliesPlayed - ply.index
-        val oldest = oldestReversible()
+        val oldest = oldestRepeatable(throughNull)
         var seenBefore = 0
         var at = pliesPlayed - REPETITION_DISTANCE
 
@@ -194,9 +207,14 @@ open class DefaultChess() : DefaultPosition(), Chess {
      */
     private fun oldestReversible(): Int = (pliesPlayed - halfMoveClock).coerceAtLeast(0)
 
+    /** The same, and no further back than the last pass unless [throughNull] says to. See [repeats]. */
+    private fun oldestRepeatable(throughNull: Boolean): Int =
+        if (throughNull) oldestReversible() else maxOf(oldestReversible(), lastNull)
+
     override fun afterSetup() {
         super.afterSetup()
         keyHistory[pliesPlayed] = polyglot.key
+        lastNull = 0
 
         // Whatever was worked out about the game the board held before says nothing about this one.
         this._gameState = null
@@ -216,10 +234,13 @@ open class DefaultChess() : DefaultPosition(), Chess {
     override fun makeNull() {
         super.makeNull()
         keyHistory[pliesPlayed] = polyglot.key
+        nullsBefore[pliesPlayed] = lastNull
+        lastNull = pliesPlayed
         this._gameState = null
     }
 
     override fun unmakeNull() {
+        lastNull = nullsBefore[pliesPlayed]
         super.unmakeNull()
         this._gameState = null
     }

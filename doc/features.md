@@ -36,7 +36,8 @@
   the minor pieces and kings, by each side's other pieces, by the move just played, and by that move together with
   the one before it, each table read at a weight of its own
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
-  twice
+  twice. None is looked for behind a null move, since a board that comes back only by way of a pass has been
+  repeated by no game (`nonullwall` looks behind it as well)
 - [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
 - [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
   scaled by how stable the best move and score are and by the share of the work spent on the best move; an

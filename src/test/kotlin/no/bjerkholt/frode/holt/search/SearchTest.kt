@@ -1176,6 +1176,28 @@ internal class PawnEndingPruningTest :
         }
     })
 
+internal class NullWallTest :
+    FunSpec({
+        fun nodes(fen: String, depth: Int, stopsAtNull: Boolean): Long =
+            Search(
+                    DefaultChess(FEN(fen)),
+                    table = TranspositionTable(16),
+                    options = SearchOptions(repetitionStopsAtNull = stopsAtNull),
+                )
+                .search(Depth(depth))
+                .nodes
+
+        test("looking for a repetition behind a null move as well is a different search") {
+            // A rook ending with the kings free to shuffle, where the null move search gets far
+            // enough below a pass for a line to come back to a board from before it. At depth 12
+            // the search visited 38,550 nodes with the wall and 66,963 without it; in middlegames
+            // to depth 11 and in the bench's positions to depth 10 the two did not differ at all.
+            val rookEnding = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
+
+            nodes(rookEnding, 12, stopsAtNull = true) shouldNotEqual nodes(rookEnding, 12, stopsAtNull = false)
+        }
+    })
+
 internal class TwofoldDrawTest :
     FunSpec({
         // White is a queen and two rooks down, and has a perpetual check: Qe8+ Kh7, Qh5+ Kg8, and

@@ -121,6 +121,34 @@ internal class SearchRepetitionTest :
             chess.repeats(ply = Ply(2)) shouldEqual true
         }
 
+        test("a pass is a wall a repetition is not looked for behind, unless the search asks for it") {
+            // The pawns' moves start the count. The white king goes round a triangle while the
+            // black
+            // king steps out and back, and black then passes: white is to move on the board it was
+            // to move on after the pawns, but only by way of the pass, which no game has.
+            val chess = DefaultChess(FEN("4k3/7p/8/8/8/8/7P/4K3 w - - 0 1"))
+            listOf("h2h3", "h7h6", "e1f1", "e8d8", "f1f2", "d8e8", "f2e1").forEach { chess.make(Move.parse(it)) }
+            chess.makeNull()
+
+            chess.repeats(ply = Ply(8)) shouldEqual false
+            chess.repeats(ply = Ply(8), throughNull = true) shouldEqual true
+            chess.ending(Ply(8), twofold = true) shouldEqual Ending.ONGOING
+            chess.ending(Ply(8), twofold = true, throughNull = true) shouldEqual Ending.DRAWN
+
+            // A position after the pass is still found: out and back again, and the board after the
+            // pass has come round.
+            listOf("e1f1", "e8d8", "f1e1", "d8e8").forEach { chess.make(Move.parse(it)) }
+            chess.repeats(ply = Ply(12)) shouldEqual true
+
+            // A pass taken back takes its wall with it, and the one before stands again.
+            repeat(2) { chess.unmake() }
+            chess.make(Move.parse("f1e1"))
+            chess.makeNull()
+            chess.unmakeNull()
+            chess.make(Move.parse("d8e8"))
+            chess.repeats(ply = Ply(12)) shouldEqual true
+        }
+
         test("a position that has not been there before does not repeat") {
             played(out, back).also { it.make(Move.parse("e2e4")) }.repeats(ply = Ply(5)) shouldEqual false
             played(out).repeats(ply = Ply(2)) shouldEqual false

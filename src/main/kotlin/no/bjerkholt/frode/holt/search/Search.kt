@@ -231,6 +231,7 @@ class Search(
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
     private val twofoldDraws = options.twofoldDraws
+    private val repetitionThroughNull = !options.repetitionStopsAtNull
     private val nodeKindReductions = options.nodeKindReductions
     private val captureReductions = options.captureReductions
     private val killerReductions = options.killerReductions
@@ -612,7 +613,7 @@ class Search(
         // Whether the game is over here, and whether the line has come back to where it has been,
         // which is called a draw the first time rather than the third. See [Chess.ending] and
         // [Chess.repeats].
-        when (position.ending(ply, twofoldDraws)) {
+        when (position.ending(ply, twofoldDraws, repetitionThroughNull)) {
             Ending.MATED -> return -MATE + ply
             Ending.DRAWN -> return DRAW
         }
@@ -1157,7 +1158,7 @@ class Search(
 
         // Only the first node of a quiescence search, or one answering a check, can be a position
         // seen before, since a capture cannot be taken back. See [Chess.ending].
-        when (position.ending(ply, twofoldDraws)) {
+        when (position.ending(ply, twofoldDraws, repetitionThroughNull)) {
             Ending.MATED -> return -MATE + ply
             Ending.DRAWN -> return DRAW
         }

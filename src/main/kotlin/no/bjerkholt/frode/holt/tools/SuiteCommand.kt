@@ -135,6 +135,9 @@ private val SWITCHES =
         },
         SwitchWord("nostaged", "every move generated before the first is tried") { it.copy(stagedPicker = false) },
         SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
+        SwitchWord("nonullwall", "a repetition looked for behind a null move too") {
+            it.copy(repetitionStopsAtNull = false)
+        },
         SwitchWord("nokindred", "reductions blind to the kind of node") { it.copy(nodeKindReductions = false) },
         SwitchWord("nocapred", "captures never reduced") { it.copy(captureReductions = false) },
         SwitchWord("nokillred", "killers reduced like any quiet move") { it.copy(killerReductions = false) },

@@ -341,6 +341,11 @@ data class SearchOptions(
      */
     val twofoldDraws: Boolean = true,
     /**
+     * Turning this off looks for a repetition behind the last null move as well, as until December 2026: a board that
+     * comes back only by way of a pass was a draw, which no game can reach. See [Chess.repeats].
+     */
+    val repetitionStopsAtNull: Boolean = true,
+    /**
      * Turning this off reduces a late move by the same amount whatever kind of node it is played from. See
      * [Search.searchChild] and [Search.reductionFor].
      */
