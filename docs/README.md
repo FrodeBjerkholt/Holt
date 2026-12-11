@@ -49,7 +49,7 @@ To bring the site up to date:
 | `js/main.js` | Theme switching (with a View Transitions sweep), the nav, reveals on scroll, mounting the scenes, the grove's scroll progress, counters, the terminal replay |
 | `js/sound.js` | The ambient sound: wind, birds and fire synthesised with the Web Audio API, mixed by what is on screen; off until the visitor turns it on |
 | `js/scenes/*.js` | The scenes: `forest` (the hero and the footer strip), `bark`, `rings`, `board`, `seasons`, `coffee` |
-| `data/games.js` | Three real games with the engines' own `{score/depth time}` comments, as cutechess-cli wrote them |
+| `data/games.js` | Four real games with the engines' own `{score/depth time}` comments, as cutechess-cli wrote them |
 | `data/terminal.js` | A real UCI session with the jar, replayed in the terminal |
 | `dev/*.html` | A page for each scene on its own, for working on it, and `banner.html`, which renders the images the README shows; not linked from the site |
 | `assets/` | The favicon, which is also the source of Holt's mark (the H as two birch trunks with kings' crosses and a snowy branch; the navigation and the banner page repeat its paths), and the images the repository's README shows: the banner in both themes, the rings and the cup |
@@ -136,7 +136,9 @@ output level, for tests.
 
 ## The games and numbers
 
-The games come from the author's match folder, as cutechess-cli recorded them; the scores beside the moves are what
+The games come from the author's match folder, as cutechess-cli recorded them, the four shown from the matches of
+11 December 2026 against Calvin 6.1.1 and Bread 4.0.0 (560 games each at two minutes and a second a move, begun
+from the book `8moves_v3.pgn`, so each is shown from its ninth move); the scores beside the moves are what
 each engine reported from its own side. The figures in the page (positions, generations, games, the score against
 Calvin 6.1.1) are from the README on 3 December 2026 and the match folder on 27 November 2026, and will go stale as Holt goes on; they are
 written in `index.html` by hand.
