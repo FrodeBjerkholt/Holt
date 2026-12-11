@@ -22,6 +22,7 @@ package no.bjerkholt.frode.holt.search
 
 import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.GameEndReason
 import no.bjerkholt.frode.holt.core.GameState
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveArray
@@ -165,6 +166,7 @@ internal class RootSearch(
         // do at all.
         for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
             val depth = Depth(iteration)
+            val before = nodes
             effort.begin(nodes)
             selectiveDepth = 0
 
@@ -205,6 +207,11 @@ internal class RootSearch(
             // hidden the way out from a shallow search, and a deeper one can still find it, where a
             // mate it gives no depth can better.
             if (stopped || (finishedByMate(result.score) && multiPv == 1) || onlyMove) break
+
+            // An iteration that visited no node met nothing but ends of the game: a root with no
+            // move to play, or one whose every move leaves a draw by the rules standing. A deeper
+            // one would meet the same and say it again, a hundred and twenty eight times over.
+            if (nodes == before) break
             if (spent(steady, depth, best.bestMove)) break
 
             // Past the soft mark in nodes no further iteration is begun; this one was finished
@@ -245,8 +252,21 @@ internal class RootSearch(
 
     private fun terminalOrEvaluated(): Score {
         val state = position.gameState
-        return if (state.finished) terminalScore(state, Ply.ROOT) else evaluate()
+        return if (hasNoMove(state)) terminalScore(state, Ply.ROOT) else evaluate()
     }
+
+    /**
+     * Whether the root, whose game stands as [state], has no move to play: the side to move is mated or stalemated.
+     *
+     * A game the rules call drawn is another matter. The hundredth ply without a capture or a pawn move, the third
+     * time a position comes up and material too slight to mate with all end a game for an arbiter, and the first two
+     * only once a player claims them. An engine asked to move there has not been told the game is over, and a GUI that
+     * leaves the claim to the players asks: it is owed a move, and the root is searched as any other. The nodes below
+     * it still count such a draw as one, so the move found is the best there is with the draw in hand, a capture that
+     * sets the clock back among them.
+     */
+    private fun hasNoMove(state: GameState): Boolean =
+        state.endReason == GameEndReason.CHECKMATE || state.endReason == GameEndReason.STALEMATE
 
     /**
      * Asks the tablebases about the root, if it is in them, and narrows the moves the search looks at to the best they
@@ -486,7 +506,7 @@ internal class RootSearch(
         searchedTo: Depth = depth,
     ): SearchResult {
         val state = position.gameState
-        if (state.finished) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
+        if (hasNoMove(state)) return SearchResult(Move.NONE, terminalScore(state, Ply.ROOT), depth, nodes)
 
         val picker = pickers[0]
         picker.reset(transpositionMove = previousBest)

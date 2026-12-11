@@ -30,6 +30,7 @@ import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.MAX_PLY
+import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 
@@ -150,6 +151,50 @@ internal class SearchLimitsTest :
 
             reports shouldContainExactly listOf(1, 2)
             before.score shouldEqual mated.score
+        }
+
+        test("a root the rules call drawn is searched all the same where it has a move to play") {
+            // The clock stands at a hundred plies, which an arbiter calls a draw once it is
+            // claimed,
+            // and nobody has claimed it: the engine is asked to move. Taking the rook sets the
+            // clock
+            // back and wins, and every other move leaves the draw standing.
+            val clocked = chess("4k3/8/8/8/8/8/r7/R3K3 w - - 100 80")
+            val taken = Search(clocked).search(Depth(4))
+
+            taken.bestMove.toString() shouldEqual "a1a2"
+            (taken.score > Score.DRAW) shouldEqual true
+
+            // Bare kings: no move wins, and one of them is played. Every move leaves the draw
+            // standing, so no node is visited and one iteration is the whole of the search.
+            val bare = chess("8/8/8/8/8/2k5/8/K7 w - -")
+            val reports = mutableListOf<Int>()
+            val played = Search(bare).search(Depth(6)) { reports += it.depth.plies }
+
+            bare.legalMoves.contains(played.bestMove) shouldEqual true
+            played.score shouldEqual Score.DRAW
+            reports shouldContainExactly listOf(1)
+        }
+
+        test("a root with no move to play is answered once, with no move, and not once for every depth") {
+            val reports = mutableListOf<Int>()
+
+            // Mated: the queen on g7 is held by the king.
+            val mated = Search(chess("7k/6Q1/6K1/8/8/8/8/8 b - -")).search(Depth(6)) { reports += it.depth.plies }
+
+            mated.bestMove shouldEqual Move.NONE
+            mated.score shouldEqual -Score.MATE
+            reports shouldContainExactly listOf(1)
+
+            reports.clear()
+
+            // Stalemated, and the clock past a hundred beside it: still the end, and a draw.
+            val stalemated =
+                Search(chess("7k/5Q2/6K1/8/8/8/8/8 b - - 100 80")).search(Depth(6)) { reports += it.depth.plies }
+
+            stalemated.bestMove shouldEqual Move.NONE
+            stalemated.score shouldEqual Score.DRAW
+            reports shouldContainExactly listOf(1)
         }
 
         test("a mate ends the iterations as soon as it is found") {

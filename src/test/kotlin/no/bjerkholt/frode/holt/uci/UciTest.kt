@@ -485,6 +485,17 @@ internal class UciSearchTest :
             engine.bestMove shouldEqual Uci.NO_MOVE
         }
 
+        test("a position met for the third time is still answered with a move") {
+            // The knights have gone out and home twice, so the starting position stands for the
+            // third time. That is a draw to claim and not the end of the game: a GUI that leaves
+            // the claim to the players asks for a move, and has to get one.
+            val engine = TestEngine().send("position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8")
+
+            engine.think("go depth 4")
+
+            engine.bestMove shouldMatch Regex("[a-h][12][a-h][34]")
+        }
+
         test("the moves after a position are played out") {
             val engine = TestEngine().send("position startpos moves e2e4 e7e5 g1f3 b8c6 f1c4 f8c5")
 
