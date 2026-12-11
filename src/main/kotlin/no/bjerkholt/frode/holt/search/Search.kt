@@ -2113,8 +2113,8 @@ class Search(
          */
         val DOUBLE_MIN_DEPTH = Tuning.DOUBLE_MIN_DEPTH
 
-        /** How many moves on one line may be given the second ply. */
-        const val DOUBLE_LIMIT = 1
+        /** How many moves on one line may be given the second ply: one, and none at all at nought. */
+        val DOUBLE_LIMIT = Tuning.DOUBLE_LIMIT
 
         /**
          * Depth below which a shallow look at the captures is not shallow enough to be worth taking: five, as it was

@@ -39,6 +39,13 @@ internal class TuningTest :
             Tuning.all.size shouldBeGreaterThan 40
         }
 
+        test("how many double extensions a line may have is a number a run may tune, one unless set") {
+            val limit = Tuning.all.single { it.name == "DoubleLimit" }
+
+            limit.default shouldEqual 1
+            Search.DOUBLE_LIMIT shouldEqual 1
+        }
+
         test("a number is what the command line sets it to, and what is written here otherwise") {
             Tuning.valueOf("Test", 3, 1, 9) shouldEqual 3
 
