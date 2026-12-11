@@ -64,6 +64,7 @@ internal class RootSearch(
     private val oneMoveShortcut = options.oneMoveShortcut
     private val failHighReduction = options.failHighReduction
     private val rootNodeOrdering = options.rootNodeOrdering
+    private val searchOnWhenMated = options.searchOnWhenMated
 
     /** What the endgame tables say of the root: which of its moves are worth searching, and what it is worth. */
     private val rootTablebases = RootTablebases(position, tablebases, prober)
@@ -199,8 +200,10 @@ internal class RootSearch(
             onIteration(reported(best))
 
             // A mate on the first line leaves the other lines unsettled, and they are what was
-            // asked for.
-            if (stopped || (result.score.isMate && multiPv == 1) || onlyMove) break
+            // asked for. A mate against the side to move is searched on: the pruning may have
+            // hidden the way out from a shallow search, and a deeper one can still find it, where a
+            // mate it gives no depth can better.
+            if (stopped || (finishedByMate(result.score) && multiPv == 1) || onlyMove) break
             if (spent(steady, depth, best.bestMove)) break
 
             // Past the soft mark in nodes no further iteration is begun; this one was finished
@@ -617,6 +620,9 @@ internal class RootSearch(
 
         return if (bestIncluded) near else emptyList()
     }
+
+    /** Whether [score] is a mate that ends the iterations: any mate, or with [searchOnWhenMated] only one given. */
+    private fun finishedByMate(score: Score): Boolean = score.isMate && (!searchOnWhenMated || score > Score.DRAW)
 
     companion object {
         /**

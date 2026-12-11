@@ -129,6 +129,29 @@ internal class SearchLimitsTest :
             chess.legalMoves.contains(stopped.bestMove) shouldEqual true
         }
 
+        test("a mate against the side to move does not end the iterations, unless the search asks for it") {
+            // White has two pawn moves, and after either Qb2 mates: the second iteration finds it.
+            // A deeper search may still find the way out that the pruning hid from the shallow one,
+            // and only a mate the side to move gives is a finding no depth can better.
+            val fen = "8/8/8/8/8/1q6/2k4P/K7 w - -"
+            val reports = mutableListOf<Int>()
+
+            val mated = Search(chess(fen)).search(Depth(6)) { reports += it.depth.plies }
+
+            reports shouldContainExactly (1..6).toList()
+            mated.score.matePlies shouldEqual -2
+
+            reports.clear()
+
+            val before =
+                Search(chess(fen), options = SearchOptions(searchOnWhenMated = false)).search(Depth(6)) {
+                    reports += it.depth.plies
+                }
+
+            reports shouldContainExactly listOf(1, 2)
+            before.score shouldEqual mated.score
+        }
+
         test("a mate ends the iterations as soon as it is found") {
             val reports = mutableListOf<Int>()
 

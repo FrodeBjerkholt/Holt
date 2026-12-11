@@ -361,6 +361,12 @@ data class SearchOptions(
      */
     val killerReductions: Boolean = true,
     /**
+     * Turning this off ends the iterations on any mate, as until December 2026, the one against the side to move
+     * included. With it a mate against is searched on to the limits, since a deeper search may still find the way out
+     * the pruning hid from a shallow one. See [RootSearch].
+     */
+    val searchOnWhenMated: Boolean = true,
+    /**
      * Turning this off searches a reduced move that beat alpha again at its full depth and no further, where with it
      * one that beat alpha by a clear margin is searched a ply deeper. See [Search.searchChild].
      */

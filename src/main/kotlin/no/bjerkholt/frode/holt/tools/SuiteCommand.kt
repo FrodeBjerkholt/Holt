@@ -105,6 +105,9 @@ private val SWITCHES =
         SwitchWord("nonull", "no null move") { it.copy(nullMove = false) },
         SwitchWord("nolmr", "no late move reductions") { it.copy(lateMoveReductions = false) },
         SwitchWord("nokillers", "no killers kept") { it.copy(killers = false) },
+        SwitchWord("nomatedon", "the iterations ended by a mate against the side to move too") {
+            it.copy(searchOnWhenMated = false)
+        },
         SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },
         SwitchWord("nopawnprune", "pruning kept out of the pawn endings") { it.copy(pawnEndingPruning = false) },
         SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },

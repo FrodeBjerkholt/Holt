@@ -42,7 +42,9 @@
 - [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
   scaled by how stable the best move and score are and by the share of the work spent on the best move; an
   interrupted iteration is kept when its best move overtook the old one with a score of its own, or broke the window
-  high before its re-search was cut short, and a single legal move is played at once
+  high before its re-search was cut short, and a single legal move is played at once. A mate the side to move gives
+  ends the iterations; one against it is searched on, since a deeper search may find the way out (`nomatedon` ends
+  them on either)
 - Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
   +35.5 ± 20 Elo over 491 games against the hand-set values; twenty one of them, with the margins added since,
   tuned again over 20,000 game pairs: +8.0 ± 6.0 Elo over 4,006 games against the values before; thirty nine, the
