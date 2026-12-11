@@ -20,6 +20,8 @@
 
 package no.bjerkholt.frode.holt.core
 
+import kotlin.math.abs
+
 /**
  * What a move does beyond moving a piece: nothing, promote, take en passant or castle. It is held as the two bits of
  * the move that say so, see [Move].
@@ -140,12 +142,22 @@ value class Move(val data: UShort) {
      * Castling is held as the king's square and its rook's, which is what Chess960 needs, and written as the two
      * squares the king uses, `e1g1` rather than `0-0`, since that is what the protocol expects of a move that is not
      * playing Chess960. When it is, `Uci` writes the rook's square instead, and [moveFor] reads either.
+     *
+     * The king's two squares name the castling only where the king goes further than a step, as in every castling of
+     * the ordinary game. A Chess960 position set up while the GUI is not playing Chess960 can have the king castle
+     * from g1 or c1, where it stays, which would be written `g1g1` and read as no move at all, or from the square
+     * beside, where the king's two squares are also its plain step. Those are written as the king onto its rook, the
+     * one name left that is the castling's alone.
      */
     override fun toString(): String {
         return when (type) {
             MoveType.PROMOTION -> "${from}${to}${promoteTo.toString().lowercase()}"
-            MoveType.CASTLING -> "${from}${castlingKingDestination}"
+            MoveType.CASTLING -> if (kingStepsFurther) "${from}${castlingKingDestination}" else "${from}${to}"
             else -> "${from}${to}"
         }
     }
+
+    /** Whether a castling move takes the king more than a step along its rank. See [toString]. */
+    private val kingStepsFurther: Boolean
+        get() = abs((from.index and 7) - (castlingKingDestination.index and 7)) > 1
 }

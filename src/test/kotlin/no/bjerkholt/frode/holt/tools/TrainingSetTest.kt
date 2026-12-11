@@ -440,6 +440,23 @@ internal class TrainingSetTest :
                 1
         }
 
+        test("a board with a rank too many or a rank too long is refused as a piece off the board") {
+            // The last a rank too long anywhere but the top, whose piece would have been read as
+            // standing on the rank above.
+            for (board in listOf("8/8/8/8/8/8/8/8/K7", "8K/8/8/8/8/8/8/7k", "4k3/8/8/8/8/8/8/K7k")) {
+                shouldThrow<IllegalArgumentException> { TrainingSet.of(listOf("$board w - - 0 1 | 0 | 0.5")) }
+                    .message shouldEqual "a piece off the board"
+            }
+        }
+
+        test("a board with a rank short of eight squares, or short of eight ranks, is refused, saying so") {
+            for (board in
+                listOf("4k3/8/8/8/8/8/8/K6", "4k3/7/8/8/8/8/8/K7", "4k3/8/8/8/8/8/K7", "4k3/8/8/8/8/8/8/K17")) {
+                shouldThrow<IllegalArgumentException> { TrainingSet.of(listOf("$board w - - 0 1 | 0 | 0.5")) }
+                    .message shouldEqual "a board that is not eight ranks of eight squares"
+            }
+        }
+
         test("several files read as one set, each file's positions after the last's") {
             fun positionsFile(lines: List<String>): File =
                 File.createTempFile("holt-positions", ".txt").also {

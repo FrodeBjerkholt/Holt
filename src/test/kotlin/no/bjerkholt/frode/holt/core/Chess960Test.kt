@@ -109,13 +109,15 @@ internal class Chess960Test :
         }
 
         test(
-            "castling is held as the king onto its rook, written as the king's two squares, and made and taken back"
+            "castling is held as the king onto its rook, written as the king's two squares where it goes further, and made"
         ) {
             // The king on g1 castles to the king's side without moving: only the rook goes, to f1.
+            // The king's two squares would be g1g1, which names no move, so it is written onto its
+            // rook; to the queen's side the king goes four squares, and they name it.
             val chess = board("r3k2r/8/8/8/8/8/8/R5KR w KQkq - 0 1")
             val castling = castlingMoves(chess)
 
-            castling.map { it.toString() }.toSet() shouldEqual setOf("g1g1", "g1c1")
+            castling.map { it.toString() }.toSet() shouldEqual setOf("g1h1", "g1c1")
 
             val short = castling.first { it.castlesKingSide }
             short.from shouldEqual Square.g1
@@ -177,7 +179,7 @@ internal class Chess960Test :
             // Without the queen the same castling is open, and a rook pinned by nothing more than
             // a queen that no longer stands on the rank is no pin at all.
             castlingMoves(board("4k3/8/8/8/8/8/8/1R2K3 w Q - 0 1")).map { it.toString() } shouldEqual listOf("e1c1")
-            castlingMoves(board("4k3/8/8/8/8/8/8/1RK5 w Q - 0 1")).map { it.toString() } shouldEqual listOf("c1c1")
+            castlingMoves(board("4k3/8/8/8/8/8/8/1RK5 w Q - 0 1")).map { it.toString() } shouldEqual listOf("c1b1")
             // A queen that pins a rook on d1 from b1 attacks the landing square outright, and was
             // refused before the pin was asked.
             castlingMoves(board("4k3/8/8/8/8/8/8/1q1RK3 w Q - 0 1")) shouldEqual emptyList()
@@ -195,7 +197,8 @@ internal class Chess960Test :
 
             chess.moveFor("d1c1").type shouldEqual MoveType.NORMAL
             chess.moveFor("d1b1").type shouldEqual MoveType.CASTLING
-            chess.moveFor("d1b1").toString() shouldEqual "d1c1"
+            // So the castling is written with the rook named, which reads back as itself.
+            chess.moveFor("d1b1").toString() shouldEqual "d1b1"
         }
 
         test("a board that follows another keeps its castling") {

@@ -1539,8 +1539,17 @@ internal class StoppedPassTest :
             RootSearch.stoppedPass(result, failedHigh, previousBest = e4, overtakingKept)
 
         test("a re-search stopped before it got to the move that failed high gives that move, with its own nodes") {
-            answer(stopped(e4, Score(30), watchedScored = false)) shouldEqual failedHigh.copy(nodes = 2000)
-            answer(stopped(e4, -Score.INFINITE, watchedScored = false)) shouldEqual failedHigh.copy(nodes = 2000)
+            val kept = failedHigh.copy(nodes = 2000, bound = Bound.LOWER)
+
+            answer(stopped(e4, Score(30), watchedScored = false)) shouldEqual kept
+            answer(stopped(e4, -Score.INFINITE, watchedScored = false)) shouldEqual kept
+        }
+
+        test(
+            "the pass that failed high, kept, says its score is the bound it is, the floor of what the move is worth"
+        ) {
+            answer(stopped(e4, Score(30), watchedScored = false)).bound shouldEqual Bound.LOWER
+            answer(stopped(c4, Score(40), watchedScored = false)).bound shouldEqual Bound.EXACT
         }
 
         test("a re-search that scored the move that failed high again, and found it no better, stands") {

@@ -48,9 +48,11 @@ Each iteration is reported in Stockfish's order of fields:
 time T pv ...`. `seldepth` is the furthest from the root any node of the iteration reached, quiescence included, the
 most of any thread; `hashfull` is the thousandths of the transposition table's first thousand clusters that hold an
 entry of the search under way; `tbhits` is told only where tablebases are loaded. Once a search has run three seconds,
-a pass of the aspiration window that fails is told as it fails, its score marked `lowerbound` or `upperbound`. The last
-line before `bestmove` is always an exact score for the move played: where that is a move drawn by
-`RandomizeRootMoves`, a helper thread's answer, or the move after a bound, a line for it is written first.
+a pass of the aspiration window that fails is told as it fails, its score marked `lowerbound` or `upperbound`. Where
+the clock stops the re-search after a fail high and the move that failed high is kept as the answer, its line is
+marked `lowerbound` however long the search ran, since its score is only that. The last line before `bestmove` is
+always an unmarked score for the move played: where that is a move drawn by `RandomizeRootMoves`, a helper thread's
+answer, or the move after a bound, a line for it is written first.
 
 The first `isready` warms the engine up before it is answered, so that a JVM that has just started does not play its
 first moves at a fraction of its speed. It is work and not a wait, the same on every machine however fast it is or

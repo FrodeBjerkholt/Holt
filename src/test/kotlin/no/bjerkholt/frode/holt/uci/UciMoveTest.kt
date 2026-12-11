@@ -68,6 +68,22 @@ internal class UciMoveTest :
             UciMove.of(step, chess960 = true).text shouldEqual "e2e4"
         }
 
+        test("castling the king would not take two squares for is written as the king onto its rook, in any game") {
+            // The king already on g1 would be written g1g1, which no GUI reads as a move, and the
+            // king one square from g1 would be written as the step of the king beside it.
+            for ((fen, written) in
+                listOf("6kr/8/8/8/8/8/8/6KR w Hh - 0 1" to "g1h1", "5k1r/8/8/8/8/8/8/5K1R w Hh - 0 1" to "f1h1")) {
+                val chess = position(fen)
+                val castling = chess.legalMoves.single { it.type == MoveType.CASTLING }
+
+                castling.toString() shouldEqual written
+                UciMove.of(castling).text shouldEqual written
+                chess.moveFor(written) shouldEqual castling
+            }
+
+            position("5k1r/8/8/8/8/8/8/5K1R w Hh - 0 1").moveFor("f1g1").type shouldEqual MoveType.NORMAL
+        }
+
         test("a move found from its squares is the same as one found from its text") {
             val start = position(FEN.STARTING_POSITION.string)
 

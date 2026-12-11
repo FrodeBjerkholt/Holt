@@ -33,7 +33,9 @@ import no.bjerkholt.frode.holt.core.moveFor
  *
  * Castling has two names. The king's two squares, as in `e1g1`, are what a GUI sends in the ordinary game; the king
  * onto its own rook, as in `e1h1`, is how Chess960 writes it, since there a king may have both a step to a square and
- * a castling that lands there. Either is read, and [of] says which is written.
+ * a castling that lands there. Either is read, and [of] says which is written. Outside Chess960 the king onto its rook
+ * is written too where the king's two squares would not name the castling alone, which only a Chess960 position played
+ * without the GUI saying so has; see [Move.toString].
  *
  * Only the text is held here, and what can be read off it without a board. Which legal move it names depends on the
  * position, and is [Position.moveFor]'s to say.
@@ -70,7 +72,10 @@ value class UciMove(val text: String) {
     override fun toString(): String = text
 
     companion object {
-        /** How [move] is written: castling as the king's two squares, or as the king onto its rook in [chess960]. */
+        /**
+         * How [move] is written: castling as the king onto its rook in [chess960], and otherwise as the king's two
+         * squares where they name it; see [Move.toString].
+         */
         fun of(move: Move, chess960: Boolean = false): UciMove =
             UciMove(if (chess960 && move.type == MoveType.CASTLING) "${move.from}${move.to}" else move.toString())
     }

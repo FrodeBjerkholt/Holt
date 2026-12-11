@@ -100,7 +100,8 @@ data class SearchResult(
     /**
      * What [score] is: [Bound.EXACT] for an iteration's answer, or [Bound.LOWER] and [Bound.UPPER] for the passing
      * word that a pass of the aspiration window has failed high or low and is to be searched again. See
-     * [RootSearch.aspirate].
+     * [RootSearch.aspirate]. An answer is [Bound.LOWER] too where the clock stopped the re-search after a fail high
+     * and the pass that failed is kept; see [RootSearch.stoppedPass].
      */
     val bound: Bound = Bound.EXACT,
 )

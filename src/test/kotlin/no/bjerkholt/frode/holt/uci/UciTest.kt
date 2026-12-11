@@ -112,14 +112,18 @@ internal class UciCommandTest :
                 "option name MoveOverhead type spin default ${Limits.OVERHEAD_MILLIS} min 0 max ${Uci.MAX_MOVE_OVERHEAD}"
         }
 
-        test("castling is written as the king onto its rook when the GUI plays Chess960, and read either way") {
+        test(
+            "castling is written as the king onto its rook when the GUI plays Chess960, or where the king stays, and read either way"
+        ) {
             // The only mate in one is to castle: the rook lands on f1 and the king, on g1 already,
-            // stands in the way of the rook getting there any other way.
+            // stands in the way of the rook getting there any other way. Without the option the
+            // king's two squares would be g1g1, which names no move, so it is written onto its rook
+            // there too.
             val mate = "4rkr1/4p1p1/8/8/8/8/8/6KR w K - 0 1"
 
             val plain = TestEngine().send("position fen $mate")
             plain.think("go depth 3")
-            plain.bestMove shouldEqual "g1g1"
+            plain.bestMove shouldEqual "g1h1"
 
             val chess960 = TestEngine().send("setoption name UCI_Chess960 value true", "position fen $mate")
             val said = chess960.think("go depth 3")

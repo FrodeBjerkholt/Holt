@@ -633,6 +633,10 @@ internal class RootSearch(
          * does, and its latest word stands: the stopped pass. Where the re-search has itself found a move other than
          * the old best, that is fresher and stands too; and with [overtakingKept] off the stopped pass stands whatever
          * it holds, as it always did.
+         *
+         * The pass kept is marked [Bound.LOWER], since that is what its score is: it came back above the window, so
+         * the move is worth at least that much and may be worth more. The GUI is told so, and is told the move's last
+         * word after it as every bound is; see `Uci.tellPlayed`.
          */
         internal fun stoppedPass(
             result: SearchResult,
@@ -646,7 +650,7 @@ internal class RootSearch(
                     !result.watchedScored &&
                     (result.bestMove == previousBest || result.score == -INFINITE)
             ) {
-                failedHigh.copy(nodes = result.nodes)
+                failedHigh.copy(nodes = result.nodes, bound = Bound.LOWER)
             } else {
                 result
             }

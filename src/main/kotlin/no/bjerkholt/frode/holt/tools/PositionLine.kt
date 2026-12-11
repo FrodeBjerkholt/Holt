@@ -45,6 +45,8 @@ internal object PositionLine {
     /** Where a board begins: a FEN's first square is a8, the fifty seventh as the engine counts them. */
     private const val A8 = 56
 
+    private const val NOT_EIGHT_BY_EIGHT = "a board that is not eight ranks of eight squares"
+
     /**
      * Whether a line that did not end in a new line is all there: both bars, and the three characters of the result
      * after the second. One that is not is a line caught half written.
@@ -87,6 +89,9 @@ internal object PositionLine {
     /**
      * Writes the squares that are stood on, a bit each, and what stands on them, four bits each in two words, for the
      * board that fills the first [end] bytes of [line].
+     *
+     * Each rank is counted out to its eight squares, since the squares run on from one rank into the next: a rank too
+     * long would put its last piece on the rank above, and a rank too short every piece after it a square out.
      */
     private fun writeBoard(line: ByteArray, end: Int, white: Boolean, into: ByteBuffer) {
         var squares = 0L
@@ -94,21 +99,31 @@ internal object PositionLine {
         var high = 0L
         var count = 0
         var square = A8
+        var file = 0
 
         for (i in 0 ..< end) {
             val char = line[i].toInt().toChar()
 
             when {
-                char == '/' -> square -= 16
-                char.isDigit() -> square += char - '0'
+                char == '/' -> {
+                    require(file == 8) { NOT_EIGHT_BY_EIGHT }
+                    square -= 16
+                    file = 0
+                }
+                char.isDigit() -> {
+                    square += char - '0'
+                    file += char - '0'
+                }
                 else -> {
+                    // Asked before the square is looked up, which a rank too many would have read
+                    // before the start of the table.
+                    require(count < TrainingSet.MAX_PIECES) { "more than ${TrainingSet.MAX_PIECES} pieces on a board" }
+                    require(file < 8 && square in 0..63) { "a piece off the board" }
+
                     val piece = Piece.fromLetter(char)
                     val feature =
                         if (white) Network.whiteFeature(piece, Square(square))
                         else Network.blackFeature(piece, Square(square))
-
-                    require(count < TrainingSet.MAX_PIECES) { "more than ${TrainingSet.MAX_PIECES} pieces on a board" }
-                    require(square in 0..63) { "a piece off the board" }
 
                     // What stands there is the switch without its square, which the bit says.
                     val kind = (feature ushr TrainingSet.SQUARE_BITS).toLong()
@@ -120,9 +135,13 @@ internal object PositionLine {
                     squares = squares or (1L shl (square xor TrainingSet.RANKS_TURNED))
                     count++
                     square++
+                    file++
                 }
             }
         }
+
+        // Eight whole ranks end on the first square of the second rank.
+        require(file == 8 && square == 8) { NOT_EIGHT_BY_EIGHT }
 
         into.putLong(squares)
         into.putLong(low)
