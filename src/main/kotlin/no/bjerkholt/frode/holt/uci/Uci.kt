@@ -446,10 +446,12 @@ class Uci(
     /**
      * Starts again from [fen].
      *
-     * The position is built afresh rather than reloaded, both because a FEN is written over whatever the board already
-     * held and because the moves replayed onto it are what lets a repetition be seen. The search goes with it, since
-     * its killers and history describe the game being left behind. The transposition table is kept: it is keyed by
-     * position, so nothing in it becomes wrong by starting somewhere else.
+     * The FEN is loaded over the board the engine already has, and the game the board held goes with what stood on it:
+     * the moves the `position` command replays onto it afterwards are what lets a repetition be seen. The group of
+     * searches is kept, and brought to the new game at the next `go`, see [group]: what it has learned of which moves
+     * do well, after which moves, is still mostly true a move later, which is when a GUI sends the next position. Only
+     * `ucinewgame` and a change to something it was built from drop it, see [dropGroup]. The transposition table is
+     * kept too: it is keyed by position, so nothing in it becomes wrong by starting somewhere else.
      */
     private fun setUp(fen: FEN) {
         // Tried on a board of its own first, so that a FEN the engine cannot read leaves it playing

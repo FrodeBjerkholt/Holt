@@ -168,7 +168,9 @@ data class SearchOptions(
     val captureFutility: Boolean = true,
     /**
      * Turning this off orders quiet moves by how they have done anywhere, and not by how they have done after the
-     * moves played before them. See [ContinuationHistory].
+     * moves played before them. See [ContinuationHistory]. The two corrections kept by the moves before a node,
+     * [continuationCorrection] and [continuation2Correction], find those moves the same way, so they fall silent with
+     * it: a match against this off measures all three together.
      */
     val continuationHistory: Boolean = true,
     /**

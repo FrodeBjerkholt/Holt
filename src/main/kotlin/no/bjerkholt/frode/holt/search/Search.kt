@@ -1593,10 +1593,12 @@ class Search(
     }
 
     /**
-     * How much to shave off a late quiet move.
+     * How much to shave off a late move.
      *
-     * Moves near the front of a well ordered list are the ones worth searching properly. Anything tactical, anything
-     * answering or giving check, and the first few moves are searched in full. See [lateMoveReduction] for the rest.
+     * Moves near the front of a well ordered list are the ones worth searching properly. Anything answering or giving
+     * check, and the first few moves, are searched in full. A late capture is reduced a ply less than a quiet move
+     * would be, and by its own history, and a killer a ply less as well; with [captureReductions] off a capture is
+     * searched in full as it was before. See [lateMoveReduction] for the rest.
      */
     private fun reductionFor(
         move: Move,

@@ -2,7 +2,7 @@
 
 # Tools
 
-The jar holds four command-line tools beside the engine, each started by its class name, for example
+The jar holds three command-line tools beside the engine, each started by its class name, for example
 `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.jar RunSuite`.
 
 - **`RunSuite <epd> [nodes] [hash] [threads] [words...]`** runs a test suite at a fixed node budget per position,
@@ -10,18 +10,20 @@ The jar holds four command-line tools beside the engine, each started by its cla
   one is given beside it. Three suites are bundled in `src/test/resources`: the
   [Eigenmann Rapid Engine Test](https://www.chessprogramming.org/Eigenmann_Rapid_Engine_Test) (the default), the
   [Strategic Test Suite](https://www.chessprogramming.org/Strategic_Test_Suite) and Silent but Deadly. Besides
-  `depth=N`, `delta=N` (the aspiration window), `net=FILE` and `syzygy=PATH`, it takes a switch word for every search technique (`nonull`, `nolmr`,
-  `nokillers`, `nolmp`, `norfp`, `nosee`, `nocorr`, `nosingular`, `noprobcut`, `nopruning`, ...) that gives back the search as it was before that
-  technique, and a few that turn optional ones on (`wide`, `nearbest`). Each correction table but the pawns' has one:
-  `nominorcorr`, `nonpcorr`, `nocontcorr` and `nocont2corr`; `nopawnhist` leaves out the pawn history, and
+  `depth=N`, `delta=N` (the aspiration window), `net=FILE` and `syzygy=PATH`, it takes a switch word for every search
+  technique (`nonull`, `nolmr`, `nokillers`, `nolmp`, `norfp`, `nosee`, `nocorr`, `nosingular`, `noprobcut`,
+  `nopruning`, ...) that gives back the search as it was before that technique, and a few that turn optional ones on
+  (`wide`, `nearbest`). Each correction table but the pawns' has one: `nominorcorr`, `nonpcorr`, `nocontcorr` and
+  `nocont2corr`; `nocont` leaves out the continuation history and with it the two continuation corrections, which find
+  the moves before a node the same way; `nopawnhist` leaves out the pawn history, and
   `nofaillowbonus` and `nottcutlearn` the two lesser occasions the quiet tables are taught on, and `noevaldiff` the
   teaching by how the evaluation moved. Two change only how fast the network's sums are kept, never a node count:
   `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a node count but never one to
   a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every pass of the aspiration window
   to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's order. `RunSuite help` lists
   them all; an unknown word stops the run.
-- **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`** plays
-  the engine against itself and writes quiet positions as `FEN | score | result`, the text format
+- **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess|chess324|chess960]`**
+  plays the engine against itself and writes quiet positions as `FEN | score | result`, the text format
   [bullet](https://github.com/jw1912/bullet)'s tools read. Each move is searched to a soft mark of `nodes` (5,000 by
   default): past it no further iteration is begun and the one under way is finished, with a hard stop at ten times
   the mark; the generations through the fiftieth were played to a hard count, 2,000 for all but the first few. Moves

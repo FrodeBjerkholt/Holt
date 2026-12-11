@@ -42,7 +42,8 @@ import no.bjerkholt.frode.holt.core.Square
  * documentation of its network explains why. The sums come out the same to the last bit either way.
  *
  * A king that crosses into another bucket is the exception: its side's sum has to be built again for the new set of
- * switches, and again when the move is taken back. With [refreshCache] it is not built from nothing. Each point of
+ * switches. Without the stack it is built again when the move is taken back too; with it the ply below still holds the
+ * sum it had, and taking the move back costs nothing. With [refreshCache] it is not built from nothing. Each point of
  * view keeps, for every set of switches it has used, the sum it last had there and the pieces it had it for, and a
  * rebuild starts from that and adds and takes away only the pieces that have come and gone since, a handful as a rule
  * where the board has thirty two. The sums come out the same to the last bit, since they are added up in whole numbers

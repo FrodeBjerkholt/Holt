@@ -74,12 +74,13 @@ private const val PLACES = 0xFFFF_FFFFL
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first, with how the
  * capture has done in the search so far added where there is a [CaptureHistory] to ask. Whether a capture counts as
  * winning is decided by [See] against a threshold, so a queen grab that loses the queen to a recapture is searched
- * after the quiet moves rather than before them.
+ * after the quiet moves rather than before them. The tactical list of [resetTactical], which the quiescence search and
+ * ProbCut draw on, ranks its captures by what they take and with what alone, without the capture history: added to the
+ * quiescence search in November 2026, the history played level with the search without it.
  *
  * Moves are handed out by scanning for the best remaining score on each call rather than by sorting up front. A search
  * usually stops after the first few moves, and this way the rest is never ordered. The scan works over a plain
- * [IntArray] of scores: sorting [Move] through a [Comparator] would box every value class it touches, and
- * [Move.compareTo] compares the moves by their text.
+ * [IntArray] of scores, since sorting [Move] through a [Comparator] would box every value class it touches.
  *
  * With [staged], the transposition table's move is handed out before the list is so much as generated, where the
  * position can vouch for it on its own (see [Position.vouchesFor]): most nodes that are cut off are cut off by that

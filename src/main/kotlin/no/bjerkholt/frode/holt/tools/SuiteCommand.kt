@@ -69,7 +69,9 @@ private val SWITCHES =
             it.copy(reducedDepthPruning = false)
         },
         SwitchWord("nocapfut", "no futility pruning of the captures") { it.copy(captureFutility = false) },
-        SwitchWord("nocont", "no continuation history") { it.copy(continuationHistory = false) },
+        SwitchWord("nocont", "no continuation history, nor the corrections by the moves before") {
+            it.copy(continuationHistory = false)
+        },
         SwitchWord("nohistred", "reductions without history") { it.copy(historyReductions = false) },
         SwitchWord("nolinhist", "history moved by the square of the depth") { it.copy(linearHistory = false) },
         SwitchWord("nocapthist", "captures ordered by what they take alone") { it.copy(captureHistory = false) },

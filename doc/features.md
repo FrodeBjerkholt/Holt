@@ -93,10 +93,10 @@
 ## Variants
 
 - Chess960: castling is held as the king's square and the rook's, and FENs are read in X-FEN and Shredder-FEN and
-  written back as `KQkq` where the rooks stand in their corners. With `UCI_Chess960` on, castling is written as the
-  king taking its own rook; with it off, as the king's two squares, unless the king moves one square or none, which
-  only a Chess960 position set up without the option has, and then as the king taking its rook too, since `g1g1` names
-  no move and `f1g1` the king's step
+  written back as `KQkq` where the king stands on e and the rooks in their corners. With `UCI_Chess960` on, castling is
+  written as the king taking its own rook; with it off, as the king's two squares, unless the king moves one square or
+  none, which only a Chess960 position set up without the option has, and then as the king taking its rook too, since
+  `g1g1` names no move and `f1g1` the king's step
 - Chess324, Larry Kaufman's variant: kings, rooks and pawns stand as in chess, while each side's queen, bishops and
   knights are shuffled independently, giving 324 starting positions
 - `position chess960 N` and `position chess324 N` set up numbered starting positions (Holt's own extension of the

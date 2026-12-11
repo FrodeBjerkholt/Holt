@@ -35,8 +35,18 @@ the error stream.
 `go` acts on `depth`, `nodes`, `movetime`, `wtime`, `btime`, `winc`, `binc`, `movestogo`, `infinite` and `ponder`;
 `searchmoves` and `mate` are read past and not acted on. A `go infinite` or `go ponder` holds its `bestmove` back until
 `stop`, or `ponderhit` for a pondering search, however soon the search has run out of depth, found a mate or found
-there is no move, as the protocol asks. A `movetime` of nought is a clock that has run out, one millisecond. An option
-set while a search runs, `Hash` and `Clear Hash` among them, stops the search first, which answers with `bestmove`.
+there is no move, as the protocol asks. A `movetime` of nought is a clock that has run out, one millisecond. `nodes`
+is each thread's to search, not theirs to share: four threads told ten million nodes visit up to forty million between
+them, and the first to reach its count stops the rest.
+
+An option the search is built from or reads as it goes, `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`,
+`RandomizeRootMoves`, `RootMoveDelta` and `MultiPV`, stops a search that is running first, which answers with
+`bestmove`. The others, `OwnBook`, `BookFile`, `UCI_Chess960`, `RandomizeUntilMove`, `MoveOverhead` and `Ponder`, are
+taken without stopping it.
+
+`position chess960 [N]` and `position chess324 [N]`, Holt's own words beside the protocol's `startpos` and `fen`, set
+up a numbered starting position of the variant, `moves` following as after either; see [Features](features.md#variants)
+for the numbering. Without a number they set up the ordinary game, and a number out of range is brought into it.
 
 A command the engine cannot carry out is said as `info string <command> failed: ...` and the engine goes on, whether
 it failed on what the GUI sent or on the engine's own account, the memory running out included: a `go` after a

@@ -223,7 +223,9 @@ internal class UciPonderTest :
             engine.said("bestmove") shouldEqual true
         }
 
-        test("Hash and Clear Hash stop the search they would change the table under, as the other options do") {
+        test(
+            "Hash and Clear Hash stop the search they would change the table under, as the options it is built from do"
+        ) {
             val engine = TestEngine().send(startpos, "go infinite")
 
             waitUntil { engine.said("info depth 2") } shouldEqual true
