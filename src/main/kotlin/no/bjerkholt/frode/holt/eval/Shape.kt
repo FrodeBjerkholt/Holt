@@ -25,11 +25,8 @@ import no.bjerkholt.frode.holt.core.Square
  * switches there are, one for each region a king may stand in and each stage of the game, and how many sets of output
  * weights, one for each band of piece counts.
  *
- * They go everywhere together. A network is built to them and a file of one begins with them, bullet teaches to them,
- * and every count of weights follows from them. So they are one thing here rather than four numbers handed round
- * beside each other, and what a shape may be is said once, below. One bucket of each is the first format, the plain
- * `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which sees the board in no mirror; more of any is the
- * second. See [Network] for what the buckets buy.
+ * One bucket of each is the first format, the plain `(768 -> n)x2 -> 1` network as the bullet trainer writes it, which
+ * sees the board in no mirror; more of any is the second. See [Network] for what the buckets buy.
  *
  * A class and not a value class, which holds one value: a shape is made a few times a run and read at a node, never
  * made at one.
@@ -84,14 +81,9 @@ data class Shape(
     val switchSets: Int
         get() = phases * kingBuckets
 
-    /** How many numbers the rows come to: [hidden] for each of the 768 switches, and that over again a set of them. */
     val featureWeightCount: Int
         get() = switchSets * Network.FEATURES * hidden
 
-    /**
-     * How many numbers the last step's weights come to: one for each of both sides' sums, and that over again an
-     * output bucket.
-     */
     val outputWeightCount: Int
         get() = outputBuckets * 2 * hidden
 
@@ -138,14 +130,11 @@ data class Shape(
      * Both points of view are in the same stage, so that a capture that crosses from one into the next has both sums
      * built again, and no other move changes it: a promotion takes a pawn away for the piece it puts down.
      *
-     * A piece means one thing in the middle game and another with little left, and the king buckets and the output
-     * buckets already say so in part, where the king stands and how much an advantage is worth. Sets of switches of
-     * their own for each stage say it in the sums themselves, for no more work at a node than a set for each king
-     * bucket costs: a position still adds and takes away the rows of one set.
+     * A piece means one thing in the middle game and another with little left. A position still adds and takes away
+     * the rows of one set, so a node costs no more than with king buckets alone.
      */
     fun phase(pieces: Int): Int = if (phases == 1) 0 else PHASES_4[pieces.coerceIn(0, PHASES_4.size - 1)]
 
-    /** The stage of the game the set of switches [key] stands for is kept for. See [phase]. */
     fun phaseOf(key: ViewKey): Int = key.bucket / kingBuckets
 
     /** The key [key] would be in stage [phase] of the game: the same king bucket and mirror in that stage's sets. */
@@ -171,10 +160,6 @@ data class Shape(
             (if (outputBuckets > 1) "x$outputBuckets" else "")
 
     companion object {
-        /**
-         * The stage of the game for each count of pieces on the board, from none to thirty two, with four stages. See
-         * [phase].
-         */
         private val PHASES_4 =
             IntArray(33) { pieces -> if (pieces <= 9) 0 else if (pieces <= 15) 1 else if (pieces <= 23) 2 else 3 }
 

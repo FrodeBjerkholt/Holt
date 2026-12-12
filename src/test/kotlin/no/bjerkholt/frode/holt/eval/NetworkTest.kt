@@ -98,11 +98,9 @@ internal class NetworkTest :
         }
 
         test("the last step is the sum it was written as at every width, the wide ones and the extremes included") {
-            // 512 wide is the case that was added up one number at a time because its whole could
-            // overflow thirty two bits, which its lanes cannot; the extremes, every sum at the top
-            // and every weight as large as the trainers let it be, are where a lane would overflow
-            // first. 52 and 100 leave half a vector of eight shorts over, or a quarter of sixteen,
-            // which the loop must leave to the plain loop below it.
+            // The extremes, every sum at the top and every weight as large as the trainers let it
+            // be, are where a lane would overflow first. 52 and 100 leave half a vector of eight
+            // shorts over, or a quarter of sixteen, which the loop must leave to the plain loop.
             fun reference(network: Network, own: ShortArray, other: ShortArray, bucket: Int): Int =
                 plainEvaluation(network, own, other, bucket)
 
@@ -369,8 +367,7 @@ internal class NetworkShapeTest :
         test("a file that is not a network's length is refused") {
             val bytes = ByteArrayOutputStream().also { randomNetwork(hidden = 8).write(it) }.toByteArray()
 
-            // One byte short of the alignment, nothing at all, and a whole block of padding too
-            // many.
+            // One byte short of the alignment, nothing at all, and a block of padding too many.
             shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(bytes.copyOf(bytes.size - 1))) }
             shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(ByteArray(64))) }
             shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(bytes + ByteArray(64))) }

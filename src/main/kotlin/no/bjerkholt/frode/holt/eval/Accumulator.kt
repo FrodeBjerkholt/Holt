@@ -30,28 +30,20 @@ import no.bjerkholt.frode.holt.core.Square
  * The running sums of a [Network] for one board, as each side sees it, kept up to date as pieces come and go.
  *
  * A board that has one tells it of every piece placed and removed, which is every move made and taken back, and of
- * every position set up. Taking a piece away is adding it exactly reversed, in whole numbers, so a move taken back
- * leaves the sums as they were and nothing has to be remembered from before it.
+ * every position set up. Taking a piece away is adding it exactly reversed, in whole numbers that wrap the same way in
+ * any order, so every way of keeping the sums below comes out the same to the last bit.
  *
- * With [stacked] the sums are kept once for every ply instead, and a move is not added in when it is made. The board
- * says when a move begins, [push], and the pieces it moves are written down beside a new ply; only when an evaluation
- * asks for the sums are they worked out, from the nearest ply below whose sums are known, each ply's from the one
- * before it in a single pass that reads the old sums and the rows that change and writes the new sums once. A move
- * taken back is then [pop], which costs nothing, and a move that is never evaluated below, as most moves a search
- * makes are not, costs no more than the writing down. Stockfish keeps its sums the same way; the nnue-pytorch
- * documentation of its network explains why. The sums come out the same to the last bit either way.
+ * With [stacked] the sums are kept once for every ply, and a move is not added in when it is made: [push] writes down
+ * the pieces it moves beside a new ply, and only when an evaluation asks are the sums worked out, each ply's from the
+ * one below in a single pass. A move taken back is then [pop], which costs nothing, and a move that is never evaluated
+ * below, as most are not, costs no more than the writing down. Stockfish keeps its sums the same way; the nnue-pytorch
+ * documentation of its network explains why.
  *
- * A king that crosses into another bucket is the exception: its side's sum has to be built again for the new set of
- * switches. Without the stack it is built again when the move is taken back too; with it the ply below still holds the
- * sum it had, and taking the move back costs nothing. With [refreshCache] it is not built from nothing. Each point of
- * view keeps, for every set of switches it has used, the sum it last had there and the pieces it had it for, and a
- * rebuild starts from that and adds and takes away only the pieces that have come and gone since, a handful as a rule
- * where the board has thirty two. The sums come out the same to the last bit, since they are added up in whole numbers
- * that wrap the same way in any order. Stockfish keeps the same cache, which its authors call Finny tables.
- *
- * A network that keeps the stages of the game apart (see [Shape.phase]) has a third such case: a capture that takes
- * the board from one stage into the next has both sums built again, in the new stage's sets of switches, from the
- * cache, which keeps a sum for every stage as it does for every king bucket.
+ * A king that crosses into another bucket has its side's sum built again for the new set of switches, and with stages
+ * kept apart (see [Shape.phase]) a capture that crosses into another stage has both sums built again. With
+ * [refreshCache] it is not built from nothing: each point of view keeps, for every set of switches it has used, the
+ * sum it last had there and the pieces it had it for, and a rebuild adds and takes away only the handful of pieces
+ * that have come and gone since. Stockfish keeps the same cache, which its authors call Finny tables.
  */
 class Accumulator(val network: Network, val refreshCache: Boolean = true, val stacked: Boolean = true) {
 
@@ -184,7 +176,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         }
     }
 
-    /** Gives every array held by ply room for [plies], keeping what they hold. */
     private fun grow(plies: Int) {
         val hidden = network.shape.hidden
 
@@ -276,14 +267,9 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     }
 
     private companion object {
-        /**
-         * How many of the rows' numbers one vector instruction handles, which is as many as the processor this is
-         * running on will take: sixteen where vectors are 256 bits wide, so a 64-wide row is four instructions rather
-         * than sixty four turns of a loop.
-         */
+        /** As many of the rows' numbers as one vector instruction of this processor takes: sixteen at 256 bits. */
         val LANES: VectorSpecies<Short> = ShortVector.SPECIES_PREFERRED
 
-        /** Kinds of piece of both colours, as [Piece] numbers them. */
         const val PIECES = 12
 
         /** Plies held on the stack to begin with; more are made when a game and its search go further. */
@@ -292,13 +278,10 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         /** The most pieces one move moves: castling takes up a king and a rook and puts them down again. */
         const val MOST_CHANGES = 4
 
-        /** A point of view's sum at a ply is known. */
+        // A point of view's sum at a ply is known, waits on the sum below and the pieces written
+        // down at the ply, or is to be built again from the board.
         const val KNOWN: Byte = 0
-
-        /** A point of view's sum at a ply is the sum at the ply below with the pieces written down there. */
         const val WAITING: Byte = 1
-
-        /** A point of view's sum at a ply is to be built again from the board. */
         const val REBUILD: Byte = 2
 
         /** The bit of a packed change that says the piece came rather than went. */
@@ -309,11 +292,9 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
             piece.index or (square.index shl 4) or (if (adding) ADDING else 0)
 
         /**
-         * Adds the row beginning at [row] of [weights] into [sums], a vector at a time.
-         *
          * A width that is not a whole number of vectors leaves a few at the end for the loop below, which is the same
-         * arithmetic one at a time. Both wrap at sixteen bits the same way, so this answers exactly what the plain
-         * loop answered and the search it feeds does not change.
+         * arithmetic one at a time. Both wrap at sixteen bits the same way, so the sums are the same whatever the
+         * vector width.
          */
         fun addRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
             val bound = LANES.loopBound(hidden)
@@ -332,7 +313,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
             }
         }
 
-        /** Takes the row beginning at [row] of [weights] back out of [sums]. See [addRow]. */
         fun subtractRow(sums: ShortArray, weights: ShortArray, row: Int, hidden: Int) {
             val bound = LANES.loopBound(hidden)
             var i = 0
@@ -569,7 +549,6 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         return key
     }
 
-    /** Adds every piece on [board] to the biases, as the point of view [white] sees it through [key]. */
     private fun buildFromNothing(board: Board, white: Boolean, key: ViewKey, sums: ShortArray) {
         val weights = network.featureWeights
         val hidden = network.shape.hidden

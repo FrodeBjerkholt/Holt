@@ -52,14 +52,7 @@ fun interface Evaluators {
     fun of(position: Position, ownSide: Side, enemySide: Side): StaticEvaluator
 
     companion object {
-        /**
-         * The evaluation the engine plays with: the network carried in the jar, [Network.EMBEDDED].
-         *
-         * It took this place on 2026-09-18 from an evaluation written down by hand, material, piece squares, pawn
-         * structure, king safety and mobility tuned on quiet positions, having beaten it by 121 Elo over 221 games at
-         * 8+0.08. The network has been trained again on every generation of games since, and the written evaluation
-         * was taken out in October 2026, along with the material and piece squares it was measured against.
-         */
+        /** The evaluation the engine plays with: the network carried in the jar, [Network.EMBEDDED]. */
         val DEFAULT = Evaluators { position, own, enemy -> of(Network.EMBEDDED).of(position, own, enemy) }
     }
 }

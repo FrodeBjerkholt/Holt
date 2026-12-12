@@ -81,8 +81,7 @@ internal class NetworkBucketTest :
             val four = Shape(16, kingBuckets = 4)
 
             // White's king: the corner files of the back ranks are the first bucket, the middle
-            // files the
-            // second, and a king on the e to h files is mirrored onto the a to d files first.
+            // files the second, and a king on the e to h files is mirrored onto a to d first.
             four.key(true, Square.a1) shouldEqual ViewKey(bucket = 0, mirrored = false)
             four.key(true, Square.g1) shouldEqual ViewKey(bucket = 0, mirrored = true)
             four.key(true, Square.c1) shouldEqual ViewKey(bucket = 1, mirrored = false)
@@ -226,9 +225,7 @@ internal class NetworkBucketTest :
                         chess.unmake()
                     } else {
                         val moves = chess.legalMoves
-                        // Kings are moved more often than chance would, since the king is what the
-                        // test
-                        // is about.
+                        // Kings are moved more often than chance would: the test is about the king.
                         val kingMoves = moves.toList().filter { chess.getPiece(it.from).type == PieceType.KING }
                         val move =
                             if (kingMoves.isNotEmpty() && random.nextInt(3) == 0)

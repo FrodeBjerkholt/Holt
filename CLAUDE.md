@@ -53,7 +53,9 @@ October 2026.
 - Tests are kotest `FunSpec`s with sentence-like names. `mvn -o clean test` must pass before a change is offered
   for commit. Node-count tests over four positions are fragile: where a saving is thin, assert that turning the
   technique off changes the search, and record the numbers in a comment.
-- Documentation comments are plain explanatory prose in the voice of the existing files. Say why, not only what.
+- Comment only what the code cannot say: why, an invariant, a non-obvious performance reason, a source. Plain prose in
+  the voice of the existing files. No KDoc that restates a name or a signature, and no measurement history in the
+  source beyond the numbers a test asserts on: that belongs in the commit message and `doc/`.
 - Spotless with ktfmt (width 119) reformats on compile, so scripted edits must match the reformatted text. Files
   are CRLF in the working tree on Windows (`core.autocrlf=true`); scripted edits must keep that.
 

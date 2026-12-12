@@ -44,7 +44,6 @@ value class ViewKey(val packed: Int) {
     val mirrored: Boolean
         get() = packed and 1 != 0
 
-    /** Whether this is [STALE], a key saying the sum is to be built again before it is read. */
     val isStale: Boolean
         get() = packed == STALE_PACKED
 
