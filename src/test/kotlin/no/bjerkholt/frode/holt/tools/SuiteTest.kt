@@ -331,6 +331,18 @@ internal class SuiteTest :
             result.entries.first().id shouldEqual "mate"
         }
 
+        test("a record whose answer is a castle marked as a mate is read and solved") {
+            // The mark made the record one RunSuite could not read, and the whole run stopped on
+            // it. Castling is the only mate here: the king on c1 takes c2 from the king on d3,
+            // where Rd1 would leave it there to go to.
+            val castle = "8/8/8/8/2p5/2pkp1N1/8/R3K3 w Q - bm O-O-O#; id \"castle\";"
+            val result = Suite.of(castle).run(SearchBudget(maxMillis = 500))
+
+            result.total shouldEqual 1
+            result.solved shouldEqual 1
+            result.entries.first().played.toString() shouldEqual "e1c1"
+        }
+
         test("a record the engine misses is counted as missed") {
             // The move named is legal but plainly not the one a search picks, so this fails fairly.
             val result =

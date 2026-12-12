@@ -42,13 +42,17 @@ value class SAN(val move: String) : Comparable<SAN> {
     fun toInfo(): Info {
         require(!(move.isBlank())) { "Invalid move: must be a non-empty string." }
 
-        // Handle castling
-        if ("O-O" == move || "0-0" == move) {
-            return Info(san = this, castleKingSide = true)
+        // A castle that gives check or mate carries the mark as any other move does, and the mark
+        // says nothing of which castle it is.
+        val mark = move.last().takeIf { it == '+' || it == '#' }
+        val castle = if (mark == null) move else move.dropLast(1)
+
+        if (castle == "O-O" || castle == "0-0") {
+            return Info(san = this, castleKingSide = true, check = mark == '+', mate = mark == '#')
         }
 
-        if (move == "O-O-O" || move == "0-0-0") {
-            return Info(this, castleQueenSide = true)
+        if (castle == "O-O-O" || castle == "0-0-0") {
+            return Info(san = this, castleQueenSide = true, check = mark == '+', mate = mark == '#')
         }
 
         val result = regex.matchEntire(move) ?: throw IllegalArgumentException("Invalid SAN move: $move")
@@ -86,14 +90,15 @@ value class SAN(val move: String) : Comparable<SAN> {
 /**
  * This move written in standard algebraic notation, as the move it is in [position], the board it is played from.
  *
- * Castling is `O-O` or `O-O-O`. Any other move is the piece's letter, a pawn having none, then as much of the square
- * left as tells the move from another piece of the kind that could go to the same square: the file where that is
- * enough, the rank where the file is not, both where neither is, and a pawn that takes always gives its file. Then `x`
- * where something is taken, en passant included, the square gone to, and `=` with the piece a pawn becomes. `+` marks
- * a check and `#` a mate, found by playing the move and taking it back. [MoveList.get] reads what this writes.
+ * Castling is `O-O` or `O-O-O`, marked as below where it gives check or mate. Any other move is the piece's letter, a
+ * pawn having none, then as much of the square left as tells the move from another piece of the kind that could go to
+ * the same square: the file where that is enough, the rank where the file is not, both where neither is, and a pawn
+ * that takes always gives its file. Then `x` where something is taken, en passant included, the square gone to, and
+ * `=` with the piece a pawn becomes. `+` marks a check and `#` a mate, found by playing the move and taking it back.
+ * [MoveList.get] reads what this writes.
  */
 fun Move.toSAN(position: Position): SAN {
-    if (type == MoveType.CASTLING) return SAN(if (castlesKingSide) "O-O" else "O-O-O")
+    if (type == MoveType.CASTLING) return SAN((if (castlesKingSide) "O-O" else "O-O-O") + markOf(position))
 
     val piece = position.getPiece(from)
     require(piece != Piece.NONE) { "No piece on $from to write $this from" }
@@ -133,11 +138,16 @@ fun Move.toSAN(position: Position): SAN {
     text.append(to)
     if (type == MoveType.PROMOTION) text.append('=').append(promoteTo)
 
+    return SAN(text.append(markOf(position)).toString())
+}
+
+/** `+` where this move gives check in [position], `#` where it mates, and nothing otherwise, found by playing it. */
+private fun Move.markOf(position: Position): String {
     position.make(this)
-    if (position.checkers.isNotEmpty()) text.append(if (position.legalMoves.isEmpty()) '#' else '+')
+    val mark = if (position.checkers.isEmpty()) "" else if (position.legalMoves.isEmpty()) "#" else "+"
     position.unmake()
 
-    return SAN(text.toString())
+    return mark
 }
 
 fun Move.matches(info: SAN.Info, board: Board): Boolean {

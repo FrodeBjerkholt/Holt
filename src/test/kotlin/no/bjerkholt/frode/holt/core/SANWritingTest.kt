@@ -97,12 +97,25 @@ internal class SANWritingTest :
             both.san("e1c1") shouldEqual "O-O-O"
         }
 
+        test("a castle that gives check or mate is marked as any move is") {
+            // The rook lands on the f file, open up to the king on f8.
+            val check = DefaultChess(FEN("5k2/8/8/8/8/8/8/4K2R w K - 0 1"))
+            // The rook lands on d1 and the king on c1, which takes c2, the one square the black
+            // king had left.
+            val mate = DefaultChess(FEN("8/8/8/8/2p5/2pkp1N1/8/R3K3 w Q - 0 1"))
+
+            check.san("e1g1") shouldEqual "O-O+"
+            mate.san("e1c1") shouldEqual "O-O-O#"
+        }
+
         test("every move of a tree reads back as itself and as no other move, and the board is left as it was") {
             listOf(
                     FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -") to 2,
                     FEN("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -") to 2,
                     FEN("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -") to 3,
                     FEN("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1") to 1,
+                    FEN("5k2/8/8/8/8/8/8/4K2R w K - 0 1") to 1,
+                    FEN("8/8/8/8/2p5/2pkp1N1/8/R3K3 w Q - 0 1") to 1,
                 )
                 .forEach { (fen, depth) ->
                     val position = DefaultChess(fen)

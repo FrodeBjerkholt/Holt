@@ -51,6 +51,21 @@ internal class SANCastlingTest :
             move.landing shouldEqual destination
         }
 
+        withTests(
+            nameFn = { "${it.first}, marked as a check or a mate, is the castle that ends on ${it.second}" },
+            listOf("O-O+" to Square.g1, "0-0#" to Square.g1, "O-O-O#" to Square.c1, "0-0-0+" to Square.c1),
+        ) { (san, destination) ->
+            // A castle can give check, and then it is written with the mark as any move is. The
+            // mark was taken for part of the castle, and O-O+ read as nothing at all, so a suite
+            // whose answer was a checking castle could not be read.
+            val position = position(bothWays)
+
+            val move = position.legalMoves.get(SAN(san), position)
+
+            move.type shouldEqual MoveType.CASTLING
+            move.landing shouldEqual destination
+        }
+
         test("black castles to its own back rank") {
             val position = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq -")
 
@@ -179,7 +194,7 @@ internal class SANParsingTest :
 
         withTests(
             nameFn = { "'$it' is no move and is refused" },
-            listOf("", "  ", "Zd4", "e9", "Nf3f", "i4", "e4=K"),
+            listOf("", "  ", "Zd4", "e9", "Nf3f", "i4", "e4=K", "+", "O-O++", "O-O+#"),
         ) {
             shouldThrow<IllegalArgumentException> { SAN(it).toInfo() }
         }
