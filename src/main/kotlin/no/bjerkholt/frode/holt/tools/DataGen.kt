@@ -325,7 +325,8 @@ private class Adjudication {
  * generation of positions comes to be better than the first. `vary=N` draws each move among those within N of the
  * best, [DataGen.VARY_DELTA] unless given, and `vary=0` plays the search's best move every time, which is how the
  * generator played before it could draw. With `start=chess324` or `start=chess960` each game begins from a starting
- * position of that variant drawn at random, and without it from the ordinary one.
+ * position of that variant drawn at random, and without it from the ordinary one. An argument beyond these stops the
+ * run before a game is played, as a number that is no number does.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, and a run
@@ -339,6 +340,20 @@ fun runDataGen(args: Array<String>) {
     Network.requireVectorApi()
 
     val line = CommandLine(args, prefixes = listOf(NETWORK, START, VARY))
+
+    if (line.tooFew(2, USAGE)) return
+
+    // Past the five arguments that have a place anything left is one the run does not know, most
+    // likely a setting mistyped, and a run that went on without it would play days of games as if
+    // it had not been given. A name with a value is the one to point at wherever it stands, since
+    // it has pushed the others out of their places; without one it is what comes after the five.
+    val positional = line.positional
+
+    require(positional.size <= POSITIONAL_ARGUMENTS) {
+        val strangers = positional.filter { '=' in it }.ifEmpty { positional.drop(POSITIONAL_ARGUMENTS) }
+
+        "arguments not known: ${strangers.joinToString(" ")}; usage: $USAGE"
+    }
 
     val network = line.value(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
@@ -355,9 +370,7 @@ fun runDataGen(args: Array<String>) {
         }
     val vary = line.int(VARY) ?: DataGen.VARY_DELTA
 
-    if (line.tooFew(2, USAGE)) return
-
-    val output = File(line.positional[0])
+    val output = File(positional[0])
     val wanted = line.long(1, "positions", 0)
     val nodes = line.long(2, "nodes", DataGen.DEFAULT_NODES)
     val threads = line.int(3, "threads", 1)
@@ -565,6 +578,9 @@ private const val NETWORK = "net="
 private const val START = "start="
 
 private const val VARY = "vary="
+
+/** The arguments of a run that have a place: the output, the positions, the nodes, the threads and the seed. */
+private const val POSITIONAL_ARGUMENTS = 5
 
 private const val REPORT_MILLIS = 60_000L
 

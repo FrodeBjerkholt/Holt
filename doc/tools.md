@@ -32,7 +32,8 @@ The jar holds three command-line tools beside the engine, each started by its cl
   of their own. Each line it prints on how it is going gives the shares of all moves played that were drawn among
   several and that were not the best. A game is written whole or not at all, and a run stopped by hand closes the
   file before it goes, so what it leaves reads whole, a `.gz` with its trailer, and a later run adds to it; a thread
-  that fails stops the run the same way and the failure is thrown with the count written.
+  that fails stops the run the same way and the failure is thrown with the count written. An argument the run does
+  not know, a setting mistyped as `vray=3` among them, stops it before a game is played, naming the argument.
 - **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given,
   the held-back error every network of the pile is measured by: the mean squared error, through the curve that turns
   a score into a result, against half the game's result and half the search's score, worked out from the network as

@@ -202,4 +202,21 @@ internal class PlayingTest :
             shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(output, "10", "100", "1", "1", "vary=-1")) }
                 .message!! shouldContain "vary"
         }
+
+        test("a run given an argument it does not know is refused before it begins") {
+            val output = output()
+
+            fun refused(vararg arguments: String): String =
+                shouldThrow<IllegalArgumentException> { runDataGen(arrayOf(*arguments)) }.message!!
+
+            // Past the five in their places an argument used to be passed over, so a setting
+            // mistyped played the whole run as if it had not been given. The message names the
+            // setting wherever it stands, and the last argument where all are numbers.
+            refused(output.path, "10", "100", "1", "1", "vray=3") shouldContain "not known: vray=3;"
+            refused("Net=a.nn", output.path, "10", "100", "1", "1", "start=chess324") shouldContain
+                "not known: Net=a.nn;"
+            refused(output.path, "10", "100", "1", "1", "6", "vary=0") shouldContain "not known: 6;"
+
+            output.length() shouldEqual 0L
+        }
     })
