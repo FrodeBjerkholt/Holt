@@ -244,8 +244,7 @@ internal class MovePickerTest :
 
         test("a capture's history never carries it past one that takes a better piece") {
             // The rook can take a pawn or a knight; however the pawn capture has done, the knight
-            // is
-            // taken first.
+            // is taken first.
             val position = DefaultPosition()
             position.load(FEN("k7/8/8/8/3pRn2/8/8/6K1 w - -"))
 

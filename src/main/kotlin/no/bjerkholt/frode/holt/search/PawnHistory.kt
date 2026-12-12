@@ -50,8 +50,8 @@ import no.bjerkholt.frode.holt.core.Piece
  * one of its own.
  *
  * Scores settle towards [MAX_SCORE] the way [HistoryHeuristic]'s do. A cutoff moves them by
- * [HistoryHeuristic.bonusFor] scaled by [BONUS_SCALE] out of [UNIT_WEIGHT], which started as far as the other tables
- * are moved and stayed within a point of it through the tuning run of November 2026 that set it.
+ * [HistoryHeuristic.bonusFor] scaled by [BONUS_SCALE] out of [UNIT_WEIGHT], at which it moves as far as the other
+ * tables are moved.
  */
 class PawnHistory(private val linear: Boolean = true) {
 
@@ -83,7 +83,6 @@ class PawnHistory(private val linear: Boolean = true) {
 
     fun clear() = entries.fill(0)
 
-    /** Whether nothing has been learnt since the table was made or cleared. */
     fun isEmpty(): Boolean = entries.all { it == 0.toShort() }
 
     private fun update(index: Int, bonus: Int) {

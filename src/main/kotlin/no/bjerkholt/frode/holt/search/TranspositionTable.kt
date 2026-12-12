@@ -51,7 +51,6 @@ value class Bound(val id: Int) {
         this == EXACT || (this == LOWER && score >= beta) || (this == UPPER && score <= alpha)
 
     companion object {
-        /** No entry. */
         val NONE = Bound(0)
 
         /** The search failed low, so the true score is no higher than the stored one. */
@@ -60,7 +59,6 @@ value class Bound(val id: Int) {
         /** The search failed high, so the true score is no lower than the stored one. */
         val LOWER = Bound(2)
 
-        /** The score is exact. */
         val EXACT = Bound(3)
     }
 }
@@ -104,7 +102,6 @@ value class TranspositionEntry(val data: Long) {
     inline val principal: Boolean
         inline get() = (data and PRINCIPAL_BIT) != 0L
 
-    /** Whether anything was actually found. */
     inline val present: Boolean
         inline get() = bound != Bound.NONE
 

@@ -106,7 +106,6 @@ internal class SearchClock {
      */
     fun expired(): Boolean = System.nanoTime() >= deadlineNanos || (settled && softMillis != Long.MAX_VALUE)
 
-    /** The milliseconds since the clock began. */
     fun millisSoFar(): Long = millisSince(startedNanos)
 
     private fun use(clock: HandedClock) {

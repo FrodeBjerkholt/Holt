@@ -119,10 +119,8 @@ internal class SearchTest :
 
         test("quiescence keeps the search from grabbing a defended pawn") {
             // Rxd5 wins a pawn and loses a rook to the recapture. Only a search that plays the
-            // exchange out sees it. The score is the network's to give and is not asserted: the
-            // network taught from forty nine generations values the quiet Rd3 at +122 at this
-            // depth, and +3, +28, -25 and -19 from two plies to five; the one before it gave +1
-            // here and stayed between -28 and +22 to five plies.
+            // exchange out sees it. The score is the network's to give and is not asserted:
+            // networks have put the quiet Rd3 anywhere from -28 to +122 at one to five plies.
             val result = search("3rk3/8/8/3p4/8/8/8/3RK3 w - -", 1)
 
             (result.bestMove.toString() == "d1d5") shouldEqual false
@@ -272,16 +270,11 @@ internal class SearchTest :
             //
             // Only the move is asked after, not the score. A second search through a table the
             // first has filled reads that table's deeper entries and comes to a score of its own,
-            // the asking search or not: here the first reads c3d5 at 287 and the second c3d5 at
-            // 314, and still 314 with every correction table and move history the first left
-            // emptied before it, so it is the table and not what was learnt; without the minor
-            // pieces' table the two read 252 and 252, without asking 249 and 249, both by chance.
-            // Over the first sixty Win At Chess positions and three of these to depths 7 to 10,
-            // 181 of 252 second searches came to another score. Letting the asking search store
-            // its answer changed none of them from same to different, nor this one: the node that
-            // asked writes its own entry over it before anything reads it back, unless a multi-cut
-            // returns first with a bound the stored one agrees with, so no search result here
-            // catches that fault, and this guards the move alone (November 2026).
+            // the asking search or not, and here the two come to different scores, which is the
+            // table and not what the first learnt. Nor does a stored answer reach any score here:
+            // the node that asked writes its own entry over it before anything reads it back,
+            // unless a multi-cut returns first with a bound the stored one agrees with, so this
+            // guards the move alone.
             val chess = DefaultChess(FEN("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"))
 
             val search = Search(chess)
@@ -416,8 +409,7 @@ internal class SearchTest :
 
         test("the null move, the late move reductions and the killers each change the search when turned off") {
             // Each is on by default and has been in the search since before anything measured it,
-            // so
-            // its word cannot give an older build's node count back; what can be checked is that
+            // so its word cannot give an older build's node count back; what can be checked is that
             // the word does something, and that the three are told apart.
             fun nodes(options: SearchOptions): Long {
                 val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
@@ -498,81 +490,42 @@ internal class SearchAspirationTest :
             // window, so both the score and the move it belongs to depend on the window they were
             // found through.
             //
-            // The move held here once and was asserted, and the assertion outlived the fact. It
-            // was already gone from the sweep below, where two moves a hair apart swap places with
-            // the width. The third position here does the same: at the delta that happens to be
-            // set it agrees with the wide search at six, seven, eight and nine plies, and at a
-            // delta of ten it disagrees at seven and nowhere else, the two replies being an eighth
-            // of a pawn apart. Agreement that turns on a constant nobody chose for that reason was
-            // never an invariant, only a coincidence being read as one.
+            // The move is not asserted for that reason: in the third position two replies an eighth
+            // of a pawn apart swap places with the width of the window.
             //
             // What is left is the thing a window really must not do, which is return the edge of
             // itself as though it were a score. That lands hundreds out, so the bound is loose
-            // enough for the drift and nowhere near loose enough for the fault.
-            //
-            // The bound was a hundred while the evaluation that was written down judged these
-            // positions. The network that took its place disagrees with it most in endgames, and
-            // the drift here went to 120, so the bound became two hundred.
-            //
-            // Two hundred is still right for a position that is in the balance, but not for one a
-            // queen up, where the drift grows with the score, so the bound is two hundred or a
-            // fifth of the wide score, whichever is more.
+            // enough for the drift and nowhere near loose enough for the fault: two hundred for a
+            // position in the balance, and a fifth of the wide score for one a queen up, where the
+            // drift grows with the score.
             //
             // The windowed search here keeps the re-search after a fail high at its full depth, for
-            // the reason the test of the line's length in UciTest does. Since that re-search went a
-            // ply shallower for each fail high (see FailsHigh), the score an iteration reports
-            // under a window can come from a search a ply or more short of its number, and a ply
-            // moves a won score a long way. Set against a wide search to the full depth, that is a
-            // shallower search against a deeper one, and what it measures is the reduction, not the
-            // window: which iterations fail high turns on every change to the search. With the
-            // fail-low bonus and the learning from the table's cutoffs, the free queen read 1083
-            // windowed against 1385 wide at seven plies, a drift of 302 over a bound of 277, though
-            // 132 at eight and 35 at nine; without the reduction it reads 1329. The wide search
-            // never fails high and is the same either way. Like for like, measured in November 2026
-            // at seven plies, the drift is 54 in the quiet position, 56 in the free queen and 47 in
-            // the tactical one, against bounds of 200, 277 and 200; at six to nine plies it is
-            // never
-            // more than 64, 168 (1553 against 1385 at nine) and 71. The fault still lands outside
-            // the bound: from the six-ply score of 880, a window returning its own edge at seven
-            // would answer 858 or 902, some five hundred under the wide search's 1385.
+            // the reason the test of the line's length in UciTest does: with the re-search a ply
+            // shallower for each fail high (see FailsHigh), a score reported under a window can
+            // come from a search a ply or more short of its number, and set against a wide search
+            // to the full depth what it measures is the reduction, not the window.
             //
-            // The search ran to seven plies until the network taught from forty five generations
-            // came, which sees the free queen's worth two plies sooner without a window than with
-            // one: 1269 wide against 839 windowed at six plies, 1369 against 918 at seven, a drift
-            // of 451, then 1450 against 1356 at eight and 1450 against 1483 at nine. The network
-            // before it read 960 against 877 and 1431 against 1382 at six and seven. Neither is
-            // the fault, since 918 is no edge of a window round 839; it is the windowed search
-            // being a ply late to see what the network now sees early. At eight plies the drift is
-            // 29, 94 and 26 with that network and 89, 75 and 59 with the one before, against
-            // bounds of 200, 290 and 200, and a window returning its edge there would still land
-            // some five hundred under, so the test was moved to eight plies rather than its bound
-            // widened.
-            //
-            // The network with stages of the game, December 2026, has the wide search dip at eight
-            // plies in the quiet position, 343, 411, 210 and 484 at six to nine, while the windowed
-            // one reads 348, 380, 424 and 424: a drift of 214 at eight over the bound of 200, and
-            // 5, 31 and 60 at the others. That is the wide search wavering, not a window returning
-            // its edge, since 424 is no edge of a window round 380, so the test went to nine plies,
-            // where the drift is 60, 7 and 103 with that network and 2, 69 and 10 with the one
-            // before it, again rather than the bound widened.
+            // Nine plies, since a network can see the free queen's worth a ply or two sooner
+            // without a window than with one, and the wide search can waver at a depth in the quiet
+            // position; each time the test went deeper rather than its bound wider. At nine plies
+            // the drift is 60, 7 and 103, well inside the bounds, and a window returning its edge
+            // would land some five hundred out.
             windowed.depth shouldEqual wide.depth
             abs(windowed.score - wide.score) shouldBeLessThan maxOf(200, abs(wide.score.cp) / 5)
         }
 
         test("a window round the last score does not cost much more than no window") {
             // Seven positions cannot say what a window is worth, and this test does not try to.
-            // Three hundred searched to a fixed depth put the saving between a seventh and a
-            // fifth; these seven at the delta that is set come out level, and at a delta of ten
-            // they come out a fifth ahead. Both readings are the same sample being too small to
-            // have an opinion, and the second one has been mistaken for a finding before.
+            // Three hundred searched to a fixed depth put the saving between a seventh and a fifth;
+            // over these seven it moves with the delta, the sample being too small to have an
+            // opinion.
             //
             // What seven positions can catch is the fault a suite would never notice, where the
             // widening loop fails and re-searches its way past what one search would have cost.
             // That runs to multiples rather than percentages, so the bound is drawn where a
-            // percentage cannot reach it. A quarter more was once thought to be such a place, until
-            // internal iterative reductions made these seven cost a third more with the window than
-            // without, 307,820 nodes against 233,258, in a search that three hundred positions show
-            // to be a fifth cheaper for them. Twice as much is where a multiple begins.
+            // percentage cannot reach it. A quarter more is not such a place: these seven have cost
+            // a third more with the window than without, in a search that three hundred positions
+            // showed to be a fifth cheaper. Twice as much is where a multiple begins.
             val positions =
                 listOf(
                     quiet,
@@ -599,17 +552,11 @@ internal class SearchAspirationTest :
             val windowed = search(tactical, 7, delta = delta)
             val wide = search(tactical, 7, aspiration = false)
 
-            // The score rather than the move. The move was asserted here once and held until the
-            // evaluation changed under it: this position now has two moves within a hair of each
-            // other, and which one comes back turns on how wide the window was. That is the same
-            // window dependence the score has always had, and it was only ever luck that it had
-            // not reached the move. What a window must not do is return the edge of itself as
-            // though it were a score, and a score this close to the full window's is the evidence
-            // that it did not. Two hundred rather than the hundred that stood while the written
-            // evaluation judged this position: the network disagrees with it more, and the drift
-            // here went to 120. In November 2026, with ProbCut on, the five windows drift 74, 74,
-            // 4, 124 and 0 from the full window's -282, exactly as they do with it off: at depth 7
-            // it saves nodes here and changes no score.
+            // The score rather than the move: this position has two moves within a hair of each
+            // other, and which one comes back turns on how wide the window was. What a window must
+            // not do is return the edge of itself as though it were a score, and a score this close
+            // to the full window's is the evidence that it did not. Two hundred, as for a position
+            // in the balance above.
             abs(windowed.score - wide.score) shouldBeLessThan 200
         }
 
@@ -1042,9 +989,7 @@ internal class IterativeReductionTest :
             // Over these four positions the reduction now costs nodes rather than saving them
             // (737,695 against 700,829), which is why this asks only that the search changes. Four
             // positions are too few to weigh a saving this thin: over the 300 of Win At Chess at
-            // depth 10 it still saves 13.9 percent, 15,579,280 nodes against 18,097,113, and it is
-            // worth 13.4 Elo over 2232 games. The four went the other way when the network took the
-            // written evaluation's place as the default; they agreed with the suite before that.
+            // depth 10 it still saves 13.9 percent, 15,579,280 nodes against 18,097,113.
             nodes(iterativeReductions = true) shouldNotEqual nodes(iterativeReductions = false)
         }
 
@@ -1249,15 +1194,9 @@ internal class TwofoldDrawTest :
             "waiting for the third occurrence, the same search calls it a draw only once the line comes round again"
         ) {
             // At five plies the line does not come round a third time, so the search ends in the
-            // network's opinion of a position, and each network says it differently: the
-            // seventeen generations' one put it below -500, the thirty two generations' one at
-            // -442, the forty generations' one at -438, the forty five generations' one at -292
-            // and the fifty generations' one at -510. The network with stages of the game
-            // (December 2026) says 15, at three, four and five plies alike: in its stage for nine
-            // pieces or fewer it seems to have learnt the perpetual, and puts a queen checking an
-            // open king near a draw, while the same position with the queen on a1 and no check to
-            // give is -2375 to it and -2619 to the one before. So how far behind it is cannot be
-            // asserted, only that it is not the draw found above.
+            // network's opinion of a position, which each network has given differently, from below
+            // -500 to 15. So how far behind it is cannot be asserted, only that it is not the draw
+            // found above.
             val short = search(perpetual, 5, twofoldDraws = false)
             short.score shouldNotEqual search(perpetual, 5, twofoldDraws = true).score
 
@@ -1270,13 +1209,10 @@ internal class TwofoldDrawTest :
         }
 
         test("calling the first repetition a draw changes the search") {
-            // Asked over the four positions the other shortcut tests use, this came to the very
-            // same count either
-            // way once the network took over the evaluation, 618,398 nodes, because none of those
-            // four has a
-            // repetition worth the name at these depths and the rule then has nothing to bite on.
-            // The perpetual
-            // does, which is what the rule is about, so it is the position asked here.
+            // Asked over the four positions the other shortcut tests use, this comes to the very
+            // same count either way, because none of those four has a repetition worth the name at
+            // these depths and the rule then has nothing to bite on. The perpetual does, which is
+            // what the rule is about, so it is the position asked here.
             fun nodes(twofoldDraws: Boolean) = (2..6).sumOf { depth -> search(perpetual, depth, twofoldDraws).nodes }
 
             nodes(twofoldDraws = true) shouldNotEqual nodes(twofoldDraws = false)
@@ -1729,8 +1665,8 @@ internal class TableEvalTest :
 
         test("reading the evaluation from the table is the same search as working it out afresh") {
             // The network gives one number for a position however it is reached, so the table's
-            // copy
-            // of it changes nothing but the time: what is asserted is that nothing else changed.
+            // copy of it changes nothing but the time: what is asserted is that nothing else
+            // changed.
             fun nodes(tableEval: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, tableEval) }
 
             nodes(tableEval = true) shouldEqual nodes(tableEval = false)
@@ -1930,11 +1866,9 @@ internal class StagedPickerTest :
 
         test("handing the table's move out before the list changes the search, a little") {
             // Not the same search: the quiet moves are scored when the list is generated, which is
-            // after the table's move has been searched and the history tables have moved on. On
-            // Win At Chess to depth 10 that is 12,900,744 nodes against 13,011,340, under one
-            // percent.
-            // The order itself is the old one, which MovePickerTest shows where nothing moves
-            // between.
+            // after the table's move has been searched and the history tables have moved on. On Win
+            // At Chess to depth 10 that is 12,900,744 nodes against 13,011,340, under one percent.
+            // The order itself is the old one, as MovePickerTest shows where nothing moves between.
             fun nodes(stagedPicker: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, stagedPicker) }
 
             nodes(stagedPicker = true) shouldNotEqual nodes(stagedPicker = false)
@@ -2091,8 +2025,7 @@ internal class PawnHistorySearchTest :
             untouched.pawnHistoryTable.isEmpty() shouldEqual true
 
             // A table full of opinions on every move with the root's pawns, which a search that
-            // read
-            // it would be steered by.
+            // read it would be steered by.
             val primed = searchOf(SHORTCUT_FEN, pawnHistory = false)
             val bucket = PawnHistory.bucketOf(DefaultChess(FEN(SHORTCUT_FEN)).pawnKey)
             for (from in 0 ..< 64) {
@@ -2309,8 +2242,7 @@ internal class EvalDifferenceHistoryTest :
             search.history.score(Color.WHITE, move) shouldEqual bonus * Search.EVAL_DIFFERENCE_SCALE
             search.history.score(Color.BLACK, move) shouldEqual 0
             // A rook move leaves the pawns as they stood where it was played, so the pawn history
-            // is
-            // taught at its own scale, nought unless a run sets it.
+            // is taught at its own scale.
             search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
                 bonus * Search.EVAL_DIFFERENCE_PAWN_SCALE
         }

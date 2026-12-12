@@ -44,13 +44,9 @@ data class Tunable(val name: String, val default: Int, val min: Int, val max: In
  * why they are set on the command line and not with `setoption`: an SPSA run starts the engines afresh for every game
  * it plays, so a property is all it needs. `tune` on the protocol lists them with their ranges for the driver.
  *
- * The set is the twenty four the SPSA run of October 2026 tuned, with the correction history's curve, the time
- * management's shares and a few depths beside them. The second run, of November 2026, over 20,000 pairs of games at
- * 8+0.08, tuned twenty one of them again together with the margins added since. The third, later in November 2026,
- * over as many pairs, tuned thirty nine together, the history's new occasions to learn, the pawn history and the
- * correction tables' weights among them, and moved thirty two; the values written here are its. Where the search has a
- * flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is here; the options that
- * carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as their default.
+ * Where the search has a flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is
+ * here; the options that carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as
+ * their default.
  */
 object Tuning {
 
@@ -153,8 +149,7 @@ object Tuning {
     // The lesser occasions the quiet tables are taught on, each in percent of what a cutoff at the
     // same depth teaches: the move that led to a node that failed low, from the depth given, and
     // the table's move where the table cuts a node off, with a malus to the move before it where
-    // that came among the first few its node searched. Each started where a cutoff counts, and the
-    // third tuning run left them within a few percent of it. See Search.rewardParentOfFailLow and
+    // that came among the first few its node searched. See Search.rewardParentOfFailLow and
     // Search.learnFromTableCutoff.
     val FAIL_LOW_BONUS_PERCENT = tunable("FailLowBonusPercent", 94, 0, 300)
     val FAIL_LOW_BONUS_MIN_DEPTH = Depth(tunable("FailLowBonusMinDepth", 1, 1, 8))
@@ -167,15 +162,11 @@ object Tuning {
     // with the offset added, times the scale for the history by from and to square and the pawn
     // scale for the pawn history. Stockfish's numbers are -189 to 194, +60, times 11 and 13; its
     // evaluation is in units of about half Holt's centipawn (a pawn's material is 208 of them), so
-    // the floor, the ceiling and the offset here are half its own, and its main history holds
-    // scores to 7,183 where Holt's go to 16,384, so the scale is set to move the table as far
-    // against the bonus a cutoff gives as Stockfish's moves its own: a level evaluation teaches
-    // about what a cutoff four plies deep does. The pawn history was left untaught here for a run
-    // to set its scale: on Win At Chess to depth 10 the history by square alone took 12.5
-    // percent off the nodes and solved 235, and both tables together, at Stockfish's proportion
-    // of 51, took 10.3 percent off and solved 225, against 234 without either. The third tuning
-    // run gave it a scale of one, next to nothing, and moved the floor and the ceiling out to
-    // -82 and 102. See Search.learnFromEvalDifference.
+    // the floor, the ceiling and the offset here started at half its own, and its main history
+    // holds scores to 7,183 where Holt's go to 16,384, so the scale was set to move the table as
+    // far against the bonus a cutoff gives as Stockfish's moves its own: a level evaluation teaches
+    // about what a cutoff four plies deep does. A tuning run has set them since. See
+    // Search.learnFromEvalDifference.
     val EVAL_DIFFERENCE_FLOOR = tunable("EvalDifferenceFloor", -82, -300, -20)
     val EVAL_DIFFERENCE_CEILING = tunable("EvalDifferenceCeiling", 102, 20, 300)
     val EVAL_DIFFERENCE_OFFSET = tunable("EvalDifferenceOffset", 30, 0, 100)
@@ -184,11 +175,8 @@ object Tuning {
 
     // The pawn history: how far a cutoff moves it, and what it is read at where the move picker
     // orders the quiet moves and where the reductions ask about one, each out of
-    // PawnHistory.UNIT_WEIGHT. It started at the unit everywhere, counting as the history by from
-    // and to square does in both sums, and the third tuning run kept the bonus and the ordering
-    // within a point of it and raised its say in the reductions by a sixteenth. See PawnHistory,
-    // MovePicker and
-    // Search.quietHistory.
+    // PawnHistory.UNIT_WEIGHT: at the unit it counts as the history by from and to square does in
+    // both sums. See PawnHistory, MovePicker and Search.quietHistory.
     val PAWN_HISTORY_BONUS_SCALE = tunable("PawnHistoryBonusScale", 127, 32, 256)
     val PAWN_HISTORY_ORDER_WEIGHT = tunable("PawnHistoryOrderWeight", 129, 0, 256)
     val PAWN_HISTORY_REDUCTION_WEIGHT = tunable("PawnHistoryReductionWeight", 136, 0, 256)
@@ -201,11 +189,9 @@ object Tuning {
     val CORRECTION_WEIGHT_SCALE = tunable("CorrectionWeightScale", 16, 4, 64)
     val CORRECTION_MAX_DIFFERENCE = tunable("CorrectionMaxDifference", 1024, 256, 4096)
 
-    // What each correction table is read at, out of CorrectionHistory.UNIT_WEIGHT. The tables the
-    // search had before November 2026 were read at the unit, which is what they were; the minor
+    // What each correction table is read at, out of CorrectionHistory.UNIT_WEIGHT. The minor
     // pieces' table and the one by the last two moves started where Stockfish's weights put them
-    // beside its pawn table: 9512 and 7885 against 13806. The third tuning run took a little off
-    // each, the pawn table's most, a thirteenth.
+    // beside its pawn table, 9512 and 7885 against 13806, before a tuning run set them all.
     val CORRECTION_PAWN_WEIGHT = tunable("CorrectionPawnWeight", 118, 0, 256)
     val CORRECTION_MINOR_WEIGHT = tunable("CorrectionMinorWeight", 85, 0, 256)
     val CORRECTION_NON_PAWN_WEIGHT = tunable("CorrectionNonPawnWeight", 126, 0, 256)

@@ -96,8 +96,7 @@ internal class SearchLimitsTest :
                 }
 
             // The sixth iteration was cut short, so the fifth is the honest answer and the only
-            // ones
-            // reported are the whole ones.
+            // ones reported are the whole ones.
             stopped.depth shouldEqual Depth(5)
             reports shouldContainExactly listOf(1, 2, 3, 4, 5)
             chess.legalMoves.contains(stopped.bestMove) shouldEqual true
@@ -155,10 +154,8 @@ internal class SearchLimitsTest :
 
         test("a root the rules call drawn is searched all the same where it has a move to play") {
             // The clock stands at a hundred plies, which an arbiter calls a draw once it is
-            // claimed,
-            // and nobody has claimed it: the engine is asked to move. Taking the rook sets the
-            // clock
-            // back and wins, and every other move leaves the draw standing.
+            // claimed, and nobody has claimed it: the engine is asked to move. Taking the rook sets
+            // the clock back and wins, and every other move leaves the draw standing.
             val clocked = chess("4k3/8/8/8/8/8/r7/R3K3 w - - 100 80")
             val taken = Search(clocked).search(Depth(4))
 
@@ -201,8 +198,7 @@ internal class SearchLimitsTest :
             val reports = mutableListOf<Int>()
 
             // A rook mate in one, and one that needs the king brought up first: 1. Kb6 Kb8 2. Rh8#.
-            // The
-            // second is three plies off, and is found at whatever depth the pruning lets it be.
+            // The second is three plies off, and is found at whatever depth the pruning lets it be.
             val inOne = Search(chess("6k1/5ppp/8/8/8/8/8/R6K w - -")).search(Depth(20)) { reports += it.depth.plies }
 
             inOne.depth shouldEqual Depth(1)

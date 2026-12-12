@@ -456,8 +456,8 @@ internal class TranspositionTableThreadTest :
                                 val owner = entry.score.cp
 
                                 // Another position's entry is allowed, as a check matching by
-                                // chance
-                                // would give one; an entry put together from two writes is not.
+                                // chance would give one; an entry put together from two writes is
+                                // not.
                                 if (
                                     entry.present &&
                                         (owner !in ids ||

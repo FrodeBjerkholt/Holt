@@ -58,7 +58,6 @@ private operator fun IntArray.set(ply: Ply, value: Int) {
     this[ply.index] = value
 }
 
-/** What a search settled on. */
 data class SearchResult(
     val bestMove: Move,
     val score: Score,
@@ -335,7 +334,6 @@ class Search(
     /** The root of the search, which deepens it one iteration at a time. See [RootSearch]. */
     private val root = RootSearch(this, position, table, options, thread, threads, tablebases, prober)
 
-    /** The clock the search is measured against. */
     internal val clock = SearchClock()
 
     // The counters and the flag the root reads and sets from outside the nodes.
@@ -676,7 +674,6 @@ class Search(
         // where it is kept. See [learnFromEvalDifference].
         if (evalDifferenceHistory && trackImproving && evaluated) learnFromEvalDifference(ply, staticEval)
 
-        // Whether the side to move is doing better than at its previous move. See [isImproving].
         val improving = isImproving(ply, inCheck)
 
         // The five facts the shortcuts below ask about, as one word. See [NodeKind].
@@ -752,7 +749,6 @@ class Search(
         var bestMove = Move.NONE
         var searched = 0
 
-        // How many moves go by before the quiet ones stop being searched. See [lateMoveLimit].
         val quietLimit = lateMoveLimit(depth, kind)
 
         // The most a quiet move can be hoped to bring this node, by the plies left, or the part of
@@ -765,7 +761,6 @@ class Search(
         // [captureFutilityValue].
         val captureFutility = captureFutilityValue(depth, alpha, kind, eval)
 
-        // Whether a move giving material away may be passed over here. See [givesTooMuchAway].
         val exchangesPruned = seePruningAllowed(depth, kind)
 
         while (true) {
@@ -1303,11 +1298,11 @@ class Search(
      * looked at instead of a subtree.
      *
      * The exchange is judged against the node's own evaluation, [eval], corrected and refined by the table as the
-     * other shortcuts judge by it; the look used to work one out afresh, which cost an evaluation and judged by the
-     * bare one. What it finds is written into the table as a lower bound, a ply deeper than the look was searched,
-     * with the capture as the table's move, as Stockfish writes it. A visit to the position with no more depth left
-     * than that takes the cutoff from the table; one with more, the next iteration's among them, still looks, but
-     * tries that capture first, and its subtree is in the table from the last time.
+     * other shortcuts judge by it, which saves an evaluation and judges by the corrected one. What it finds is written
+     * into the table as a lower bound, a ply deeper than the look was searched, with the capture as the table's move,
+     * as Stockfish writes it. A visit to the position with no more depth left than that takes the cutoff from the
+     * table; one with more, the next iteration's among them, still looks, but tries that capture first, and its
+     * subtree is in the table from the last time.
      *
      * A look the clock stopped answers [NO_CUT] and writes nothing, since the score it came back with is not one.
      *
@@ -1395,8 +1390,8 @@ class Search(
 
     /**
      * Whether the side to move has a piece besides its king and pawns, which the null move asks first: with nothing
-     * but pawns, having to move is often the whole problem. The shortcuts that pass over moves asked it too, through
-     * [quietPruningAllowed], until they were let into the pawn endings.
+     * but pawns, having to move is often the whole problem. [quietPruningAllowed] asks it too where
+     * [pawnEndingPruning] is off.
      */
     private fun sideHasPieces(): Boolean {
         val side = position.ownSide
@@ -1840,9 +1835,8 @@ class Search(
      * [EVAL_DIFFERENCE_CEILING], so that a move into a tactic the evaluation misread teaches no more than a good
      * positional move, and [EVAL_DIFFERENCE_OFFSET] is added, so that a move that kept the evaluation level counts as
      * a little good: the quiet moves a search plays are mostly sound, and an evaluation that never moves is what most
-     * of them leave behind. The pawn history is taught too, at [EVAL_DIFFERENCE_PAWN_SCALE], which is nought until a
-     * run says otherwise, and only where the move was not a pawn's, since only then are the pawns here as they stood
-     * where it was played.
+     * of them leave behind. The pawn history is taught too, at [EVAL_DIFFERENCE_PAWN_SCALE], and only where the move
+     * was not a pawn's, since only then are the pawns here as they stood where it was played.
      *
      * Nothing is taught where the move was a capture, a promotion or a null move, whose effect on the evaluation is
      * what they took or made rather than how well they were chosen, nor where either node was in check, which has no
@@ -1984,11 +1978,7 @@ class Search(
         /** The golden ratio's 64-bit multiplier, which spreads a pair of moves over the bits. */
         private const val PAIR_MIXER = -0x61c8864680b583ebL
 
-        /**
-         * Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. The
-         * divisor was six, the usual figure, until the SPSA run of October 2026 halved it: of the constants that run
-         * tuned, this is the one that moved furthest, three times as far as noise alone carried any of them.
-         */
+        /** Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. */
         val NULL_MOVE_REDUCTION = Tuning.NULL_MOVE_REDUCTION
         val NULL_MOVE_DEPTH_DIVISOR = Tuning.NULL_MOVE_DEPTH_DIVISOR
 
@@ -2033,10 +2023,7 @@ class Search(
         /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
         val FUTILITY_MAX_DEPTH = Tuning.FUTILITY_MAX_DEPTH
 
-        /**
-         * Centipawns allowed for what a quiet move might gain, by plies left: the usual 200, 300 and 500 as the SPSA
-         * run of October 2026 tuned them. See [futilityValue].
-         */
+        /** Centipawns allowed for what a quiet move might gain, by plies left. See [futilityValue]. */
         private val FUTILITY_MARGINS =
             intArrayOf(0, Tuning.FUTILITY_MARGIN_1, Tuning.FUTILITY_MARGIN_2, Tuning.FUTILITY_MARGIN_3)
 
@@ -2086,8 +2073,7 @@ class Search(
 
         /**
          * How far above alpha a reduced search has to land, over [DEEPER_PER_PLY] for every ply left, before the move
-         * is searched a ply deeper than asked. Stockfish's figures, the margin as the second SPSA run, of November
-         * 2026, tuned it from the first run's thirty eight, which had it from forty. See [searchChild].
+         * is searched a ply deeper than asked. Stockfish's figures to begin with. See [searchChild].
          */
         val DEEPER_MARGIN = Tuning.DEEPER_MARGIN
         val DEEPER_PER_PLY = Tuning.DEEPER_PER_PLY
@@ -2107,26 +2093,21 @@ class Search(
         /** How far short of the target the rest must fall for the move to be worth two plies rather than one. */
         val SINGULAR_DOUBLE_MARGIN = Tuning.SINGULAR_DOUBLE_MARGIN
 
-        /**
-         * The depth from which a move that stands far alone is worth the second ply: six since the SPSA run of October
-         * 2026, eight before.
-         */
+        /** The depth from which a move that stands far alone is worth the second ply. */
         val DOUBLE_MIN_DEPTH = Tuning.DOUBLE_MIN_DEPTH
 
         /** How many moves on one line may be given the second ply: one, and none at all at nought. */
         val DOUBLE_LIMIT = Tuning.DOUBLE_LIMIT
 
         /**
-         * Depth below which a shallow look at the captures is not shallow enough to be worth taking: five, as it was
-         * while ProbCut was off. Stockfish's three cost Win At Chess at 100,000 nodes a position 13 of the 266 answers
-         * five finds, and 7 of 283 at 400,000.
+         * Depth below which a shallow look at the captures is not shallow enough to be worth taking: five, where
+         * Stockfish's three found fewer of Win At Chess's answers.
          */
         val PROB_CUT_MIN_DEPTH = Tuning.PROB_CUT_MIN_DEPTH
 
         /**
          * How far above beta the shallow look has to land before its word is taken for the whole node, and how much
-         * less that is for a side that is improving. Stockfish's 241 and 64 to begin with, the second 63 since the
-         * third tuning run, of November 2026. See [probCutBeta].
+         * less that is for a side that is improving. Stockfish's 241 and 64 to begin with. See [probCutBeta].
          */
         val PROB_CUT_MARGIN = Tuning.PROB_CUT_MARGIN
         val PROB_CUT_IMPROVING = Tuning.PROB_CUT_IMPROVING
@@ -2173,26 +2154,20 @@ class Search(
         private const val REDUCTION_SCALE = 1024
 
         /**
-         * How much history, added up over [HistoryHeuristic] and both [ContinuationHistory] scores, takes a ply off a
-         * move's reduction, or puts one on: a little more than one of the tables holds at its limit, where it stood
-         * until the SPSA run of October 2026 moved it, and a little more since the second run, of November 2026. That
-         * was before [PawnHistory] joined the sum, which a fourth table makes larger by about a third; the third run,
-         * later that month, set the two together and raised this by about a thirtieth.
+         * How much history, added up over [HistoryHeuristic], both [ContinuationHistory] scores and [PawnHistory],
+         * takes a ply off a move's reduction, or puts one on: a little more than one of the tables holds at its limit.
          */
         val HISTORY_PER_PLY = Tuning.HISTORY_PER_PLY
 
-        /**
-         * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
-         * both: there is more to give away when the subtree is large, and less to lose the further down the list a
-         * move sits. In [REDUCTION_SCALE] parts of a ply. The base and the divisor were 0.75 and 2.25 until the SPSA
-         * run of October 2026 made them 0.76 and 2.58, which reduces a late move by about a seventh less, and the
-         * second run, of November 2026, 0.74 and 2.64, a little less again. The third, later that month, made them
-         * 0.73 and 2.81, which takes about a twentieth more off a late move's reduction.
-         */
         /** The base and the divisor of [REDUCTIONS], kept on [Tuning] in hundredths since a run sets whole numbers. */
         private val LMR_BASE = Tuning.LMR_BASE_HUNDREDTHS / 100.0
         private val LMR_DIVISOR = Tuning.LMR_DIVISOR_HUNDREDTHS / 100.0
 
+        /**
+         * Reduction by remaining depth and by how many moves have already been tried, growing with the logarithm of
+         * both: there is more to give away when the subtree is large, and less to lose the further down the list a
+         * move sits. In [REDUCTION_SCALE] parts of a ply.
+         */
         private val REDUCTIONS =
             Array(MAX_REDUCTION_INDEX + 1) { depth ->
                 IntArray(MAX_REDUCTION_INDEX + 1) { searched ->

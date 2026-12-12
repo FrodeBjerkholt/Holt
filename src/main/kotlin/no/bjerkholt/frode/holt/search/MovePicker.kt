@@ -75,8 +75,8 @@ private const val PLACES = 0xFFFF_FFFFL
  * capture has done in the search so far added where there is a [CaptureHistory] to ask. Whether a capture counts as
  * winning is decided by [See] against a threshold, so a queen grab that loses the queen to a recapture is searched
  * after the quiet moves rather than before them. The tactical list of [resetTactical], which the quiescence search and
- * ProbCut draw on, ranks its captures by what they take and with what alone, without the capture history: added to the
- * quiescence search in November 2026, the history played level with the search without it.
+ * ProbCut draw on, ranks its captures by what they take and with what alone, without the capture history, which played
+ * level there with the search without it.
  *
  * Moves are handed out by scanning for the best remaining score on each call rather than by sorting up front. A search
  * usually stops after the first few moves, and this way the rest is never ordered. The scan works over a plain
@@ -145,7 +145,6 @@ class MovePicker(
     private var handed = false
     private var generated = true
 
-    /** Moves still to be handed out. */
     val remaining: Int
         get() {
             if (!generated) generate()
@@ -215,9 +214,8 @@ class MovePicker(
     }
 
     /**
-     * Generates the list and scores it, as the picker always did; the table's move is in it like any other. The
-     * tactical list is drawn from the position's own list of the moves that change material, generated without the
-     * quiet moves, which it used to have generated and thrown away.
+     * Generates the list and scores it; the table's move is in it like any other. The tactical list is drawn from the
+     * position's own list of the moves that change material, generated without the quiet moves.
      */
     private fun generate() {
         val legalMoves = if (tactical) position.tacticalMoves else position.legalMoves
@@ -303,7 +301,6 @@ class MovePicker(
         return moves[index++]
     }
 
-    /** Swaps the moves at [i] and [j], with their scores. */
     private fun swap(i: Int, j: Int) {
         moves.swap(i, j)
 
@@ -391,10 +388,9 @@ class MovePicker(
         val PAWN_HISTORY_ORDER_WEIGHT = Tuning.PAWN_HISTORY_ORDER_WEIGHT
 
         // Far enough apart that neither a victim and attacker combination nor the history scores
-        // added together can carry a move out of the band it belongs to. The killers sat at 1 shl
-        // 16 until the pawn history came, when four quiet tables, the pawns' read at up to twice
-        // the unit, could add up to more; no quiet move ever reached the old band, so the order
-        // is the same with the table off.
+        // added together can carry a move out of the band it belongs to. Four quiet tables, the
+        // pawns' read at up to twice the unit, can add up to more than 1 shl 16, so the killers sit
+        // at 1 shl 17.
         const val TRANSPOSITION = 1 shl 24
         const val WINNING = 1 shl 20
         const val KILLER = 1 shl 17

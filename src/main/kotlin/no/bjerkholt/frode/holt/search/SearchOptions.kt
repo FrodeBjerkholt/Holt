@@ -50,21 +50,15 @@ data class SearchOptions(
      * so none is tried before the other quiet moves or spared a ply of reduction. See [MovePicker.addKiller].
      */
     val killers: Boolean = true,
-    /** Turning this off stops the search asking whether a move stands alone, which is how the asking was measured. */
+    /** Turning this off stops the search asking whether a move stands alone. */
     val singular: Boolean = true,
     /**
      * Whether a node may be given up on when the asking search shows a second move already beating what was asked for,
      * rather than only when it shows the first one standing alone.
      *
-     * What the suites made of it, each over a node budget: three fewer of Win At Chess's three hundred, and one fewer
-     * of the Eigenmann hundred and eleven. On regardless. A few hundred puzzle positions cannot settle a difference
-     * that small, the technique is established enough elsewhere to be worth that price, and turning it off again is
-     * one word if a match ever says otherwise.
-     *
      * The obvious way to make it safer is not available. Requiring the entry to have been searched at least as deep as
      * this node makes the shortcut unreachable: an entry that deep and holding a lower bound would have cut the node
-     * off at the top unless its score is under beta, and a target set below that score cannot then reach beta. Tried,
-     * and it left the node counts byte for byte identical.
+     * off at the top unless its score is under beta, and a target set below that score cannot then reach beta.
      */
     val multiCut: Boolean = true,
     /**
@@ -84,28 +78,12 @@ data class SearchOptions(
     /**
      * Turning this off searches the table's move to its full depth where it turns out not to stand alone at a node
      * expected to be cut off, where with it the move is searched a ply shallower: another move already does as well,
-     * so this one is not the only way to the cutoff.
-     *
-     * On since October 2026, when it won an SPRT match against the search without it, +13.6 Elo with an error of 10.5
-     * over 1,662 games. On Win At Chess to depth 10 it takes eight percent off the nodes and finds three answers of
-     * three hundred more. The eighteen percent more nodes and three answers fewer measured before then were not of
-     * this: the ply taken off was written as the cutoff was, -1, and every move to be searched shallower ended its
-     * node instead. See [Search.extensionFor] and [Extension].
+     * so this one is not the only way to the cutoff. See [Search.extensionFor] and [Extension].
      */
     val negativeExtension: Boolean = true,
     /**
-     * Turning this off gives up the shallow look at the captures described on [Search.probCut].
-     *
-     * It was off until November 2026, and not because it did not work but because it did not pay. Tried as a
-     * replacement for [multiCut] with the evaluation written by hand, over node budgets, it came to 367 of the 545
-     * positions in the three suites where the shortcut it was to replace comes to 382; ProbCut rests on a shallow
-     * score predicting a deep one to within a margin, and an evaluation of piece squares and a little mobility
-     * predicts poorly. Beside multi-cut with the network it took seven percent off the nodes on Win At Chess to depth
-     * 10, but it still worked an evaluation out afresh rather than take the node's own and never wrote what it found
-     * into the table. Both were put right when it was turned on, in Stockfish's shape, at [Search.probCutBeta] and to
-     * [Search.probCutDepth], though from depth five rather than its three. Win At Chess still finds fewer answers with
-     * it, 266 of 300 at 100,000 nodes a position against 275 and 283 against 286 at 400,000; games are to say whether
-     * the nodes it saves elsewhere pay for that.
+     * Turning this off gives up the shallow look at the captures described on [Search.probCut]: Stockfish's shape, at
+     * [Search.probCutBeta] and to [Search.probCutDepth], though from depth five rather than its three.
      */
     val probCut: Boolean = true,
     /** How far above beta that look has to land. See [Search.PROB_CUT_MARGIN]. */
@@ -135,19 +113,9 @@ data class SearchOptions(
     /**
      * Whether to leave out the late quiet moves described on [Search.lateMoveLimit].
      *
-     * On, the second time of asking. The first time, on a search that ordered its quiet moves by their history alone,
-     * it cost ERET more than it gave anything else: on one thread at thirty million nodes, 15 of 111 went to 11 and
-     * the answers came later, while Win At Chess went from 283 to 291 at a million nodes and the Strategic Test Suite
-     * gained 335 points, 203 of them still there given the same time rather than the same nodes. It was turned off.
-     *
-     * The second time the quiet moves were ordered by what had been played before them as well, the reductions took
-     * their history into account, and futility pruning was in. On four threads at eighteen million nodes each, ERET
-     * came to 20 against 14 for each of two runs without it, and to about 17 given the same time; the Strategic Test
-     * Suite gained 174 points at a million nodes and 42 at the same time, and Win At Chess found its answers sooner
-     * either way. Each node costs about a fifth more with it on, and a depth is reached in four fifths of the time.
-     *
-     * The ordering is the likeliest reason for the difference. A quiet move is only safe to leave out for being late
-     * where the order is good enough that it is late because it is bad.
+     * A quiet move is only safe to leave out for being late where the order is good enough that it is late because it
+     * is bad: on a search that ordered its quiet moves by their history alone, leaving them out cost more than it
+     * gave.
      */
     val lateMovePruning: Boolean = true,
     /**
@@ -157,8 +125,8 @@ data class SearchOptions(
     val futilityPruning: Boolean = true,
     /**
      * Turning this off judges a quiet move's futility by the three fixed margins of the plies left and its exchange by
-     * the plies left, as it was until November 2026, in place of the depth the move is searched to once its reduction
-     * is taken off. See [Search.reducedFutilityFloor].
+     * the plies left, in place of the depth the move is searched to once its reduction is taken off. See
+     * [Search.reducedFutilityFloor].
      */
     val reducedDepthPruning: Boolean = true,
     /**
@@ -219,7 +187,7 @@ data class SearchOptions(
     val seePruning: Boolean = true,
     /**
      * Turning this off keeps the late move, futility and SEE pruning out of positions where the side to move has
-     * nothing but its king and pawns, as it was until November 2026. See [Search.quietPruningAllowed].
+     * nothing but its king and pawns. See [Search.quietPruningAllowed].
      */
     val pawnEndingPruning: Boolean = true,
     /**
@@ -250,8 +218,8 @@ data class SearchOptions(
     /**
      * Turning this off keeps an interrupted iteration only where its move is the one the search already had or scored
      * above what that move was worth the iteration before, and forgets the move that broke the window high once its
-     * re-search is cut short, as until November 2026. With it, a move that came out ahead of the old best at the
-     * greater depth is kept whatever the old score was. See [TimePolicy.worthKeeping] and [RootSearch.aspirate].
+     * re-search is cut short. With it, a move that came out ahead of the old best at the greater depth is kept
+     * whatever the old score was. See [TimePolicy.worthKeeping] and [RootSearch.aspirate].
      */
     val overtakingKept: Boolean = true,
     /**
@@ -324,9 +292,9 @@ data class SearchOptions(
     val continuation2Correction: Boolean = true,
     /**
      * Turning this off leaves the moves the quiescence search plays out of what the corrections by the moves played go
-     * by, as they were until November 2026: a capture played there was never written down, so a position two or more
-     * captures into the quiescence search was corrected by whatever move some earlier node of the main search had last
-     * played at that ply, a move from another line altogether. See [Search.quiescence].
+     * by: a capture played there is not written down, so a position two or more captures into the quiescence search is
+     * corrected by whatever move some earlier node of the main search last played at that ply, a move from another
+     * line altogether. See [Search.quiescence].
      */
     val quiescenceContext: Boolean = true,
     /**
@@ -341,8 +309,8 @@ data class SearchOptions(
      */
     val twofoldDraws: Boolean = true,
     /**
-     * Turning this off looks for a repetition behind the last null move as well, as until December 2026: a board that
-     * comes back only by way of a pass was a draw, which no game can reach. See [Chess.repeats].
+     * Turning this off looks for a repetition behind the last null move as well: a board that comes back only by way
+     * of a pass is then a draw, which no game can reach. See [Chess.repeats].
      */
     val repetitionStopsAtNull: Boolean = true,
     /**
@@ -361,15 +329,15 @@ data class SearchOptions(
      */
     val killerReductions: Boolean = true,
     /**
-     * Turning this off ends the iterations on any mate, as until December 2026, the one against the side to move
-     * included. With it a mate against is searched on to the limits, since a deeper search may still find the way out
-     * the pruning hid from a shallow one. See [RootSearch].
+     * Turning this off ends the iterations on any mate, the one against the side to move included. With it a mate
+     * against is searched on to the limits, since a deeper search may still find the way out the pruning hid from a
+     * shallow one. See [RootSearch].
      */
     val searchOnWhenMated: Boolean = true,
     /**
-     * Turning this off keeps the root's evaluation on the improving stack as the network gives it, as until December
-     * 2026, where every node below keeps its own with the correction added: the nodes two plies down then measured a
-     * corrected number against an uncorrected one. See [Search.correctedRootEvaluation].
+     * Turning this off keeps the root's evaluation on the improving stack as the network gives it, where every node
+     * below keeps its own with the correction added: the nodes two plies down then measure a corrected number against
+     * an uncorrected one. See [Search.correctedRootEvaluation].
      */
     val rootEvalCorrected: Boolean = true,
     /**

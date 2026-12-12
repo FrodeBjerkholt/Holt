@@ -87,8 +87,8 @@ internal class TimePolicy(
      * the one left standing has overtaken nothing.
      *
      * With [overtakingKept] off another move is kept only where it scored above the old best's score of the iteration
-     * before, as until November 2026. Without either, the whole of the last iteration is thrown away, which on a clock
-     * is most of the time the move was given.
+     * before. Without either, the whole of the last iteration is thrown away, which on a clock is most of the time the
+     * move was given.
      */
     fun worthKeeping(result: SearchResult, best: SearchResult): Boolean =
         result.score != -INFINITE &&
@@ -99,8 +99,7 @@ internal class TimePolicy(
         /**
          * How much of its soft limit a search uses, in hundredths, by how many iterations in a row its best move has
          * held: a good deal more straight after a change of mind, and less the longer the move has stood. The usual
-         * shape, the first two as the SPSA run of October 2026 tuned them from 250 and 120, the first a point higher
-         * since the second run, of November 2026. See [allowance].
+         * shape. See [allowance].
          */
         private val STABILITY_PERCENT =
             intArrayOf(
@@ -146,12 +145,7 @@ internal class TimePolicy(
          * A search that spent nearly everything on one move found nothing to set beside it, and another iteration is
          * unlikely to: the move can be played early. One that kept spending on the others was being drawn to them,
          * which is what a position looks like shortly before the best move changes, and is worth more time. The line
-         * is the usual one, with a slope chosen so that the time comes out as before for the five eighths of an
-         * iteration that a best move takes here on average: seven tenths of it for a move that took nine tenths of the
-         * nodes, and a quarter more for one that took two fifths. The SPSA run of October 2026 then raised the slope
-         * from 115 to 129, which gives a move about an eighth more time at the average share, and the second, of
-         * November 2026, to 135, about a twentieth more again, and the third, later that month, to 146, about a
-         * twelfth more than that.
+         * is the usual one.
          */
         internal fun effortPercent(share: Int): Int =
             if (share == RootEffort.UNKNOWN_SHARE) 100

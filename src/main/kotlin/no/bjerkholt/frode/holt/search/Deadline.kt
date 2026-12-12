@@ -31,7 +31,6 @@ value class Deadline private constructor(private val nanos: Long) {
     fun millisLeft(): Long =
         if (this == NEVER) Long.MAX_VALUE else ((nanos - System.nanoTime()) / NANOS_PER_MILLI).coerceAtLeast(0)
 
-    /** Whether the moment has gone. */
     fun hasPassed(): Boolean = millisLeft() == 0L
 
     companion object {

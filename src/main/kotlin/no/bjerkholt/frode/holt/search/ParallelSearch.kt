@@ -58,7 +58,6 @@ class ParallelSearch(
     threads: Int = 1,
     /** Endgame tables every thread's search probes, or null for none. See [Search]. */
     tablebases: Tablebases? = null,
-    /** The search techniques every thread's search runs with. See [SearchOptions]. */
     options: SearchOptions = SearchOptions(),
 ) {
 
