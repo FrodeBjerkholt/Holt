@@ -71,17 +71,6 @@ value class Move(val data: UShort) {
 
         /** A move with only the square it goes from, for [withTo] to finish. */
         inline fun from(from: Square): Move = Move((from.index shl FROM_SHIFT).toUShort())
-
-        fun parse(move: String): Move {
-            val from = move.substring(0, 2)
-            val to = move.substring(2, 4)
-
-            if (move.length == 5) {
-                return Move(Square[from], Square[to], PieceType.fromLetter(move[4]))
-            }
-
-            return Move(Square[from], Square[to])
-        }
     }
 
     constructor(from: Square, to: Square) : this(((from.index shl FROM_SHIFT) + to.index).toUShort())

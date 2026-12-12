@@ -34,6 +34,7 @@ import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.SAN
 import no.bjerkholt.frode.holt.core.load
+import no.bjerkholt.frode.holt.core.parse
 import no.bjerkholt.frode.holt.search.SearchBudget
 
 /** The Eigenmann Rapid Engine Test as published, read off the classpath. */

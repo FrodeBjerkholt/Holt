@@ -27,6 +27,7 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.Locale
+import java.util.zip.CRC32
 import java.util.zip.GZIPInputStream
 
 /**
@@ -52,6 +53,9 @@ internal object RecordFile {
     /** Records that are not there yet: none, and none of the positions read. */
     private val NOTHING = Progress(0, 0)
 
+    /** How many bytes of the positions, the last before where the records reached, their fingerprint is taken of. */
+    private const val FINGERPRINT_BYTES = 4096
+
     /** How many records are gathered before they are written out, which is near a megabyte of them. */
     private const val OUTPUT_RECORDS = 32_768
 
@@ -73,11 +77,15 @@ internal object RecordFile {
      * Compressed positions cannot be gone on with, and are read again from the start when they have changed.
      */
     fun upToDate(file: File, said: (String) -> Unit): Long {
+        // Asked before the records are touched: a name mistyped left a file of records with
+        // nothing in it beside where the positions were meant to be.
+        require(file.isFile) { "no file of positions at ${file.path}" }
+
         val records = TrainingSet.recordsOf(file)
         val length = file.length()
         val compressed = file.isCompressed
 
-        val before = progressOf(records, length, compressed)
+        val before = progressOf(file, records, length, compressed)
 
         if (before.through == length && records.length() >= TrainingSet.HEADER) return before.positions
 
@@ -94,22 +102,44 @@ internal object RecordFile {
     }
 
     /**
-     * What [records] holds of its positions, as its header says, or [NOTHING] where there is no header to believe:
-     * none, one of another kind, or one whose records are not all there. Positions that are compressed are believed
-     * only if they have not changed, since there is no going on from the middle of them.
+     * What [records] holds of [file], as its header says, or [NOTHING] where there is no header to believe: none, one
+     * of another kind, one whose records are not all there, or one of other positions. Positions that are compressed
+     * are believed only if they have not changed, since there is no going on from the middle of them.
+     *
+     * Other positions are told by the fingerprint of the last bytes the records were made from, which positions that
+     * have only grown still have where they were. The length alone took positions written over with others as long for
+     * the ones read, and had the tail of longer ones added to records of something else. Positions changed only before
+     * those bytes, with them and the length left as they were, are not told; files of positions a generation writes do
+     * not change so, and are only added to. A header with a count below nought is no header to believe.
      */
-    private fun progressOf(records: File, length: Long, compressed: Boolean): Progress {
-        val held = counted(records) ?: return NOTHING
+    private fun progressOf(file: File, records: File, length: Long, compressed: Boolean): Progress {
+        val (held, fingerprint) = counted(records) ?: return NOTHING
 
         val usable =
-            records.length() >= TrainingSet.HEADER + held.positions * TrainingSet.RECORD &&
-                (held.through == length || (!compressed && held.through < length))
+            held.positions >= 0 &&
+                held.through >= 0 &&
+                records.length() >= TrainingSet.HEADER + held.positions * TrainingSet.RECORD &&
+                (held.through == length || (!compressed && held.through < length)) &&
+                fingerprint == fingerprintOf(file, held.through)
 
         return if (usable) held else NOTHING
     }
 
-    /** What the header of [file] says it holds, or null where the file has no header of ours. */
-    private fun counted(file: File): Progress? {
+    /** The CRC of the last [FINGERPRINT_BYTES] of [file] before [through], or of all before it where it is fewer. */
+    private fun fingerprintOf(file: File, through: Long): Long {
+        val start = (through - FINGERPRINT_BYTES).coerceAtLeast(0)
+        val bytes = ByteBuffer.allocate((through - start).toInt())
+
+        FileChannel.open(file.toPath(), StandardOpenOption.READ).use { channel ->
+            channel.position(start)
+            while (bytes.hasRemaining()) if (channel.read(bytes) < 0) break
+        }
+
+        return CRC32().apply { update(bytes.flip()) }.value
+    }
+
+    /** What the header of [file] says it holds, and its fingerprint, or null where the file has no header of ours. */
+    private fun counted(file: File): Pair<Progress, Long>? {
         if (file.length() < TrainingSet.HEADER) return null
 
         val header = buffer(TrainingSet.HEADER.toInt())
@@ -125,16 +155,20 @@ internal object RecordFile {
                 header.getLong() == TrainingSet.MAGIC &&
                 header.getLong() == TrainingSet.RECORD
 
-        return if (known) Progress(header.getLong(), header.getLong()) else null
+        return if (known) Progress(header.getLong(), header.getLong()) to header.getLong() else null
     }
 
-    /** The start of a file of records that hold [positions], made from [through] bytes of positions. */
-    private fun header(positions: Long, through: Long): ByteBuffer =
+    /**
+     * The start of a file of records that hold [positions], made from [through] bytes of positions whose last bytes
+     * have [fingerprint].
+     */
+    private fun header(positions: Long, through: Long, fingerprint: Long): ByteBuffer =
         buffer(TrainingSet.HEADER.toInt())
             .putLong(TrainingSet.MAGIC)
             .putLong(TrainingSet.RECORD)
             .putLong(positions)
             .putLong(through)
+            .putLong(fingerprint)
             .flip()
 
     /**
@@ -187,7 +221,7 @@ internal object RecordFile {
 
             val through = if (compressed) length else before.through + read
 
-            writeHeader(channel, positions, through)
+            writeHeader(channel, positions, through, fingerprintOf(file, through))
 
             return Progress(positions, through, skipped)
         }
@@ -215,11 +249,12 @@ internal object RecordFile {
     }
 
     /**
-     * Writes the header that says [positions] records came from the first [through] bytes of their positions at the
-     * start of [channel], and makes sure it is on the disk. Written last, since a file without one is not read.
+     * Writes the header that says [positions] records came from the first [through] bytes of their positions, whose
+     * last bytes have [fingerprint], at the start of [channel], and makes sure it is on the disk. Written last, since
+     * a file without one is not read.
      */
-    private fun writeHeader(channel: FileChannel, positions: Long, through: Long) {
-        val header = header(positions, through)
+    private fun writeHeader(channel: FileChannel, positions: Long, through: Long, fingerprint: Long) {
+        val header = header(positions, through, fingerprint)
 
         channel.position(0)
         while (header.hasRemaining()) channel.write(header)
@@ -265,9 +300,9 @@ internal object RecordFile {
 
             if (ended || byte < 0) {
                 line.fill(0, length, maxOf(previous, length) + 1)
-                // A line that ended in a new line is passed whether or not it was kept, since its
-                // bytes are read
-                // either way; a last line without one is passed only where it was kept.
+                // A line that ended in a new line is passed whether or not it was kept, since
+                // its bytes are read either way; a last line without one is passed only where
+                // it was kept.
                 val kept = length > 0 && each(line, length, ended)
                 if (ended || kept) through = read
                 if (byte < 0) return through

@@ -156,7 +156,7 @@ internal val WHITESPACE = Regex("\\s+")
 private const val BYTE_ORDER_MARK = '\uFEFF'
 
 /**
- * The records of a file of them, one to a line, as a suite and the tuner both read them.
+ * The records of a file of them, one to a line, as a suite reads them.
  *
  * Blank lines are passed over, and so are lines commented out with a hash, which is not part of the format but is how
  * published files carry their headings. Published files carry the odd control character too, one in circulation ending

@@ -227,12 +227,17 @@ private constructor(
         const val SUFFIX = ".records"
 
         /**
-         * What a file of records begins with: [MAGIC], the bytes of a record, how many records there are, and how many
-         * bytes of the positions they were made from, which is where to go on from when there are more.
+         * What a file of records begins with: [MAGIC], the bytes of a record, how many records there are, how many
+         * bytes of the positions they were made from, which is where to go on from when there are more, and the
+         * fingerprint of the last of those bytes, which tells the same positions grown from others.
          */
-        const val HEADER = 32L
+        const val HEADER = 40L
 
-        internal const val MAGIC = 0x31534F50544C4F48L
+        /**
+         * HOLTPOS2, read low byte first. The 1 before it had no fingerprint, and a file of records with it is written
+         * again rather than read with its records eight bytes out.
+         */
+        internal const val MAGIC = 0x32534F50544C4F48L
 
         /** The file [file]'s records are kept in. */
         fun recordsOf(file: File): File = File(file.path + SUFFIX)

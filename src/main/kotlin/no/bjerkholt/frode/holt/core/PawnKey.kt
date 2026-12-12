@@ -25,7 +25,7 @@ package no.bjerkholt.frode.holt.core
  *
  * The point of it is that pawns hardly ever move. A search will pass through millions of positions sharing one pawn
  * structure, and anything worked out from the pawns alone is the same in all of them, so it is worth working out once
- * and looking up thereafter. See [PawnTable].
+ * and looking up thereafter: the search's pawn history and its pawn correction table are filed under it.
  *
  * Built from the same random numbers the full position key uses, with every square of every piece that is not a pawn
  * set to nought. That is what lets the board keep this up to date with an exclusive or and no question asked: a knight

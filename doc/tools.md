@@ -2,8 +2,8 @@
 
 # Tools
 
-The jar holds three command-line tools beside the engine, each started by its class name, for example
-`java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.jar RunSuite`.
+The jar holds three command-line tools beside the engine, each started by its class name in the root package, for
+example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.jar no.bjerkholt.frode.holt.RunSuite`.
 
 - **`RunSuite <epd> [nodes] [hash] [threads] [words...]`** runs a test suite at a fixed node budget per position,
   12,000,000 nodes a thread unless given, or with `depth=N` to a fixed depth, where the node budget is lifted unless
@@ -34,12 +34,13 @@ The jar holds three command-line tools beside the engine, each started by its cl
   file before it goes, so what it leaves reads whole, a `.gz` with its trailer, and a later run adds to it; a thread
   that fails stops the run the same way and the failure is thrown with the count written. An argument the run does
   not know, a setting mistyped as `vray=3` among them, stops it before a game is played, naming the argument.
-- **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given,
-  the held-back error every network of the pile is measured by: the mean squared error, through the curve that turns
-  a score into a result, against half the game's result and half the search's score, worked out from the network as
-  it is written in whole numbers. The positions are memory-mapped as 28-byte records, written beside them the first
-  time. Holt's own CPU trainer, which taught the networks through the fifteenth generation, and its shuffler were
-  taken out in November 2026: bullet has taught every network since.
+- **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given, the
+  held-back error every network of the pile is measured by: the mean squared error, through the curve that turns a
+  score into a result, against half the game's result and half the search's score, worked out from the network as it is
+  written in whole numbers. The positions are memory-mapped as 28-byte records, written beside them the first time and
+  gone on with as the positions grow; positions written over with others are told by a fingerprint of the last bytes
+  read, and their records written again. Holt's own CPU trainer, which taught the networks through the fifteenth
+  generation, and its shuffler were taken out in November 2026: bullet has taught every network since.
 
 [`tools/nnue`](../tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
 records for the tuner of the old hand-written evaluation.

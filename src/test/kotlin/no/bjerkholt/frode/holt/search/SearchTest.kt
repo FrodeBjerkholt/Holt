@@ -36,6 +36,7 @@ import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.parse
 
 internal class SearchScoreTest :
     FunSpec({

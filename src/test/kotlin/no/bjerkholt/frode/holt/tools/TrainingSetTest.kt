@@ -23,6 +23,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.string.shouldContain
 import java.io.File
+import java.util.zip.CRC32
 import java.util.zip.GZIPOutputStream
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
@@ -328,6 +329,32 @@ internal class TrainingSetTest :
             TrainingSet.recordsOf(file).writeText("nothing of the kind, though long enough to hold a header")
             reading(file).first shouldEqual kept(others)
 
+            // And records of the format before the fingerprint, which a header eight bytes longer
+            // would read eight bytes out, and headers with a count below nought. Each carries the
+            // positions' own fingerprint, so that nothing but the mark or the count refuses it.
+            val older = 0x31534F50544C4F48L
+            val bytes = file.readBytes()
+            val fingerprint =
+                CRC32().apply { update(bytes, maxOf(0, bytes.size - 4096), minOf(4096, bytes.size)) }.value
+
+            for ((magic, positions, through) in
+                listOf(
+                    Triple(older, 50L, file.length()),
+                    Triple(TrainingSet.MAGIC, -1L, file.length()),
+                    Triple(TrainingSet.MAGIC, 50L, -1L),
+                )) {
+                val records =
+                    RecordFile.buffer((TrainingSet.HEADER + 50 * TrainingSet.RECORD).toInt())
+                        .putLong(magic)
+                        .putLong(TrainingSet.RECORD)
+                        .putLong(positions)
+                        .putLong(through)
+                        .putLong(fingerprint)
+
+                TrainingSet.recordsOf(file).writeBytes(records.array())
+                reading(file).first shouldEqual kept(others)
+            }
+
             // Compressed positions are read from the start when they have changed at all.
             val compressed = positionsFile(".txt.gz")
 
@@ -338,6 +365,34 @@ internal class TrainingSetTest :
 
                 reading(compressed).first shouldEqual kept(written)
             }
+        }
+
+        test("positions written over with others as long or longer are read again, not added to the records") {
+            // The records' header said only how many bytes of the positions they were made from,
+            // so other positions of the same length were taken for the ones read, and longer
+            // ones had their tail added to records of something else.
+            val lines = materialLines(120, seed = 12)
+            val file = positionsFile()
+
+            file.writeText(lines.joinToString("\n", postfix = "\n"))
+            reading(file).first shouldEqual kept(lines)
+
+            val reversed = lines.reversed()
+            file.writeText(reversed.joinToString("\n", postfix = "\n"))
+            reading(file).first shouldEqual kept(reversed)
+
+            val longer = materialLines(200, seed = 13)
+            file.writeText(longer.joinToString("\n", postfix = "\n"))
+            reading(file).first shouldEqual kept(longer)
+        }
+
+        test("a file of positions that is not there is refused, saying so, and leaves no records behind") {
+            val missing = File(System.getProperty("java.io.tmpdir"), "holt-no-such-positions.txt")
+            missing.delete()
+            TrainingSet.recordsOf(missing).delete()
+
+            shouldThrow<IllegalArgumentException> { TrainingSet.read(missing) }.message shouldContain missing.path
+            TrainingSet.recordsOf(missing).exists() shouldEqual false
         }
 
         listOf(1, 4).forEach { phases ->

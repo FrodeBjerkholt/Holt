@@ -32,6 +32,7 @@ import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
+import no.bjerkholt.frode.holt.core.parse
 
 internal class TranspositionEntryTest :
     FunSpec({
