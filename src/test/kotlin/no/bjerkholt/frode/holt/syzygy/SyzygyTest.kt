@@ -424,8 +424,7 @@ internal class SyzygyFilesTest :
                 .deleteOnExit()
 
         // The 272 bytes of KQvK.rtbw: the header, the one sparse index entry, the block lengths,
-        // the
-        // pair table of seventeen symbols from byte 38, and from byte 128 the two blocks of values.
+        // the pair table of seventeen symbols from byte 38, and the two blocks of values from 128.
         val wholeKQvK =
             "71e8235d3100ee566500800400060f000200000007010f000f000f000b00" +
                 "05000200000011000bb0000330000d10000ee00010000100000009900008" +

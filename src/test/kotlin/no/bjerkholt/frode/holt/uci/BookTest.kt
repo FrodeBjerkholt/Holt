@@ -81,8 +81,7 @@ internal class BookTest :
         }
 
         test("the opening position hashes to what Polyglot says, which is why a published book fits") {
-            // The same constant PolyglotTest asserts. Without it a book would simply never be
-            // found.
+            // The same constant PolyglotTest asserts. Without it a book would never be found.
             board().zobristKey.key shouldBe 0x463b96181691fc9c
         }
 

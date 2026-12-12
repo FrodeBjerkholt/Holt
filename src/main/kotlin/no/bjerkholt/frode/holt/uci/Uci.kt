@@ -127,18 +127,15 @@ internal constructor(
     /** How far below the best a move may score and still be drawn, in centipawns: what `RootMoveDelta` says. */
     private var rootMoveDelta = RootSearch.NEAR_BEST_DELTA
 
-    /** What the GUI asked to be held back from every move, in milliseconds. See [Limits.overheadMillis]. */
     private var moveOverhead = Limits.OVERHEAD_MILLIS
 
     /**
      * The last move of the game, by the position's own count, on which a move may be drawn: after it the search's best
      * is played and the search is not asked for anything else.
      *
-     * Drawing through the whole game was measured and lost 32.5 Elo, give or take 22, over 493 games: on the openings
-     * of those games a move other than the best was played one time in eight, and seven or eight second choices a game
-     * is what that is made of. Not playing the same game twice needs only the opening to differ, so the draw stops
-     * where the opening does: drawn until move eight it played level with the search's own choice, 245-216-539 over
-     * 1,000 games, ten Elo up, give or take 15.
+     * Drawing through the whole game lost strength, a second choice now and then adding up over a game. Not playing
+     * the same game twice needs only the opening to differ, so the draw stops where the opening does; see `doc/uci.md`
+     * for the match that set it.
      */
     private var randomizeUntilMove = RANDOMIZE_UNTIL_MOVE
 
@@ -294,8 +291,7 @@ internal constructor(
 
         val valueAt = arguments.indexOf("value")
 
-        // An option name may be several words long, so both parts run to wherever the next keyword
-        // starts.
+        // An option name may be several words long, so both parts run to the next keyword.
         val name = arguments.subList(nameAt + 1, if (valueAt < 0) arguments.size else valueAt).joinToString(" ")
         val value = if (valueAt < 0) "" else arguments.subList(valueAt + 1, arguments.size).joinToString(" ")
 
@@ -570,8 +566,7 @@ internal constructor(
 
         if (ownBook && answerFromBook(held)) return
 
-        // No limit while it ponders, since the clock is not running, and none to an infinite
-        // search.
+        // No limit while it ponders, the clock not running, and none to an infinite search.
         val budget =
             SearchBudget(
                 limits.depth,
@@ -789,10 +784,8 @@ internal constructor(
         /** The most lines `MultiPV` may ask for, which is as many as a position has moves. */
         const val MAX_MULTI_PV = MoveList.MAX_MOVES
 
-        /** The most a GUI may ask to be held back from every move, in milliseconds. */
         const val MAX_MOVE_OVERHEAD = 5000L
 
-        /** The move a game is varied until, unless `RandomizeUntilMove` says another. */
         const val RANDOMIZE_UNTIL_MOVE = 8
 
         const val MAX_RANDOMIZE_UNTIL_MOVE = 1000

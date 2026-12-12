@@ -38,21 +38,18 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
  *
  * A virtual machine that has just started reads the search as written, tens of times slower than it will run it once
  * it has seen which parts are worth compiling, and the first positions it meets also pay for every table that is built
- * on first use, the magic numbers among them. Left alone, all of that lands on the first moves of a game with the
- * clock running: started cold on an eight second clock, the first move took two seconds where it was given a fifth of
- * one, and was searched to a depth that played a rook pawn.
+ * on first use. Left alone, all of that lands on the first moves of a game with the clock running.
  *
  * What is done is work and not time. A second on the clock is a different amount of search on a slow machine, or
  * beside seven other engines starting at once, and too little of it leaves the engine cold exactly where a cold engine
  * costs most; the same positions to the same depth are the same nodes everywhere. But the work has a ceiling in time,
- * [LIMIT_MILLIS] for all of it, since a GUI waits only so long for an engine to say it is ready and the work alone
- * knows no end: twenty eight engines started together on sixteen threads, a match of fourteen games at once, took half
- * a minute each over it and were all taken for dead. There are three parts, each done once for the thing it warms: the
- * bench's positions, the starting position first among them, for the search; endings searched with the endgame tables,
- * where there are tables; and lines followed through the opening book from the starting position, where there is a
- * book. Tables or a book named after the first warming up are warmed when [run] is next called. Last, it waits for the
- * virtual machine to finish compiling what the work has shown it to be worth compiling, see [CompileQueue], since that
- * is done on threads of the machine's own and may well not be over when the work is.
+ * [LIMIT_MILLIS] for all of it, since a GUI waits only so long for an engine to say it is ready, and many engines
+ * started at once on too few cores take many times as long over the work. There are three parts, each done once for
+ * the thing it warms: the bench's positions, the starting position first among them, for the search; endings searched
+ * with the endgame tables, where there are tables; and lines followed through the opening book from the starting
+ * position, where there is a book. Tables or a book named after the first warming up are warmed when [run] is next
+ * called. Last, it waits for the virtual machine to finish compiling what the work has shown it to be worth compiling,
+ * see [CompileQueue], since that is done on threads of the machine's own and may well not be over when the work is.
  *
  * Nothing is written. Whoever calls [run] says the engine is ready when it returns, so a GUI's log holds no line from
  * before the engine was fit to use.
@@ -71,7 +68,7 @@ internal class WarmUp(
     /** The tables the endings were last searched with: others, loaded since, have their own files to be read. */
     private var probed: Tablebases? = null
 
-    /** The book lines were last followed through. */
+    /** The book the lines were last followed through. */
     private var followed: Book? = null
 
     /** Warms whatever of the search, [tablebases] and [book] has not been warmed yet. */
@@ -142,12 +139,8 @@ internal class WarmUp(
 
     companion object {
         /**
-         * How deep the engine run from the command line searches to warm up.
-         *
-         * Measured on the laptop the engine is developed on, by the speed of a first search of 300,000 nodes in a
-         * middlegame: 0.68 million nodes a second started cold, 1.53 after the bench to depth 8 (a third of a second),
-         * 1.73 after depth 10 (half a second) and 1.78 after depth 11 (two thirds of one), with nothing gained by 12
-         * or 14; the second it waited before gave 1.70. Eleven is one ply past where it stopped mattering.
+         * How deep the engine run from the command line searches to warm up: one ply past where the speed of the first
+         * search after it stopped improving.
          */
         val DEPTH = Depth(11)
 
@@ -155,12 +148,9 @@ internal class WarmUp(
         private const val HASH_MEGABYTES = 8
 
         /**
-         * The longest a warming up takes, the waiting for the compiler counted in.
-         *
-         * Alone on the laptop the work is two thirds of a second and on the desktop about one and a half, so a machine
-         * with cores to spare does all of it. The ceiling is for the crowd: of 28 engines started together on 16
-         * threads, with the work unbounded, the quickest was ready after 23 seconds and the slowest after 30, where
-         * the second of waiting the work replaced had them ready after 7 to 12, and cutechess gave them up.
+         * The longest a warming up takes, the waiting for the compiler counted in. A machine with cores to spare does
+         * all of the work well inside it; the ceiling is for many engines started together on too few cores, which a
+         * GUI would otherwise give up waiting for.
          */
         const val LIMIT_MILLIS = 2_000L
 

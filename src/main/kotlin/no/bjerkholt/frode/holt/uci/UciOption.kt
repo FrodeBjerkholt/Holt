@@ -32,7 +32,6 @@ class UciOption private constructor(val name: String, private val kind: String, 
     val announcement: String
         get() = "option name $name type $kind"
 
-    /** Whether a `setoption` for [other] is meant for this option. */
     fun matches(other: String): Boolean = name.equals(other, ignoreCase = true)
 
     /** Carries out a `setoption` for this option, [value] being everything after the word `value`, or nothing. */

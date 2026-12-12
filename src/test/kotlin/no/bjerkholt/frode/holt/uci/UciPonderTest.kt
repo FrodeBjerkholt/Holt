@@ -167,8 +167,7 @@ internal class UciPonderTest :
         test("the book is no reason to answer early while pondering either") {
             val engine = TestEngine().send(startpos)
 
-            // No book is loaded, so the position is searched; the point is that nothing is said
-            // early.
+            // No book is loaded, so the position is searched; nothing may be said early.
             engine.send("setoption name OwnBook value true", "go ponder depth 2")
             waitUntil { engine.said("info depth 2") } shouldEqual true
             engine.said("bestmove") shouldEqual false

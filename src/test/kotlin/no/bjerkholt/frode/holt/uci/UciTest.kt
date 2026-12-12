@@ -299,8 +299,7 @@ internal class UciCommandTest :
         }
 
         test("a word in front of a command does not hide it") {
-            // The protocol asks for the rest of the line to be parsed rather than the whole line
-            // dropped.
+            // The protocol asks for the rest of the line to be parsed, not the whole line dropped.
             TestEngine().send("joho isready").lines shouldEqual listOf("readyok")
         }
 
@@ -362,10 +361,9 @@ internal class UciCommandTest :
 
         test("an error in a command, not only an exception, is said and the loop goes on") {
             // The memory running out while a `go` builds the searches for more threads than the
-            // heap
-            // holds is an error, not an exception, and let through it ended the thread reading the
-            // commands, and with it the engine, with nothing said. A test cannot run the heap out
-            // on purpose, so the error is made where it can reach: in what sends the lines.
+            // heap holds is an error, not an exception, and let through it ended the thread reading
+            // the commands, and with it the engine, with nothing said. A test cannot run the heap
+            // out on purpose, so the error is made where it can reach: in what sends the lines.
             val said = mutableListOf<String>()
             var mishaps = 0
             val engine =
@@ -436,12 +434,11 @@ internal class UciSearchTest :
             // depth, so a line one or more plies short of its depth is what the engine promises
             // there, not a position lost. Turning ProbCut on was enough for the eleventh iteration
             // here, searched through the engine, to report a line of ten. Which iterations fail
-            // high
-            // turns on the position and on every change to the search, so no allowance of a ply
-            // or two would say what is promised. The table's part is tested where it can be told
-            // apart: with the re-search left at full depth, every pass of an iteration goes as
-            // deep as its number, and its line, read back with the engine's own table and
-            // reporter, has to run the whole way.
+            // high turns on the position and on every change to the search, so no allowance of a
+            // ply or two would say what is promised. The table's part is tested where it can be
+            // told apart: with the re-search left at full depth, every pass of an iteration goes as
+            // deep as its number, and its line, read back with the engine's own table and reporter,
+            // has to run the whole way.
             val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
             val board = DefaultChess(FEN(fen))
             val table = TranspositionTable()

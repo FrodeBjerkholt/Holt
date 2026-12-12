@@ -292,8 +292,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             // The header read well but the body is not all there, or not what the header says, so
             // a read fell off the segment or off a table built from the header. The file is given
             // up and the position is one the tables do not cover, which is what it comes to; the
-            // search goes on. Nothing is caught where nothing is thrown, so a sound file reads as
-            // before.
+            // search goes on. Nothing is caught where nothing is thrown, so a sound file pays
+            // nothing for it.
             tablebases.giveUp(file, e)
             outcome = ProbeOutcome.FAILED
             0

@@ -136,10 +136,6 @@ private constructor(
             return Tablebases(Arena.ofShared(), files, report)
         }
 
-        /**
-         * The directories [paths] names, separated as the platform separates paths, a leading `~` being the home
-         * directory, and those that do not exist left out.
-         */
         private fun directoriesIn(paths: String): List<Path> =
             paths
                 .split(java.io.File.pathSeparator)

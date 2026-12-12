@@ -128,10 +128,8 @@ class Book private constructor(private val entries: ByteBuffer, val size: Int) {
         /** Key, move, weight and a field for learning: eight bytes and three pairs. */
         const val ENTRY_BYTES = 16
 
-        /** Where an entry's move is, after the eight bytes of its key. */
         private const val MOVE_OFFSET = 8
 
-        /** Where an entry's weight is, after its move. */
         private const val WEIGHT_OFFSET = 10
 
         /** What the three bits for a promotion mean, nought being no promotion at all. */

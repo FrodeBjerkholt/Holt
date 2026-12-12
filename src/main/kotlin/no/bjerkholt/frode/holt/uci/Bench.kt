@@ -62,8 +62,7 @@ class Bench(
         POSITIONS.forEachIndexed { index, fen ->
             if (deadline.hasPassed()) return@forEachIndexed
 
-            // Each position starts from nothing, or the count would depend on the order they come
-            // in.
+            // Each position starts from nothing, or the count would depend on their order.
             table.clear()
 
             val result =
@@ -79,9 +78,9 @@ class Bench(
 
     companion object {
         /**
-         * Deep enough that the positions take five or six seconds together on the laptop the engine is developed on,
-         * which is what a check between two builds wants: the first positions pay for the virtual machine's compiling,
-         * and a run over in two seconds would be measuring mostly that.
+         * Deep enough that the positions take several seconds together, which is what a check between two builds
+         * wants: the first positions pay for the virtual machine's compiling, and a run over in two seconds would be
+         * measuring mostly that.
          */
         val DEFAULT_DEPTH = Depth(14)
 
@@ -114,7 +113,6 @@ class Bench(
     }
 }
 
-/** What a bench came to: the nodes searched in all and the milliseconds they took. */
 data class BenchResult(val nodes: Long, val millis: Long) {
 
     /** Nodes a second over the whole run, or the nodes themselves where the clock read nothing. */
