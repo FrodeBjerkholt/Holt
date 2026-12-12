@@ -233,6 +233,39 @@ internal class FENFieldsTest :
                 "2 white and 1 black"
         }
 
+        test("a pawn on the first or the last rank is refused, saying where, since no game puts one there") {
+            // Taken on trust, the endgame tables were asked about a pawn they have no index
+            // for, and a king and pawn against a king scored as a win in tablebase numbers.
+            shouldThrow<IllegalArgumentException> { position("7P/8/8/8/8/2k5/8/K7 w - -") }.message shouldContain
+                "a pawn on h8"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/8/p3K3 w - -") }.message shouldContain
+                "a pawn on a1"
+        }
+
+        test("more pieces than a side's pawns could have become is refused, saying so, since no game has them") {
+            // Eleven queens can have more moves than the longest list of moves a position can need,
+            // and the search failed on the move after the list was full. Here the black king stands
+            // out of check behind its own men, so nothing but the count refuses the placement.
+            shouldThrow<IllegalArgumentException> { position("6nk/6pp/8/8/8/8/QQQQQ3/QQQQQQK1 w - -") }
+                .message shouldContain "white has 0 pawns and 10 pieces beyond the set it starts with"
+            shouldThrow<IllegalArgumentException> { position("4k3/pppppppp/p7/8/8/8/8/4K3 w - -") }
+                .message shouldContain "black has 9 pawns and 0 pieces"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/PPPPPPP1/NNN1KN2 w - -") }
+                .message shouldContain "white has 7 pawns and 2 pieces beyond the set it starts with"
+            shouldThrow<IllegalArgumentException> { position("4k3/8/8/8/8/8/PQQ5/QQQQKQQQ w - -") }
+                .message shouldContain "white has 1 pawn and 8 pieces"
+
+            // Nine queens, every pawn made one, or a third knight: a game can have either.
+            position("4k3/8/8/8/8/8/QQ6/QQQQKQQQ w - -").legalMoves.isNotEmpty() shouldEqual true
+            position("4k3/8/8/8/8/8/PPPPPPP1/1NN1K1N1 w - -").legalMoves.isNotEmpty() shouldEqual true
+        }
+
+        test("the position with the most moves known to be reached fills a list of moves exactly") {
+            val most = position("R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - - 0 1")
+
+            most.legalMoves.size shouldEqual MoveList.MAX_MOVES
+        }
+
         test("a placement with the side not to move in check is refused, saying so, since no game reaches it") {
             // Taken on trust, the search would capture the king and fail on the square of a king
             // that is no longer there.

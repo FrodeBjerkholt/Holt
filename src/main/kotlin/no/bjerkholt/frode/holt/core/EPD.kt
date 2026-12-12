@@ -152,18 +152,22 @@ fun FEN.toEPD(): EPD = EPD(recordOf(this))
 /** Any run of spaces and tabs, which is what separates the fields of a FEN, an EPD record and a UCI command. */
 internal val WHITESPACE = Regex("\\s+")
 
+/** What some editors begin a UTF-8 file with, U+FEFF, which says nothing a record needs. See [recordLines]. */
+private const val BYTE_ORDER_MARK = '\uFEFF'
+
 /**
  * The records of a file of them, one to a line, as a suite and the tuner both read them.
  *
  * Blank lines are passed over, and so are lines commented out with a hash, which is not part of the format but is how
  * published files carry their headings. Published files carry the odd control character too, one in circulation ending
  * every line with a nul; none of them mean anything in a record, and a tab does, so they are taken out and the blanks
- * left where they are.
+ * left where they are. So is the byte order mark some editors begin a UTF-8 file with, which would otherwise stand in
+ * front of the first record's placement; it goes wherever it stands, as it does in files run together.
  */
 internal fun recordLines(text: String): Sequence<String> =
     text
         .lineSequence()
-        .map { line -> line.filterNot { it.isISOControl() && !it.isWhitespace() }.trim() }
+        .map { line -> line.filterNot { (it.isISOControl() && !it.isWhitespace()) || it == BYTE_ORDER_MARK }.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("#") }
 
 /**

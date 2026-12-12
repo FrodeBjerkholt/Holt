@@ -102,16 +102,17 @@ fun Position.moveFor(from: Square, to: Square, promoteTo: PieceType = PieceType.
     for (move in legalMoves) {
         if (move.from != from) continue
 
+        // A letter after the squares asks for a promotion, and names no other move: every other
+        // move type leaves the bits of what it promotes to unset, and they read as a knight,
+        // which took e2e4n for e2e4.
+        if (promoteTo != PieceType.NONE && (move.type != MoveType.PROMOTION || move.promoteTo != promoteTo)) continue
+
         if (move.type == MoveType.CASTLING) {
             if (move.to == to || move.castlingKingDestination == to) castling = move
             continue
         }
 
         if (move.to != to) continue
-
-        // Only a promotion is asked what it promotes to: every other move type leaves those bits
-        // unset and would answer with a knight.
-        if (promoteTo != PieceType.NONE && move.promoteTo != promoteTo) continue
 
         return move
     }

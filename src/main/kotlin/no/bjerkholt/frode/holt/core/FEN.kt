@@ -44,6 +44,8 @@ value class FEN(val string: String) : Comparable<FEN> {
 
         piecePlacement(fields[0], position)
         requireKings(position)
+        requirePawnsOffBackRanks(position)
+        requireMaterial(position)
         position.colorToMove = Color.fromFen(fields[1].lowercase())
         castling(fields[2], position)
         position.enPassantSquare = toEnPassantSquare(fields[3], position)
@@ -96,6 +98,74 @@ value class FEN(val string: String) : Comparable<FEN> {
     }
 
     /**
+     * Refuses a pawn on the first or the last rank. A pawn never stands on its own first rank, and on reaching the
+     * last it becomes another piece, so no game has one on either. Taken on trust, a pawn there would be asked to step
+     * off the board, and the endgame tables, which have no index for such a pawn, scored a king and pawn against a
+     * king as a win in tablebase numbers.
+     */
+    private fun requirePawnsOffBackRanks(position: Position) {
+        val backRanks = Rank.ONE.toBitboard() or Rank.EIGHT.toBitboard()
+        val stranded = (position.whitePawns or position.blackPawns) and backRanks
+
+        require(stranded.isEmpty()) {
+            "no game has a pawn on the first or the last rank, and this one has a pawn on " +
+                "${stranded.square}: $string"
+        }
+    }
+
+    /**
+     * Refuses more pieces than a side's pawns could have become. A side starts with eight pawns, a queen and two each
+     * of rooks, bishops and knights, and every piece beyond those is a pawn that has promoted, so the pawns left and
+     * the pieces beyond the set come to eight at most. A placement with more is how a position comes by more moves
+     * than [MoveList.MAX_MOVES], the most any position a game reaches is known to have, and the search failed on the
+     * move after the list was full. The rule narrows the way there rather than closing it: a placement within it that
+     * no game reaches has not been shown to stay under the count, and the search would fail on one that did not, as
+     * before.
+     */
+    private fun requireMaterial(position: Position) {
+        requireMaterial(
+            "white",
+            position.whitePawns,
+            position.whiteKnights,
+            position.whiteBishops,
+            position.whiteRooks,
+            position.whiteQueens,
+        )
+        requireMaterial(
+            "black",
+            position.blackPawns,
+            position.blackKnights,
+            position.blackBishops,
+            position.blackRooks,
+            position.blackQueens,
+        )
+    }
+
+    private fun requireMaterial(
+        side: String,
+        pawns: Bitboard,
+        knights: Bitboard,
+        bishops: Bitboard,
+        rooks: Bitboard,
+        queens: Bitboard,
+    ) {
+        val pawnCount = pawns.countOneBits()
+        val beyond =
+            (knights.countOneBits() - 2).coerceAtLeast(0) +
+                (bishops.countOneBits() - 2).coerceAtLeast(0) +
+                (rooks.countOneBits() - 2).coerceAtLeast(0) +
+                (queens.countOneBits() - 1).coerceAtLeast(0)
+
+        require(pawnCount + beyond <= PAWNS) {
+            "$side has ${counted(pawnCount, "pawn")} and ${counted(beyond, "piece")} beyond the set it starts with, " +
+                "and the two together come to eight at most: $string"
+        }
+    }
+
+    /** A count and its noun, the noun taking an s for any count but one, as "1 pawn" and "0 pawns". */
+    private fun counted(count: Int, noun: String): String = if (count == 1) "1 $noun" else "$count ${noun}s"
+
+    /**
      * The en passant field: `-`, or the square the pawn of the side that has just moved pushed past, on the sixth rank
      * with white to move and the third with black, with that pawn ahead of it and nothing on it or behind it. Anything
      * else is refused: a square taken on trust would have a capture generated that takes a pawn that is not there, and
@@ -135,6 +205,9 @@ value class FEN(val string: String) : Comparable<FEN> {
     }
 
     companion object {
+        /** The pawns a side starts with, and so the most pieces beyond its set it can come by. */
+        private const val PAWNS = 8
+
         /** The position every game starts from. */
         val STARTING_POSITION = FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
 

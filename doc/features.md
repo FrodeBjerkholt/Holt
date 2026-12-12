@@ -124,5 +124,6 @@
   generator is checked by perft tests, in Chess960 too. SAN marks a check with `+` and a mate with `#`, a castle's as
   any other move's, and reads a move with the mark or without it. A FEN that no game reaches is refused with a word
   about what is wrong, rather than read and failed on later: one short of its fields, without one king a side, with an
-  en passant square no pawn has pushed past, with a clock the state cannot hold, or with the king of the side not to
-  move in check
+  en passant square no pawn has pushed past, with a clock the state cannot hold, with a pawn on the first or the last
+  rank, with more pieces than a side's pawns could have become, or with the king of the side not to move in check. A
+  file of EPD records may begin with the byte order mark some editors write

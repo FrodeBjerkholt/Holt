@@ -59,6 +59,20 @@ internal class UciMoveTest :
             promoting.moveFor(UciMove("e7e8q")).promoteTo shouldEqual PieceType.QUEEN
         }
 
+        test("a letter after a move that promotes nothing finds no move rather than the plain one") {
+            // A move that is no promotion leaves the bits of what it promotes to unset, and
+            // they read as a knight, so e2e4n was taken for e2e4.
+            val start = position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -")
+            val castling = position("r3k2r/8/8/8/8/8/8/R3K2R w KQkq -")
+
+            start.moveFor(UciMove("e2e4n")) shouldEqual Move.NONE
+            start.moveFor(UciMove("g1f3n")) shouldEqual Move.NONE
+            start.moveFor(UciMove("g1f3q")) shouldEqual Move.NONE
+            castling.moveFor(UciMove("e1g1n")) shouldEqual Move.NONE
+            castling.moveFor(UciMove("e1h1q")) shouldEqual Move.NONE
+            start.moveFor(UciMove("e2e4")).toString() shouldEqual "e2e4"
+        }
+
         test("castling is written as the king's two squares, or as the king onto its rook in Chess960") {
             val castling = position("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq -").moveFor(UciMove("e1g1"))
             val step = position(FEN.STARTING_POSITION.string).moveFor("e2e4")

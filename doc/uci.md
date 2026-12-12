@@ -53,6 +53,10 @@ taken without stopping it.
 up a numbered starting position of the variant, `moves` following as after either; see [Features](features.md#variants)
 for the numbering. Without a number they set up the ordinary game, and a number out of range is brought into it.
 
+A FEN that no game reaches is refused, as [Features](features.md) lists. A move after `moves` that the position cannot
+play ends the list there, with `info string unknown move ...`, and so does one with a letter after it that promotes
+nothing, as `e2e4n`.
+
 A command the engine cannot carry out is said as `info string <command> failed: ...` and the engine goes on, whether
 it failed on what the GUI sent or on the engine's own account, the memory running out included: a `go` after a
 `Threads` the heap has no room for is answered `info string go failed: Java heap space` and `bestmove (none)`, where

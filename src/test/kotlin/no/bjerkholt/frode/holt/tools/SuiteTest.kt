@@ -514,6 +514,15 @@ internal class SuiteRecordTest :
             suite.records.single().operand(EPD.ID) shouldEqual "tabbed"
         }
 
+        test("a byte order mark at the start of a file is dropped, and the first record read as any other") {
+            // Written by editors that save UTF-8 with a mark, it stood in front of the first FEN's
+            // placement, which then named no piece.
+            val suite = Suite.of("\uFEFF$mateInOne bm Ra8; id \"marked\";\n$freeQueen bm Bxd5; id \"next\";\n")
+
+            suite.records.map { it.operand(EPD.ID) } shouldEqual listOf("marked", "next")
+            suite.run(SearchBudget(maxMillis = 200)).solved shouldEqual 2
+        }
+
         test("a check mark left standing on its own describes the move before it, and is not one") {
             runOne("$mateInOne bm Ra8 +; id \"spaced\";").solved shouldEqual true
         }
