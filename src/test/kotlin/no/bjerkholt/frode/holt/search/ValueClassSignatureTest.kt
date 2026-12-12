@@ -57,6 +57,7 @@ internal class ValueClassSignatureTest :
                 NodeKind::class.java,
                 HistoryWeight::class.java,
                 PawnBucket::class.java,
+                RootWindow::class.java,
             )
 
         fun boxedIn(method: java.lang.reflect.Method): List<Class<*>> =
@@ -87,6 +88,15 @@ internal class ValueClassSignatureTest :
                     methods.shouldNotBeEmpty()
                     methods.forEach { boxedIn(it) shouldEqual emptyList() }
                 }
+        }
+
+        test("the root takes the window of a pass as the number it is") {
+            RootSearch::class
+                .java
+                .declaredMethods
+                .filter { it.name.startsWith("searchRoot") }
+                .also { it.shouldNotBeEmpty() }
+                .forEach { boxedIn(it) shouldEqual emptyList() }
         }
 
         test("the tables take depths, scores and keys as numbers too") {

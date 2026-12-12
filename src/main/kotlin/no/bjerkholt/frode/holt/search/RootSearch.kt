@@ -336,7 +336,7 @@ internal class RootSearch(
 
             // A line never searched has no score to centre a window on.
             val result =
-                if (before == null || before.move == Move.NONE) searchRoot(depth, Move.NONE, -INFINITE, INFINITE)
+                if (before == null || before.move == Move.NONE) searchRoot(depth, Move.NONE, RootWindow.WHOLE)
                 else aspirate(depth, before.move, before.score)
 
             if (stopped) {
@@ -415,12 +415,11 @@ internal class RootSearch(
         // Too shallow to be guessing from, and a mate or tablebase score is a number to prove,
         // not to search around.
         if (!aspiration || depth < ASPIRATION_MIN_DEPTH || previousScore.isDecisive) {
-            return searchRoot(depth, previousBest, -INFINITE, INFINITE)
+            return searchRoot(depth, previousBest, RootWindow.WHOLE)
         }
 
         var delta = aspirationDelta
-        var alpha = (previousScore - delta).coerceAtLeast(-INFINITE)
-        var beta = (previousScore + delta).coerceAtMost(INFINITE)
+        var window = RootWindow.around(previousScore, delta)
 
         // The last pass that came back above its window, while none has come back below it since,
         // and the move that broke it, which the next pass watches for. See [stoppedPass].
@@ -435,8 +434,7 @@ internal class RootSearch(
                 searchRoot(
                     depth,
                     previousBest,
-                    alpha,
-                    beta,
+                    window,
                     watched = failedHigh?.bestMove ?: Move.NONE,
                     searchedTo = failsHigh.depthFor(depth),
                 )
@@ -445,33 +443,24 @@ internal class RootSearch(
             // as wide as it goes is too, and saying so here is what stops this looping over a
             // position that somehow scores at the very edge of what a score can be.
             if (stopped) return stoppedPass(result, failedHigh, previousBest, overtakingKept)
-            if (alpha == -INFINITE && beta == INFINITE) return result
-            if (result.score.isBetween(alpha, beta)) return result
+            if (window.isWhole || window.holds(result.score)) return result
 
-            tellBound(result, previousBest, failedLow = result.score <= alpha)
+            val failedLow = window.failedLowAt(result.score)
+            tellBound(result, previousBest, failedLow)
 
-            if (result.score <= alpha) {
-                // Down, but not the whole way down: the other side comes in to meet it, so the
-                // re-search is still narrow enough to be worth having.
-                beta = alpha midway beta
-                alpha = result.score - delta
+            if (failedLow) {
+                window = window.loweredTo(result.score, delta)
                 failedHigh = null
                 failsHigh = FailsHigh.NONE
             } else {
-                beta = result.score + delta
+                window = window.raisedTo(result.score, delta)
                 failedHigh = result
                 if (failHighReduction) failsHigh = failsHigh.more()
             }
 
             delta += delta / 2
 
-            if (delta > ASPIRATION_MAX_DELTA || result.score.isDecisive) {
-                alpha = -INFINITE
-                beta = INFINITE
-            }
-
-            alpha = alpha.coerceAtLeast(-INFINITE)
-            beta = beta.coerceAtMost(INFINITE)
+            if (delta > ASPIRATION_MAX_DELTA || result.score.isDecisive) window = RootWindow.WHOLE
         }
     }
 
@@ -510,8 +499,7 @@ internal class RootSearch(
     private fun searchRoot(
         depth: Depth,
         previousBest: Move,
-        originalAlpha: Score,
-        beta: Score,
+        window: RootWindow,
         watched: Move = Move.NONE,
         searchedTo: Depth = depth,
     ): SearchResult {
@@ -533,7 +521,8 @@ internal class RootSearch(
                 }
         }
 
-        var alpha = originalAlpha
+        var alpha = window.alpha
+        val beta = window.beta
         var bestMove = Move.NONE
         var bestScore = -INFINITE
         var searched = 0
@@ -602,7 +591,7 @@ internal class RootSearch(
             depth,
             nodes,
             nearBest = nearlyAsGood(bestMove, bestScore),
-            aboveFloor = bestScore > originalAlpha,
+            aboveFloor = bestScore > window.alpha,
             watchedScored = watchedScored,
         )
     }
