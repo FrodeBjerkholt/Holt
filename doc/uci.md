@@ -58,6 +58,12 @@ it failed on what the GUI sent or on the engine's own account, the memory runnin
 `Threads` the heap has no room for is answered `info string go failed: Java heap space` and `bestmove (none)`, where
 before it ended the engine with nothing said.
 
+A search that fails on one of its threads says so as `info string search thread failed: ...`, and the other threads
+search on to their own end. Where the thread that fails is the one whose lines are written, the move played is the best
+the others have. Only a search where no other thread has a move, on one thread or with every thread fallen, ends in
+`bestmove (none)`, after `info string search failed: ...`. The threads are built afresh at the next `go`, since what a
+failed search left in them cannot be trusted.
+
 Each iteration is reported in Stockfish's order of fields:
 `info depth D seldepth S [multipv N] score cp X|mate M [lowerbound|upperbound] nodes N nps N hashfull H [tbhits T]
 time T pv ...`. `seldepth` is the furthest from the root any node of the iteration reached, quiescence included, the

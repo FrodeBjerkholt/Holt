@@ -480,9 +480,12 @@ internal constructor(
      * Each of them wants a board of its own holding the same game, copied from this one, so the group cannot be made
      * until the position is finished with. A `position` command is not finished with until its moves have been played
      * onto the board, which is why this waits to be asked rather than being built in [setUp].
+     *
+     * A group a search fell over in is built again too: what it holds is no longer to be trusted, see
+     * [ParallelSearch.broken].
      */
     private fun group(): ParallelSearch =
-        search?.also { it.follow() }
+        search?.takeUnless { it.broken }?.also { it.follow() }
             ?: ParallelSearch(
                     position,
                     evaluators,
@@ -648,8 +651,12 @@ internal constructor(
             }
 
         // A thread that fell over still let the others answer, so it is worth saying and
-        // not worth stopping for.
-        searching.failure?.let { output("info string search thread failed: ${it.message}") }
+        // not worth stopping for. The group is built again at the next `go`; see [group]. An
+        // error's trace goes to the error stream, as above.
+        searching.failure?.let {
+            output("info string search thread failed: ${it.message ?: it}")
+            if (it is Error) it.printStackTrace()
+        }
 
         // A search that ended of its own accord, out of depth or on a mate, still has to
         // wait where its answer is held back, for the GUI's `ponderhit` or `stop`.

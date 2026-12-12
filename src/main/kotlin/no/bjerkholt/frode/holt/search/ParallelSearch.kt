@@ -113,14 +113,27 @@ class ParallelSearch(
         get() = searches.size
 
     /**
-     * What went wrong on a helper thread during the last search, if anything did: an exception, or an error such as a
-     * stack overflow, which is as likely in a search and is caught the same.
+     * What went wrong during the last search on a thread the group answered without, if anything did: an exception, or
+     * an error such as a stack overflow, which is as likely in a search and is caught the same.
      *
-     * A helper falling over costs a thread's worth of work and not the answer, so the group carries on and the caller
-     * is left to decide whether anybody should be told.
+     * A helper falling over costs a thread's worth of work and not the answer, so the others carry on searching to
+     * their own end. The first thread falling over costs the lines it was reporting, and the answer is the best a
+     * helper came back with; only where no helper has one is what went wrong thrown to the caller. Where more than one
+     * thread fell, this is the first thread's failure where a helper's move answered for it, and otherwise a helper's.
+     * Either way the caller is left to decide whether anybody should be told.
      */
     @Volatile
     var failure: Throwable? = null
+        private set
+
+    /**
+     * Whether a search has fallen over on any thread of this group, ever. Such a group is not to search again: a
+     * thread that fell over left its board and its search wherever in the tree it was, a move set aside at some ply
+     * for a singular search still set aside, and what was half done cannot be told from what was done. The caller
+     * builds another.
+     */
+    @Volatile
+    var broken = false
         private set
 
     /**
@@ -161,7 +174,8 @@ class ParallelSearch(
      * The first thread to finish stops the rest, whether it finished because it ran out of depth, ran out of budget or
      * found a mate. They are all answering the same question under the same limits, so the others are within moments
      * of finishing anyway, and waiting for them would leave a caller that asked for a mate in three listening to three
-     * threads prove it again.
+     * threads prove it again. A thread that falls over has not finished, and leaves the others searching; see
+     * [failure].
      *
      * [onIteration] is handed the iterations of the first thread alone, with the node count of the whole group and the
      * furthest any thread has reached, and is called from that thread with its board back at the root. [onBound] is
@@ -182,7 +196,14 @@ class ParallelSearch(
 
         // On one thread there is no group to co-ordinate, and running it here rather than somewhere
         // else keeps a single threaded search exactly the search it was.
-        if (searches.size == 1) return searches[0].search(budget, onBound, onIteration)
+        if (searches.size == 1) {
+            try {
+                return searches[0].search(budget, onBound, onIteration)
+            } catch (e: Throwable) {
+                broken = true
+                throw e
+            }
+        }
 
         // Before any of them start, since a thread that began writing while the table still
         // counted the last search as the current one would have its entries taken for stale.
@@ -200,22 +221,31 @@ class ParallelSearch(
                 thread(name = "$HELPER_NAME $index", isDaemon = true) {
                     try {
                         answers[index] = searches[index].search(budget.withoutSoftLimit())
-                    } catch (e: Throwable) {
-                        failure = e
-                    } finally {
+
+                        // Only a helper that finished stops the rest. One that fell over has said
+                        // nothing about the question, and the others are still answering it.
                         stop()
+                    } catch (e: Throwable) {
+                        broken = true
+                        failure = e
                     }
                 }
             }
 
-        try {
-            answers[0] = searches[0].search(budget, onBound = { onBound(group(it)) }) { onIteration(group(it)) }
-        } finally {
-            // Whatever happened on this thread, the others are searching a question nobody is
-            // waiting on the answer to any more.
-            stop()
-            helpers.forEach { it.join() }
-        }
+        val fell =
+            try {
+                answers[0] = searches[0].search(budget, onBound = { onBound(group(it)) }) { onIteration(group(it)) }
+                null
+            } catch (e: Throwable) {
+                e
+            }
+
+        // Whatever happened on this thread, the others are searching a question nobody is waiting
+        // on the answer to any more.
+        stop()
+        helpers.forEach { it.join() }
+
+        if (fell != null) return rescue(fell, answers)
 
         // Lines are the first thread's alone: another thread's answer is only the best of its own
         // lines, and swapping in its first would leave the others standing under a move they were
@@ -223,6 +253,25 @@ class ParallelSearch(
         val answer = if (searches[0].multiPv > 1) answers[0] ?: best(answers) else best(answers)
 
         return group(answer)
+    }
+
+    /**
+     * The answer of a search whose first thread fell over with [fell]: the best of the helpers' [answers], with the
+     * caller's board put back where the game stands, or [fell] thrown on where no helper has a move.
+     *
+     * The first thread's board is the caller's own, and it was left wherever in the tree the search fell. A helper
+     * that came back with a move came back to the root of the same game, so its board is the one to copy from.
+     */
+    private fun rescue(fell: Throwable, answers: Array<SearchResult?>): SearchResult {
+        broken = true
+
+        val standing = (1 ..< answers.size).firstOrNull { (answers[it]?.bestMove ?: Move.NONE) != Move.NONE }
+        if (standing == null) throw fell
+
+        boards[0].follow(boards[standing])
+        failure = fell
+
+        return group(best(answers))
     }
 
     /** Searches to [depth] on every thread, however long it takes. See [search]. */
