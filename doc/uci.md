@@ -35,13 +35,14 @@ the error stream.
 `go` acts on `depth`, `nodes`, `movetime`, `wtime`, `btime`, `winc`, `binc`, `movestogo`, `infinite` and `ponder`;
 `searchmoves` and `mate` are read past and not acted on. A `go infinite` or `go ponder` holds its `bestmove` back until
 `stop`, or `ponderhit` for a pondering search, however soon the search has run out of depth, found a mate or found
-there is no move, as the protocol asks. A position with no move to play, a mate or a stalemate, is answered
-`bestmove (none)` after one `info` line. One the rules call drawn but with moves left, at the hundredth ply without a
-capture or pawn move, met for the third time or with too little material to mate, is searched and answered with a
-move: the draw may still be for a player to claim, and a GUI that leaves it to the players asks for a move. A
-`movetime` of nought is a clock that has run out, one millisecond. `nodes`
-is each thread's to search, not theirs to share: four threads told ten million nodes visit up to forty million between
-them, and the first to reach its count stops the rest.
+there is no move, as the protocol asks. A pondering search is given its clock at the `ponderhit`, counted from then;
+where the position has one move to play, the `ponderhit` is answered at once. A position with no move to play, a mate
+or a stalemate, is answered `bestmove (none)` after one `info` line. One the rules call drawn but with moves left, at
+the hundredth ply without a capture or pawn move, met for the third time or with too little material to mate, is
+searched and answered with a move: the draw may still be for a player to claim, and a GUI that leaves it to the players
+asks for a move. A `movetime` of nought is a clock that has run out, one millisecond. `nodes` is each thread's to
+search, not theirs to share: four threads told ten million nodes visit up to forty million between them, and the first
+to reach its count stops the rest.
 
 An option the search is built from or reads as it goes, `Hash`, `Threads`, `Clear Hash`, `SyzygyPath`, `EvalFile`,
 `RandomizeRootMoves`, `RootMoveDelta` and `MultiPV`, stops a search that is running first, which answers with

@@ -45,6 +45,14 @@ internal class SearchClock {
     var deadlineNanos = Long.MAX_VALUE
         private set
 
+    /**
+     * Whether the search has the answer it will give and goes on only because nobody has asked for it yet: set by the
+     * search of a root with one move to play, once that move has a score and there is no mark to aim at. A mark that a
+     * [ponderHit] brings is then passed the moment it comes, see [expired]. Read and written on the thread that
+     * searches alone, and cleared by [start].
+     */
+    var settled = false
+
     /** The clock a [ponderHit] handed over, kept for a search that has not got as far as reading its own. */
     @Volatile private var handed: HandedClock? = null
 
@@ -54,6 +62,7 @@ internal class SearchClock {
     fun start(maxMillis: Long, softMillis: Long) {
         val now = System.nanoTime()
 
+        settled = false
         startedNanos = now
         this.softMillis = softMillis
         deadlineNanos = deadlineFrom(now, maxMillis)
@@ -91,8 +100,11 @@ internal class SearchClock {
         handed = null
     }
 
-    /** Whether the time the search may take has gone. */
-    fun expired(): Boolean = System.nanoTime() >= deadlineNanos
+    /**
+     * Whether the time the search may take has gone: the deadline is passed, or the search is [settled] and has been
+     * given a mark to aim at, which an answer with nothing to choose it from does not wait for.
+     */
+    fun expired(): Boolean = System.nanoTime() >= deadlineNanos || (settled && softMillis != Long.MAX_VALUE)
 
     /** The milliseconds since the clock began. */
     fun millisSoFar(): Long = millisSince(startedNanos)

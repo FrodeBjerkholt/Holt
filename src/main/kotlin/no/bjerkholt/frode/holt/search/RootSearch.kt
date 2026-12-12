@@ -160,7 +160,7 @@ internal class RootSearch(
 
         val steady = Steadiness()
 
-        val onlyMove = hasOnlyMoveToPlay(budget.softMillis)
+        val onlyMove = hasOnlyMoveToPlay()
 
         // An odd numbered thread skips the first ply, unless skipping it would leave it nothing to
         // do at all.
@@ -206,7 +206,18 @@ internal class RootSearch(
             // asked for. A mate against the side to move is searched on: the pruning may have
             // hidden the way out from a shallow search, and a deeper one can still find it, where a
             // mate it gives no depth can better.
-            if (stopped || (finishedByMate(result.score) && multiPv == 1) || onlyMove) break
+            if (stopped || (finishedByMate(result.score) && multiPv == 1)) break
+
+            // A move with nothing to choose it from is played as soon as it has a score, where the
+            // search is on a clock. The clock is asked here and not the budget, since a search that
+            // ponders begins without one and is handed it at the hit: such a search goes on, on the
+            // opponent's time, and the clock is told that its answer stands, so that the hit ends
+            // it at its next check and not at the end of an iteration many seconds long.
+            if (onlyMove) {
+                if (clock.softMillis != Long.MAX_VALUE) break
+
+                clock.settled = true
+            }
 
             // An iteration that visited no node met nothing but ends of the game: a root with no
             // move to play, or one whose every move leaves a draw by the rules standing. A deeper
@@ -223,13 +234,12 @@ internal class RootSearch(
     }
 
     /**
-     * Whether the position has one move to play and the search is on a clock. A position with one legal move, or one
-     * move the tables allow, has nothing to choose between, and a search on a clock plays it as soon as it has a score
-     * to report with it.
+     * Whether the position has one move to play. A position with one legal move, or one move the tables allow, has
+     * nothing to choose between, and a search on a clock plays it as soon as it has a score to report with it; see
+     * [search] for the one that is given its clock while it goes.
      */
-    private fun hasOnlyMoveToPlay(softMillis: Long): Boolean =
+    private fun hasOnlyMoveToPlay(): Boolean =
         oneMoveShortcut &&
-            softMillis != Long.MAX_VALUE &&
             (rootTablebases.allowedCount == 1 || (rootTablebases.allowedCount == 0 && position.legalMoves.size == 1))
 
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
