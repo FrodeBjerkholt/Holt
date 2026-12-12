@@ -127,6 +127,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * the one it likes rather than the one the tables happen to count shortest; a win the rule is about to take away
      * ranks lower the nearer it is to being taken. Losses are ranked the other way round.
      *
+     * That freedom ends once a position has come up twice since the last capture or pawn move, see
+     * [Chess.hasRepeated]: the tables know nothing of the game behind the root, and a search told that six moves win
+     * alike has taken the one that let the board come up for the third time. From then on the wins rank by distance as
+     * the ones the rule threatens do, and the move nearest to a capture or pawn move is the one searched, as Stockfish
+     * has it. A move that itself draws by the rules ranks as the draw it is, in either ranking.
+     *
      * @return [TableRanking.BY_DTZ], [TableRanking.BY_WDL], or [TableRanking.NONE] when the position is not in the
      *   tables.
      */
@@ -140,17 +146,18 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
     private fun rankByDtz(moves: MoveList, count: Int, ranks: IntArray): Boolean {
         val clock = position.halfMoveClock
 
+        // A win is sure only while the game has not gone round: once a position has come up twice
+        // since the clock last started, a move among the wins may be the one that brings it up a
+        // third time a move or two on, which nothing here sees. From then on the wins are ranked
+        // by their distance, and the nearest to a capture or pawn move is the one that gets on.
+        val repeated = position.hasRepeated()
+
         for (i in 0 ..< count) {
             position.make(moves[i])
 
             outcome = ProbeOutcome.OK
 
-            // A move that ends the game in a draw by the rules, by repetition or the clock, is a
-            // draw whatever the file holds for the position, which was written without a history.
-            val state = position.gameState
-            val distance =
-                if (position.halfMoveClock != 0 && state.finished && state.result == GameResult.DRAW) 0
-                else distanceOfMoveMade()
+            val distance = if (drawnByRule()) 0 else distanceOfMoveMade()
 
             position.unmake()
 
@@ -158,7 +165,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
             ranks[i] =
                 when {
-                    distance > 0 -> if (distance + clock < FIFTY_MOVE_PLIES) MAX_DTZ else MAX_DTZ - (distance + clock)
+                    distance > 0 ->
+                        if (distance + clock < FIFTY_MOVE_PLIES && !repeated) MAX_DTZ else MAX_DTZ - (distance + clock)
                     distance < 0 ->
                         if (-distance * 2 + clock < FIFTY_MOVE_PLIES) -MAX_DTZ else -MAX_DTZ + (-distance + clock)
                     else -> 0
@@ -168,10 +176,26 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         return true
     }
 
+    /**
+     * Whether the move just made ends the game in a draw by the rules, by repetition or the clock: a draw whatever the
+     * file holds for the position, which was written without a history. Not asked after a capture or a pawn move,
+     * which nothing before it can repeat and which the file answers for by itself.
+     */
+    private fun drawnByRule(): Boolean {
+        if (position.halfMoveClock == 0) return false
+
+        val state = position.gameState
+
+        return state.finished && state.result == GameResult.DRAW
+    }
+
     private fun rankByWdl(moves: MoveList, count: Int, ranks: IntArray): Boolean {
         for (i in 0 ..< count) {
             position.make(moves[i])
-            val wdl = -probeWdl()
+
+            outcome = ProbeOutcome.OK
+
+            val wdl = if (drawnByRule()) DRAW else -probeWdl()
             position.unmake()
 
             if (outcome == ProbeOutcome.FAILED) return false

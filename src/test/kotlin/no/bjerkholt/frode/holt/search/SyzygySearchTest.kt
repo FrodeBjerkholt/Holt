@@ -27,6 +27,7 @@ import io.kotest.matchers.equals.shouldEqual
 import kotlin.math.sign
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
+import no.bjerkholt.frode.holt.core.DefaultGameState
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.core.MAX_PLY
@@ -34,6 +35,8 @@ import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.toFEN
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
+import no.bjerkholt.frode.holt.syzygy.TWO_KNIGHTS_ROUND_TRIP
+import no.bjerkholt.frode.holt.syzygy.TWO_KNIGHTS_WON
 import no.bjerkholt.frode.holt.syzygy.Tablebases
 import no.bjerkholt.frode.holt.syzygy.randomPosition
 import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
@@ -95,6 +98,28 @@ internal class SyzygySearchTest :
             // a move later; either wins it, and the search has the tables to tell it so.
             setOf("e1d2", "c4e4") shouldContain result.bestMove.toString()
             result.tablebaseHits shouldBeGreaterThan 0L
+        }
+
+        test("a win in the tables is not let go by a third repetition").config(enabled = tablebasesPresent) {
+            // Two knights against a pawn, won, and the board standing for the second time. Every
+            // move the tables call won used to rank alike here, and the search took the knight to
+            // d5 and home again, where the king coming back to f6 brought the board up for the
+            // third time: a draw, with a tablebase win on the score line to the last. Ranked by
+            // distance once anything has repeated, the game is played out to mate, each side
+            // searching two thousand nodes a move with the tables.
+            val chess = DefaultChess(FEN(TWO_KNIGHTS_WON))
+            TWO_KNIGHTS_ROUND_TRIP.forEach { uci -> chess.make(chess.legalMoves.first { it.toString() == uci }) }
+
+            val search = Search(chess, tablebases = tablebases)
+            var plies = 0
+
+            while (!chess.gameState.finished && plies++ < 400) {
+                chess.make(search.search(SearchBudget(nodes = 2_000)).bestMove)
+            }
+
+            withClue("after $plies plies at ${chess.toFEN()}") {
+                chess.gameState shouldEqual DefaultGameState.WHITE_WIN
+            }
         }
 
         test("a search given no tables looks nothing up") {

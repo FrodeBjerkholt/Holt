@@ -75,7 +75,9 @@ internal class RootTablebases(
      * Ranked by distance to zeroing where the DTZ files are there, and by win, draw or loss where only the WDL files
      * are. Every move keeping a win the fifty move rule cannot take away ranks the same, so the search chooses among
      * them rather than the shortest count to the next capture choosing for it: the fastest way to zeroing is often not
-     * the move a player would call best, and the search is better placed to find that one.
+     * the move a player would call best, and the search is better placed to find that one. Once a position has come up
+     * twice the wins rank apart, by distance, and the search is narrowed to the nearest: see
+     * [SyzygyProbe.rankRootMoves].
      *
      * With the distances in hand nothing is probed below the root, as in Stockfish. The search already knows which
      * moves keep the result, and a probe inside would give every winning line the same score and leave it nothing to

@@ -97,6 +97,18 @@ interface Chess : Position {
      * Either looks no further back than the last pass unless [throughNull] says to, as [repeats] tells.
      */
     fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean = false): Ending
+
+    /**
+     * Whether any position the game has been in since the last capture or pawn move has come up twice, the one on the
+     * board or one behind it.
+     *
+     * A game that has gone round once can be taken round again, and the second time is the draw. What asks is the
+     * choosing of a root move by the endgame tables: they know how far each move is from the next capture or pawn move
+     * and nothing of what the game has been through, so a win they call sure is sure only while no position has been
+     * met twice. See [no.bjerkholt.frode.holt.syzygy.SyzygyProbe.rankRootMoves]. Stockfish asks the same of its
+     * position, as `has_repeated`.
+     */
+    fun hasRepeated(): Boolean
 }
 
 open class DefaultChess() : DefaultPosition(), Chess {
@@ -196,6 +208,25 @@ open class DefaultChess() : DefaultPosition(), Chess {
             if (keyHistory[at] == key && (at > root || ++seenBefore >= 2)) return true
 
             at -= 2
+        }
+
+        return false
+    }
+
+    override fun hasRepeated(): Boolean {
+        val oldest = oldestRepeatable(throughNull = false)
+
+        // Every position since the last capture or pawn move against those before it, two plies
+        // apart: a hundred plies at the most, and asked once a search.
+        for (later in pliesPlayed downTo oldest + REPETITION_DISTANCE) {
+            val key = keyHistory[later]
+            var earlier = later - REPETITION_DISTANCE
+
+            while (earlier >= oldest) {
+                if (keyHistory[earlier] == key) return true
+
+                earlier -= 2
+            }
         }
 
         return false

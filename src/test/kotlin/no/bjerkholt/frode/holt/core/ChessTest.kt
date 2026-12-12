@@ -174,6 +174,30 @@ internal class ChessTest :
             chess.gameState.finished shouldEqual false
         }
 
+        test("a game says whether any position has come up twice since the last capture or pawn move") {
+            val chess = chess(FEN.STARTING_POSITION.string)
+
+            chess.hasRepeated() shouldEqual false
+
+            // Out and home: the starting position stands for the second time.
+            chess.play("g1f3", "g8f6", "f3g1")
+            chess.hasRepeated() shouldEqual false
+            chess.play("f6g8")
+            chess.hasRepeated() shouldEqual true
+
+            // The game goes somewhere new, and the repetition is still behind it.
+            chess.play("b1c3", "b8c6")
+            chess.hasRepeated() shouldEqual true
+
+            // A pawn move, and nothing before it can come up again.
+            chess.play("e2e4")
+            chess.hasRepeated() shouldEqual false
+
+            // Taken back, the game is as it was.
+            chess.unmake()
+            chess.hasRepeated() shouldEqual true
+        }
+
         test("the key kept move by move is the key of the same position set up from scratch") {
             // The line the Polyglot book format's specification works its examples on.
             val chess = chess(FEN.STARTING_POSITION.string)

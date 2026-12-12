@@ -39,7 +39,9 @@
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
   twice. None is looked for behind a null move, since a board that comes back only by way of a pass has been
   repeated by no game (`nonullwall` looks behind it as well)
-- [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root
+- [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root, where
+  the search chooses among the moves that keep a sure win until a position has come up twice, and from then on plays
+  the one nearest to a capture or pawn move, so that a won ending is not drawn by repetition
 - [Time management](https://www.chessprogramming.org/Time_Management) with a soft and a hard limit, the soft one
   scaled by how stable the best move and score are and by the share of the work spent on the best move; an
   interrupted iteration is kept when its best move overtook the old one with a score of its own, or broke the window

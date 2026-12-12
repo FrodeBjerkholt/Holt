@@ -45,6 +45,15 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.toFEN
 import no.bjerkholt.frode.holt.search.Search
 
+/**
+ * Two knights against a pawn with White to move, which the tables call won, and a line from it at the end of which the
+ * board stands for the second time, the last four plies being a knight and a king each gone out and back.
+ */
+internal const val TWO_KNIGHTS_WON = "8/5k2/4N3/5p2/8/N7/2K5/8 w - - 0 1"
+
+internal val TWO_KNIGHTS_ROUND_TRIP =
+    "e6f4 f7f6 c2d3 f6g5 d3e3 g5g4 a3c4 g4h4 e3f3 h4g5 c4b2 g5f6 f4d5 f6f7 d5f4 f7f6".split(" ")
+
 /** Where the tests expect the 3-4-5 piece tables. Tests needing them are skipped where they are not. */
 internal val SYZYGY_PATH: String = System.getenv("SYZYGY_PATH") ?: (System.getProperty("user.home") + "/syzygy")
 
@@ -141,6 +150,72 @@ internal class SyzygyProbeTest :
 
         test("a mate in one is a win one ply from the end").config(enabled = tablebasesPresent) {
             probe("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1") shouldEqual (SyzygyProbe.WIN to 1)
+        }
+
+        test("the wins of a root rank alike until a position has come up twice, and by their distance after").config(
+            enabled = tablebasesPresent
+        ) {
+            fun ranksOf(chess: DefaultChess): List<Int> {
+                val moves = chess.legalMoves
+                val ranks = IntArray(moves.size)
+
+                SyzygyProbe(tablebases!!, chess).rankRootMoves(moves, moves.size, ranks) shouldEqual
+                    TableRanking.BY_DTZ
+
+                return ranks.toList()
+            }
+
+            // Two knights against a pawn, won, sixteen plies since the pawn last moved, and the
+            // position on the board for the second time: the knight went to d5 and back while
+            // the king went to f7 and back.
+            val game = DefaultChess(FEN(TWO_KNIGHTS_WON))
+            TWO_KNIGHTS_ROUND_TRIP.forEach { uci -> game.make(game.legalMoves.first { it.toString() == uci }) }
+
+            game.hasRepeated() shouldEqual true
+
+            val wins = ranksOf(game).filter { it > 0 }
+
+            // No win is called sure any more, and they stand apart by how soon each gets on.
+            wins.none { it == SyzygyProbe.MAX_DTZ } shouldEqual true
+            (wins.distinct().size > 1) shouldEqual true
+            wins.all { it > SyzygyProbe.MAX_DTZ - 100 } shouldEqual true
+
+            // The same board with no game behind it: every win the rule leaves alone ranks top.
+            val fresh = DefaultChess(FEN(game.toFEN().string))
+
+            fresh.hasRepeated() shouldEqual false
+            (ranksOf(fresh).count { it == SyzygyProbe.MAX_DTZ } > 1) shouldEqual true
+        }
+
+        test("a move that brings a position up for the third time ranks as a draw where only results are held").config(
+            enabled = tablebasesPresent
+        ) {
+            // The rook table alone, without its distances, so the root is ranked by result.
+            val directory = Files.createTempDirectory("holt-wdl-only")
+            Files.copy(Path.of(SYZYGY_PATH, "KRvK.rtbw"), directory.resolve("KRvK.rtbw"))
+
+            // The rook and the king have each gone out and back twice but for the king's last
+            // step home, which would bring the starting position up for the third time. Black
+            // has lost by the table whatever it plays, and that step is a draw all the same.
+            val chess = DefaultChess(FEN("8/8/8/4k3/8/8/8/R3K3 w - - 0 1"))
+            "a1a2 e5e6 a2a1 e6e5 a1a2 e5e6 a2a1".split(" ").forEach { uci ->
+                chess.make(chess.legalMoves.first { it.toString() == uci })
+            }
+
+            Tablebases.open(directory.toString()).use { tables ->
+                val moves = chess.legalMoves
+                val ranks = IntArray(moves.size)
+
+                SyzygyProbe(tables, chess).rankRootMoves(moves, moves.size, ranks) shouldEqual TableRanking.BY_WDL
+
+                for (i in 0 ..< moves.size) {
+                    withClue(moves[i].toString()) {
+                        ranks[i] shouldEqual (if (moves[i].toString() == "e6e5") 0 else -SyzygyProbe.MAX_DTZ)
+                    }
+                }
+            }
+
+            directory.toFile().deleteRecursively()
         }
     })
 
