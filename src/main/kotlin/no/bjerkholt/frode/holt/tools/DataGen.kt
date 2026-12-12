@@ -129,7 +129,6 @@ class DataGen(
     /** The most random moves played after a book's position, where [start] is [Start.BOOK]. */
     private val bookPlies: Int = BOOK_PLIES,
 ) {
-    /** Where the games begin. */
     enum class Start {
         CHESS,
         CHESS324,
@@ -158,8 +157,7 @@ class DataGen(
 
         table.clear()
 
-        // A search for the whole game, so that what one move learns about ordering the next can
-        // use.
+        // A search for the whole game, so the next move can use what one learns about ordering.
         val search =
             Search(
                 chess,
@@ -256,11 +254,8 @@ class DataGen(
         /**
          * The nodes a move is searched for, as a soft mark: past it no further iteration is begun, and the one under
          * way is finished whole, so that every position kept is scored by a search that ended on a whole iteration
-         * (see [SearchBudget.softNodes] and [HARD_NODES_TIMES]). Five thousand since the end of November 2026: ten
-         * thousand came first, the same day, and played about half as many positions a second, so that a generation of
-         * a billion would have taken some eleven or twelve days. The generations before were played to a hard count,
-         * which stopped the search wherever it ran out: 5,000 a move for the first few, 2,000 for the rest through the
-         * fiftieth.
+         * (see [SearchBudget.softNodes] and [HARD_NODES_TIMES]). Twice the nodes plays about half as many positions a
+         * second, which is days more for a generation of a billion.
          */
         const val DEFAULT_NODES = 5_000L
 
@@ -298,21 +293,12 @@ class DataGen(
         const val MAX_PLIES = 400
 
         /**
-         * How far below the best a move may score and still be drawn: five since November 2026, thirty before.
+         * How far below the best a move may score and still be drawn.
          *
-         * Thirty was chosen at 300 and 2,000 nodes, where a draw among forty five searches of three positions came one
-         * time in six at thirty and never at ten. But that was to a hard count of nodes, and a search the count stops
-         * in the middle of an iteration has no list of moves nearly as good to draw from; nearly every search was so
-         * stopped, so the best move was played nearly every time. Over 3,691 games at a hard 2,000 and thirty, 7.6% of
-         * moves were drawn among several and 4.4% were not the best. Searched to whole iterations, past a soft mark of
-         * 10,000 nodes, every search has the list, and thirty drew among several at 36.0% of moves and played another
-         * than the best at 24.6%: games much weaker than their search. At ten that was 20.8% and 14.1%, and at five
-         * 16.3% and 10.8%, so many positions have moves within a few centipawns of each other. Five keeps the games
-         * near what the search would play, moves that close being as good as each other, and still parts games from
-         * like openings at about one move in ten. Each of the three at the soft mark of 10,000, the mark then, was
-         * measured over some 1,550 games, all four runs from the same seed. At the 5,000 that took its place the first
-         * minute of play on two machines gave much the same at five: 15.4% and 16.0% drawn among several, 10.4% and
-         * 10.7% not the best; it was not measured again over a seed of its own.
+         * Many positions have moves within a few centipawns of each other, so a wider margin draws among several at a
+         * good share of the moves and plays games much weaker than their search. Five keeps the games near what the
+         * search would play, moves that close being as good as each other, and still parts games from like openings at
+         * about one move in ten.
          */
         const val VARY_DELTA = 5
 
@@ -353,15 +339,14 @@ private class Adjudication {
  *
  * With `net=FILE` the games are played with the network in that file for an evaluation, which is how a second
  * generation of positions comes to be better than the first. `vary=N` draws each move among those within N of the
- * best, [DataGen.VARY_DELTA] unless given, and `vary=0` plays the search's best move every time, which is how the
- * generator played before it could draw. With `start=chess324` or `start=chess960` each game begins from a starting
- * position of that variant drawn at random, and without it from the ordinary one. Any other `start=FILE` names an
- * opening book, and each game begins from one of its positions drawn at random and up to [DataGen.BOOK_PLIES] random
- * moves. The file's name decides how it is read: a name ending in `.pgn` is a PGN file, and any other is a FEN or EPD
- * record to a line, with `#` beginning a line to pass over; a book named like a variant is given with its folder,
- * `./chess960`. The whole book is read and set up before the first game, so that a line of it the generator could not
- * play from stops the run then. An argument beyond these, or a book that is not there, stops the run before a game is
- * played, as a number that is no number does.
+ * best, [DataGen.VARY_DELTA] unless given, and `vary=0` plays the search's best move every time. With `start=chess324`
+ * or `start=chess960` each game begins from a starting position of that variant drawn at random, and without it from
+ * the ordinary one. Any other `start=FILE` names an opening book, and each game begins from one of its positions drawn
+ * at random and up to [DataGen.BOOK_PLIES] random moves. The file's name decides how it is read: a name ending in
+ * `.pgn` is a PGN file, and any other is a FEN or EPD record to a line, with `#` beginning a line to pass over; a book
+ * named like a variant is given with its folder, `./chess960`. The whole book is read and set up before the first
+ * game, so that a line of it the generator could not play from stops the run then. An argument beyond these, or a book
+ * that is not there, stops the run before a game is played, as a number that is no number does.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, and a run
@@ -485,7 +470,6 @@ internal class Playing(
 
     private val written = AtomicLong()
 
-    /** How many positions have been written so far. */
     val positions: Long
         get() = written.get()
 
@@ -619,10 +603,9 @@ internal class Playing(
  * The seeds of the random sequences a run under [seed] gives its [threads] threads, the first [threads] numbers of a
  * [SplittableRandom] begun at the seed.
  *
- * The threads were given `seed + i` before, so a run one seed on gave its thread i the sequence of the first run's
- * thread i + 1, and played its games again move for move with the same jar: the pile cycle took its seeds one apart,
- * and 94 percent of the second run of the forty second generation was already in its first (2026-11-21). Drawn this
- * way, the threads of runs a seed apart begin at places in the sequence far from each other.
+ * Not `seed + i`, which gives a run one seed on the sequence of the first run's thread i + 1 for its thread i, and so
+ * the same games move for move with the same jar; runs are seeded one apart. Drawn this way, the threads of runs a
+ * seed apart begin at places in the sequence far from each other.
  */
 internal fun threadSeeds(seed: Long, threads: Int): LongArray {
     val random = SplittableRandom(seed)

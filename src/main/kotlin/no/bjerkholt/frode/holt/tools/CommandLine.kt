@@ -47,7 +47,6 @@ internal class CommandLine(
     val positional: List<String> =
         arguments.filter { argument -> argument !in words && prefixes.none { argument.startsWith(it) } }
 
-    /** Whether [word] was given. */
     fun has(word: String): Boolean = word in arguments
 
     /**

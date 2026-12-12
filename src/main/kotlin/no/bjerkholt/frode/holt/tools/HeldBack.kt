@@ -32,9 +32,6 @@ import no.bjerkholt.frode.holt.eval.Network
  * curve, and partly how the game ended, half of each. Close is the square of the difference. The error here is that
  * square, the mean of it over the positions, worked out from the network as it is written, in the whole numbers the
  * engine adds up, so that what the rounding took from what was taught is in it.
- *
- * Holt taught its networks itself through the fifteenth generation, and this was its trainer's measure. Bullet has
- * taught every network since, and the trainer was taken out in November 2026; the measure stayed.
  */
 object HeldBack {
     /** How much of what is wanted is how the game ended, the rest being what the search said. */

@@ -159,8 +159,7 @@ internal class TrainingSetTest :
             // Thirty two pieces to a position, which is all a record has room for, and several
             // positions, so that no piece is read out of a neighbour's record. The record is the
             // only thing between the file and what a network is measured over, so it is worth
-            // saying
-            // plainly what it must do.
+            // saying plainly what it must do.
             val full = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
             val lines = (0 ..< 9).map { "$full ${if (it % 2 == 0) "w" else "b"} - - 0 1 | ${it * 10} | 0.5" }
             val set = TrainingSet.of(lines)

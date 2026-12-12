@@ -42,10 +42,8 @@ import no.bjerkholt.frode.holt.eval.Shape
  * under its name with [SUFFIX] after, written the first time the positions are read and added to when they have grown;
  * see [recordsOf]. Mapped, the records are the system's to keep in memory or leave on the disk as it has room, so the
  * positions are bounded by neither the heap nor what one array holds. They are also read once rather than every time:
- * 355 million positions took twelve minutes to read from their text, and are there at once from their records.
- *
- * The records were made for Holt's own trainer, which taught from piles of half a billion positions and more, and
- * which bullet replaced; a record is twenty eight bytes whatever is on the board.
+ * 355 million positions took twelve minutes to read from their text, and are there at once from their records. A
+ * record is twenty eight bytes whatever is on the board.
  */
 class TrainingSet
 private constructor(
@@ -239,7 +237,6 @@ private constructor(
          */
         internal const val MAGIC = 0x32534F50544C4F48L
 
-        /** The file [file]'s records are kept in. */
         fun recordsOf(file: File): File = File(file.path + SUFFIX)
 
         /** A network's shape with one bucket, for [switches]: the width does not change what the switches are. */

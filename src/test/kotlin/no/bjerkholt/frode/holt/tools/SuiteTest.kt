@@ -459,8 +459,7 @@ internal class SuiteTest :
 
         test("a run bounded by nodes gives the same answer every time") {
             // The point of counting nodes rather than milliseconds: the same question asked twice,
-            // or asked on another machine, or asked while something else is running, comes back the
-            // same.
+            // on another machine or while something else is running, comes back the same.
             val suite = Suite.of("$mateInOne\n$freeQueen")
 
             fun run() = suite.run(SearchBudget(nodes = 200_000))

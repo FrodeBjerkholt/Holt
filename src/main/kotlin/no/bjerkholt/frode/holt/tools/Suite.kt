@@ -389,17 +389,9 @@ class Suite(val records: List<EPD>) {
          * eleven positions meant to be given ten to fifteen seconds each, searched on [DEFAULT_THREADS] threads.
          *
          * Set again after every change to the search, from how long the last run took, since a change that leaves
-         * nodes out also changes how long each node takes. Late move pruning took about a quarter off the speed the
-         * first time it was tried and a sixth the second, timed with each build pinned to the same cores in turn.
-         *
-         * Twelve million, from the run that measured the king's shelter read file by file: four threads at ten million
-         * took 10.4 seconds a position, which is 12.5 at twelve. Four threads each given the count take as long as the
-         * first of them takes to reach it, and on this laptop each of four runs a good deal slower than one thread
-         * alone.
-         *
-         * How long a run takes depends on the machine's state as much as on the count, by as much as two and a half
-         * times. Ten million has taken 13 seconds a position on a cool machine and 24 once hours of full load had the
-         * processor running at little more than half its speed, and five million 4 to 5 seconds on a cool one.
+         * nodes out also changes how long each node takes. Four threads each given the count take as long as the first
+         * of them takes to reach it, and each of four runs a good deal slower than one thread alone. How long a run
+         * takes depends on the machine's state as much as on the count, by as much as two and a half times.
          *
          * A count rather than a clock because a count is the same amount of work on any machine and on any day. Four
          * threads still cost the run its reproducibility, since what they find depends on the order they reach the
