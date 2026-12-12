@@ -79,6 +79,19 @@ internal class ContinuationHistoryTest :
                 -ContinuationHistory.MAX_SCORE..-1
         }
 
+        test("a lesser occasion at the heaviest weight a run may set never carries a score out of its limit") {
+            // Three times a bonus already at the limit is past what a short holds, and each score
+            // came round to the other side of nought.
+            val continuation = ContinuationHistory(linear = false)
+
+            continuation.reward(knightToF5, Piece.WHITE_KNIGHT, answer, Depth(127), HistoryWeight(300))
+            continuation.score(knightToF5, Piece.WHITE_KNIGHT, answer) shouldBeInRange 1..ContinuationHistory.MAX_SCORE
+
+            continuation.penalize(queenToF5, Piece.WHITE_KNIGHT, answer, Depth(127), HistoryWeight(300))
+            continuation.score(queenToF5, Piece.WHITE_KNIGHT, answer) shouldBeInRange
+                -ContinuationHistory.MAX_SCORE..-1
+        }
+
         test("without a move before it there is nothing to learn or to know") {
             val continuation = ContinuationHistory()
 

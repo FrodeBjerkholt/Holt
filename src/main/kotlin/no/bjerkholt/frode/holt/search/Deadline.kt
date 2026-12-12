@@ -40,7 +40,7 @@ value class Deadline private constructor(private val nanos: Long) {
         /** No moment at all: the work takes as long as it takes. */
         val NEVER = Deadline(Long.MAX_VALUE)
 
-        /** The moment [millis] from now. */
-        fun after(millis: Long): Deadline = Deadline(System.nanoTime() + millis * NANOS_PER_MILLI)
+        /** The moment [millis] from now, or [NEVER] where that is further off than the clock counts. */
+        fun after(millis: Long): Deadline = Deadline(nanosAfter(System.nanoTime(), millis))
     }
 }

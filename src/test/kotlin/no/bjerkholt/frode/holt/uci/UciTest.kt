@@ -44,9 +44,12 @@ import no.bjerkholt.frode.holt.eval.randomNetwork
 import no.bjerkholt.frode.holt.search.Deadline
 import no.bjerkholt.frode.holt.search.INTO_THE_TABLES
 import no.bjerkholt.frode.holt.search.ParallelSearch
+import no.bjerkholt.frode.holt.search.RootEffort
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchOptions
+import no.bjerkholt.frode.holt.search.Steadiness
+import no.bjerkholt.frode.holt.search.TimePolicy
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.syzygy.SYZYGY_PATH
 import no.bjerkholt.frode.holt.syzygy.tablebasesPresent
@@ -669,6 +672,37 @@ internal class UciLimitsTest :
             }
         }
 
+        test("an increment below nought counts as none, and never makes a clock look like no clock") {
+            // Twenty milliseconds over the moves left is nothing, and three quarters of minus
+            // two is minus one, which is what the share answers for no clock at all: the engine
+            // thought until it was told to stop.
+            Limits.parse("wtime 20 winc -2".split(" ")).millisFor(Color.WHITE) shouldBeLessThan 100L
+            Limits.parse("wtime 20 winc -2".split(" ")).softMillisFor(Color.WHITE) shouldBeLessThan 100L
+
+            Limits.parse("wtime 60000 winc -4000".split(" ")).millisFor(Color.WHITE) shouldEqual
+                Limits.parse("wtime 60000".split(" ")).millisFor(Color.WHITE)
+        }
+
+        test("a clock longer than any game is shared out as a long one, not wrapped round to nothing") {
+            val limits = Limits.parse("wtime ${Long.MAX_VALUE} winc ${Long.MAX_VALUE} movestogo 1".split(" "))
+
+            limits.softMillisFor(Color.WHITE) shouldBeGreaterThan 1_000_000L
+            (limits.softMillisFor(Color.WHITE) <= limits.millisFor(Color.WHITE)) shouldEqual true
+
+            // The mark is stretched further as the search goes, and that stays inside a long too:
+            // the most it is stretched by is a best move that has only just changed, with a score
+            // that has only just moved and few of the nodes spent on it.
+            val policy = TimePolicy(scoreStabilityTiming = true, effortTiming = true, overtakingKept = true)
+            listOf(0, RootEffort.EFFORT_SCALE / 2, RootEffort.EFFORT_SCALE).forEach { share ->
+                policy.allowance(
+                    limits.softMillisFor(Color.WHITE),
+                    Steadiness(move = 0),
+                    Depth(20),
+                    share,
+                ) shouldBeGreaterThan 1_000_000L
+            }
+        }
+
         test("a clock nearly run out still leaves time to move with") {
             listOf("wtime 1", "wtime 10 winc 0 movestogo 1", "wtime 40").forEach { go ->
                 Limits.parse(go.split(" ")).millisFor(Color.WHITE) shouldBeGreaterThan 0
@@ -822,6 +856,10 @@ internal class UciWarmUpTest :
             Deadline.after(60_000).millisLeft() shouldBeGreaterThan 50_000L
             Deadline.after(0).hasPassed() shouldEqual true
             Deadline.NEVER.millisLeft() shouldEqual Long.MAX_VALUE
+
+            // A moment further off than the clock can count is no moment, not one long gone.
+            Deadline.after(10_000_000_000_000).hasPassed() shouldEqual false
+            Deadline.after(Long.MAX_VALUE).millisLeft() shouldEqual Long.MAX_VALUE
         }
     })
 

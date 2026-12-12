@@ -96,12 +96,16 @@ data class Limits(
      * The share of its clock [color], the side to move, has for this move, or [NO_CLOCK] where it has none: an even
      * part of what is left over the moves the engine expects to still have to play, plus most of the increment, since
      * the increment comes back after the move.
+     *
+     * An increment below nought gives nothing back and is counted as none: three quarters of minus two is minus one,
+     * which is [NO_CLOCK], and a side with twenty milliseconds left thought until it was told to stop. The clock and
+     * the increment are held to [LONGEST_CLOCK], so that what is worked out from the share stays inside a long.
      */
     private fun shareFor(color: Color): Long {
-        val remaining = if (color == Color.WHITE) whiteMillis else blackMillis
+        val remaining = (if (color == Color.WHITE) whiteMillis else blackMillis).coerceAtMost(LONGEST_CLOCK)
         if (remaining <= 0) return NO_CLOCK
 
-        val increment = if (color == Color.WHITE) whiteIncrement else blackIncrement
+        val increment = (if (color == Color.WHITE) whiteIncrement else blackIncrement).coerceIn(0, LONGEST_CLOCK)
         val moves = if (movesToGo > 0) movesToGo else EXPECTED_MOVES
 
         return remaining / moves + increment * 3 / 4
@@ -125,6 +129,15 @@ data class Limits(
 
         /** What [shareFor] answers for a side with no clock running. */
         private const val NO_CLOCK = -1L
+
+        /**
+         * The longest clock or increment a share is worked out from, some four and a half thousand years. A share of
+         * less than twice that stays inside a long through what is worked out from it: times the most [HARD_SHARES] or
+         * [SOFT_PERCENT] a run may set, and the mark then through [TimePolicy.allowance], whose products on the way
+         * reach some six thousand times it, where `wtime 9223372036854775807 movestogo 1` came round to a move made at
+         * once.
+         */
+        private const val LONGEST_CLOCK = Long.MAX_VALUE / 65536
 
         /**
          * Reads the arguments of a `go` command.

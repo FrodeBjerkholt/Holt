@@ -65,7 +65,7 @@ internal class SearchClock {
         settled = false
         startedNanos = now
         this.softMillis = softMillis
-        deadlineNanos = deadlineFrom(now, maxMillis)
+        deadlineNanos = nanosAfter(now, maxMillis)
 
         // Read after the clock above is set, so that a ponderhit that came first is not lost and
         // one that comes later sets it again itself.
@@ -82,7 +82,7 @@ internal class SearchClock {
      */
     fun ponderHit(maxMillis: Long, softMillis: Long) {
         val now = System.nanoTime()
-        val clock = HandedClock(now, softMillis, deadlineFrom(now, maxMillis))
+        val clock = HandedClock(now, softMillis, nanosAfter(now, maxMillis))
 
         // Kept as well as used: the GUI sends `go ponder` and `ponderhit` close enough together
         // that the one may arrive before the thread the search runs on has begun, and a search
@@ -114,13 +114,24 @@ internal class SearchClock {
         softMillis = clock.softMillis
         deadlineNanos = clock.deadlineNanos
     }
-
-    /** [maxMillis] on from [now], in nanoseconds, or [Long.MAX_VALUE] for no deadline at all. */
-    private fun deadlineFrom(now: Long, maxMillis: Long): Long =
-        if (maxMillis == Long.MAX_VALUE) Long.MAX_VALUE else now + maxMillis * NANOS_PER_MILLI
 }
 
 private const val NANOS_PER_MILLI = 1_000_000L
+
+/**
+ * The reading of [System.nanoTime] [millis] on from [now], or [Long.MAX_VALUE], no moment at all, where that is
+ * further off than a reading holds. Ten thousand million seconds in nanoseconds is past the largest reading, and
+ * worked out plainly came round to a moment long gone: `go movetime 10000000000000` answered at once. Less than nought
+ * is now.
+ */
+internal fun nanosAfter(now: Long, millis: Long): Long {
+    // Asked first, so that no limit is no moment whatever the clock's readings start from.
+    if (millis >= Long.MAX_VALUE / NANOS_PER_MILLI) return Long.MAX_VALUE
+
+    val at = now + millis.coerceAtLeast(0) * NANOS_PER_MILLI
+
+    return if (at < now) Long.MAX_VALUE else at
+}
 
 /**
  * The milliseconds gone since [startedNanos], a reading of [System.nanoTime]: how long a search or a command has

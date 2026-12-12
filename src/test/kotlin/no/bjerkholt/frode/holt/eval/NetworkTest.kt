@@ -378,6 +378,22 @@ internal class NetworkShapeTest :
                 .startsWith("not a (768 -> n)x2 -> 1 network") shouldEqual true
         }
 
+        test("a header asking for more numbers than an array holds is refused, not tried") {
+            // Eight king buckets in four stages, 32767 wide with as many output buckets, is past
+            // what an int counts. The count came round below nought and passed the check on the
+            // length, and the first array asked for one and a half gigabytes.
+            val header =
+                shortArrayOf('H'.code.toShort(), 'N'.code.toShort(), '2'.code.toShort(), 8, 32767, 32767, 4, 0)
+            val bytes = ByteArray(64)
+
+            header.forEachIndexed { index, short ->
+                bytes[2 * index] = short.toByte()
+                bytes[2 * index + 1] = (short.toInt() shr 8).toByte()
+            }
+
+            shouldThrow<IllegalArgumentException> { Network.read(ByteArrayInputStream(bytes)) }
+        }
+
         test("a network is read from a file as it is from a stream") {
             val network = randomNetwork(hidden = 8, seed = 4)
             val file = File.createTempFile("holt-network", ".nn").also { it.deleteOnExit() }

@@ -238,6 +238,22 @@ internal class SearchClockTest :
             free.expired() shouldEqual false
         }
 
+        test("a limit longer than the clock can count is a deadline far off, not one already gone") {
+            // Ten thousand million seconds in nanoseconds is past the largest reading of the clock,
+            // and came round to a moment long gone: `go movetime 10000000000000` answered at once.
+            val started = SearchClock()
+            started.start(maxMillis = 10_000_000_000_000, softMillis = Long.MAX_VALUE)
+
+            started.deadlineNanos shouldEqual Long.MAX_VALUE
+            started.expired() shouldEqual false
+
+            val handed = SearchClock()
+            handed.ponderHit(maxMillis = Long.MAX_VALUE - 1, softMillis = Long.MAX_VALUE)
+
+            handed.deadlineNanos shouldEqual Long.MAX_VALUE
+            handed.expired() shouldEqual false
+        }
+
         test("a ponderhit that comes before the search starts is the clock it starts with") {
             val clock = SearchClock()
             val before = System.nanoTime()

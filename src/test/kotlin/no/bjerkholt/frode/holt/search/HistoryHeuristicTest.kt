@@ -112,6 +112,16 @@ internal class HistoryHeuristicTest :
             history.score(Color.WHITE, move) shouldBeInRange -HistoryHeuristic.MAX_SCORE..-1
         }
 
+        test("a lesser occasion at the heaviest weight a run may set never moves a score past its limit") {
+            // This table keeps its scores in ints, so nothing comes round, but three times a bonus
+            // at the limit is three times past it, and the next update would carry the score away
+            // from the limit rather than towards it.
+            val history = HistoryHeuristic(linear = false)
+
+            history.reward(Color.WHITE, move, Depth(127), HistoryWeight(300))
+            history.score(Color.WHITE, move) shouldBeInRange 1..HistoryHeuristic.MAX_SCORE
+        }
+
         test("the two sides are kept apart") {
             val history = HistoryHeuristic()
 

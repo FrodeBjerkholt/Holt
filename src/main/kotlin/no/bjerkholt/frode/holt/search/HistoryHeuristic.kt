@@ -35,8 +35,12 @@ import no.bjerkholt.frode.holt.core.Move
 @JvmInline
 value class HistoryWeight(val percent: Int) {
 
-    /** [bonus] at this weight. */
-    fun of(bonus: Int): Int = bonus * percent / FULL_PERCENT
+    /**
+     * [bonus] at this weight, and never past [HistoryHeuristic.MAX_SCORE]. A weight over a hundred percent, as a run
+     * may set, carries a bonus already at the limit past it: an update would then move a score away from the limit
+     * rather than towards it, and in a table of shorts carry it round to the other side of nought.
+     */
+    fun of(bonus: Int): Int = (bonus * percent / FULL_PERCENT).coerceAtMost(HistoryHeuristic.MAX_SCORE)
 
     companion object {
         /** What a weight is out of: at a hundred percent an occasion teaches what a cutoff does. */

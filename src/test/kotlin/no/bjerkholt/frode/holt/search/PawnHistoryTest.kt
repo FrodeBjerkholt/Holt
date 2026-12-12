@@ -111,6 +111,15 @@ internal class PawnHistoryTest :
             pawns.score(e4, Piece.WHITE_KNIGHT, knightToD5) shouldBeInRange 1..PawnHistory.MAX_SCORE
         }
 
+        test("a lesser occasion at the heaviest weight a run may set never carries a score out of its limit") {
+            // Three times a bonus already at the limit is past what a short holds, and the score
+            // came round to below nought: a move that did well was held against.
+            val pawns = PawnHistory(linear = false)
+
+            pawns.reward(e4, Piece.WHITE_KNIGHT, knightToD5, Depth(127), HistoryWeight(300))
+            pawns.score(e4, Piece.WHITE_KNIGHT, knightToD5) shouldBeInRange 1..PawnHistory.MAX_SCORE
+        }
+
         test("a table is empty until it learns something, and again once cleared") {
             val pawns = PawnHistory()
 

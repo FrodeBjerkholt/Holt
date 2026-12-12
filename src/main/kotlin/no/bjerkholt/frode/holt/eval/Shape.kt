@@ -53,6 +53,15 @@ data class Shape(
         require(kingBuckets == 1 || kingBuckets == 4 || kingBuckets == 8) { "king buckets: $kingBuckets" }
         require(outputBuckets >= 1) { "output buckets: $outputBuckets" }
         require(phases == 1 || phases == 4) { "phases: $phases" }
+
+        // Counted in longs, since a header may ask for more than an int counts: that count came
+        // round below nought, passed the check on a file's length, and the arrays were asked for.
+        val numbers =
+            phases.toLong() * kingBuckets * Network.FEATURES * hidden +
+                hidden +
+                outputBuckets.toLong() * 2 * hidden +
+                outputBuckets
+        require(numbers <= Int.MAX_VALUE) { "more numbers than an array holds: $numbers" }
     }
 
     /**
