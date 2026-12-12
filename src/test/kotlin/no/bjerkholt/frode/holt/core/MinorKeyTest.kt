@@ -133,8 +133,7 @@ internal class MinorKeyTest :
 
         test("the keys the board keeps are the pieces on it through promotions, to minor pieces and onto them") {
             // Black's pawns promote on f1, g1 and h1, taking a knight where they can, and white's
-            // do
-            // the same on a8, b8 and c8.
+            // do the same on a8, b8 and c8.
             val seen = walk("n1n5/PPPk4/8/8/8/8/4Kppp/5N1N b - -", 3)
 
             listOf("promotion", "promotion to a minor piece", "capture of a minor piece")

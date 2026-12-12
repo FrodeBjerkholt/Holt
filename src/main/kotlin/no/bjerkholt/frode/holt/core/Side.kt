@@ -107,7 +107,6 @@ interface Side {
 
     fun pawnCapturesRight(pawn: Square): Square
 
-    /** The squares a pawn of this side standing on [square] attacks. */
     fun pawnAttacks(square: Square): Bitboard
 }
 

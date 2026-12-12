@@ -66,7 +66,6 @@ value class Score(val cp: Int) : Comparable<Score> {
     /** Whether this lies above [low] and below [high], neither of them included. */
     inline fun isBetween(low: Score, high: Score): Boolean = cp > low.cp && cp < high.cp
 
-    /** Whether this is the score of a forced mate. */
     inline val isMate: Boolean
         get() = abs(cp) >= LONGEST_MATE.cp
 

@@ -152,8 +152,7 @@ class Calculated {
      *
      * The moves are worked out when somebody asks for them rather than when the position arrives. Two thirds of the
      * positions a search makes are never asked: a node that stands pat in quiescence, or that is answered out of the
-     * transposition table, reaches its score without looking at a single move. Counted over twenty million nodes, the
-     * list was built twenty million times and read seven million.
+     * transposition table, reaches its score without looking at a single move.
      */
     var generated: Boolean = false
 
@@ -354,8 +353,7 @@ open class DefaultPosition(
      * calculations of each position on the way.
      *
      * Room for [PLIES_HELD] plies to begin with, which a game and the search after it seldom need more of, and more
-     * when one does: see [makeRoom]. The room once had a fixed size, and a game long enough to reach it with a search
-     * on top ran off the end.
+     * when one does: see [makeRoom].
      */
     final override var history: History = History(PLIES_HELD)
         private set
@@ -388,12 +386,7 @@ open class DefaultPosition(
         return calculated
     }
 
-    /**
-     * The legal moves, worked out on the first ask rather than when the position arrived.
-     *
-     * See [Calculated.generated]. A search reaches its answer without looking at the moves at nearly two positions in
-     * three, so building the list on arrival was work thrown away more often than it was used.
-     */
+    /** The legal moves, worked out on the first ask rather than on arrival. See [Calculated.generated]. */
     final override val legalMoves: MoveList
         get() {
             if (!calculated.generated) calculator().generate(calculated)
@@ -761,7 +754,6 @@ open class DefaultPosition(
         if (square.rank == Rank.THREE) pawnBeside(square.whitePawnForward, Piece.BLACK_PAWN)
         else pawnBeside(square.blackPawnForward, Piece.WHITE_PAWN)
 
-    /** Whether [piece] stands next to [square] along its rank. */
     private inline fun pawnBeside(square: Square, piece: Piece): Boolean =
         (square.file != File.A && getPiece(square.left()) == piece) ||
             (square.file != File.H && getPiece(square.right()) == piece)

@@ -49,7 +49,6 @@ value class Ply(val index: Int) : Comparable<Ply> {
     override fun toString(): String = index.toString()
 
     companion object {
-        /** The root itself. */
         val ROOT = Ply(0)
     }
 }

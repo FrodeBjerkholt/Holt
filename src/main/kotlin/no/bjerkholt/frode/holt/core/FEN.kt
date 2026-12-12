@@ -162,7 +162,6 @@ value class FEN(val string: String) : Comparable<FEN> {
         }
     }
 
-    /** A count and its noun, the noun taking an s for any count but one, as "1 pawn" and "0 pawns". */
     private fun counted(count: Int, noun: String): String = if (count == 1) "1 $noun" else "$count ${noun}s"
 
     /**
@@ -208,10 +207,8 @@ value class FEN(val string: String) : Comparable<FEN> {
         /** The pawns a side starts with, and so the most pieces beyond its set it can come by. */
         private const val PAWNS = 8
 
-        /** The position every game starts from. */
         val STARTING_POSITION = FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
 
-        /** How many starting positions Chess960 has, and how many Chess324 has. */
         const val CHESS960_POSITIONS = 960
         const val CHESS324_POSITIONS = 324
 

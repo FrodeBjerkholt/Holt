@@ -76,7 +76,7 @@ interface Board {
     val blackQueens: Bitboard
     val blackKing: Bitboard
 
-    // Calculated
+    // Worked out from the piece boards by calculate().
     val occupied: Bitboard
     val empty: Bitboard
     val whiteKingSquare: Square
@@ -90,16 +90,13 @@ interface Board {
     val whiteSliders: Bitboard
     val blackSliders: Bitboard
 
-    /** A key for the pawns alone, kept up to date as the board changes, as the Zobrist key is. See [PawnKey]. */
     val pawnKey: PawnKey
 
-    /** A key for white's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
     val whiteNonPawnKey: NonPawnKey
 
-    /** A key for black's pieces that are not pawns, kept the same way. See [NonPawnKey]. */
     val blackNonPawnKey: NonPawnKey
 
-    /** A key for the knights, bishops and kings of both colours, kept the same way. See [MinorKey]. */
+    /** A key for the knights, bishops and kings of both colours. See [MinorKey]. */
     val minorKey: MinorKey
 
     fun getPiece(square: Square): Piece
@@ -249,7 +246,7 @@ open class DefaultBoard : Board {
     override val blackKing: Bitboard
         get() = pieceBoards[10]
 
-    // Calculated
+    // Worked out from the piece boards by calculate().
     final override var occupied: Bitboard = Bitboard()
     final override var empty: Bitboard = Bitboard()
     final override var whiteKingSquare: Square = Square.NONE

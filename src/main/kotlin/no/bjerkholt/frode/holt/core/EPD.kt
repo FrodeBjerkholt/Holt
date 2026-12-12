@@ -42,7 +42,6 @@ package no.bjerkholt.frode.holt.core
 @JvmInline
 value class EPD(val string: String) : Comparable<EPD> {
 
-    /** A record of the position as it stands. */
     constructor(position: Position) : this(recordOf(FEN(position)))
 
     /**
@@ -69,18 +68,15 @@ value class EPD(val string: String) : Comparable<EPD> {
             return reader.operations()
         }
 
-    /** The operation [opcode] names, or null where the record has none. */
     fun operation(opcode: String): Operation? = operations.firstOrNull { it.opcode == opcode }
 
     /** What [opcode] was given, or nothing at all where the record does not mention it. */
     fun operands(opcode: String): List<String> = operation(opcode)?.operands?.map { it.text } ?: listOf()
 
-    /** The first thing [opcode] was given, or null where the record does not mention it. */
     fun operand(opcode: String): String? = operation(opcode)?.operands?.firstOrNull()?.text
 
     operator fun contains(opcode: String): Boolean = operation(opcode) != null
 
-    /** Sets [position] up as this record describes it. */
     fun fill(position: Position) = fen.fill(position)
 
     override fun compareTo(other: EPD): Int = string.compareTo(other.string)
@@ -109,16 +105,13 @@ value class EPD(val string: String) : Comparable<EPD> {
         /** Fields of a FEN that a record begins with, which is all of them but the two clocks. */
         const val POSITION_FIELDS = 4
 
-        /** The halfmove clock, which a record carries as an operation rather than as a field. */
         const val HALF_MOVE_CLOCK = "hmvc"
 
-        /** The fullmove number, the other field a record carries as an operation. */
         const val FULL_MOVE_NUMBER = "fmvn"
 
         /** The move or moves the position calls for, written in standard algebraic notation. */
         const val BEST_MOVE = "bm"
 
-        /** The move or moves the position must not be answered with. */
         const val AVOID_MOVE = "am"
 
         /** What the position is called, as a quoted string. */
@@ -176,7 +169,6 @@ internal fun recordLines(text: String): Sequence<String> =
 private fun clock(operations: List<EPD.Operation>, opcode: String, fallback: Int): Int =
     operations.firstOrNull { it.opcode == opcode }?.operands?.firstOrNull()?.text?.toIntOrNull() ?: fallback
 
-/** A record of what a FEN describes: its first four fields, and then the clocks it ends with as operations. */
 private fun recordOf(fen: FEN): String {
     val fields = fen.string.trim().split(WHITESPACE)
 
@@ -250,7 +242,6 @@ private class Reader(private val record: String) {
         return record.substring(start, index)
     }
 
-    /** The next operation, or null once the record is used up. */
     private fun operation(): EPD.Operation? {
         // An opcode begins with a letter, so anything else standing where one belongs is passed
         // over: the semicolon an operation with nothing in it leaves behind, and the spare field

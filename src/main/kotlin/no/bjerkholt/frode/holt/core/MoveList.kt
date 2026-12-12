@@ -123,7 +123,6 @@ value class MoveArray(val storage: UShortArray) {
         storage[ply.index] = move.data
     }
 
-    /** Swaps the moves at [i] and [j]. */
     fun swap(i: Int, j: Int) {
         val move = storage[i]
         storage[i] = storage[j]

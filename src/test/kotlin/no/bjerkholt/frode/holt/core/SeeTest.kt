@@ -66,8 +66,7 @@ internal class SeeValuesTest :
     FunSpec({
         test("the exchange is weighed with the values it is given") {
             // The bishop takes a knight defended by a pawn: ten centipawns down with the engine's
-            // own
-            // values, an even trade once the knight is worth the bishop.
+            // own values, an even trade once the knight is worth the bishop.
             val position = DefaultPosition().also { it.load(FEN("4k3/8/2p5/3n4/4B3/8/8/4K3 w - -")) }
             val move = position.legalMoves.first { it.toString() == "e4d5" }
 

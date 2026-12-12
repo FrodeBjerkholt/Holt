@@ -66,7 +66,6 @@ interface Chess : Position {
 
     val gameState: GameState
 
-    /** Identifies the position, for a transposition table or for spotting a repetition. */
     val zobristKey: Polyglot
 
     /**
@@ -123,13 +122,11 @@ open class DefaultChess() : DefaultPosition(), Chess {
 
     private var _gameState: GameState? = null
 
-    /** The key, kept up to date a change at a time as the board changes. See [zobristKey]. */
     private var polyglot = Polyglot()
 
     override val zobristKey: Polyglot
         get() = polyglot
 
-    /** Zobrist key of the position at each ply, so repetitions can be detected. */
     private var keyHistory = LongArray(PLIES_HELD)
 
     /** The ply the last pass led to, or nought where the game holds none. See [repeats]. */
@@ -357,13 +354,10 @@ const val FIFTY_MOVE_PLIES = 100
 @JvmInline
 value class Ending(val id: Int) {
     companion object {
-        /** The game goes on. */
         val ONGOING = Ending(0)
 
-        /** The side to move is mated. */
         val MATED = Ending(1)
 
-        /** The game is drawn, by stalemate, the fifty move rule, repetition or bare kings. */
         val DRAWN = Ending(2)
     }
 }

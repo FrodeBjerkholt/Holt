@@ -123,9 +123,8 @@ internal class SearchRepetitionTest :
 
         test("a pass is a wall a repetition is not looked for behind, unless the search asks for it") {
             // The pawns' moves start the count. The white king goes round a triangle while the
-            // black
-            // king steps out and back, and black then passes: white is to move on the board it was
-            // to move on after the pawns, but only by way of the pass, which no game has.
+            // black king steps out and back, and black then passes: white is to move on the board
+            // it was to move on after the pawns, but only by way of the pass, which no game has.
             val chess = DefaultChess(FEN("4k3/7p/8/8/8/8/7P/4K3 w - - 0 1"))
             listOf("h2h3", "h7h6", "e1f1", "e8d8", "f1f2", "d8e8", "f2e1").forEach { chess.make(Move.parse(it)) }
             chess.makeNull()
