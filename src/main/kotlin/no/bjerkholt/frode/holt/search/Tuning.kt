@@ -22,13 +22,16 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.PieceValues
 
 /**
- * A number a tuning run may set: what it is called on the command line, what it is unless set, and the range the run
- * may try.
+ * A number a tuning run may set: what it is called on the command line, what it is unless set, the range the run may
+ * try, and the [value] the engine plays with, which is the default unless the command line set another.
  */
-data class Tunable(val name: String, val default: Int, val min: Int, val max: Int) {
+data class Tunable(val name: String, val default: Int, val min: Int, val max: Int, val value: Int = default) {
 
-    /** The line `tune` prints for it: the name, the value the engine plays with, and the range. */
-    override fun toString(): String = "$name $default $min $max"
+    /**
+     * The line `tune` prints for it: the name, the value the engine plays with, and the range. The value in force and
+     * not the default, so that a driver asking an engine started with a value is told what it plays with.
+     */
+    override fun toString(): String = "$name $value $min $max"
 }
 
 /**
@@ -249,11 +252,12 @@ object Tuning {
     val HARD_SHARES = tunable("HardShares", 3, 2, 6)
 
     /** Writes [name] down for `tune` and answers what it is set to. */
-    private fun tunable(name: String, default: Int, min: Int, max: Int): Int {
-        registry.add(Tunable(name, default, min, max))
+    private fun tunable(name: String, default: Int, min: Int, max: Int): Int =
+        read(name, default, min, max).also { registry.add(it) }.value
 
-        return valueOf(name, default, min, max)
-    }
+    /** [name] with [default], [min] and [max], and the value it plays with, as [valueOf] reads it. */
+    internal fun read(name: String, default: Int, min: Int, max: Int): Tunable =
+        Tunable(name, default, min, max, valueOf(name, default, min, max))
 
     /**
      * What [name] is set to on the command line, or [default] where it is not. A value that does not read as a number

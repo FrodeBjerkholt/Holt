@@ -86,7 +86,17 @@ internal class TuningTest :
             CorrectionHistory.weightOf(Depth(30)) shouldEqual Tuning.CORRECTION_MAX_WEIGHT
         }
 
-        test("a tunable prints as its name, value and range") {
+        test("a tunable prints as its name, the value in force and its range") {
             Tunable("NullMoveReduction", 2, 1, 5).toString() shouldEqual "NullMoveReduction 2 1 5"
+            Tunable("NullMoveReduction", 2, 1, 5, value = 3).toString() shouldEqual "NullMoveReduction 3 1 5"
+        }
+
+        test("a tunable set on the command line keeps the value it is set to beside the one written here") {
+            // `tune` printed the value written here whatever the command line said, so a driver
+            // asking an engine started with a value was told the engine played with another.
+            Tuning.read("Test", 3, 1, 9) shouldEqual Tunable("Test", 3, 1, 9, value = 3)
+
+            System.setProperty(property, "7")
+            Tuning.read("Test", 3, 1, 9) shouldEqual Tunable("Test", 3, 1, 9, value = 7)
         }
     })
