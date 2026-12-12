@@ -713,6 +713,23 @@ internal class UciSyzygyTest :
 
 internal class UciWarmUpTest :
     FunSpec({
+        test("isready is answered where the warming up fails, with the failure said after it") {
+            val lines = mutableListOf<String>()
+            val failing = WarmUp(Depth(1), awaitCompiler = { error("no compiler to ask") })
+            val uci = Uci("".reader().buffered(), { lines.add(it) }, failing, Random.Default)
+
+            // A GUI waits for readyok and for nothing else, so an engine that said only what went
+            // wrong was taken for dead.
+            uci.handle("isready")
+
+            lines shouldEqual listOf("readyok", "info string isready failed: no compiler to ask")
+
+            // What was warmed before the failure is not warmed again.
+            uci.handle("isready")
+
+            lines.drop(2) shouldEqual listOf("readyok")
+        }
+
         test("warming up says nothing but that the engine is ready") {
             TestEngine(warmUpDepth = Depth(3)).send("isready").lines shouldEqual listOf("readyok")
         }

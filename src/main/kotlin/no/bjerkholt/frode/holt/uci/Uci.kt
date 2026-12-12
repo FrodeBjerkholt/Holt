@@ -53,19 +53,27 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
  * Commands are read on the thread that called [run] while a search runs on its own, which is what lets `stop` and
  * `isready` be answered while the engine is thinking rather than once it has finished.
  */
-class Uci(
+class Uci
+internal constructor(
     private val input: BufferedReader,
     private val send: (String) -> Unit,
-    /** How deep the engine searches to warm up before it answers `isready`, or null not to. See [WarmUp]. */
-    warmUpDepth: Depth? = null,
+    /** What warms the engine up, and remembers what it has warmed. Null where it is not to be. */
+    private val warmUp: WarmUp?,
     /** What draws a book move and a move among those nearly as good as the best; a test hands one it can predict. */
-    private val random: Random = Random.Default,
+    private val random: Random,
 ) {
+    /**
+     * The loop as the engine is run with it: [warmUpDepth] is how deep the engine searches to warm up before it
+     * answers `isready`, or null not to, see [WarmUp].
+     */
+    constructor(
+        input: BufferedReader,
+        send: (String) -> Unit,
+        warmUpDepth: Depth? = null,
+        random: Random = Random.Default,
+    ) : this(input, send, warmUpDepth?.let { WarmUp(it) }, random)
 
     private val table = TranspositionTable()
-
-    /** What warms the engine up, and remembers what it has warmed. Null where it is not to be. */
-    private val warmUp = warmUpDepth?.let(::WarmUp)
 
     /**
      * The one board the game is kept on. It is loaded afresh for every `position` command rather than replaced, since
@@ -365,11 +373,16 @@ class Uci(
      * Answers `isready`, warming the engine up first where there is something not yet warmed and nothing is being
      * searched: `isready` is the one moment a GUI has said it will wait. Asked in the middle of a search, as a GUI
      * may, it is answered at once. Nothing is said before `readyok`. See [WarmUp].
+     *
+     * It is answered where the warming up fails as well, and the failure is said after it, as [handle] says any: a GUI
+     * waits for `readyok` and nothing else, and the engine that has not been warmed plays all the same.
      */
     private fun ready() {
-        if (worker?.isAlive != true) warmUp?.run(evaluators, tablebases, book)
-
-        output("readyok")
+        try {
+            if (worker?.isAlive != true) warmUp?.run(evaluators, tablebases, book)
+        } finally {
+            output("readyok")
+        }
     }
 
     /**

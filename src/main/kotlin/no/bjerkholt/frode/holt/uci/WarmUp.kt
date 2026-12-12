@@ -57,7 +57,14 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
  * Nothing is written. Whoever calls [run] says the engine is ready when it returns, so a GUI's log holds no line from
  * before the engine was fit to use.
  */
-internal class WarmUp(private val depth: Depth, private val limitMillis: Long = LIMIT_MILLIS) {
+internal class WarmUp(
+    private val depth: Depth,
+    private val limitMillis: Long = LIMIT_MILLIS,
+    /**
+     * What waits for the compiler, given the milliseconds it may take: [CompileQueue] unless a test says otherwise.
+     */
+    private val awaitCompiler: (Long) -> Long = { CompileQueue.awaitEmpty(it) },
+) {
 
     private var searched = false
 
@@ -91,7 +98,7 @@ internal class WarmUp(private val depth: Depth, private val limitMillis: Long = 
             follow(book)
         }
 
-        CompileQueue.awaitEmpty(deadline.millisLeft())
+        awaitCompiler(deadline.millisLeft())
     }
 
     /**
@@ -191,12 +198,13 @@ internal class WarmUp(private val depth: Depth, private val limitMillis: Long = 
  * everything now, but it will say what it has in hand, and that can be waited out.
  *
  * The answer is text, a heading for what is being compiled and for each compiler's queue with `Empty` or its methods
- * beneath. A machine that is not HotSpot, or one that does not know the command, is taken to have nothing waiting, and
- * so is not waited for.
+ * beneath. A machine that is not HotSpot, one that does not know the command, or one put together without the module
+ * the asking is done through (`java.management`, which a runtime made by `jlink` may leave out) is taken to have
+ * nothing waiting, and so is not waited for.
  */
 internal object CompileQueue {
 
-    private val command = ObjectName("com.sun.management:type=DiagnosticCommand")
+    private const val COMMAND = "com.sun.management:type=DiagnosticCommand"
 
     private const val OPERATION = "compilerQueue"
 
@@ -206,12 +214,21 @@ internal object CompileQueue {
 
     /** Whether nothing is being compiled and nothing waits to be, so far as the machine will tell. */
     fun isEmpty(): Boolean {
+        // The name is made here and not kept in a field: its class is in the module a runtime may
+        // lack, and the object would then fail as it was first touched, outside anything that
+        // catches. A class that is not there is a LinkageError and no Exception.
         val said =
             try {
                 ManagementFactory.getPlatformMBeanServer()
-                    .invoke(command, OPERATION, arrayOf(emptyArray<String>()), arrayOf(Array<String>::class.java.name))
-                    as String
+                    .invoke(
+                        ObjectName(COMMAND),
+                        OPERATION,
+                        arrayOf(emptyArray<String>()),
+                        arrayOf(Array<String>::class.java.name),
+                    ) as String
             } catch (_: Exception) {
+                return true
+            } catch (_: LinkageError) {
                 return true
             }
 
