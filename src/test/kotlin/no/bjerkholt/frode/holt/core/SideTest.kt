@@ -238,7 +238,7 @@ internal class SideTest :
             position.castlingAbilities shouldEqual CastlingAbilities.NONE
         }
 
-        test("a castle moves the king and the rook of that side, and its reverse puts them back") {
+        test("a castle moves the king and the rook of that side") {
             val position = position(bothWays)
             val white = position.whiteSide
             val black = position.blackSide
@@ -250,13 +250,6 @@ internal class SideTest :
             position.getPiece(e1) shouldEqual Piece.NONE
             position.getPiece(h1) shouldEqual Piece.NONE
 
-            white.reverseCastleKingSide()
-
-            position.getPiece(e1) shouldEqual Piece.WHITE_KING
-            position.getPiece(h1) shouldEqual Piece.WHITE_ROOK
-            position.getPiece(g1) shouldEqual Piece.NONE
-            position.getPiece(f1) shouldEqual Piece.NONE
-
             black.castleQueenSide()
 
             position.getPiece(c8) shouldEqual Piece.BLACK_KING
@@ -265,14 +258,7 @@ internal class SideTest :
             position.getPiece(a8) shouldEqual Piece.NONE
             // The other rook and the other side are untouched.
             position.getPiece(h8) shouldEqual Piece.BLACK_ROOK
-            position.getPiece(e1) shouldEqual Piece.WHITE_KING
-
-            black.reverseCastleQueenSide()
-
-            position.getPiece(e8) shouldEqual Piece.BLACK_KING
-            position.getPiece(a8) shouldEqual Piece.BLACK_ROOK
-            position.getPiece(c8) shouldEqual Piece.NONE
-            position.getPiece(d8) shouldEqual Piece.NONE
+            position.getPiece(g1) shouldEqual Piece.WHITE_KING
         }
 
         test("in Chess960 a castle may put the king where the rook stood") {
@@ -289,12 +275,5 @@ internal class SideTest :
             position.getPiece(d1) shouldEqual Piece.WHITE_ROOK
             position.getPiece(a1) shouldEqual Piece.NONE
             position.getPiece(Square.b1) shouldEqual Piece.NONE
-
-            white.reverseCastleQueenSide()
-
-            position.getPiece(Square.b1) shouldEqual Piece.WHITE_KING
-            position.getPiece(a1) shouldEqual Piece.WHITE_ROOK
-            position.getPiece(c1) shouldEqual Piece.NONE
-            position.getPiece(d1) shouldEqual Piece.NONE
         }
     })

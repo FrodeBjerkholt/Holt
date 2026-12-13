@@ -40,6 +40,9 @@ private val LINES_THROUGH = LongArray(64) { Square(it).rookAttacks(Bitboard.empt
 /** How many plies a board has room for when it is made, before it has to grow. See [DefaultPosition.history]. */
 internal const val PLIES_HELD = 1000
 
+/** The keys a board keeps besides the Zobrist key: the pawns', each colour's pieces' and the minor pieces'. */
+private const val BOARD_KEYS = 4
+
 interface Position : Board, MutableState {
 
     val ownSide: Side
@@ -360,6 +363,10 @@ open class DefaultPosition(
 
     private var calculations: Array<Calculated> = Array(PLIES_HELD) { Calculated() }
 
+    // The board's four keys as they were before each move, which taking the move back puts back
+    // rather than working out again piece by piece.
+    private var boardKeys = LongArray(PLIES_HELD * BOARD_KEYS)
+
     final override inline val checkers: Bitboard
         inline get() = calculated.checkers
 
@@ -415,6 +422,12 @@ open class DefaultPosition(
 
         board.accumulator?.push()
 
+        val at = pliesPlayed * BOARD_KEYS
+        boardKeys[at] = board.pawnKey.key
+        boardKeys[at + 1] = board.whiteNonPawnKey.key
+        boardKeys[at + 2] = board.blackNonPawnKey.key
+        boardKeys[at + 3] = board.minorKey.key
+
         val historyElement =
             when (moveType) {
                 MoveType.NORMAL -> makeNormal(move)
@@ -459,18 +472,14 @@ open class DefaultPosition(
 
         history = History(history.storage.copyOf(plies))
         calculations = Array(plies) { if (it < kept.size) kept[it] else Calculated() }
+        boardKeys = boardKeys.copyOf(plies * BOARD_KEYS)
     }
 
     override fun unmake() {
         val historyElement = history[--pliesPlayed]
-        fromStateValue(historyElement.stateValue)
+        restoreState(historyElement.stateValue)
 
         val move = historyElement.move
-
-        // Sums kept by ply still hold the ones from before the move, so they are not told of the
-        // pieces put back, only that the move is gone. See Accumulator.pop.
-        val stacked = board.accumulator?.takeIf { it.stacked }
-        if (stacked != null) board.accumulator = null
 
         when (move.type) {
             MoveType.NORMAL -> unmakeNormal(move, historyElement.capturedPiece)
@@ -479,10 +488,13 @@ open class DefaultPosition(
             MoveType.CASTLING -> unmakeCastling(move)
         }
 
-        if (stacked != null) {
-            stacked.pop()
-            board.accumulator = stacked
-        }
+        val at = pliesPlayed * BOARD_KEYS
+        board.restoreKeys(boardKeys[at], boardKeys[at + 1], boardKeys[at + 2], boardKeys[at + 3])
+
+        // Sums kept by ply still hold the ones from before the move, and are not told of the
+        // pieces put back, only that the move is gone. See Accumulator.pop.
+        val accumulator = board.accumulator
+        if (accumulator != null && accumulator.stacked) accumulator.pop()
 
         calculated = calculations[pliesPlayed]
         board.calculate()
@@ -509,7 +521,7 @@ open class DefaultPosition(
 
     override fun unmakeNull() {
         val historyElement = history[--pliesPlayed]
-        fromStateValue(historyElement.stateValue)
+        restoreState(historyElement.stateValue)
 
         calculated = calculations[pliesPlayed]
         board.calculate()
@@ -686,6 +698,15 @@ open class DefaultPosition(
         setSides(value.colorToMove)
     }
 
+    /**
+     * [fromStateValue] without the hooks: taking a move back puts back what hangs on the state, the Zobrist key in
+     * [DefaultChess], whole.
+     */
+    private fun restoreState(value: StateValue) {
+        state.fromStateValue(value)
+        setSides(value.colorToMove)
+    }
+
     final override var colorToMove: Color
         get() = state.colorToMove
         set(value) {
@@ -798,19 +819,13 @@ open class DefaultPosition(
     }
 
     private fun unmakeNormal(move: Move, capturedPiece: Piece) {
-        unmakeNormal(move)
-
-        if (capturedPiece != Piece.NONE) {
-            placePiece(capturedPiece, move.to)
-        }
-    }
-
-    private fun unmakeNormal(move: Move) {
         val from = move.from
         val to = move.to
         val movedPiece = getPiece(to)
-        removePiece(movedPiece, to)
-        placePiece(movedPiece, from)
+        board.liftPiece(movedPiece, to)
+        board.putPiece(movedPiece, from)
+
+        if (capturedPiece != Piece.NONE) board.putPiece(capturedPiece, to)
     }
 
     private fun setEnPassantSquareIfDoublePush(from: Square, to: Square) {
@@ -842,11 +857,9 @@ open class DefaultPosition(
     }
 
     private fun unmakePromotion(move: Move, capturedPiece: Piece) {
-        placePiece(ownSide.pawnType, move.from)
-        removePiece(move.promoteTo.color(colorToMove), move.to)
-        if (capturedPiece != Piece.NONE) {
-            placePiece(capturedPiece, move.to)
-        }
+        board.putPiece(ownSide.pawnType, move.from)
+        board.liftPiece(move.promoteTo.color(colorToMove), move.to)
+        if (capturedPiece != Piece.NONE) board.putPiece(capturedPiece, move.to)
     }
 
     private fun makeEnPassant(move: Move): HistoryElement {
@@ -859,8 +872,10 @@ open class DefaultPosition(
     }
 
     private fun unmakeEnPassant(move: Move, capturedPiece: Piece) {
-        movePiece(move.to, move.from)
-        placePiece(capturedPiece, ownSide.pawnBackward(enPassantSquare))
+        val pawn = ownSide.pawnType
+        board.liftPiece(pawn, move.to)
+        board.putPiece(pawn, move.from)
+        board.putPiece(capturedPiece, ownSide.pawnBackward(enPassantSquare))
     }
 
     private fun makeCastling(move: Move): HistoryElement {
@@ -873,8 +888,26 @@ open class DefaultPosition(
         return historyElement.makeReversible()
     }
 
+    /**
+     * Both pieces are lifted before either is put back, since in Chess960 the king may land where its rook stood, or
+     * the rook where the king did.
+     */
     private fun unmakeCastling(move: Move) {
-        if (move.castlesKingSide) ownSide.reverseCastleKingSide() else ownSide.reverseCastleQueenSide()
+        val side = ownSide
+        val king = PieceType.KING color colorToMove
+        val rook = PieceType.ROOK color colorToMove
+
+        if (move.castlesKingSide) {
+            board.liftPiece(king, side.castleKingSideDestination)
+            board.liftPiece(rook, side.castleKingSideRookDestination)
+            board.putPiece(king, side.kingStartingSquare)
+            board.putPiece(rook, side.kingSideRookSquare)
+        } else {
+            board.liftPiece(king, side.castleQueenSideDestination)
+            board.liftPiece(rook, side.castleQueenSideRookDestination)
+            board.putPiece(king, side.kingStartingSquare)
+            board.putPiece(rook, side.queenSideRookSquare)
+        }
     }
 
     private fun removeCastlingAbilityIfRookIsAffected(side: Side, square: Square) {

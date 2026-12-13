@@ -290,6 +290,40 @@ open class DefaultBoard : Board {
         accumulator?.remove(piece, square)
     }
 
+    /**
+     * [placePiece] for taking a move back: the keys are left alone, since [restoreKeys] puts them back whole, and sums
+     * kept by ply are not told, since they go back a ply instead.
+     */
+    internal fun putPiece(piece: Piece, square: Square) {
+        val bitboard = square.toBitboard()
+        val colorIndex = piece.color.index
+        colors[colorIndex] = colors[colorIndex] or bitboard
+        val pieceIndex = piece.index
+        pieceBoards[pieceIndex] = pieceBoards[pieceIndex] or bitboard
+        pieces[square.index] = piece
+        val accumulator = accumulator
+        if (accumulator != null && !accumulator.stacked) accumulator.add(piece, square)
+    }
+
+    /** [removePiece] for taking a move back, as [putPiece] is [placePiece]. */
+    internal fun liftPiece(piece: Piece, square: Square) {
+        val mask = square.toBitboard().inv()
+        val colorIndex = piece.color.index
+        colors[colorIndex] = colors[colorIndex] and mask
+        val pieceIndex = piece.index
+        pieceBoards[pieceIndex] = pieceBoards[pieceIndex] and mask
+        pieces[square.index] = Piece.NONE
+        val accumulator = accumulator
+        if (accumulator != null && !accumulator.stacked) accumulator.remove(piece, square)
+    }
+
+    internal fun restoreKeys(pawn: Long, whiteNonPawn: Long, blackNonPawn: Long, minor: Long) {
+        pawnKey = PawnKey(pawn)
+        whiteNonPawnKey = NonPawnKey(whiteNonPawn)
+        blackNonPawnKey = NonPawnKey(blackNonPawn)
+        minorKey = MinorKey(minor)
+    }
+
     /** A piece that is not a pawn comes in or goes out of its colour's key; a pawn leaves both alone. */
     private fun toggleNonPawnKey(piece: Piece, square: Square) {
         if (piece.color == Color.WHITE) whiteNonPawnKey = whiteNonPawnKey.toggle(piece, square)

@@ -127,6 +127,8 @@ open class DefaultChess() : DefaultPosition(), Chess {
     override val zobristKey: Polyglot
         get() = polyglot
 
+    // The key of every position the game has been through, by ply, which is also what a move
+    // taken back puts the key back from: a position changed by hand goes through afterSetup.
     private var keyHistory = LongArray(PLIES_HELD)
 
     /** The ply the last pass led to, or nought where the game holds none. See [repeats]. */
@@ -256,6 +258,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
 
     override fun unmake() {
         super.unmake()
+        polyglot = Polyglot(keyHistory[pliesPlayed])
         this._gameState = null
     }
 
@@ -270,6 +273,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
     override fun unmakeNull() {
         lastNull = nullsBefore[pliesPlayed]
         super.unmakeNull()
+        polyglot = Polyglot(keyHistory[pliesPlayed])
         this._gameState = null
     }
 

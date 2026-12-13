@@ -75,10 +75,6 @@ interface Side {
 
     fun castleQueenSide()
 
-    fun reverseCastleKingSide()
-
-    fun reverseCastleQueenSide()
-
     fun canCastleKingSide(): Boolean
 
     fun canCastleQueenSide(): Boolean
@@ -235,20 +231,6 @@ value class WhiteSide(val position: Position) : Side {
         position.removePiece(Piece.WHITE_ROOK, queenSideRookSquare)
         position.placePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
         position.placePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
-    }
-
-    override fun reverseCastleKingSide() {
-        position.removePiece(Piece.WHITE_KING, Board.whiteCastleKingSideKingDestination)
-        position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleKingSideRookDestination)
-        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        position.placePiece(Piece.WHITE_ROOK, kingSideRookSquare)
-    }
-
-    override fun reverseCastleQueenSide() {
-        position.removePiece(Piece.WHITE_KING, Board.whiteCastleQueenSideKingDestination)
-        position.removePiece(Piece.WHITE_ROOK, Board.whiteCastleQueenSideRookDestination)
-        position.placePiece(Piece.WHITE_KING, kingStartingSquare)
-        position.placePiece(Piece.WHITE_ROOK, queenSideRookSquare)
     }
 
     // Read through the packed state rather than the castlingAbilities property: subclasses override
@@ -416,20 +398,6 @@ value class BlackSide(val position: Position) : Side {
         position.removePiece(Piece.BLACK_ROOK, queenSideRookSquare)
         position.placePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
         position.placePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
-    }
-
-    override fun reverseCastleKingSide() {
-        position.removePiece(Piece.BLACK_KING, Board.blackCastleKingSideKingDestination)
-        position.removePiece(Piece.BLACK_ROOK, Board.blackCastleKingSideRookDestination)
-        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        position.placePiece(Piece.BLACK_ROOK, kingSideRookSquare)
-    }
-
-    override fun reverseCastleQueenSide() {
-        position.removePiece(Piece.BLACK_KING, Board.blackCastleQueenSideKingDestination)
-        position.removePiece(Piece.BLACK_ROOK, Board.blackCastleQueenSideRookDestination)
-        position.placePiece(Piece.BLACK_KING, kingStartingSquare)
-        position.placePiece(Piece.BLACK_ROOK, queenSideRookSquare)
     }
 
     override inline fun canCastleKingSide(): Boolean =

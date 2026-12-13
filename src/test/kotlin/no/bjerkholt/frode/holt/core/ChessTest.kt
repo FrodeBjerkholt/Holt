@@ -81,6 +81,87 @@ internal class ChessTest :
             chess("7k/8/6KB/8/8/8/8/8 b - - 100 80").gameState shouldEqual DefaultGameState.MOVE_CLOCK_RULE
         }
 
+        withTests(
+            nameFn = { "random games from $it, passes among the moves, come back key by key as they are taken back" },
+            listOf(
+                FEN.STARTING_POSITION.string,
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -",
+                "1rqbkrbn/1ppppp1p/1n6/p1N3p1/8/2P4P/PP1PPPP1/1RQBKRBN w FBfb - 0 9",
+            ),
+        ) { fen ->
+            fun DefaultChess.keys() =
+                listOf(
+                    zobristKey.key,
+                    pawnKey.key,
+                    whiteNonPawnKey.key,
+                    blackNonPawnKey.key,
+                    minorKey.key,
+                    white.toLong(),
+                    black.toLong(),
+                    pawns.toLong(),
+                    king.toLong(),
+                )
+
+            val chess = chess(fen)
+            val random = Random(fen.hashCode())
+
+            repeat(20) {
+                val seen = mutableListOf(FEN(chess) to chess.keys())
+                val passes = mutableListOf<Boolean>()
+
+                while (passes.size < 60 && chess.legalMoves.size > 0) {
+                    val pass = chess.checkers.isEmpty() && random.nextInt(8) == 0
+                    if (pass) chess.makeNull() else chess.make(chess.legalMoves[random.nextInt(chess.legalMoves.size)])
+                    passes.add(pass)
+                    seen.add(FEN(chess) to chess.keys())
+                }
+
+                while (passes.isNotEmpty()) {
+                    if (passes.removeLast()) chess.unmakeNull() else chess.unmake()
+                    seen.removeLast()
+                    (FEN(chess) to chess.keys()) shouldEqual seen.last()
+                }
+            }
+        }
+
+        withTests(
+            nameFn = { "in Chess960 a castle where king and rook trade squares is taken back whole, from $it" },
+            listOf("4k3/8/8/8/8/8/8/5KR1 w K - 0 1", "4k3/8/8/8/8/8/8/2RK4 w Q - 0 1"),
+        ) { fen ->
+            val chess = chess(fen)
+            val keys = listOf(chess.zobristKey.key, chess.minorKey.key, chess.whiteNonPawnKey.key)
+
+            chess.make(chess.legalMoves.first { it.type == MoveType.CASTLING })
+            chess.unmake()
+
+            FEN(chess) shouldEqual FEN(chess(fen))
+            listOf(chess.zobristKey.key, chess.minorKey.key, chess.whiteNonPawnKey.key) shouldEqual keys
+        }
+
+        withTests(
+            nameFn = { "${it.second} played from ${it.first} and taken back gives every key back" },
+            listOf(
+                "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1" to "e5d6",
+                "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1" to "a7b8q",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "e1g1",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "e1c1",
+            ),
+        ) { (fen, move) ->
+            val chess = chess(fen)
+            val fresh = chess(fen)
+
+            chess.play(move)
+            chess.unmake()
+
+            FEN(chess) shouldEqual FEN(fresh)
+            chess.zobristKey shouldEqual fresh.zobristKey
+            chess.pawnKey shouldEqual fresh.pawnKey
+            chess.whiteNonPawnKey shouldEqual fresh.whiteNonPawnKey
+            chess.blackNonPawnKey shouldEqual fresh.blackNonPawnKey
+            chess.minorKey shouldEqual fresh.minorKey
+        }
+
         test("a game longer than the board first had room for is played on, searched from and taken back") {
             val chess = chess(FEN.STARTING_POSITION.string)
 
@@ -101,6 +182,12 @@ internal class ChessTest :
             repeat(played) { chess.unmake() }
 
             FEN(chess) shouldEqual FEN.STARTING_POSITION
+            val fresh = chess(FEN.STARTING_POSITION.string)
+            chess.zobristKey shouldEqual fresh.zobristKey
+            chess.pawnKey shouldEqual fresh.pawnKey
+            chess.whiteNonPawnKey shouldEqual fresh.whiteNonPawnKey
+            chess.blackNonPawnKey shouldEqual fresh.blackNonPawnKey
+            chess.minorKey shouldEqual fresh.minorKey
         }
 
         test("a search is told only whether the game goes on, the side to move is mated, or it is drawn") {
