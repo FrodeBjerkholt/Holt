@@ -80,10 +80,10 @@ class SelfPlayGame(
  * Plays Holt against itself and keeps the positions the games pass through, for an evaluation network to learn from.
  *
  * A network is taught by example: a position, what a search made of it, and how the game it came from ended. The
- * examples have to be many, varied and cheap. So the games are played fast, [nodes] to a move, and from openings no
- * book has seen: [randomPlies] moves, or one more, picked at random from the starting position, which is how the games
- * come to differ when the same engine plays both sides. An opening that the first search already calls lost is thrown
- * away.
+ * examples have to be many, varied and cheap. So the games are played fast, [nodes] to a move, and unless a [book] is
+ * given from openings no book has seen: [randomPlies] moves, or one more, picked at random from the starting position,
+ * which is how the games come to differ when the same engine plays both sides. An opening that the first search
+ * already calls lost is thrown away.
  *
  * Not every position of a game is an example worth having. The score should be one that a judgement made without
  * looking ahead could be expected to give, so a position where the side to move is in check, or where the move the
@@ -97,6 +97,12 @@ class SelfPlayGame(
  * The games begin from the ordinary starting position unless [start] names a variant, when each game begins from one
  * of its starting positions drawn at random: Chess324 for openings that are chess in every rule but asymmetric from
  * the first move, Chess960 for the whole range of where the pieces can stand. See [FEN.chess324].
+ *
+ * Or they begin from a [book], where [start] is [Start.BOOK]: each game from one of its positions drawn at random, and
+ * then not [randomPlies] random moves but up to [bookPlies], none, one or more drawn at random. The book's openings
+ * are ones that players chose, so the games pass through the positions games are played in rather than the strange
+ * ones eight random moves leave; the few random moves after it keep the games of a small book apart. The generations
+ * from the fifty-second on are played so.
  *
  * The random opening is not the only thing that keeps the games apart. A game plays one of the moves the search found
  * within [vary] of the best, drawn at random, wherever there are several: two games from like openings then part
@@ -118,12 +124,24 @@ class DataGen(
      * See [VARY_DELTA].
      */
     private val vary: Int = VARY_DELTA,
+    /** The positions the games begin from where [start] is [Start.BOOK], and only then. See [readOpenings]. */
+    private val book: List<String> = emptyList(),
+    /** The most random moves played after a book's position, where [start] is [Start.BOOK]. */
+    private val bookPlies: Int = BOOK_PLIES,
 ) {
     /** Where the games begin. */
     enum class Start {
         CHESS,
         CHESS324,
         CHESS960,
+        BOOK,
+    }
+
+    init {
+        require((start == Start.BOOK) == book.isNotEmpty()) {
+            "a book is given where the games start from one, and only then"
+        }
+        require(bookPlies >= 0) { "the random moves after a book's position are nought or more: $bookPlies" }
     }
 
     private val table = TranspositionTable(megabytes)
@@ -203,14 +221,18 @@ class DataGen(
             Start.CHESS -> FEN.STARTING_POSITION
             Start.CHESS324 -> FEN.chess324(random.nextInt(FEN.CHESS324_POSITIONS))
             Start.CHESS960 -> FEN.chess960(random.nextInt(FEN.CHESS960_POSITIONS))
+            Start.BOOK -> FEN(book[random.nextInt(book.size)])
         }
 
     /**
      * Plays [randomPlies] moves of [chess], or one more, picked by [random]: the opening that makes the games differ.
-     * Answers false where the game ended before the opening did.
+     * After a book's position it is from none to [bookPlies], the book having made the opening already. Answers false
+     * where the game ended before the opening did.
      */
     private fun playRandomOpening(chess: DefaultChess, random: Random): Boolean {
-        repeat(randomPlies + random.nextInt(2)) {
+        val plies = if (start == Start.BOOK) random.nextInt(bookPlies + 1) else randomPlies + random.nextInt(2)
+
+        repeat(plies) {
             if (chess.gameState.finished) return false
 
             val moves = chess.legalMoves
@@ -251,6 +273,14 @@ class DataGen(
         const val HARD_NODES_TIMES = 10L
 
         const val RANDOM_PLIES = 8
+
+        /**
+         * The most random moves after a book's position: none, one or two, each as likely. Chosen with the owner for
+         * the fifty-second generation, the first played from a book, whose 34,700 openings come round some three
+         * hundred times in a generation of ten million games; a move or two at random parts them from the start
+         * without taking them far from the positions the book's players chose.
+         */
+        const val BOOK_PLIES = 2
 
         /** An opening the first search scores further from level than this, in centipawns, is not played. */
         const val OPENING_LIMIT = 1_000
@@ -325,8 +355,13 @@ private class Adjudication {
  * generation of positions comes to be better than the first. `vary=N` draws each move among those within N of the
  * best, [DataGen.VARY_DELTA] unless given, and `vary=0` plays the search's best move every time, which is how the
  * generator played before it could draw. With `start=chess324` or `start=chess960` each game begins from a starting
- * position of that variant drawn at random, and without it from the ordinary one. An argument beyond these stops the
- * run before a game is played, as a number that is no number does.
+ * position of that variant drawn at random, and without it from the ordinary one. Any other `start=FILE` names an
+ * opening book, and each game begins from one of its positions drawn at random and up to [DataGen.BOOK_PLIES] random
+ * moves. The file's name decides how it is read: a name ending in `.pgn` is a PGN file, and any other is a FEN or EPD
+ * record to a line, with `#` beginning a line to pass over; a book named like a variant is given with its folder,
+ * `./chess960`. The whole book is read and set up before the first game, so that a line of it the generator could not
+ * play from stops the run then. An argument beyond these, or a book that is not there, stops the run before a game is
+ * played, as a number that is no number does.
  *
  * Games are played on [threads] threads until [positions] positions have been written to [output], which is added to
  * if it is already there and compressed if its name ends in `.gz`. A game is written whole or not at all, and a run
@@ -357,6 +392,7 @@ fun runDataGen(args: Array<String>) {
 
     val network = line.value(NETWORK)?.let { Network.read(File(it)) }
     val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
+    val bookFile = line.value(START)?.takeUnless { it in VARIANTS }?.let { File(it) }
     val start =
         when (line.value(START)) {
             null,
@@ -364,8 +400,14 @@ fun runDataGen(args: Array<String>) {
             "chess324" -> DataGen.Start.CHESS324
             "chess960" -> DataGen.Start.CHESS960
             else -> {
-                println("start= is chess, chess324 or chess960")
-                return
+                // Refused as a bad number is, so that a script running the generator sees it fail
+                // rather than a run that ended at once having written nothing.
+                require(bookFile != null && bookFile.isFile) {
+                    "start= is chess, chess324, chess960 or a book's file, and there is no such file: " +
+                        "'${line.value(START)}'" +
+                        (bookFile?.let { " (${it.absolutePath})" } ?: "")
+                }
+                DataGen.Start.BOOK
             }
         }
     val vary = line.int(VARY) ?: DataGen.VARY_DELTA
@@ -383,14 +425,29 @@ fun runDataGen(args: Array<String>) {
     require(threads >= 1) { "threads must be at least one: $threads" }
     require(vary >= 0) { "vary= must be nought or more: $vary" }
 
+    // Read once and shared by the threads, which only ever read it. Said first, since a book of
+    // millions of lines takes a while to set up and a silent start looks like a hang.
+    val book =
+        if (start == DataGen.Start.BOOK) {
+            println("reading the book $bookFile")
+            readOpenings(checkNotNull(bookFile))
+        } else emptyList()
+
     println(
         "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
             (network?.let { ", judged by a ${it.shape} network" } ?: "") +
             (if (vary > 0) ", moves drawn among those within $vary of the best" else ", the best move every time") +
-            (if (start == DataGen.Start.CHESS) "" else ", from ${start.name.lowercase()} starting positions")
+            when (start) {
+                DataGen.Start.CHESS -> ""
+                DataGen.Start.BOOK ->
+                    ", from ${book.size} positions of the book $bookFile and up to ${DataGen.BOOK_PLIES} random moves"
+                else -> ", from ${start.name.lowercase()} starting positions"
+            }
     )
 
-    Playing(output, wanted, threads, seed) { DataGen(nodes, evaluators = evaluators, start = start, vary = vary) }
+    Playing(output, wanted, threads, seed) {
+            DataGen(nodes, evaluators = evaluators, start = start, vary = vary, book = book)
+        }
         .run()
 }
 
@@ -576,6 +633,9 @@ internal fun threadSeeds(seed: Long, threads: Int): LongArray {
 private const val NETWORK = "net="
 
 private const val START = "start="
+
+/** The words `start=` takes for a variant's starting positions; anything else it is given is a book's file. */
+private val VARIANTS = setOf("chess", "chess324", "chess960")
 
 private const val VARY = "vary="
 

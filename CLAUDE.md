@@ -65,7 +65,9 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   is on unless set, and was on in every match before that): the book varies the games, and moves drawn in the first
   eight pull the two games of a pair apart. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
   score=600 twosided. Gauntlets play the UHO book too, so their CCRL anchor is a guide and does not compare with
-  the gauntlets before. The training data is never played from a book.
+  the gauntlets before. The training data was played from eight or nine random moves through the fifty first
+  generation; from the fifty second each generation plays from an opening book the owner chooses from
+  `holt-data/books` when the generation begins, asked afresh each time.
 - Never more games at once than the machine plays without losing games on time, and check the forfeits of each
   side before trusting a result.
 - Beside a running match, every build and test goes through `nice -n 19`. Data generation never runs beside a
@@ -89,11 +91,12 @@ necessary big step, and the only evaluation: the one written by hand was taken o
   builds on one machine.
 - `RunSuite <epd> [nodes] [hash] [threads] [words...]`: suites, with `depth=N`, `net=FILE`, `syzygy=PATH` and the
   switch words.
-- `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960]`:
+- `RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess324|chess960|FILE]`:
   self-play training positions as `FEN | white score | white point`, the text form the bullet trainer's tools read;
   each move is searched to a soft mark of `nodes`, 5,000 unless given, and drawn among those within `vary`
   centipawns of the best, 5 unless given, and `vary=0` plays the best every time; `start=` begins each game from a
-  starting position of the variant drawn at random.
+  starting position of the variant drawn at random, or from a position of an opening book, a PGN file or a FEN to a
+  line, and then none to two random moves.
 - `RunHeldBack <positions[,more]> <network> [network...]`: the held-back error of each network over the positions,
   a line each with the error first, the number every network of the pile is judged by beside its match. Each file of
   positions gets a file of records beside it, `<name>.records`, which is what is mapped into memory and read; it is

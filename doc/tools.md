@@ -22,7 +22,7 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every pass of the aspiration window
   to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's order. `RunSuite help` lists
   them all; an unknown word stops the run.
-- **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess|chess324|chess960]`**
+- **`RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=chess|chess324|chess960|FILE]`**
   plays the engine against itself and writes quiet positions as `FEN | score | result`, the text format
   [bullet](https://github.com/jw1912/bullet)'s tools read. Each move is searched to a soft mark of `nodes` (5,000 by
   default): past it no further iteration is begun and the one under way is finished, with a hard stop at ten times
@@ -33,7 +33,14 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   several and that were not the best. A game is written whole or not at all, and a run stopped by hand closes the
   file before it goes, so what it leaves reads whole, a `.gz` with its trailer, and a later run adds to it; a thread
   that fails stops the run the same way and the failure is thrown with the count written. An argument the run does
-  not know, a setting mistyped as `vray=3` among them, stops it before a game is played, naming the argument.
+  not know, a setting mistyped as `vray=3` among them, stops it before a game is played, naming the argument. With
+  `start=FILE` each game begins from a position of an opening book drawn at random, and then none to two random moves
+  where it would otherwise play eight or nine from the starting position. The file's name decides how it is read: a
+  name ending in `.pgn` is PGN, each game played to its end from its `FEN` tag or the starting position, and any other
+  is a FEN or EPD record to a line, with `#` beginning a line to pass over; a book named like a variant is given with
+  its folder, `./chess960`. The book is read whole before the first game, so a move or a line that cannot be played
+  stops the run then, naming it, as a book that is not there does. The generations from the fifty second on are
+  played from a book the owner chooses for each, `8moves_v3.pgn` for the fifty second.
 - **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given, the
   held-back error every network of the pile is measured by: the mean squared error, through the curve that turns a
   score into a result, against half the game's result and half the search's score, worked out from the network as it is

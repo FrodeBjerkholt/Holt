@@ -94,7 +94,9 @@
   machine and on a MacBook Pro M5 Max beside it, and a network is taught for each. The fiftieth generation, the last
   whose games were searched to a hard count of 2,000 nodes a move, took every run so played and came to more than a
   billion; from the fifty first on the games are searched to a soft mark of nodes, past which no further iteration is
-  begun: 10,000 for the fifty first generation's first three runs, 5,000 since.
+  begun: 10,000 for the fifty first generation's first three runs, 5,000 since. Through the fifty first a game began
+  with eight or nine random moves from the starting position; from the fifty second each begins from an opening book,
+  one the owner chooses for each generation, and then none to two random moves.
 
 ## Variants
 
