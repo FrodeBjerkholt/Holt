@@ -45,7 +45,8 @@ internal class BitboardTest :
         fun bits(squares: List<Square>): Bitboard =
             squares.fold(Bitboard.empty) { acc, square -> acc or square.toBitboard() }
 
-        fun Bitboard.squares(): List<Square> = map { it.square }
+        // Square by square, so that it says nothing of how the bitboard walks its own bits.
+        fun Bitboard.squares(): List<Square> = (0 ..< 64).map { Square[it] }.filter { this contains it.toBitboard() }
 
         test("a single bit knows the square and the index it stands for") {
             e4.toBitboard().square shouldEqual e4
@@ -110,11 +111,9 @@ internal class BitboardTest :
 
             board.squares() shouldContainExactly listOf(a1, d2, e4, h8)
             board.first().square shouldEqual a1
-            board.iterator().hasNext() shouldEqual true
-            Bitboard.empty.iterator().hasNext() shouldEqual false
         }
 
-        test("forEachBit and forEachSquare visit the same bits the iterator does") {
+        test("forEachBit and forEachSquare visit the bits set, the lowest first") {
             val board = bits(listOf(h8, e4, a1, d2))
             val fromBits = mutableListOf<Square>()
             val fromSquares = mutableListOf<Square>()
@@ -188,15 +187,9 @@ internal class BitboardTest :
 
             array[e4.index] shouldEqual bits(listOf(d2, h8))
             array[a1] shouldEqual Bitboard.full
-            array.size shouldEqual 64
-            array.isEmpty() shouldEqual false
-            (Bitboard.full in array) shouldEqual true
-            (bits(listOf(d2)) in array) shouldEqual false
-            array.containsAll(listOf(Bitboard.full, bits(listOf(d2, h8)), Bitboard.empty)) shouldEqual true
-            array.toList().size shouldEqual 64
 
             array.fill(-1L)
 
-            array.all { it == Bitboard.full } shouldEqual true
+            (0 ..< 64).all { array[it] == Bitboard.full } shouldEqual true
         }
     })

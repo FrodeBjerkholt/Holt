@@ -67,7 +67,7 @@ value class HistoryElement(val data: Long) : Comparable<HistoryElement> {
 }
 
 @JvmInline
-value class History(val storage: LongArray) : Collection<HistoryElement>, RandomAccess {
+value class History(val storage: LongArray) {
 
     constructor(size: Int) : this(LongArray(size))
 
@@ -75,29 +75,5 @@ value class History(val storage: LongArray) : Collection<HistoryElement>, Random
 
     inline operator fun set(index: Int, value: HistoryElement) {
         storage[index] = value.toLong()
-    }
-
-    override inline val size: Int
-        inline get() = storage.size
-
-    override operator fun iterator(): Iterator<HistoryElement> = Iter(storage)
-
-    override inline fun isEmpty(): Boolean = storage.isEmpty()
-
-    private class Iter(private val array: LongArray) : Iterator<HistoryElement> {
-        private var index = 0
-
-        override inline fun hasNext() = index < array.size
-
-        override inline fun next() =
-            if (index < array.size) HistoryElement(array[index++]) else throw NoSuchElementException(index.toString())
-    }
-
-    override inline fun contains(element: HistoryElement): Boolean {
-        return storage.contains(element.data)
-    }
-
-    override inline fun containsAll(elements: Collection<HistoryElement>): Boolean {
-        return elements.all { storage.contains(it.data) }
     }
 }

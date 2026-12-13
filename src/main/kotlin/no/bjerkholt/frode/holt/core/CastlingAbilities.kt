@@ -21,23 +21,20 @@
 package no.bjerkholt.frode.holt.core
 
 @JvmInline
-value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
+value class CastlingAbilities(val data: Int) {
 
-    override val size: Int
-        inline get() = data.countOneBits()
+    inline fun isEmpty(): Boolean = data == 0
 
-    override fun isEmpty(): Boolean = data == 0
+    inline operator fun contains(element: CastlingAbility): Boolean = (data and element.mask) != 0
 
-    override fun contains(element: CastlingAbility): Boolean = (data and element.mask) != 0
-
-    override fun containsAll(elements: Collection<CastlingAbility>): Boolean {
-        // Folded from nothing, so that every set contains all of an empty collection, as a set
-        // does.
-        val mask = elements.fold(0) { acc, ability -> acc or ability.mask }
-        return (data and mask) == mask
+    /** Each ability held, from the lowest bit. */
+    inline fun forEach(action: (CastlingAbility) -> Unit) {
+        var remaining = data
+        while (remaining != 0) {
+            action(CastlingAbility(remaining.countTrailingZeroBits()))
+            remaining = remaining and (remaining - 1)
+        }
     }
-
-    override fun iterator(): Iterator<CastlingAbility> = Iter(data)
 
     inline infix operator fun minus(castlingAbility: CastlingAbility): CastlingAbilities {
         return CastlingAbilities(data and castlingAbility.mask.inv())
@@ -49,18 +46,6 @@ value class CastlingAbilities(val data: Int) : Set<CastlingAbility> {
 
     inline infix operator fun plus(castlingAbility: CastlingAbility): CastlingAbilities {
         return CastlingAbilities(data or castlingAbility.mask)
-    }
-
-    private class Iter(var d: Int) : Iterator<CastlingAbility> {
-        override fun next(): CastlingAbility {
-            val lastReturned = d and -d
-            d -= lastReturned
-            return CastlingAbility[lastReturned.countTrailingZeroBits()]
-        }
-
-        override fun hasNext(): Boolean {
-            return d != 0
-        }
     }
 
     companion object {

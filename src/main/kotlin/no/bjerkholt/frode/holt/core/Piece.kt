@@ -67,7 +67,7 @@ value class Piece(val index: Int) : Comparable<Piece> {
 }
 
 @JvmInline
-value class PieceArray(val storage: IntArray) : Collection<Piece> {
+value class PieceArray(val storage: IntArray) {
 
     constructor(size: Int) : this(IntArray(size))
 
@@ -78,28 +78,4 @@ value class PieceArray(val storage: IntArray) : Collection<Piece> {
     operator fun set(index: Int, value: Piece) {
         storage[index] = value.index
     }
-
-    override val size: Int
-        inline get() = storage.size
-
-    override operator fun iterator(): Iterator<Piece> = Iter(storage)
-
-    private class Iter(private val array: IntArray) : Iterator<Piece> {
-        private var index = 0
-
-        override fun hasNext() = index < array.size
-
-        override fun next() =
-            if (index < array.size) Piece(array[index++]) else throw NoSuchElementException(index.toString())
-    }
-
-    override fun contains(element: Piece): Boolean {
-        return storage.contains(element.index)
-    }
-
-    override fun containsAll(elements: Collection<Piece>): Boolean {
-        return elements.all { storage.contains(it.index) }
-    }
-
-    override fun isEmpty(): Boolean = this.storage.size == 0
 }

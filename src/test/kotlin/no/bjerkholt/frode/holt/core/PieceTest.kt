@@ -116,15 +116,9 @@ internal class PieceTest :
 
             array[0] shouldEqual Piece.BLACK_PAWN
             array[2] shouldEqual Piece.BLACK_KNIGHT
-            array.size shouldEqual 3
-            array.isEmpty() shouldEqual false
-            (Piece.WHITE_PAWN in array) shouldEqual true
-            (Piece.WHITE_KING in array) shouldEqual false
-            array.containsAll(listOf(Piece.BLACK_PAWN, Piece.BLACK_KNIGHT)) shouldEqual true
 
             array[1] = Piece.NONE
 
-            array.toList() shouldContainExactly listOf(Piece.BLACK_PAWN, Piece.NONE, Piece.BLACK_KNIGHT)
-            PieceArray(0).isEmpty() shouldEqual true
+            (0 ..< 3).map { array[it] } shouldContainExactly listOf(Piece.BLACK_PAWN, Piece.NONE, Piece.BLACK_KNIGHT)
         }
     })

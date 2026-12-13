@@ -20,7 +20,6 @@ package no.bjerkholt.frode.holt.core
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.datatest.withTests
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.equals.shouldEqual
 import no.bjerkholt.frode.holt.core.Square.Companion.d5
 import no.bjerkholt.frode.holt.core.Square.Companion.e4
@@ -91,12 +90,6 @@ internal class HistoryTest :
 
             history[0] shouldEqual first
             history[1] shouldEqual second
-            history.size shouldEqual 4
-            history.isEmpty() shouldEqual false
-            (first in history) shouldEqual true
-            (HistoryElement(state, Move(e4, d5), Piece.WHITE_PAWN) in history) shouldEqual false
-            history.containsAll(listOf(first, second)) shouldEqual true
-            history.toList() shouldContainExactly listOf(first, second, HistoryElement(0L), HistoryElement(0L))
-            History(0).isEmpty() shouldEqual true
+            history[2] shouldEqual HistoryElement(0L)
         }
     })

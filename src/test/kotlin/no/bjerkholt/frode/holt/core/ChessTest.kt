@@ -176,7 +176,7 @@ internal class ChessTest :
             played shouldEqual PLIES_HELD - 3
 
             Search(chess).search(Depth(6)).bestMove shouldNotEqual Move.NONE
-            chess.history.size shouldEqual 2 * PLIES_HELD
+            chess.history.storage.size shouldEqual 2 * PLIES_HELD
             chess.pliesPlayed shouldEqual played
 
             repeat(played) { chess.unmake() }

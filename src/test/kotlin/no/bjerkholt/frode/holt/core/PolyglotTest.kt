@@ -39,4 +39,24 @@ class PolyglotTest :
             val game = DefaultChess(fen)
             game.zobristKey.key shouldEqual key
         }
+
+        test("the format's own line keeps the key move by move, a king move taking two rights at once") {
+            val game = DefaultChess(FEN.STARTING_POSITION)
+            val keys = mutableListOf<Long>()
+
+            for (uci in listOf("e2e4", "d7d5", "e4e5", "f7f5", "e1e2", "e8f7")) {
+                game.make(game.legalMoves.first { it.toString() == uci })
+                keys += game.zobristKey.key
+            }
+
+            keys shouldEqual
+                listOf(
+                    -9062197578030825066,
+                    0x0756b94461c50fb0,
+                    0x662fafb965db29d4,
+                    0x22a48b5a8e47ff78,
+                    0x652a607ca3f242c1,
+                    0x00fdd303c946bdd9,
+                )
+        }
     })

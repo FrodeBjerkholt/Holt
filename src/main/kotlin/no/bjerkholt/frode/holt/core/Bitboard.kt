@@ -21,7 +21,7 @@
 package no.bjerkholt.frode.holt.core
 
 @JvmInline
-value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> {
+value class Bitboard(val data: Long) : Comparable<Bitboard> {
 
     constructor() : this(0L)
 
@@ -119,8 +119,6 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
     inline operator fun compareTo(other: Long): Int = data.compareTo(other)
 
-    override inline fun iterator(): Iterator<Bitboard> = Iter(data)
-
     inline fun first(): Bitboard = Bitboard(data and -data)
 
     inline fun forEachBit(action: (Bitboard) -> Unit) {
@@ -169,22 +167,10 @@ value class Bitboard(val data: Long) : Comparable<Bitboard>, Iterable<Bitboard> 
 
         return result
     }
-
-    class Iter(var bitboard: Long) : Iterator<Bitboard> {
-        override inline fun next(): Bitboard {
-            val lastReturned = bitboard and -bitboard
-            bitboard -= lastReturned
-            return Bitboard(lastReturned)
-        }
-
-        override inline fun hasNext(): Boolean {
-            return bitboard != 0L
-        }
-    }
 }
 
 @JvmInline
-value class BitboardArray(val storage: LongArray) : Collection<Bitboard> {
+value class BitboardArray(val storage: LongArray) {
 
     constructor(size: Int) : this(LongArray(size))
 
@@ -199,30 +185,6 @@ value class BitboardArray(val storage: LongArray) : Collection<Bitboard> {
     inline operator fun set(square: Square, value: Bitboard) {
         storage[square.index] = value.toLong()
     }
-
-    override inline val size: Int
-        inline get() = storage.size
-
-    override operator fun iterator(): Iterator<Bitboard> = Iter(storage)
-
-    private class Iter(private val array: LongArray) : Iterator<Bitboard> {
-        private var index = 0
-
-        override inline fun hasNext() = index < array.size
-
-        override inline fun next() =
-            if (index < array.size) Bitboard(array[index++]) else throw NoSuchElementException(index.toString())
-    }
-
-    override inline fun contains(element: Bitboard): Boolean {
-        return storage.contains(element.toLong())
-    }
-
-    override inline fun containsAll(elements: Collection<Bitboard>): Boolean {
-        return elements.all { storage.contains(it.data) }
-    }
-
-    override inline fun isEmpty(): Boolean = this.storage.size == 0
 
     inline fun fill(element: Long) = this.storage.fill(element)
 }

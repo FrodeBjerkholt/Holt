@@ -36,8 +36,11 @@ value class Polyglot(val key: Long = 0) {
     inline fun toggleEnPassant(enPassantSquare: Square) =
         Polyglot(key xor RANDOM_EN_PASSANT[enPassantSquare.file.index])
 
-    inline fun toggleCastlingAbility(castlingAbility: CastlingAbility) =
-        Polyglot(key xor RANDOM_CASTLING_ABILITY[castlingAbility.index])
+    inline fun toggleCastlingAbilities(castlingAbilities: CastlingAbilities): Polyglot {
+        var toggled = key
+        castlingAbilities.forEach { toggled = toggled xor RANDOM_CASTLING_ABILITY[it.index] }
+        return Polyglot(toggled)
+    }
 
     companion object {
         val RANDOM_PIECE =

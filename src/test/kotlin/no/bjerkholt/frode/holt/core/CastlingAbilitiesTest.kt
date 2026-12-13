@@ -29,10 +29,16 @@ import no.bjerkholt.frode.holt.core.CastlingAbility.Companion.WHITE_QUEEN_SIDE
 /** The castling rights are four bits held as a set, and the set operations have to agree with the bits. */
 internal class CastlingAbilitiesTest :
     FunSpec({
+        fun CastlingAbilities.toList(): List<CastlingAbility> {
+            val abilities = mutableListOf<CastlingAbility>()
+            forEach { abilities += it }
+            return abilities
+        }
+
         test("all four rights are there at the start and none at the end") {
-            CastlingAbilities.ALL.size shouldEqual 4
+            CastlingAbilities.ALL.toList().size shouldEqual 4
             CastlingAbilities.ALL.isEmpty() shouldEqual false
-            CastlingAbilities.NONE.size shouldEqual 0
+            CastlingAbilities.NONE.toList().size shouldEqual 0
             CastlingAbilities.NONE.isEmpty() shouldEqual true
             listOf(WHITE_KING_SIDE, WHITE_QUEEN_SIDE, BLACK_KING_SIDE, BLACK_QUEEN_SIDE).forEach {
                 (it in CastlingAbilities.ALL) shouldEqual true
@@ -43,17 +49,14 @@ internal class CastlingAbilitiesTest :
         test("each side's rights are its own two") {
             CastlingAbilities.WHITE.toList() shouldContainExactly listOf(WHITE_KING_SIDE, WHITE_QUEEN_SIDE)
             CastlingAbilities.BLACK.toList() shouldContainExactly listOf(BLACK_KING_SIDE, BLACK_QUEEN_SIDE)
-            CastlingAbilities.WHITE.containsAll(listOf(WHITE_KING_SIDE, WHITE_QUEEN_SIDE)) shouldEqual true
-            CastlingAbilities.WHITE.containsAll(listOf(WHITE_KING_SIDE, BLACK_KING_SIDE)) shouldEqual false
-            // Every set contains all of nothing, the empty one too.
-            CastlingAbilities.WHITE.containsAll(emptyList()) shouldEqual true
-            CastlingAbilities.NONE.containsAll(emptyList()) shouldEqual true
+            (BLACK_KING_SIDE in CastlingAbilities.WHITE) shouldEqual false
+            CastlingAbilities.NONE.toList() shouldEqual emptyList()
         }
 
         test("a right taken away is gone and the rest stay, and taking it again changes nothing") {
             val without = CastlingAbilities.ALL - WHITE_KING_SIDE
 
-            without.size shouldEqual 3
+            without.toList().size shouldEqual 3
             (WHITE_KING_SIDE in without) shouldEqual false
             (WHITE_QUEEN_SIDE in without) shouldEqual true
             (without - WHITE_KING_SIDE) shouldEqual without
@@ -65,7 +68,6 @@ internal class CastlingAbilitiesTest :
             val abilities = CastlingAbilities.NONE + BLACK_QUEEN_SIDE + WHITE_KING_SIDE
 
             abilities.toList() shouldContainExactly listOf(WHITE_KING_SIDE, BLACK_QUEEN_SIDE)
-            abilities.size shouldEqual 2
             (abilities + WHITE_KING_SIDE) shouldEqual abilities
             (CastlingAbilities.WHITE + BLACK_KING_SIDE + BLACK_QUEEN_SIDE) shouldEqual CastlingAbilities.ALL
         }

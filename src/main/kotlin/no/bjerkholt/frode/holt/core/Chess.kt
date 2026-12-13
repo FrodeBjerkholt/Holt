@@ -292,7 +292,7 @@ open class DefaultChess() : DefaultPosition(), Chess {
     }
 
     override fun onCastlingAbilitiesChanged(old: CastlingAbilities, new: CastlingAbilities) {
-        CastlingAbilities.difference(new, old).forEach { polyglot = polyglot.toggleCastlingAbility(it) }
+        polyglot = polyglot.toggleCastlingAbilities(CastlingAbilities.difference(new, old))
     }
 
     override fun onEnPassantSquareChanged(old: Square, new: Square) {
