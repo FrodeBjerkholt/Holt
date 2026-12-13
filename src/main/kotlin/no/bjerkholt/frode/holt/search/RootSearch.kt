@@ -109,7 +109,7 @@ internal class RootSearch(
     private val boundReportMillis by search::boundReportMillis
     private val nearBest by search::nearBest
     private val pickers by search::pickers
-    private val staticEvals by search::staticEvals
+    private val staticEvals = search.path.staticEvals
 
     private fun evaluate(): Score = search.evaluate()
 
@@ -552,7 +552,7 @@ internal class RootSearch(
             val floor = if (nearBest && searched > 0) (alpha - nearBestDelta).coerceAtLeast(-INFINITE) else alpha
             val before = nodes
 
-            search.notePlayed(Ply.ROOT, move, !position.isTactical(move), searched + 1)
+            search.path.notePlayed(Ply.ROOT, move, !position.isTactical(move), searched + 1)
             position.make(move)
             val score =
                 searchChild(searchedTo - 1, Ply(1), floor, beta, first = searched == 0, reduction = 0, cutNode = false)

@@ -40,7 +40,8 @@ search follows Stockfish:
   margin less for an improving side, the quiescence search before the reduced one, the table's move first, and the
   lower bound written a ply deeper than its look with the evaluation beside it). ProbCut itself is
   [Michael Buro](https://www.chessprogramming.org/ProbCut)'s, after his ProbCut for Othello; Holt's depths are its own.
-- *In the history and correction tables* ([`Search.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt),
+- *In the history and correction tables* ([`Histories.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Histories.kt),
+  [`Corrections.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Corrections.kt),
   [`PawnHistory.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/PawnHistory.kt)): the correction tables by the
   minor pieces and kings and by the last two moves together, and the weights each table is read at; the pawn history
   (a quiet move's history by pawn structure, piece and destination square, read in the move order and the
@@ -70,6 +71,7 @@ factors) and by best-move effort; the non-pawn and continuation correction table
 king-bucketed, mirrored, output-bucketed network shape, in the line of Stockfish's king-relative inputs
 ([`HistoryHeuristic.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/HistoryHeuristic.kt),
 [`CaptureHistory.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/CaptureHistory.kt),
+[`Corrections.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Corrections.kt),
 [`Search.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Search.kt)).
 
 **[Triumviratus](https://github.com/Tors3/Triumviratus)** (GPL-3.0): first-layer switches kept apart by stage of the

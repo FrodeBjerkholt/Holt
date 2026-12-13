@@ -77,13 +77,28 @@ internal class ValueClassSignatureTest :
                     "lateMoveLimit",
                     "seePruningAllowed",
                     "reductionFor",
-                    "rewardParentOfFailLow",
-                    "learnFromTableCutoff",
-                    "rewardQuietAt",
-                    "notePlayed",
                 )
                 .forEach { name ->
                     val methods = Search::class.java.declaredMethods.filter { it.name.startsWith(name) }
+
+                    methods.shouldNotBeEmpty()
+                    methods.forEach { boxedIn(it) shouldEqual emptyList() }
+                }
+        }
+
+        test("so do the history tables' teaching, the corrections and the line the search is on") {
+            listOf(
+                    Histories::class.java to "rewardParentOfFailLow",
+                    Histories::class.java to "learnFromTableCutoff",
+                    Histories::class.java to "rewardQuietAt",
+                    Histories::class.java to "quietHistory",
+                    Corrections::class.java to "at",
+                    Corrections::class.java to "learn",
+                    Path::class.java to "notePlayed",
+                    Path::class.java to "earlier",
+                )
+                .forEach { (owner, name) ->
+                    val methods = owner.declaredMethods.filter { it.name.startsWith(name) }
 
                     methods.shouldNotBeEmpty()
                     methods.forEach { boxedIn(it) shouldEqual emptyList() }

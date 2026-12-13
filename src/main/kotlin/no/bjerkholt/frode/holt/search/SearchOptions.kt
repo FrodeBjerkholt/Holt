@@ -169,24 +169,24 @@ data class SearchOptions(
     val pawnHistory: Boolean = true,
     /**
      * Turning this off lets the quiet moves tried before a capture cut the node off go unremarked, where before a
-     * quiet move did they are held against. See [Search.rewardCutoff].
+     * quiet move did they are held against. See [Histories.rewardCutoff].
      */
     val captureCutoffMalus: Boolean = true,
     /**
      * Turning this off teaches the quiet tables nothing where a node fails low, where otherwise the quiet move that
-     * led to it is credited for the side that played it. See [Search.rewardParentOfFailLow].
+     * led to it is credited for the side that played it. See [Histories.rewardParentOfFailLow].
      */
     val failLowBonus: Boolean = true,
     /**
      * Turning this off teaches the quiet tables nothing where the transposition table cuts a node off, where otherwise
      * a quiet table move is credited and the quiet move that led to the node, if it came early, held against. See
-     * [Search.learnFromTableCutoff].
+     * [Histories.learnFromTableCutoff].
      */
     val tableCutoffLearning: Boolean = true,
     /**
      * Turning this off leaves the quiet tables untaught by how the evaluation moved across the quiet move that led to
      * a node, where otherwise that move is credited or held against for the side that played it by how far the
-     * evaluation fell or rose for that side. See [Search.learnFromEvalDifference].
+     * evaluation fell or rose for that side. See [Histories.learnFromEvalDifference].
      */
     val evalDifferenceHistory: Boolean = true,
     /** Turning this off searches every move however much its exchange gives away. See [Search.givesTooMuchAway]. */

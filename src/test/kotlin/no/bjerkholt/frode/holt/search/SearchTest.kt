@@ -1161,10 +1161,10 @@ internal class RootStaticEvalTest :
             // The nodes two plies down measure themselves against the root's number, and theirs
             // carries the correction: so must the root's, or the two are not alike.
             val corrected = searched(corrected = true)
-            corrected.staticEvals[Ply.ROOT] shouldNotEqual corrected.evaluate()
+            corrected.path.staticEvals[Ply.ROOT] shouldNotEqual corrected.evaluate()
 
             val bare = searched(corrected = false)
-            bare.staticEvals[Ply.ROOT] shouldEqual bare.evaluate()
+            bare.path.staticEvals[Ply.ROOT] shouldEqual bare.evaluate()
         }
     })
 
@@ -2065,14 +2065,14 @@ internal class PawnHistorySearchTest :
 
             search.search(Depth(8))
 
-            search.pawnHistoryTable.isEmpty() shouldEqual false
+            search.histories.pawnHistoryTable.isEmpty() shouldEqual false
         }
 
         test("without it the table is neither taught nor read, which gives the search before it back") {
             val untouched = searchOf(SHORTCUT_FEN, pawnHistory = false)
             val nodes = untouched.search(Depth(8)).nodes
 
-            untouched.pawnHistoryTable.isEmpty() shouldEqual true
+            untouched.histories.pawnHistoryTable.isEmpty() shouldEqual true
 
             // A table full of opinions on every move with the root's pawns, which a search that
             // read it would be steered by.
@@ -2084,9 +2084,9 @@ internal class PawnHistorySearchTest :
                     val move = Move(Square(from), Square(to))
                     for (piece in PIECES) {
                         if ((from + to + piece.index) % 2 == 0) {
-                            primed.pawnHistoryTable.reward(bucket, piece, move, Depth(10))
+                            primed.histories.pawnHistoryTable.reward(bucket, piece, move, Depth(10))
                         } else {
-                            primed.pawnHistoryTable.penalize(bucket, piece, move, Depth(10))
+                            primed.histories.pawnHistoryTable.penalize(bucket, piece, move, Depth(10))
                         }
                     }
                 }
@@ -2122,7 +2122,7 @@ internal class HistoryTeachingSearchTest :
             moves.forEachIndexed { ply, (text, quiet) ->
                 val move = Move.parse(text)
 
-                search.notePlayed(Ply(ply), move, quiet, number = 1)
+                search.path.notePlayed(Ply(ply), move, quiet, number = 1)
                 chess.make(move)
             }
         }
@@ -2156,39 +2156,39 @@ internal class HistoryTeachingSearchTest :
             val rook = chess.getPiece(Square["f1"])
             playedTo(search, chess, "a1b1" to true, "a8b8" to true, "f1e1" to true)
 
-            search.rewardParentOfFailLow(Ply(3), Depth(6))
+            search.histories.rewardParentOfFailLow(Ply(3), Depth(6))
 
             val move = Move.parse("f1e1")
-            val bonus = Search.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
-            search.history.score(Color.WHITE, move) shouldEqual bonus
-            search.history.score(Color.BLACK, move) shouldEqual 0
+            val bonus = Histories.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
+            search.histories.history.score(Color.WHITE, move) shouldEqual bonus
+            search.histories.history.score(Color.BLACK, move) shouldEqual 0
             // By the two moves before it, as the node it was played from would have taught it.
-            search.continuation.score(search.played[Ply(1)], rook, move) shouldEqual bonus
-            search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
+            search.histories.continuation.score(search.path.played[Ply(1)], rook, move) shouldEqual bonus
+            search.histories.continuation.score(search.path.played[Ply(0)], rook, move) shouldEqual bonus
             // A rook move leaves the pawns as they stood where it was played.
-            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
-                Search.FAIL_LOW_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(6)))
+            search.histories.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                Histories.FAIL_LOW_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(6)))
         }
 
         test("a pawn's move is credited everywhere but under the pawns it has changed") {
             val (chess, search) = position()
             playedTo(search, chess, "a1b1" to true, "a8b8" to true, "h2h3" to true)
 
-            search.rewardParentOfFailLow(Ply(3), Depth(6))
+            search.histories.rewardParentOfFailLow(Ply(3), Depth(6))
 
-            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
-                Search.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
-            search.pawnHistoryTable.isEmpty() shouldEqual true
+            search.histories.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
+                Histories.FAIL_LOW_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(6)))
+            search.histories.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
         test("a capture or a null move before a node that failed low is credited with nothing") {
             val (chess, search) = position()
             playedTo(search, chess, "a1b1" to true, "a8b8" to true, "c4f7" to false)
 
-            search.rewardParentOfFailLow(Ply(3), Depth(6))
+            search.histories.rewardParentOfFailLow(Ply(3), Depth(6))
 
-            search.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
-            search.pawnHistoryTable.isEmpty() shouldEqual true
+            search.histories.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            search.histories.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
         test("a cutoff by the table credits its quiet move as a cutoff would, at the weight it is given") {
@@ -2197,49 +2197,49 @@ internal class HistoryTeachingSearchTest :
             val move = Move.parse("f1e1")
             val rook = chess.getPiece(move.from)
 
-            search.learnFromTableCutoff(move, Ply(2), Depth(5))
+            search.histories.learnFromTableCutoff(move, Ply(2), Depth(5))
 
-            val bonus = Search.TABLE_CUTOFF_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
-            search.history.score(Color.WHITE, move) shouldEqual bonus
-            search.continuation.score(search.played[Ply(1)], rook, move) shouldEqual bonus
-            search.continuation.score(search.played[Ply(0)], rook, move) shouldEqual bonus
-            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
-                Search.TABLE_CUTOFF_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(5)))
+            val bonus = Histories.TABLE_CUTOFF_BONUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
+            search.histories.history.score(Color.WHITE, move) shouldEqual bonus
+            search.histories.continuation.score(search.path.played[Ply(1)], rook, move) shouldEqual bonus
+            search.histories.continuation.score(search.path.played[Ply(0)], rook, move) shouldEqual bonus
+            search.histories.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                Histories.TABLE_CUTOFF_BONUS_WEIGHT.of(PawnHistory.bonusFor(Depth(5)))
         }
 
         test("a cutoff by the table credits neither a capture nor a move of the other side's") {
             val (chess, search) = position()
             playedTo(search, chess, "a1b1" to true, "a8b8" to true)
 
-            search.learnFromTableCutoff(Move.parse("c4f7"), Ply(2), Depth(5))
-            search.learnFromTableCutoff(Move.parse("f8e8"), Ply(2), Depth(5))
+            search.histories.learnFromTableCutoff(Move.parse("c4f7"), Ply(2), Depth(5))
+            search.histories.learnFromTableCutoff(Move.parse("f8e8"), Ply(2), Depth(5))
 
-            search.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
-            search.history.score(Color.WHITE, Move.parse("f8e8")) shouldEqual 0
-            search.history.score(Color.BLACK, Move.parse("f8e8")) shouldEqual 0
-            search.pawnHistoryTable.isEmpty() shouldEqual true
+            search.histories.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            search.histories.history.score(Color.WHITE, Move.parse("f8e8")) shouldEqual 0
+            search.histories.history.score(Color.BLACK, Move.parse("f8e8")) shouldEqual 0
+            search.histories.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
         test("a cutoff by the table holds an early quiet move before it against, and a late one not") {
             fun malusAfter(number: Int): Int {
                 val (chess, search) = position()
                 val first = Move.parse("a1b1")
-                search.notePlayed(Ply(0), first, quiet = true, number = 1)
+                search.path.notePlayed(Ply(0), first, quiet = true, number = 1)
                 chess.make(first)
                 val previous = Move.parse("a8b8")
                 val rook = chess.getPiece(previous.from)
-                search.notePlayed(Ply(1), previous, quiet = true, number = number)
+                search.path.notePlayed(Ply(1), previous, quiet = true, number = number)
                 chess.make(previous)
 
-                search.learnFromTableCutoff(Move.NONE, Ply(2), Depth(5))
+                search.histories.learnFromTableCutoff(Move.NONE, Ply(2), Depth(5))
 
-                return search.continuation.score(search.played[Ply(0)], rook, previous)
+                return search.histories.continuation.score(search.path.played[Ply(0)], rook, previous)
             }
 
-            val malus = Search.TABLE_CUTOFF_MALUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
+            val malus = Histories.TABLE_CUTOFF_MALUS_WEIGHT.of(HistoryHeuristic.bonusFor(Depth(5)))
             malusAfter(2) shouldEqual -malus
-            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES - 1) shouldEqual -malus
-            malusAfter(Search.TABLE_CUTOFF_MALUS_MOVES) shouldEqual 0
+            malusAfter(Histories.TABLE_CUTOFF_MALUS_MOVES - 1) shouldEqual -malus
+            malusAfter(Histories.TABLE_CUTOFF_MALUS_MOVES) shouldEqual 0
         }
 
         test("a mate is still found through both") {
@@ -2260,7 +2260,7 @@ internal class EvalDifferenceHistoryTest :
             moves.forEachIndexed { ply, (text, quiet) ->
                 val move = Move.parse(text)
 
-                search.notePlayed(Ply(ply), move, quiet, number = 1)
+                search.path.notePlayed(Ply(ply), move, quiet, number = 1)
                 chess.make(move)
             }
 
@@ -2283,62 +2283,62 @@ internal class EvalDifferenceHistoryTest :
             val move = Move.parse("f1e1")
             val rook = chess.getPiece(move.to)
             // White stood 20 up before the move, and Black stands 50 down after it.
-            search.staticEvals[Ply(2)] = Score(20)
+            search.path.staticEvals[Ply(2)] = Score(20)
 
-            search.learnFromEvalDifference(Ply(3), Score(-50))
+            search.histories.learnFromEvalDifference(Ply(3), Score(-50))
 
-            val bonus = Search.evalDifferenceBonus(Score(20), Score(-50))
-            bonus shouldEqual 30 + Search.EVAL_DIFFERENCE_OFFSET
-            search.history.score(Color.WHITE, move) shouldEqual bonus * Search.EVAL_DIFFERENCE_SCALE
-            search.history.score(Color.BLACK, move) shouldEqual 0
+            val bonus = Histories.evalDifferenceBonus(Score(20), Score(-50))
+            bonus shouldEqual 30 + Histories.EVAL_DIFFERENCE_OFFSET
+            search.histories.history.score(Color.WHITE, move) shouldEqual bonus * Histories.EVAL_DIFFERENCE_SCALE
+            search.histories.history.score(Color.BLACK, move) shouldEqual 0
             // A rook move leaves the pawns as they stood where it was played, so the pawn history
             // is taught at its own scale.
-            search.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
-                bonus * Search.EVAL_DIFFERENCE_PAWN_SCALE
+            search.histories.pawnHistoryTable.score(PawnHistory.bucketOf(chess.pawnKey), rook, move) shouldEqual
+                bonus * Histories.EVAL_DIFFERENCE_PAWN_SCALE
         }
 
         test("a quiet move that left the side to move better off is held against") {
             val (_, search) = playedTo("a1b1" to true, "a8b8" to true, "f1e1" to true)
-            search.staticEvals[Ply(2)] = Score(20)
+            search.path.staticEvals[Ply(2)] = Score(20)
 
-            search.learnFromEvalDifference(Ply(3), Score(150))
+            search.histories.learnFromEvalDifference(Ply(3), Score(150))
 
-            search.history.score(Color.WHITE, Move.parse("f1e1")) shouldBeLessThan 0
+            search.histories.history.score(Color.WHITE, Move.parse("f1e1")) shouldBeLessThan 0
         }
 
         test("how far the evaluation moved is held between the floor and the ceiling") {
-            Search.evalDifferenceBonus(Score(900), Score(900)) shouldEqual
-                Search.EVAL_DIFFERENCE_FLOOR + Search.EVAL_DIFFERENCE_OFFSET
-            Search.evalDifferenceBonus(Score(-900), Score(-900)) shouldEqual
-                Search.EVAL_DIFFERENCE_CEILING + Search.EVAL_DIFFERENCE_OFFSET
-            Search.evalDifferenceBonus(Score(40), Score(-40)) shouldEqual Search.EVAL_DIFFERENCE_OFFSET
+            Histories.evalDifferenceBonus(Score(900), Score(900)) shouldEqual
+                Histories.EVAL_DIFFERENCE_FLOOR + Histories.EVAL_DIFFERENCE_OFFSET
+            Histories.evalDifferenceBonus(Score(-900), Score(-900)) shouldEqual
+                Histories.EVAL_DIFFERENCE_CEILING + Histories.EVAL_DIFFERENCE_OFFSET
+            Histories.evalDifferenceBonus(Score(40), Score(-40)) shouldEqual Histories.EVAL_DIFFERENCE_OFFSET
         }
 
         test("a pawn's move is taught everywhere but under the pawns it has changed") {
             val (_, search) = playedTo("a1b1" to true, "a8b8" to true, "h2h3" to true)
-            search.staticEvals[Ply(2)] = Score(0)
+            search.path.staticEvals[Ply(2)] = Score(0)
 
-            search.learnFromEvalDifference(Ply(3), Score(0))
+            search.histories.learnFromEvalDifference(Ply(3), Score(0))
 
-            search.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
-                Search.EVAL_DIFFERENCE_OFFSET * Search.EVAL_DIFFERENCE_SCALE
-            search.pawnHistoryTable.isEmpty() shouldEqual true
+            search.histories.history.score(Color.WHITE, Move.parse("h2h3")) shouldEqual
+                Histories.EVAL_DIFFERENCE_OFFSET * Histories.EVAL_DIFFERENCE_SCALE
+            search.histories.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
         test("a capture, or a move made in check, teaches nothing") {
             val (_, capturing) = playedTo("a1b1" to true, "a8b8" to true, "c4f7" to false)
-            capturing.staticEvals[Ply(2)] = Score(0)
-            capturing.learnFromEvalDifference(Ply(3), Score(-50))
+            capturing.path.staticEvals[Ply(2)] = Score(0)
+            capturing.histories.learnFromEvalDifference(Ply(3), Score(-50))
 
-            capturing.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
-            capturing.pawnHistoryTable.isEmpty() shouldEqual true
+            capturing.histories.history.score(Color.WHITE, Move.parse("c4f7")) shouldEqual 0
+            capturing.histories.pawnHistoryTable.isEmpty() shouldEqual true
 
             val (_, checked) = playedTo("a1b1" to true, "a8b8" to true, "f1e1" to true)
-            checked.staticEvals[Ply(2)] = Search.NO_STATIC_EVAL
-            checked.learnFromEvalDifference(Ply(3), Score(-50))
+            checked.path.staticEvals[Ply(2)] = Search.NO_STATIC_EVAL
+            checked.histories.learnFromEvalDifference(Ply(3), Score(-50))
 
-            checked.history.score(Color.WHITE, Move.parse("f1e1")) shouldEqual 0
-            checked.pawnHistoryTable.isEmpty() shouldEqual true
+            checked.histories.history.score(Color.WHITE, Move.parse("f1e1")) shouldEqual 0
+            checked.histories.pawnHistoryTable.isEmpty() shouldEqual true
         }
 
         test("a mate is still found") {

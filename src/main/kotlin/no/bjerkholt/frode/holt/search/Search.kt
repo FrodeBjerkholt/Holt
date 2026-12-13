@@ -20,7 +20,6 @@ package no.bjerkholt.frode.holt.search
 
 import kotlin.math.ln
 import no.bjerkholt.frode.holt.core.Chess
-import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Ending
 import no.bjerkholt.frode.holt.core.Exchanges
@@ -30,8 +29,6 @@ import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveArray
 import no.bjerkholt.frode.holt.core.MoveType
-import no.bjerkholt.frode.holt.core.Piece
-import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Ply
 import no.bjerkholt.frode.holt.core.Polyglot
 import no.bjerkholt.frode.holt.core.Score
@@ -40,7 +37,6 @@ import no.bjerkholt.frode.holt.core.Score.Companion.INFINITE
 import no.bjerkholt.frode.holt.core.Score.Companion.LONGEST_TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.Score.Companion.MATE
 import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
-import no.bjerkholt.frode.holt.core.ScoreArray
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
@@ -211,10 +207,6 @@ class Search(
     private val reducedDepthPruning = options.reducedDepthPruning
     private val continuationHistory = options.continuationHistory
     private val historyReductions = options.historyReductions
-    private val linearHistory = options.linearHistory
-    private val captureHistory = options.captureHistory
-    private val pawnHistory = options.pawnHistory
-    private val captureCutoffMalus = options.captureCutoffMalus
     private val failLowBonus = options.failLowBonus
     private val tableCutoffLearning = options.tableCutoffLearning
     private val evalDifferenceHistory = options.evalDifferenceHistory
@@ -226,10 +218,6 @@ class Search(
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
     private val tableScoreEval = options.tableScoreEval
-    private val nonPawnCorrection = options.nonPawnCorrection
-    private val continuationCorrection = options.continuationCorrection
-    private val minorCorrection = options.minorCorrection
-    private val continuation2Correction = options.continuation2Correction
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
     private val lateGeneration = options.lateGeneration
@@ -243,24 +231,11 @@ class Search(
     private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
     private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
 
-    internal val history = HistoryHeuristic(linearHistory)
-    internal val continuation = ContinuationHistory(linearHistory)
-    private val captures = CaptureHistory(linearHistory)
+    /** The line the search is on, which the history tables and the corrections read as well as the search. */
+    internal val path = Path(position, continuationHistory)
 
-    /** How the quiet moves have done by pawn structure. Neither read nor taught without [pawnHistory]. */
-    internal val pawnHistoryTable = PawnHistory(linearHistory)
-    private val corrections = CorrectionHistory()
-    private val whiteNonPawnCorrections = CorrectionHistory()
-    private val blackNonPawnCorrections = CorrectionHistory()
-    private val continuationCorrections = CorrectionHistory()
-    private val minorCorrections = CorrectionHistory()
-    private val continuation2Corrections = CorrectionHistory()
-
-    /** The pickers order the captures by their history only where the search keeps one. */
-    private val pickerCaptures = if (captureHistory) captures else null
-
-    /** And the quiet moves by the pawn structure only where the search keeps that table. */
-    private val pickerPawns = if (pawnHistory) pawnHistoryTable else null
+    internal val histories = Histories(options, position, path)
+    private val corrections = Corrections(options, position, path)
 
     private val exchanges = Exchanges(position, PIECE_VALUES)
 
@@ -268,10 +243,10 @@ class Search(
     private fun newPicker() =
         MovePicker(
             position,
-            history,
-            continuation,
-            pickerCaptures,
-            pickerPawns,
+            histories.history,
+            histories.continuation,
+            histories.pickerCaptures,
+            histories.pickerPawns,
             stagedPicker,
             lateGeneration,
             exchanges,
@@ -295,37 +270,6 @@ class Search(
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = MoveArray(MAX_PLY + 1)
-
-    private val quietsTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
-    private val quietCounts = IntArray(MAX_PLY + 1)
-
-    private val capturesTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
-    private val captureCounts = IntArray(MAX_PLY + 1)
-
-    /**
-     * The move each ply played on the way down to the node being searched, as [ContinuationHistory] knows a move, or
-     * [MoveContext.NONE] for a null move.
-     */
-    internal val played = MoveContextArray(MAX_PLY + 1)
-
-    /**
-     * The move each ply played on the way down where it was quiet, and [Move.NONE] where it was a capture, a promotion
-     * or a null move: what a node needs to teach the quiet tables about the move that led to it, which [played] cannot
-     * tell, having neither the square it came from nor what it took. See [rewardParentOfFailLow].
-     */
-    private val quietPlayed = MoveArray(MAX_PLY + 1)
-
-    /**
-     * Where among the moves its node searched the move each ply played came, counting from one. Read only beside a
-     * quiet move in [quietPlayed]. See [learnFromTableCutoff].
-     */
-    private val playedNumbers = IntArray(MAX_PLY + 1)
-
-    /**
-     * The static evaluation of each node on the way down to the one being searched, from the point of view of the side
-     * to move there, or [NO_STATIC_EVAL] for a node in check. See [isImproving].
-     */
-    internal val staticEvals = ScoreArray(MAX_PLY + 1)
 
     /** Where [alphaBeta] hands what it has found out about a node to [searchMoves]. See [NodeFacts]. */
     private val handOver = NodeFacts()
@@ -457,9 +401,9 @@ class Search(
     /**
      * The evaluation of the root with what the correction tables have learnt added, the number every node below it
      * keeps for itself, so that the nodes two plies down compare like with like. No move leads to the root, so only
-     * the tables of the position itself count. See [correctionAt].
+     * the tables of the position itself count. See [Corrections.at].
      */
-    internal fun correctedRootEvaluation(): Score = evaluate() + correctionAt(Ply.ROOT)
+    internal fun correctedRootEvaluation(): Score = evaluate() + corrections.at(Ply.ROOT)
 
     /**
      * The evaluation of the position as the network gives it, read from [entry] where the table wrote it down on an
@@ -469,89 +413,6 @@ class Search(
     private fun rawEvaluation(entry: TranspositionEntry): Score =
         if (tableEval && entry.present && entry.staticEval != TranspositionEntry.NO_EVAL) entry.staticEval
         else evaluate()
-
-    /**
-     * What the search has learnt the evaluation to be out by in positions like this one, added up over the tables it
-     * keeps, each at its weight: by the pawns, by the minor pieces and the kings, by what each side has besides its
-     * pawns, by the move just played at [ply.index], and by that move together with the one before it. See
-     * [CorrectionHistory].
-     *
-     * The quiescence search reads this too, so the moves above a node it reaches must be the moves of its own line,
-     * which is what [SearchOptions.quiescenceContext] sees to for both continuation tables.
-     */
-    private fun correctionAt(ply: Ply): Int {
-        if (!correctionHistory) return 0
-
-        val color = position.colorToMove
-        var total = corrections.correction(color, position.pawnKey.key, CORRECTION_PAWN_WEIGHT)
-
-        if (minorCorrection) {
-            total += minorCorrections.correction(color, position.minorKey.key, CORRECTION_MINOR_WEIGHT)
-        }
-
-        if (nonPawnCorrection) {
-            total +=
-                whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
-            total +=
-                blackNonPawnCorrections.correction(color, position.blackNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
-        }
-
-        if (continuationCorrection) {
-            val previous = earlier(ply, 1)
-            if (!previous.isNone) {
-                total +=
-                    continuationCorrections.correction(color, previous.index.toLong(), CORRECTION_CONTINUATION_WEIGHT)
-            }
-        }
-
-        if (continuation2Correction) {
-            val pair = continuationPairAt(ply)
-            if (pair != NO_PAIR) {
-                total += continuation2Corrections.correction(color, pair, CORRECTION_CONTINUATION_2_WEIGHT)
-            }
-        }
-
-        return total
-    }
-
-    /** Teaches every correction table kept what the node at [ply.index] found the evaluation to be out by. */
-    private fun correct(ply: Ply, depth: Depth, difference: Int) {
-        val color = position.colorToMove
-        corrections.update(color, position.pawnKey.key, depth, difference)
-
-        if (minorCorrection) minorCorrections.update(color, position.minorKey.key, depth, difference)
-
-        if (nonPawnCorrection) {
-            whiteNonPawnCorrections.update(color, position.whiteNonPawnKey.key, depth, difference)
-            blackNonPawnCorrections.update(color, position.blackNonPawnKey.key, depth, difference)
-        }
-
-        if (continuationCorrection) {
-            val previous = earlier(ply, 1)
-            if (!previous.isNone) continuationCorrections.update(color, previous.index.toLong(), depth, difference)
-        }
-
-        if (continuation2Correction) {
-            val pair = continuationPairAt(ply)
-            if (pair != NO_PAIR) continuation2Corrections.update(color, pair, depth, difference)
-        }
-    }
-
-    /**
-     * The key of the move just played above the node at [ply.index] together with the move before it, or [NO_PAIR]
-     * where either is missing: at the root and the ply below it, and below a null move.
-     *
-     * There are some six hundred thousand pairs and a table has sixteen thousand slots a side, so the pair is mixed by
-     * a multiplication and the high half kept, to spread the pairs a search meets over the slots rather than have the
-     * low bits of one move decide where they all go.
-     */
-    private fun continuationPairAt(ply: Ply): Long {
-        val latest = earlier(ply, 1)
-        val before = earlier(ply, 2)
-        if (latest.isNone || before.isNone) return NO_PAIR
-
-        return ((before.index * MoveContext.COUNT + latest.index).toLong() * PAIR_MIXER) ushr 32
-    }
 
     /**
      * The evaluation the pruning is to judge a node by: the score the table holds for the position, where its bound
@@ -651,7 +512,7 @@ class Search(
 
         val tableScore = tableCutoff(entry, wanted, ply, originalAlpha, beta, verifying)
         if (tableScore != NO_CUT) {
-            if (tableCutoffLearning && tableScore >= beta) learnFromTableCutoff(entry.move, ply, wanted)
+            if (tableCutoffLearning && tableScore >= beta) histories.learnFromTableCutoff(entry.move, ply, wanted)
 
             return tableScore
         }
@@ -673,17 +534,19 @@ class Search(
         // leaves what that node wrote down where it is.
         val evaluated = pruning && !inCheck && !verifying && (!principal || trackImproving || correctionHistory)
         val rawEval = if (evaluated) rawEvaluation(entry) else TranspositionEntry.NO_EVAL
-        val staticEval = if (evaluated) rawEval + correctionAt(ply) else DRAW
+        val staticEval = if (evaluated) rawEval + corrections.at(ply) else DRAW
 
         // What the shortcuts below judge the node by. The improving stack and the correction keep
         // the evaluation itself, since both measure the evaluation and not the table.
         val eval = if (evaluated) refined(entry, staticEval) else DRAW
 
-        if (pruning && trackImproving && !verifying) staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
+        if (pruning && trackImproving && !verifying) {
+            path.staticEvals[ply] = if (inCheck) NO_STATIC_EVAL else staticEval
+        }
 
         // The evaluation of the node above is read from the stack the line above keeps, so only
-        // where it is kept. See [learnFromEvalDifference].
-        if (evalDifferenceHistory && trackImproving && evaluated) learnFromEvalDifference(ply, staticEval)
+        // where it is kept. See [Histories.learnFromEvalDifference].
+        if (evalDifferenceHistory && trackImproving && evaluated) histories.learnFromEvalDifference(ply, staticEval)
 
         val improving = isImproving(ply, inCheck)
 
@@ -750,11 +613,12 @@ class Search(
         val verifying = kind.verifying
 
         val picker = if (verifying) verifyingPickers[ply] else pickers[ply]
-        picker.reset(transpositionMove = entry.move, previous = earlier(ply, 1), beforeThat = earlier(ply, 2))
-        if (!verifying) {
-            quietCounts[ply] = 0
-            captureCounts[ply] = 0
-        }
+        picker.reset(
+            transpositionMove = entry.move,
+            previous = path.earlier(ply, 1),
+            beforeThat = path.earlier(ply, 2),
+        )
+        if (!verifying) histories.startNode(ply)
 
         var bestScore = -INFINITE
         var bestMove = Move.NONE
@@ -832,7 +696,7 @@ class Search(
                 if (exchangesPruned && givesTooMuchAway(move, quiet, searchedDepth)) continue
             }
 
-            if (!verifying) rememberTried(ply, move, quiet)
+            if (!verifying) histories.rememberTried(ply, move, quiet)
 
             val extension = if (verifying) Extension.NONE else extensionFor(move, entry, depth, ply, beta, kind)
 
@@ -841,7 +705,7 @@ class Search(
             // shallow search and is a claim rather than a finding.
             if (extension.isMultiCut) return singularTarget(entry, depth, ply)
 
-            notePlayed(ply, move, quiet, searched + 1)
+            path.notePlayed(ply, move, quiet, searched + 1)
             play(move)
             if (extension == Extension.DOUBLE) doublesOnPath++
             val score =
@@ -875,7 +739,7 @@ class Search(
             // A cutoff: this move was good enough that the rest need not be looked at, so remember
             // it for its siblings.
             if (quiet && killers) picker.addKiller(move)
-            if (!verifying) rewardCutoff(ply, move, quiet, depth)
+            if (!verifying) histories.rewardCutoff(ply, move, quiet, depth)
 
             break
         }
@@ -886,14 +750,14 @@ class Search(
 
         val bound = boundOf(bestScore, originalAlpha, beta)
 
-        if (failLowBonus && bound == Bound.UPPER && !verifying) rewardParentOfFailLow(ply, depth)
+        if (failLowBonus && bound == Bound.UPPER && !verifying) histories.rewardParentOfFailLow(ply, depth)
 
         // What the node came to is set against what it was taken for before a move was looked at,
         // wherever the two can be compared: not where the best move was a capture, since the
         // evaluation never claimed to see those, nor where the score is a bound lying on the side
         // of the evaluation that says nothing about it, nor where it is a mate.
         if (correctionHistory && evaluated && teachesTheEvaluation(bestScore, bestMove, bound, staticEval)) {
-            correct(ply, depth, bestScore - staticEval)
+            corrections.learn(ply, depth, bestScore - staticEval)
         }
 
         if (!verifying) {
@@ -1043,8 +907,7 @@ class Search(
 
         val reduction = NULL_MOVE_REDUCTION + depth.plies / NULL_MOVE_DEPTH_DIVISOR
 
-        played[ply] = MoveContext.NONE
-        quietPlayed[ply] = Move.NONE
+        path.notePassed(ply)
         position.makeNull()
         touched = table.touch(position.zobristKey)
         val score =
@@ -1170,9 +1033,9 @@ class Search(
      * Standing pat covers the case where doing nothing is already good enough, which is most of the time; it is not
      * allowed while in check, where the check has to be answered first and every move is searched.
      *
-     * Each move is written down in [played] before it is made, as the main search writes its own, since the node below
-     * corrects its evaluation by the move just played and would otherwise go by whatever some earlier node of the main
-     * search last played at this ply. See [SearchOptions.quiescenceContext].
+     * Each move is written down in [Path.played] before it is made, as the main search writes its own, since the node
+     * below corrects its evaluation by the move just played and would otherwise go by whatever some earlier node of
+     * the main search last played at this ply. See [SearchOptions.quiescenceContext].
      */
     private fun quiescence(ply: Ply, originalAlpha: Score, beta: Score): Score {
         if (checkStopped()) return DRAW
@@ -1220,7 +1083,7 @@ class Search(
 
         if (!inCheck) {
             rawEval = rawEvaluation(entry)
-            bestScore = rawEval + correctionAt(ply)
+            bestScore = rawEval + corrections.at(ply)
 
             // The table's score stands in for the evaluation where its bound says it is the better
             // guess, as it does for the pruning of the main search. See [refined].
@@ -1244,7 +1107,7 @@ class Search(
         // The most a capture can be hoped to bring before what it takes, or no such hope, and the
         // square a recapture lands on. See [quiescenceFutilityBase].
         val futilityBase = quiescenceFutilityBase(inCheck, bestScore, alpha)
-        val recaptureSquare = if (ply.index >= 1) played[ply - 1].to else Square.NONE
+        val recaptureSquare = if (ply.index >= 1) path.played[ply - 1].to else Square.NONE
 
         while (true) {
             val move = picker.next()
@@ -1261,7 +1124,7 @@ class Search(
                 }
             }
 
-            if (quiescenceContext) played[ply] = contextOf(move)
+            if (quiescenceContext) path.played[ply] = path.contextOf(move)
             play(move)
             val score = -quiescence(ply + 1, -beta, -alpha)
             position.unmake()
@@ -1359,8 +1222,7 @@ class Search(
             if (move == Move.NONE) break
 
             // Only captures are looked at here, so the node below has no quiet move to teach about.
-            played[ply] = contextOf(move)
-            quietPlayed[ply] = Move.NONE
+            path.noteCapture(ply, move)
             play(move)
 
             var score = -quiescence(ply + 1, -target, -target + 1)
@@ -1442,10 +1304,10 @@ class Search(
     private fun isImproving(ply: Ply, inCheck: Boolean): Boolean {
         if (!pruning || !trackImproving || inCheck) return false
 
-        val before = if (ply.index >= 2) staticEvals[ply - 2] else NO_STATIC_EVAL
-        val longBefore = if (ply.index >= 4) staticEvals[ply - 4] else NO_STATIC_EVAL
+        val before = if (ply.index >= 2) path.staticEvals[ply - 2] else NO_STATIC_EVAL
+        val longBefore = if (ply.index >= 4) path.staticEvals[ply - 4] else NO_STATIC_EVAL
 
-        return hasImproved(staticEvals[ply], before, longBefore)
+        return hasImproved(path.staticEvals[ply], before, longBefore)
     }
 
     /**
@@ -1643,7 +1505,9 @@ class Search(
         return lateMoveReduction(
             depth,
             searched,
-            history = if (!historyReductions) 0 else if (quiet) quietHistory(move, ply) else captureHistoryOf(move),
+            history =
+                if (!historyReductions) 0
+                else if (quiet) histories.quietHistory(move, ply) else histories.captureHistoryOf(move),
             // Where the search is not to tell the two apart, every side is reduced as one that is
             // improving, which is as it was before anything asked.
             improving = kind.improving || !trackImproving || !improvingReductions,
@@ -1655,278 +1519,6 @@ class Search(
                     (if (!nodeKindReductions) 0 else (if (kind.cutNode) 1 else 0) - (if (kind.principal) 1 else 0)),
         )
     }
-
-    /**
-     * What the capture history makes of a capture, which the move picker orders the captures by as well. Nought where
-     * the search keeps no such table, since nothing is ever written to it then.
-     */
-    private fun captureHistoryOf(move: Move): Int =
-        captures.score(position.getPiece(move.from), move.to, position.victimOf(move))
-
-    /**
-     * What the history tables make of a quiet [move] at [ply.index], added up: how it has done anywhere, after each of
-     * the two moves before it, and with the pawns as they stand. The same sum the move picker orders the quiet moves
-     * by, but for the weight the pawn structure's table is read at, which is a number of its own here, since what
-     * orders the moves well need not be what reduces them well.
-     */
-    private fun quietHistory(move: Move, ply: Ply): Int {
-        val piece = position.getPiece(move.from)
-        val sum =
-            history.score(position.colorToMove, move) +
-                continuation.score(earlier(ply, 1), piece, move) +
-                continuation.score(earlier(ply, 2), piece, move)
-
-        if (!pawnHistory) return sum
-
-        return sum +
-            pawnHistoryTable.score(PawnHistory.bucketOf(position.pawnKey), piece, move) *
-                PAWN_HISTORY_REDUCTION_WEIGHT / PawnHistory.UNIT_WEIGHT
-    }
-
-    /**
-     * Writes down that [move], [quiet] or a capture, is about to be searched at [ply.index], for [rewardCutoff] to
-     * find.
-     */
-    private fun rememberTried(ply: Ply, move: Move, quiet: Boolean) {
-        val counts = if (quiet) quietCounts else captureCounts
-        val tried = if (quiet) quietsTried[ply] else capturesTried[ply]
-        val count = counts[ply]
-
-        if (count < MAX_QUIETS) {
-            tried[count] = move
-            counts[ply] = count + 1
-        }
-    }
-
-    /**
-     * Credits the move that cut the search off, and holds the moves tried before it against them.
-     *
-     * A quiet move is credited anywhere, after each of the two moves before this node and under its pawn structure,
-     * and the quiet moves that did not cut off are held against the same way. A capture is credited in
-     * [CaptureHistory] and the captures tried before it held against there; with [captureCutoffMalus], the quiet moves
-     * tried before it are held against as they would have been had a quiet move cut off, since they were searched and
-     * found wanting either way, and before this was done a quiet move only ever lost history to another quiet move.
-     */
-    private fun rewardCutoff(ply: Ply, move: Move, quiet: Boolean, depth: Depth) {
-        if (quiet) {
-            rewardQuiet(ply, move, depth)
-            penalizeQuiets(ply, move, depth)
-        } else if (captureCutoffMalus) {
-            penalizeQuiets(ply, move, depth)
-        }
-
-        if (captureHistory) {
-            if (!quiet) captures.reward(position.getPiece(move.from), move.to, position.victimOf(move), depth)
-            penalizeCaptures(ply, move, depth)
-        }
-    }
-
-    /** Credits a quiet [move] anywhere, after each of the two moves before this node, and under its pawn structure. */
-    private fun rewardQuiet(ply: Ply, move: Move, depth: Depth) {
-        val piece = position.getPiece(move.from)
-
-        history.reward(position.colorToMove, move, depth)
-        continuation.reward(earlier(ply, 1), piece, move, depth)
-        continuation.reward(earlier(ply, 2), piece, move, depth)
-
-        if (pawnHistory) pawnHistoryTable.reward(PawnHistory.bucketOf(position.pawnKey), piece, move, depth)
-    }
-
-    /**
-     * Holds every quiet move tried at [ply.index] but [move] against: anywhere, after the two moves before this node,
-     * and under its pawn structure.
-     */
-    private fun penalizeQuiets(ply: Ply, move: Move, depth: Depth) {
-        val color = position.colorToMove
-        val previous = earlier(ply, 1)
-        val beforeThat = earlier(ply, 2)
-        val bucket = PawnHistory.bucketOf(position.pawnKey)
-        val tried = quietsTried[ply]
-
-        for (i in 0 ..< quietCounts[ply]) {
-            val failed = tried[i]
-            if (failed == move) continue
-
-            val piece = position.getPiece(failed.from)
-
-            history.penalize(color, failed, depth)
-            continuation.penalize(previous, piece, failed, depth)
-            continuation.penalize(beforeThat, piece, failed, depth)
-
-            if (pawnHistory) pawnHistoryTable.penalize(bucket, piece, failed, depth)
-        }
-    }
-
-    /** Holds every capture tried at [ply.index] but [move] against. */
-    private fun penalizeCaptures(ply: Ply, move: Move, depth: Depth) {
-        val tried = capturesTried[ply]
-
-        for (i in 0 ..< captureCounts[ply]) {
-            val failed = tried[i]
-            if (failed == move) continue
-
-            captures.penalize(position.getPiece(failed.from), failed.to, position.victimOf(failed), depth)
-        }
-    }
-
-    /**
-     * Credits the quiet move that led to the node at [ply.index], which has just failed low searched to [depth]: none
-     * of the answers to it reached alpha, so it was a good move for the side that played it, whatever the node above
-     * makes of it in the end. Taught as a cutoff teaches it, at [FAIL_LOW_BONUS_WEIGHT], by the moves before it, two
-     * and three plies above this node, and under the pawn structure where the move was not a pawn's, since only then
-     * are the pawns here as they stood where it was played: the move is quiet, so it took nothing, and of the quiet
-     * moves only a pawn's changes where the pawns stand. Stockfish credits the move that led to a node that failed
-     * low; Holt follows the technique without its code.
-     *
-     * A node the clock stopped never comes here, since it returns as soon as a move it searched comes back stopped, so
-     * an upper bound that only says the search was cut short teaches nothing.
-     */
-    internal fun rewardParentOfFailLow(ply: Ply, depth: Depth) {
-        if (ply.index < 1 || depth < FAIL_LOW_BONUS_MIN_DEPTH) return
-
-        val move = quietPlayed[ply - 1]
-        if (move == Move.NONE) return
-
-        val piece = played[ply - 1].piece
-
-        rewardQuietAt(
-            position.colorToMove.opposite,
-            piece,
-            move,
-            earlier(ply, 2),
-            earlier(ply, 3),
-            pawnsAsPlayed = piece.type != PieceType.PAWN,
-            depth,
-            FAIL_LOW_BONUS_WEIGHT,
-        )
-    }
-
-    /**
-     * Learns from the table cutting the node at [ply.index] off at or above beta with [move] as its move, the node
-     * having been asked for [depth]. A quiet table move is credited as a cutoff credits it, at
-     * [TABLE_CUTOFF_BONUS_WEIGHT], since the node would have been cut off by it had it been searched. And the quiet
-     * move that led here is held against after the moves before it, at [TABLE_CUTOFF_MALUS_WEIGHT], where it came
-     * before the [TABLE_CUTOFF_MALUS_MOVES]th move its node searched: it was ordered early and refuted at once.
-     * Stockfish learns both on a cutoff by its table; Holt follows the technique without its code.
-     *
-     * The table's move is checked to be a move of the side to move's own piece before it is taught, since a table
-     * shared by every key that falls on a slot can hold a move for another position.
-     */
-    internal fun learnFromTableCutoff(move: Move, ply: Ply, depth: Depth) {
-        val color = position.colorToMove
-        val piece = position.getPiece(move.from)
-
-        if (move != Move.NONE && piece != Piece.NONE && piece.color == color && !position.isTactical(move)) {
-            rewardQuietAt(
-                color,
-                piece,
-                move,
-                earlier(ply, 1),
-                earlier(ply, 2),
-                pawnsAsPlayed = true,
-                depth,
-                TABLE_CUTOFF_BONUS_WEIGHT,
-            )
-        }
-
-        if (ply.index < 1) return
-
-        val previous = quietPlayed[ply - 1]
-        if (previous == Move.NONE || playedNumbers[ply.index - 1] >= TABLE_CUTOFF_MALUS_MOVES) return
-
-        val previousPiece = played[ply - 1].piece
-
-        continuation.penalize(earlier(ply, 2), previousPiece, previous, depth, TABLE_CUTOFF_MALUS_WEIGHT)
-        continuation.penalize(earlier(ply, 3), previousPiece, previous, depth, TABLE_CUTOFF_MALUS_WEIGHT)
-    }
-
-    /**
-     * Teaches the quiet move that led to the node at [ply.index] by how the static evaluation moved across it, now
-     * that the node has its own, [staticEval]: credited for the side that played it as far as its evaluation fell for
-     * the side to move here, and held against as far as it rose. One table write a node, against the many a cutoff
-     * makes, and it reaches the moves a node searched that never cut anything off, which the other occasions say
-     * nothing of.
-     *
-     * The two evaluations are each from the side to move's point of view, so their sum is what the move did for the
-     * side that played it, taken negatively: a move that left the opponent worse off than its player stood before it
-     * was a good one, whatever the search makes of it in the end. The sum is held between [EVAL_DIFFERENCE_FLOOR] and
-     * [EVAL_DIFFERENCE_CEILING], so that a move into a tactic the evaluation misread teaches no more than a good
-     * positional move, and [EVAL_DIFFERENCE_OFFSET] is added, so that a move that kept the evaluation level counts as
-     * a little good: the quiet moves a search plays are mostly sound, and an evaluation that never moves is what most
-     * of them leave behind. The pawn history is taught too, at [EVAL_DIFFERENCE_PAWN_SCALE], and only where the move
-     * was not a pawn's, since only then are the pawns here as they stood where it was played.
-     *
-     * Nothing is taught where the move was a capture, a promotion or a null move, whose effect on the evaluation is
-     * what they took or made rather than how well they were chosen, nor where either node was in check, which has no
-     * evaluation worth comparing. Stockfish teaches its main and pawn histories this way, as do Calvin (its "dynamic
-     * policy") and others; Holt follows the technique without its code.
-     */
-    internal fun learnFromEvalDifference(ply: Ply, staticEval: Score) {
-        if (ply.index < 1) return
-
-        val move = quietPlayed[ply - 1]
-        if (move == Move.NONE) return
-
-        val before = staticEvals[ply - 1]
-        if (before == NO_STATIC_EVAL) return
-
-        val bonus = evalDifferenceBonus(before, staticEval)
-        val piece = played[ply - 1].piece
-
-        history.adjust(position.colorToMove.opposite, move, bonus * EVAL_DIFFERENCE_SCALE)
-
-        if (pawnHistory && EVAL_DIFFERENCE_PAWN_SCALE != 0 && piece.type != PieceType.PAWN) {
-            pawnHistoryTable.adjust(
-                PawnHistory.bucketOf(position.pawnKey),
-                piece,
-                move,
-                bonus * EVAL_DIFFERENCE_PAWN_SCALE,
-            )
-        }
-    }
-
-    /**
-     * Credits a quiet [move] by [piece] of [color] on one of the lesser occasions, at [weight]: anywhere, after
-     * [previous] and [beforeThat], and under the pawn structure of the node it is asked at where [pawnsAsPlayed].
-     */
-    private fun rewardQuietAt(
-        color: Color,
-        piece: Piece,
-        move: Move,
-        previous: MoveContext,
-        beforeThat: MoveContext,
-        pawnsAsPlayed: Boolean,
-        depth: Depth,
-        weight: HistoryWeight,
-    ) {
-        history.reward(color, move, depth, weight)
-        continuation.reward(previous, piece, move, depth, weight)
-        continuation.reward(beforeThat, piece, move, depth, weight)
-
-        if (pawnHistory && pawnsAsPlayed) {
-            pawnHistoryTable.reward(PawnHistory.bucketOf(position.pawnKey), piece, move, depth, weight)
-        }
-    }
-
-    /**
-     * Writes down that [move], [quiet] or not, is about to be played at [ply.index] as the [number]th move its node
-     * searched, for the nodes below to know what led to them.
-     */
-    internal fun notePlayed(ply: Ply, move: Move, quiet: Boolean, number: Int) {
-        played[ply] = contextOf(move)
-        quietPlayed[ply.index] = if (quiet) move else Move.NONE
-        playedNumbers[ply.index] = number
-    }
-
-    /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
-    internal fun contextOf(move: Move): MoveContext = MoveContext.of(position.getPiece(move.from), move.landing)
-
-    /**
-     * The move played [back] plies above the node at [ply.index], or [MoveContext.NONE] where there is none, or where
-     * the moves before a node are not to be taken into account at all.
-     */
-    private fun earlier(ply: Ply, back: Int): MoveContext =
-        if (!continuationHistory || ply.index < back) MoveContext.NONE else played[ply - back]
 
     private fun checkStopped(): Boolean {
         if (stopped) return true
@@ -1947,54 +1539,12 @@ class Search(
 
     companion object {
         val MAX_DEPTH = Depth(MAX_PLY)
-        const val MAX_QUIETS = 64
 
         /** The fewest plies a node must have left to be searched a ply shallower for want of a table move. */
         val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
         val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
         val PIECE_VALUES = Tuning.PIECE_VALUES
-
-        /** What [PawnHistory] is read at in [quietHistory], out of [PawnHistory.UNIT_WEIGHT]. */
-        val PAWN_HISTORY_REDUCTION_WEIGHT = Tuning.PAWN_HISTORY_REDUCTION_WEIGHT
-
-        /** What the lesser occasions the quiet tables are taught on count for. See [rewardParentOfFailLow]. */
-        val FAIL_LOW_BONUS_WEIGHT = HistoryWeight(Tuning.FAIL_LOW_BONUS_PERCENT)
-        val FAIL_LOW_BONUS_MIN_DEPTH = Tuning.FAIL_LOW_BONUS_MIN_DEPTH
-
-        /** See [learnFromTableCutoff]. */
-        val TABLE_CUTOFF_BONUS_WEIGHT = HistoryWeight(Tuning.TABLE_CUTOFF_BONUS_PERCENT)
-        val TABLE_CUTOFF_MALUS_WEIGHT = HistoryWeight(Tuning.TABLE_CUTOFF_MALUS_PERCENT)
-        val TABLE_CUTOFF_MALUS_MOVES = Tuning.TABLE_CUTOFF_MALUS_MOVES
-
-        /** See [learnFromEvalDifference]. */
-        val EVAL_DIFFERENCE_FLOOR = Tuning.EVAL_DIFFERENCE_FLOOR
-        val EVAL_DIFFERENCE_CEILING = Tuning.EVAL_DIFFERENCE_CEILING
-        val EVAL_DIFFERENCE_OFFSET = Tuning.EVAL_DIFFERENCE_OFFSET
-        val EVAL_DIFFERENCE_SCALE = Tuning.EVAL_DIFFERENCE_SCALE
-        val EVAL_DIFFERENCE_PAWN_SCALE = Tuning.EVAL_DIFFERENCE_PAWN_SCALE
-
-        /**
-         * What the quiet move between two nodes evaluated at [before] and [after], each from its own side to move's
-         * point of view, is taught for the side that played it, before a table's scale: how far the evaluation fell
-         * for the side to move after it, held between [EVAL_DIFFERENCE_FLOOR] and [EVAL_DIFFERENCE_CEILING], with
-         * [EVAL_DIFFERENCE_OFFSET] added. See [learnFromEvalDifference].
-         */
-        fun evalDifferenceBonus(before: Score, after: Score): Int =
-            (-(before.cp + after.cp)).coerceIn(EVAL_DIFFERENCE_FLOOR, EVAL_DIFFERENCE_CEILING) + EVAL_DIFFERENCE_OFFSET
-
-        /** What each correction table is read at, out of [CorrectionHistory.UNIT_WEIGHT]. See [correctionAt]. */
-        val CORRECTION_PAWN_WEIGHT = Tuning.CORRECTION_PAWN_WEIGHT
-        val CORRECTION_MINOR_WEIGHT = Tuning.CORRECTION_MINOR_WEIGHT
-        val CORRECTION_NON_PAWN_WEIGHT = Tuning.CORRECTION_NON_PAWN_WEIGHT
-        val CORRECTION_CONTINUATION_WEIGHT = Tuning.CORRECTION_CONTINUATION_WEIGHT
-        val CORRECTION_CONTINUATION_2_WEIGHT = Tuning.CORRECTION_CONTINUATION_2_WEIGHT
-
-        /** What [continuationPairAt] answers where there are not two moves above the node. */
-        private const val NO_PAIR = -1L
-
-        /** The golden ratio's 64-bit multiplier, which spreads a pair of moves over the bits. */
-        private const val PAIR_MIXER = -0x61c8864680b583ebL
 
         /** Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. */
         val NULL_MOVE_REDUCTION = Tuning.NULL_MOVE_REDUCTION
