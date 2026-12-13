@@ -18,7 +18,6 @@
 */
 package no.bjerkholt.frode.holt.search
 
-import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.PawnKey
@@ -64,32 +63,26 @@ class PawnHistory(private val linear: Boolean = true) {
 
     /** Records that [move] caused a cutoff at [depth] with the pawns as [bucket] has them. */
     fun reward(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth) =
-        update(indexOf(bucket, piece, move), bonusFor(depth, linear))
+        HistoryHeuristic.settle(entries, indexOf(bucket, piece, move), bonusFor(depth, linear))
 
     /** Records that [move] did well with the pawns as [bucket] has them on some lesser occasion, at [weight]. */
     fun reward(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth, weight: HistoryWeight) =
-        update(indexOf(bucket, piece, move), weight.of(bonusFor(depth, linear)))
+        HistoryHeuristic.settle(entries, indexOf(bucket, piece, move), weight.of(bonusFor(depth, linear)))
 
     /** Records that [move] was searched at [depth] with the pawns as [bucket] has them without causing a cutoff. */
     fun penalize(bucket: PawnBucket, piece: Piece, move: Move, depth: Depth) =
-        update(indexOf(bucket, piece, move), -bonusFor(depth, linear))
+        HistoryHeuristic.settle(entries, indexOf(bucket, piece, move), -bonusFor(depth, linear))
 
     /**
      * Moves the score of [move] with the pawns as [bucket] has them by [bonus], for an occasion whose bonus is not
      * worked out from a depth. Kept within [MAX_SCORE], which also keeps the score inside its [Short].
      */
     fun adjust(bucket: PawnBucket, piece: Piece, move: Move, bonus: Int) =
-        update(indexOf(bucket, piece, move), bonus.coerceIn(-MAX_SCORE, MAX_SCORE))
+        HistoryHeuristic.settle(entries, indexOf(bucket, piece, move), bonus.coerceIn(-MAX_SCORE, MAX_SCORE))
 
     fun clear() = entries.fill(0)
 
     fun isEmpty(): Boolean = entries.all { it == 0.toShort() }
-
-    private fun update(index: Int, bonus: Int) {
-        val entry = entries[index].toInt()
-
-        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
-    }
 
     private fun indexOf(bucket: PawnBucket, piece: Piece, move: Move): Int =
         bucket.index * MoveContext.COUNT + MoveContext.of(piece, move.landing).index

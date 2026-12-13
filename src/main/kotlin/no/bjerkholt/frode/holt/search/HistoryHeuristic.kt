@@ -91,9 +91,7 @@ class HistoryHeuristic(private val linear: Boolean = true) {
 
     private fun update(color: Color, move: Move, bonus: Int) {
         val index = indexOf(color, move)
-        val entry = entries[index].toInt()
-
-        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
+        settle(entries, index, bonus)
     }
 
     private fun indexOf(color: Color, move: Move): Int =
@@ -125,5 +123,17 @@ class HistoryHeuristic(private val linear: Boolean = true) {
         fun bonusFor(depth: Depth, linear: Boolean = true): Int =
             if (linear) (depth.plies * BONUS_PER_PLY).coerceIn(0, BONUS_CAP)
             else (depth.plies * depth.plies).coerceIn(0, MAX_SCORE)
+
+        /**
+         * Moves the score at [index] of [entries] by [bonus], less as much of the score as [bonus] is of [MAX_SCORE],
+         * which every history table does alike: a score settles towards the limit rather than passing it, and so stays
+         * inside its [Short] while no bonus is larger.
+         */
+        @Suppress("NOTHING_TO_INLINE")
+        inline fun settle(entries: ShortArray, index: Int, bonus: Int) {
+            val entry = entries[index].toInt()
+
+            entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
+        }
     }
 }

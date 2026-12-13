@@ -18,7 +18,6 @@
 */
 package no.bjerkholt.frode.holt.search
 
-import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
@@ -49,19 +48,13 @@ class CaptureHistory(private val linear: Boolean = true) {
 
     /** Records that [piece] taking a [captured] on [to] caused a cutoff at [depth]. */
     fun reward(piece: Piece, to: Square, captured: PieceType, depth: Depth) =
-        update(indexOf(piece, to, captured), HistoryHeuristic.bonusFor(depth, linear))
+        HistoryHeuristic.settle(entries, indexOf(piece, to, captured), HistoryHeuristic.bonusFor(depth, linear))
 
     /** Records that [piece] taking a [captured] on [to] was searched at [depth] without causing a cutoff. */
     fun penalize(piece: Piece, to: Square, captured: PieceType, depth: Depth) =
-        update(indexOf(piece, to, captured), -HistoryHeuristic.bonusFor(depth, linear))
+        HistoryHeuristic.settle(entries, indexOf(piece, to, captured), -HistoryHeuristic.bonusFor(depth, linear))
 
     fun clear() = entries.fill(0)
-
-    private fun update(index: Int, bonus: Int) {
-        val entry = entries[index].toInt()
-
-        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
-    }
 
     private fun indexOf(piece: Piece, to: Square, captured: PieceType): Int =
         (piece.index * 64 + to.index) * KINDS + captured.index

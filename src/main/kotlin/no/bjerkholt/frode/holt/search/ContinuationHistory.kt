@@ -18,7 +18,6 @@
 */
 package no.bjerkholt.frode.holt.search
 
-import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.Piece
@@ -134,9 +133,7 @@ class ContinuationHistory(private val linear: Boolean = true) {
         if (previous.isNone) return
 
         val index = indexOf(previous, piece, move)
-        val entry = entries[index].toInt()
-
-        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
+        HistoryHeuristic.settle(entries, index, bonus)
     }
 
     private fun indexOf(previous: MoveContext, piece: Piece, move: Move): Int =
