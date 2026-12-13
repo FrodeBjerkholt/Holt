@@ -768,7 +768,7 @@ open class DefaultPosition(
 
     final override fun toggleColorToMove() {
         val old = state.colorToMove
-        onColorToMoveChanged(old, if (old == Color.WHITE) Color.BLACK else Color.WHITE)
+        onColorToMoveChanged(old, old.opposite)
         state.toggleColorToMove()
         switchSide()
     }

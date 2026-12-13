@@ -45,6 +45,7 @@ import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
 import no.bjerkholt.frode.holt.syzygy.Tablebases
+import no.bjerkholt.frode.holt.syzygy.Wdl
 
 // The search keeps a slot of several things for every ply of the line it is on, and these let
 // each be read by the ply itself rather than by its number. Plain functions rather than inline
@@ -977,15 +978,15 @@ class Search(
 
         val score =
             when {
-                wdl < SyzygyProbe.BLESSED_LOSS -> -TABLEBASE_WIN + ply
-                wdl > SyzygyProbe.CURSED_WIN -> TABLEBASE_WIN - ply
-                else -> Score(2 * wdl)
+                wdl < Wdl.BLESSED_LOSS -> -TABLEBASE_WIN + ply
+                wdl > Wdl.CURSED_WIN -> TABLEBASE_WIN - ply
+                else -> Score(2 * wdl.value)
             }
 
         val bound =
             when {
-                wdl < SyzygyProbe.BLESSED_LOSS -> Bound.UPPER
-                wdl > SyzygyProbe.CURSED_WIN -> Bound.LOWER
+                wdl < Wdl.BLESSED_LOSS -> Bound.UPPER
+                wdl > Wdl.CURSED_WIN -> Bound.LOWER
                 else -> Bound.EXACT
             }
 
@@ -1789,7 +1790,7 @@ class Search(
         val piece = played[ply - 1].piece
 
         rewardQuietAt(
-            Color(position.colorToMove.index xor 1),
+            position.colorToMove.opposite,
             piece,
             move,
             earlier(ply, 2),
@@ -1872,7 +1873,7 @@ class Search(
         val bonus = evalDifferenceBonus(before, staticEval)
         val piece = played[ply - 1].piece
 
-        history.adjust(Color(position.colorToMove.index xor 1), move, bonus * EVAL_DIFFERENCE_SCALE)
+        history.adjust(position.colorToMove.opposite, move, bonus * EVAL_DIFFERENCE_SCALE)
 
         if (pawnHistory && EVAL_DIFFERENCE_PAWN_SCALE != 0 && piece.type != PieceType.PAWN) {
             pawnHistoryTable.adjust(

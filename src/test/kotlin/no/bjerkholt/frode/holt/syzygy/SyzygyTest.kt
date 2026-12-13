@@ -98,7 +98,7 @@ internal class SyzygyProbeTest :
 
         afterSpec { tablebases?.close() }
 
-        fun probe(fen: String): Pair<Int, Int> {
+        fun probe(fen: String): Pair<Wdl, Int> {
             val chess = DefaultChess(FEN(fen))
             val probe = SyzygyProbe(tablebases!!, chess)
 
@@ -117,39 +117,39 @@ internal class SyzygyProbeTest :
         }
 
         test("a queen against a bare king wins, for whichever side is to move").config(enabled = tablebasesPresent) {
-            probe("8/8/8/4k3/8/8/8/3QK3 w - - 0 1").first shouldEqual SyzygyProbe.WIN
-            probe("8/8/8/4k3/8/8/8/3QK3 b - - 0 1").first shouldEqual SyzygyProbe.LOSS
+            probe("8/8/8/4k3/8/8/8/3QK3 w - - 0 1").first shouldEqual Wdl.WIN
+            probe("8/8/8/4k3/8/8/8/3QK3 b - - 0 1").first shouldEqual Wdl.LOSS
         }
 
         test("the same material the other way round is found through its colour-swapped key").config(
             enabled = tablebasesPresent
         ) {
-            probe("3qk3/8/8/8/4K3/8/8/8 b - - 0 1").first shouldEqual SyzygyProbe.WIN
-            probe("3qk3/8/8/8/4K3/8/8/8 w - - 0 1").first shouldEqual SyzygyProbe.LOSS
+            probe("3qk3/8/8/8/4K3/8/8/8 b - - 0 1").first shouldEqual Wdl.WIN
+            probe("3qk3/8/8/8/4K3/8/8/8 w - - 0 1").first shouldEqual Wdl.LOSS
         }
 
         test("two knights cannot force mate and two kings alone are a draw").config(enabled = tablebasesPresent) {
-            probe("8/8/8/4k3/8/8/8/1N1NK3 w - - 0 1").first shouldEqual SyzygyProbe.DRAW
-            probe("8/8/8/4k3/8/8/8/4K3 w - - 0 1").first shouldEqual SyzygyProbe.DRAW
+            probe("8/8/8/4k3/8/8/8/1N1NK3 w - - 0 1").first shouldEqual Wdl.DRAW
+            probe("8/8/8/4k3/8/8/8/4K3 w - - 0 1").first shouldEqual Wdl.DRAW
         }
 
         test("a king in front of its pawn on the sixth wins, and the rook's pawn does not").config(
             enabled = tablebasesPresent
         ) {
-            probe("4k3/8/4K3/4P3/8/8/8/8 w - - 0 1").first shouldEqual SyzygyProbe.WIN
-            probe("4k3/8/4K3/4P3/8/8/8/8 b - - 0 1").first shouldEqual SyzygyProbe.LOSS
-            probe("k7/8/K7/P7/8/8/8/8 w - - 0 1").first shouldEqual SyzygyProbe.DRAW
+            probe("4k3/8/4K3/4P3/8/8/8/8 w - - 0 1").first shouldEqual Wdl.WIN
+            probe("4k3/8/4K3/4P3/8/8/8/8 b - - 0 1").first shouldEqual Wdl.LOSS
+            probe("k7/8/K7/P7/8/8/8/8 w - - 0 1").first shouldEqual Wdl.DRAW
         }
 
         test("a mated side has lost and is one ply from zeroing, and a stalemated one has drawn").config(
             enabled = tablebasesPresent
         ) {
-            probe("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1") shouldEqual (SyzygyProbe.LOSS to -1)
-            probe("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1") shouldEqual (SyzygyProbe.DRAW to 0)
+            probe("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1") shouldEqual (Wdl.LOSS to -1)
+            probe("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1") shouldEqual (Wdl.DRAW to 0)
         }
 
         test("a mate in one is a win one ply from the end").config(enabled = tablebasesPresent) {
-            probe("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1") shouldEqual (SyzygyProbe.WIN to 1)
+            probe("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1") shouldEqual (Wdl.WIN to 1)
         }
 
         test("the wins of a root rank alike until a position has come up twice, and by their distance after").config(
@@ -315,7 +315,7 @@ internal class SyzygyConsistencyTest :
 
                 // Only plain wins are followed, since a win the fifty move rule takes away is
                 // counted from a hundred and is not a distance anything else is measured in.
-                if (wdl != SyzygyProbe.WIN || dtz > 100) {
+                if (wdl != Wdl.WIN || dtz > 100) {
                     checked++
                     continue
                 }
@@ -333,7 +333,7 @@ internal class SyzygyConsistencyTest :
                     val cost =
                         when {
                             chess.legalMoves.isEmpty() && chess.checkers.isNotEmpty() -> 1
-                            zeroing -> if (probe.probeWdl() == SyzygyProbe.LOSS) 1 else Int.MAX_VALUE
+                            zeroing -> if (probe.probeWdl() == Wdl.LOSS) 1 else Int.MAX_VALUE
                             else -> probe.probeDtz().let { if (it < 0 && it >= -100) 1 - it else Int.MAX_VALUE }
                         }
 
@@ -543,7 +543,7 @@ internal class SyzygyFilesTest :
                 val chess = DefaultChess(FEN(rook))
                 val probe = SyzygyProbe(tables, chess)
 
-                probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                probe.probeWdl() shouldEqual Wdl.DRAW
                 probe.succeeded shouldEqual false
                 probe.probeDtz() shouldEqual 0
                 probe.succeeded shouldEqual false
@@ -592,7 +592,7 @@ internal class SyzygyFilesTest :
                     tables.segment(file) shouldNotEqual null // the header reads as a table's
 
                     val probe = SyzygyProbe(tables, DefaultChess(FEN(queenDown)))
-                    probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                    probe.probeWdl() shouldEqual Wdl.DRAW
                     probe.succeeded shouldEqual false
 
                     file.failure!! shouldContain "cut short or written over"
@@ -600,7 +600,7 @@ internal class SyzygyFilesTest :
                     reported shouldEqual listOf(file.failure)
                     reported[0] shouldContain "KQvK.rtbw"
 
-                    probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                    probe.probeWdl() shouldEqual Wdl.DRAW
                     probe.succeeded shouldEqual false
                     reported.size shouldEqual 1
 
@@ -629,7 +629,7 @@ internal class SyzygyFilesTest :
                         reported[0] shouldContain "KQvK.rtbw"
 
                         val probe = SyzygyProbe(tables, DefaultChess(FEN(hung)))
-                        probe.probeWdl() shouldEqual SyzygyProbe.DRAW
+                        probe.probeWdl() shouldEqual Wdl.DRAW
                         probe.succeeded shouldEqual false
                         reported.size shouldEqual 1
                     }

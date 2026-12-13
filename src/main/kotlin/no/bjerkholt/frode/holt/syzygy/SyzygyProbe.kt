@@ -50,13 +50,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
     private val pieces = IntArray(SyzygyIndex.PIECES)
 
     /**
-     * Win, draw or loss for the side to move, as [LOSS], [BLESSED_LOSS], [DRAW], [CURSED_WIN] or [WIN].
+     * Win, draw or loss for the side to move. See [Wdl].
      *
-     * A cursed win is a win that the fifty move rule turns into a draw, and a blessed loss is the same from the other
-     * side. The answer assumes the move clock is at nought, so it is only exact straight after a capture or a pawn
-     * move. Check [succeeded] before believing it: a position the tables do not cover answers a draw and fails.
+     * The answer assumes the move clock is at nought, so it is only exact straight after a capture or a pawn move.
+     * Check [succeeded] before believing it: a position the tables do not cover answers a draw and fails.
      */
-    fun probeWdl(): Int {
+    fun probeWdl(): Wdl {
         outcome = ProbeOutcome.OK
         return searchCaptures()
     }
@@ -74,7 +73,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         outcome = ProbeOutcome.OK
         val wdl = searchCaptures(pawnMoves = true)
 
-        if (outcome == ProbeOutcome.FAILED || wdl == DRAW) return 0
+        if (outcome == ProbeOutcome.FAILED || wdl == Wdl.DRAW) return 0
 
         // A table stores nothing useful where the best move is itself a capture or pawn move that
         // wins, so the distance is simply the one of the move about to be made.
@@ -84,7 +83,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         if (outcome == ProbeOutcome.FAILED) return 0
 
         if (outcome != ProbeOutcome.CHANGE_SIDE) {
-            return (stored + (if (wdl == BLESSED_LOSS || wdl == CURSED_WIN) FIFTY_MOVE_PLIES else 0)) * wdl.sign
+            return (stored + (if (wdl == Wdl.BLESSED_LOSS || wdl == Wdl.CURSED_WIN) FIFTY_MOVE_PLIES else 0)) *
+                wdl.sign
         }
 
         // The file only holds the other side to move, so every move is looked at one ply down and
@@ -195,12 +195,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
 
             outcome = ProbeOutcome.OK
 
-            val wdl = if (drawnByRule()) DRAW else -probeWdl()
+            val wdl = if (drawnByRule()) Wdl.DRAW else -probeWdl()
             position.unmake()
 
             if (outcome == ProbeOutcome.FAILED) return false
 
-            ranks[i] = WDL_RANKS[wdl + 2]
+            ranks[i] = WDL_RANKS[wdl.value + 2]
         }
 
         return true
@@ -217,8 +217,8 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * distance asks for [pawnMoves] as well, at the top only. Below that the question is only ever what a capture
      * leads to.
      */
-    private fun searchCaptures(pawnMoves: Boolean = false): Int {
-        var best = LOSS
+    private fun searchCaptures(pawnMoves: Boolean = false): Wdl {
+        var best = Wdl.LOSS
         val moves = position.legalMoves
         val total = moves.size
         var zeroing = 0
@@ -233,12 +233,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
             val value = -searchCaptures()
             position.unmake()
 
-            if (outcome == ProbeOutcome.FAILED) return DRAW
+            if (outcome == ProbeOutcome.FAILED) return Wdl.DRAW
 
             if (value > best) {
                 best = value
 
-                if (value >= WIN) {
+                if (value >= Wdl.WIN) {
                     outcome = ProbeOutcome.ZEROING_BEST_MOVE
                     return value
                 }
@@ -252,13 +252,13 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         val value =
             if (everyMoveTried) best
             else {
-                val stored = probeTable(dtz = false, wdl = DRAW)
-                if (outcome == ProbeOutcome.FAILED) return DRAW
-                stored
+                val stored = probeTable(dtz = false, wdl = Wdl.DRAW)
+                if (outcome == ProbeOutcome.FAILED) return Wdl.DRAW
+                Wdl(stored)
             }
 
         if (best >= value) {
-            outcome = if (best > DRAW || everyMoveTried) ProbeOutcome.ZEROING_BEST_MOVE else ProbeOutcome.OK
+            outcome = if (best > Wdl.DRAW || everyMoveTried) ProbeOutcome.ZEROING_BEST_MOVE else ProbeOutcome.OK
             return best
         }
 
@@ -270,8 +270,9 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         move.type == MoveType.EN_PASSANT ||
             (move.type != MoveType.CASTLING && position.getPiece(move.to) != Piece.NONE)
 
-    private fun probeTable(dtz: Boolean, wdl: Int): Int {
-        if (position.occupied.countOneBits() == 2) return DRAW
+    private fun probeTable(dtz: Boolean, wdl: Wdl): Int {
+        // Bare kings: a draw, which is nought in either kind of file.
+        if (position.occupied.countOneBits() == 2) return 0
 
         val key = Tablebases.materialKey(position)
         val file = (if (dtz) tablebases.dtz(key) else tablebases.wdl(key))
@@ -308,7 +309,7 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * lead piece is in the part of the board the index covers, and each group of pieces is numbered as a combination
      * of the squares still free.
      */
-    private fun read(file: TablebaseFile, segment: MemorySegment, key: MaterialKey, wdl: Int): Int {
+    private fun read(file: TablebaseFile, segment: MemorySegment, key: MaterialKey, wdl: Wdl): Int {
         val blackToMove = position.isBlackToMove()
 
         // Turned round where the position's colours are the other way from the file's, or where
@@ -613,12 +614,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
      * The values are stored sorted by how often they occur, each outcome with its own map back to the real distance,
      * and some tables count in moves rather than plies to save a bit.
      */
-    private fun distance(file: TablebaseFile, segment: MemorySegment, leadFile: Int, stored: Int, wdl: Int): Int {
+    private fun distance(file: TablebaseFile, segment: MemorySegment, leadFile: Int, stored: Int, wdl: Wdl): Int {
         val table = file.tableFor(0, leadFile)
         var value = stored
 
         if (table.mapped) {
-            val start = table.mapIndex[OUTCOME_MAP[wdl + 2]] + value
+            val start = table.mapIndex[OUTCOME_MAP[wdl.value + 2]] + value
             value = if (table.wide) segment.u16(file.map + 2L * start) else segment.u8(file.map + start)
         }
 
@@ -626,10 +627,10 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         // and for the others where the table says so.
         val inMoves =
             when (wdl) {
-                WIN -> !table.winsInPlies
-                LOSS -> !table.lossesInPlies
-                CURSED_WIN,
-                BLESSED_LOSS -> true
+                Wdl.WIN -> !table.winsInPlies
+                Wdl.LOSS -> !table.lossesInPlies
+                Wdl.CURSED_WIN,
+                Wdl.BLESSED_LOSS -> true
                 else -> false
             }
 
@@ -637,12 +638,6 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
     }
 
     companion object {
-        const val LOSS = -2
-        const val BLESSED_LOSS = -1
-        const val DRAW = 0
-        const val CURSED_WIN = 1
-        const val WIN = 2
-
         /** The rank of a win sure to beat the fifty move rule. See [rankRootMoves]. */
         const val MAX_DTZ = 1000
 
@@ -650,13 +645,13 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
         private const val UNFOUND = 0xFFFF
 
         /**
-         * The rank of each outcome, by the outcome plus two, where only win, draw or loss is known: a cursed win or a
+         * The rank of each outcome, by its value plus two, where only win, draw or loss is known: a cursed win or a
          * blessed loss just inside the sure ones. See [rankByWdl].
          */
         private val WDL_RANKS = intArrayOf(-MAX_DTZ, -899, 0, 899, MAX_DTZ)
 
         /**
-         * Which of a DTZ table's four value maps each outcome's values go through, by the outcome plus two: wins the
+         * Which of a DTZ table's four value maps each outcome's values go through, by its value plus two: wins the
          * first, losses the second, cursed wins the third and blessed losses the fourth. A draw has no distance.
          */
         private val OUTCOME_MAP = intArrayOf(1, 3, 0, 2, 0)
@@ -665,12 +660,12 @@ class SyzygyProbe(private val tablebases: Tablebases, private val position: Ches
          * The distance to zeroing from a position whose best move is a capture or pawn move with this result: that
          * move, and for a result the fifty move rule takes away the hundred plies it is counted past.
          */
-        private fun beforeZeroing(wdl: Int): Int =
+        private fun beforeZeroing(wdl: Wdl): Int =
             when (wdl) {
-                WIN -> 1
-                CURSED_WIN -> FIFTY_MOVE_PLIES + 1
-                BLESSED_LOSS -> -(FIFTY_MOVE_PLIES + 1)
-                LOSS -> -1
+                Wdl.WIN -> 1
+                Wdl.CURSED_WIN -> FIFTY_MOVE_PLIES + 1
+                Wdl.BLESSED_LOSS -> -(FIFTY_MOVE_PLIES + 1)
+                Wdl.LOSS -> -1
                 else -> 0
             }
 

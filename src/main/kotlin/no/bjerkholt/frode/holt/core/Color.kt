@@ -35,6 +35,9 @@ value class Color(val index: Int) : Comparable<Color> {
     inline val sign: Int
         get() = 2 * index - 1
 
+    inline val opposite: Color
+        get() = Color(index xor 1)
+
     override inline fun compareTo(other: Color): Int = index.compareTo(other.index)
 
     companion object {
