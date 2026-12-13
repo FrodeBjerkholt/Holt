@@ -262,8 +262,9 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
      * Only says yes when it is sure. A piece that is not pinned and whose side is not in check may go wherever it
      * attacks that its own men do not stand, and no further question arises; that covers nearly every position a game
      * passes through, and costs a handful of bitboard tests against a full generation. Anything it cannot settle that
-     * way — a position in check, or one where no such move was found — falls through to generating the moves and
-     * counting them, which is the answer it would have given anyway.
+     * way — a position in check, or one where no such move was found — falls through to generating the moves, those
+     * that change material first and the rest only where there are none, which is the answer it would have given
+     * anyway.
      *
      * The asymmetry is deliberate and is what makes this safe. Saying yes wrongly would turn a stalemate into a
      * position with moves in it; saying no wrongly only costs the generation that was about to happen.
@@ -289,9 +290,14 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
             if ((ownSide.pawnsForward(ownSide.pawns and free) and position.empty).isNotEmpty()) return true
         }
 
-        generate(calculated)
+        // The lists a search goes on to ask for, the moves that change material and then the
+        // rest, each a list of its own: built here, they are there when it asks, where the whole
+        // list would be built for nobody. A position in check always comes this way.
+        if (!calculated.tacticalGenerated) generateTactical(calculated)
+        if (calculated.tacticalMoves.isNotEmpty()) return true
+        if (!calculated.quietGenerated) generateQuiet(calculated)
 
-        return calculated.legalMoves.isNotEmpty()
+        return calculated.quietMoves.isNotEmpty()
     }
 
     private inline fun calculateCheckers(): Bitboard =
