@@ -75,6 +75,9 @@ interface Position : Board, MutableState {
      */
     val tacticalMoves: MoveList
 
+    /** The legal moves that leave the material as it is, the rest of [legalMoves], as it lists them. */
+    val quietMoves: MoveList
+
     fun make(move: Move)
 
     fun unmake()
@@ -132,6 +135,7 @@ class Calculated {
     var diagonalPinsInv: Bitboard = Bitboard()
     val legalMoves: MoveList = MoveList()
     val tacticalMoves: MoveList = MoveList()
+    val quietMoves: MoveList = MoveList()
 
     /**
      * The squares each kind of piece of the side to move would give check from, the enemy king's lines as the board
@@ -161,6 +165,9 @@ class Calculated {
 
     /** Whether [tacticalMoves] has been filled in for this position yet, kept apart since it is a list of its own. */
     var tacticalGenerated: Boolean = false
+
+    /** Whether [quietMoves] has been filled in for this position yet. */
+    var quietGenerated: Boolean = false
 }
 
 class Calculator(private val position: Position, private val ownSide: Side, private val enemySide: Side) {
@@ -182,6 +189,7 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         calculated.diagonalPinsInv = calculated.diagonalPins.inv()
         calculated.generated = false
         calculated.tacticalGenerated = false
+        calculated.quietGenerated = false
         calculated.checksKnown = false
     }
 
@@ -236,6 +244,16 @@ class Calculator(private val position: Position, private val ownSide: Side, priv
         legalMoveGenerator.moveList = calculated.tacticalMoves
         legalMoveGenerator.generateTactical()
         calculated.tacticalGenerated = true
+    }
+
+    /**
+     * Fills in the list of the moves that leave the material alone, which a search wants once the captures are tried.
+     */
+    fun generateQuiet(calculated: Calculated) {
+        calculated.quietMoves.clear()
+        legalMoveGenerator.moveList = calculated.quietMoves
+        legalMoveGenerator.generateQuiet()
+        calculated.quietGenerated = true
     }
 
     /**
@@ -407,6 +425,14 @@ open class DefaultPosition(
             if (!calculated.tacticalGenerated) calculator().generateTactical(calculated)
 
             return calculated.tacticalMoves
+        }
+
+    /** The moves that leave the material alone, worked out on the first ask as [tacticalMoves] is. */
+    final override val quietMoves: MoveList
+        get() {
+            if (!calculated.quietGenerated) calculator().generateQuiet(calculated)
+
+            return calculated.quietMoves
         }
 
     /** Whether the side to move has anywhere to go, which is the only thing a game state wants of the moves. */

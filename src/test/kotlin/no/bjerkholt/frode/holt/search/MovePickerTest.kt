@@ -275,7 +275,7 @@ internal class MovePickerTest :
                         val history = HistoryHeuristic()
                         history.reward(Color.WHITE, position.legalMoves[0], Depth(6))
 
-                        val picker = MovePicker(position, history, staged = staged)
+                        val picker = MovePicker(position, history, staged = staged, late = false)
                         picker.addKiller(position.legalMoves[position.legalMoves.size - 1])
                         picker.reset(transpositionMove = tableMove)
 
@@ -285,6 +285,115 @@ internal class MovePickerTest :
                     withClue(" ") { order(staged = true) shouldEqual order(staged = false) }
                 }
             }
+        }
+
+        test("generated late, the same moves come out once each and in the same bands as generated at once") {
+            // The bands: the table's move, the captures that clear the threshold, the killers, the
+            // quiet moves and the captures that do not. Within a band, moves that tie may change
+            // places. The last quiet move of the first position is a castle, which the position
+            // cannot vouch for, so that killer comes out of the quiet list rather than on its own;
+            // the tactical list is checked against three thresholds, as ProbCut passes its own.
+            val fens =
+                listOf(
+                    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -",
+                    "4k3/4q3/8/2p5/3pR3/8/8/6K1 w - -",
+                    "4k3/8/8/8/8/8/4r3/4K3 w - -",
+                    "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -",
+                )
+
+            fens.forEach { fen ->
+                val position = DefaultPosition()
+                position.load(FEN(fen))
+                val legal = position.legalMoves.toList()
+                val killers = listOf(legal.first { !position.isTactical(it) }, legal.last { !position.isTactical(it) })
+
+                (legal + Move.NONE + Move.parse("a1a2")).forEach { tableMove ->
+                    fun order(late: Boolean): List<Move> {
+                        val history = HistoryHeuristic()
+                        history.reward(Color.WHITE, legal[0], Depth(6))
+
+                        val picker = MovePicker(position, history, late = late)
+                        killers.forEach { picker.addKiller(it) }
+                        picker.reset(transpositionMove = tableMove)
+
+                        return generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+                    }
+
+                    fun tacticalOrder(late: Boolean, threshold: Int): List<Move> {
+                        val picker = MovePicker(position, late = late)
+                        picker.resetTactical(threshold, tableMove)
+
+                        return generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+                    }
+
+                    val before = order(late = false)
+                    val after = order(late = true)
+                    val firstQuiet = before.indexOfFirst { it != tableMove && !position.isTactical(it) }
+
+                    fun band(move: Move): Int =
+                        when {
+                            move == tableMove -> 0
+                            move in killers -> 2
+                            !position.isTactical(move) -> 3
+                            firstQuiet < 0 || before.indexOf(move) < firstQuiet -> 1
+                            else -> 4
+                        }
+
+                    withClue("$fen, table's move $tableMove") {
+                        after.size shouldEqual legal.size
+                        after.toSet() shouldEqual legal.toSet()
+                        after.map(::band) shouldEqual before.map(::band)
+
+                        listOf(-100, 0, 100).forEach { threshold ->
+                            val tacticalBefore = tacticalOrder(late = false, threshold)
+                            val tacticalAfter = tacticalOrder(late = true, threshold)
+
+                            tacticalAfter.size shouldEqual tacticalBefore.size
+                            tacticalAfter.toSet() shouldEqual tacticalBefore.toSet()
+                        }
+                    }
+                }
+            }
+        }
+
+        withTests(
+            nameFn = { "a killer that is not a quiet move here, ${it.second}, is handed out once or not at all" },
+            listOf(
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "a3a4 from an empty square",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "a1a3 through a pawn",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "g7h6 of the other side",
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -" to "d5e6 a capture",
+                "4k3/4r3/8/8/8/8/4N3/4K3 w - -" to "e2c3 off its pin",
+                "4k3/8/8/8/8/8/4r3/R3K3 w - -" to "a1a2 not out of check",
+            ),
+        ) { (fen, killer) ->
+            val position = DefaultPosition()
+            position.load(FEN(fen))
+            val legal = position.legalMoves.toList()
+
+            val picker = MovePicker(position)
+            picker.addKiller(Move.parse(killer.substringBefore(' ')))
+            picker.reset()
+            val picked = generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+
+            picked.size shouldEqual legal.size
+            picked.toSet() shouldEqual legal.toSet()
+        }
+
+        test("a castle as a killer comes out once, straight after the captures that win") {
+            val position = DefaultPosition()
+            position.load(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
+            val legal = position.legalMoves.toList()
+            val castle = legal.first { it.type == MoveType.CASTLING }
+
+            val picker = MovePicker(position)
+            picker.addKiller(castle)
+            picker.reset()
+            val picked = generateSequence { picker.next().takeIf { it != Move.NONE } }.toList()
+
+            picked.size shouldEqual legal.size
+            picked.toSet() shouldEqual legal.toSet()
+            picked.indexOf(castle) shouldEqual picked.indexOfFirst { !position.isTactical(it) }
         }
 
         test("a quiet move that keeps failing sinks below the others but stays ahead of a losing capture") {
@@ -422,20 +531,14 @@ internal class MovePickerTest :
                 .toList() shouldEqual baseline
         }
 
-        test("the picker reports what is left and stops at Move.NONE") {
+        test("the picker hands out every move once and then stops at Move.NONE") {
             val position = DefaultPosition()
             position.load(FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"))
 
             val picker = MovePicker(position)
             picker.reset()
 
-            picker.remaining shouldEqual 20
-            picker.next()
-            picker.remaining shouldEqual 19
-
-            repeat(19) { picker.next() }
-
-            picker.remaining shouldEqual 0
+            List(20) { picker.next() }.filter { it != Move.NONE }.toSet().size shouldEqual 20
             picker.next() shouldEqual Move.NONE
             picker.next() shouldEqual Move.NONE
         }
@@ -505,9 +608,7 @@ internal class MovePickerTacticalTest :
 
             picker.resetTactical()
 
-            picker.remaining shouldEqual 1
             picker.next().toString() shouldEqual "e4e7"
-            picker.remaining shouldEqual 0
             picker.next() shouldEqual Move.NONE
         }
 

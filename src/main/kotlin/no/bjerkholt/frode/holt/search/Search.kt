@@ -229,6 +229,7 @@ class Search(
     private val continuation2Correction = options.continuation2Correction
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
+    private val lateGeneration = options.lateGeneration
     private val twofoldDraws = options.twofoldDraws
     private val repetitionThroughNull = !options.repetitionStopsAtNull
     private val nodeKindReductions = options.nodeKindReductions
@@ -260,7 +261,9 @@ class Search(
     private val pickerPawns = if (pawnHistory) pawnHistoryTable else null
 
     internal val pickers =
-        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker) }
+        Array(MAX_PLY + 1) {
+            MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker, lateGeneration)
+        }
 
     // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
     // move.
@@ -280,7 +283,9 @@ class Search(
      * the node asking is halfway through.
      */
     private val verifyingPickers =
-        Array(MAX_PLY + 1) { MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker) }
+        Array(MAX_PLY + 1) {
+            MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker, lateGeneration)
+        }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = MoveArray(MAX_PLY + 1)

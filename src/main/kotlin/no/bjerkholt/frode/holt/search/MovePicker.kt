@@ -92,6 +92,14 @@ private const val PLACES = 0xFFFF_FFFFL
  * how engines that generate their quiet moves late have always ordered them, but it is a different search by a few
  * nodes in a hundred, and is measured as one.
  *
+ * With [late] as well, nothing is generated before it is wanted. The captures come first, from the position's list of
+ * them alone, and each is put to the exchange only as it comes up: one that loses by the threshold is put aside for
+ * the end, or dropped from the tactical list. The killers come next, where the position vouches for them; the quiet
+ * moves are generated and scored by the history only once the captures and killers have not cut the node off; and the
+ * captures put aside come last, in the order they were put aside. The order is the one above but for moves that tie
+ * and for a killer the position cannot vouch for, which comes behind the other, and the quiet moves are scored later
+ * still, after the captures were searched.
+ *
  * A single instance is meant to be reused across the nodes of one ply, via [reset].
  */
 class MovePicker(
@@ -106,7 +114,11 @@ class MovePicker(
     private val pawns: PawnHistory? = null,
     /** Whether the transposition table's move goes out before the list is generated. */
     private val staged: Boolean = true,
+    /** Whether, after the table's move, each part of the list is generated and scored only when it is reached. */
+    late: Boolean = true,
 ) {
+
+    private val late = late && staged
 
     private val moves = MoveArray(MoveList.MAX_MOVES)
     private val scores = IntArray(MoveList.MAX_MOVES)
@@ -145,12 +157,16 @@ class MovePicker(
     private var handed = false
     private var generated = true
 
-    val remaining: Int
-        get() {
-            if (!generated) generate()
-
-            return count - index
-        }
+    // Where the late picker has got to, and where the parts of the list lie: the captures put
+    // aside at the front, below badCount, in the places of captures already handed out; the
+    // captures still to come up to captureEnd; and the quiet moves after them. Beside them, the
+    // killers handed out on their own, which the quiet moves are not to hand out again.
+    private var stage = DONE
+    private var captureEnd = 0
+    private var badCount = 0
+    private var badIndex = 0
+    private var firstKillerOut = Move.NONE
+    private var secondKillerOut = Move.NONE
 
     /**
      * Takes the legal moves of the current position and scores them, classifying captures against [threshold].
@@ -193,6 +209,15 @@ class MovePicker(
         count = 0
         index = 0
         handed = false
+
+        if (late) {
+            pending =
+                if (transpositionMove != Move.NONE && playable(transpositionMove)) transpositionMove else Move.NONE
+            firstKillerOut = Move.NONE
+            secondKillerOut = Move.NONE
+            stage = TABLE
+            return
+        }
 
         // The table's move goes out on its own where the position can vouch for it, on the same
         // terms the list would have admitted it: for the tactical list, that it changes material
@@ -278,8 +303,22 @@ class MovePicker(
     /** Whether [move] is one of the quiet moves that cut off a sibling at this ply. See [addKiller]. */
     fun isKiller(move: Move): Boolean = move == firstKiller || move == secondKiller
 
+    /**
+     * Whether the table's [move] is one this picker would hand out: legal, which the position vouches for on its own
+     * nearly always and its list answers where it cannot, and for the tactical list a move that changes material and
+     * clears the threshold.
+     */
+    private fun playable(move: Move): Boolean {
+        if (tactical && (!position.isTactical(move) || !see(move, threshold))) return false
+
+        return position.vouchesFor(move) ||
+            (if (position.isTactical(move)) position.tacticalMoves else position.quietMoves).contains(move)
+    }
+
     /** The next best move, or [Move.NONE] once every move has been handed out. */
     fun next(): Move {
+        if (late) return nextLate()
+
         if (pending != Move.NONE) {
             val move = pending
             pending = Move.NONE
@@ -299,6 +338,139 @@ class MovePicker(
         if (best != index) swap(best, index)
 
         return moves[index++]
+    }
+
+    private fun nextLate(): Move {
+        while (true) {
+            when (stage) {
+                TABLE -> {
+                    stage = LOAD_CAPTURES
+                    if (pending != Move.NONE) return pending
+                }
+                LOAD_CAPTURES -> {
+                    loadCaptures()
+                    stage = CAPTURES
+                }
+                CAPTURES -> {
+                    val move = nextCapture()
+                    if (move != Move.NONE) return move
+
+                    stage = if (tactical) DONE else FIRST_KILLER
+                }
+                FIRST_KILLER -> {
+                    stage = SECOND_KILLER
+                    if (killerPlayable(firstKiller)) {
+                        firstKillerOut = firstKiller
+                        return firstKiller
+                    }
+                }
+                SECOND_KILLER -> {
+                    stage = LOAD_QUIETS
+                    if (killerPlayable(secondKiller)) {
+                        secondKillerOut = secondKiller
+                        return secondKiller
+                    }
+                }
+                LOAD_QUIETS -> {
+                    loadQuiets()
+                    stage = QUIETS
+                }
+                QUIETS -> {
+                    if (index < count) {
+                        val best = scores.firstHighest(index, count)
+                        if (best != index) swap(best, index)
+
+                        return moves[index++]
+                    }
+
+                    stage = BAD_CAPTURES
+                }
+                BAD_CAPTURES -> {
+                    if (badIndex < badCount) return moves[badIndex++]
+
+                    stage = DONE
+                }
+                else -> return Move.NONE
+            }
+        }
+    }
+
+    /**
+     * Takes the position's captures, less the table's move, and scores them by what they take and with what: the
+     * exchange is left until each comes up.
+     */
+    private fun loadCaptures() {
+        val captureMoves = position.tacticalMoves
+
+        count = 0
+        for (i in 0 ..< captureMoves.size) {
+            val move = captureMoves[i]
+            if (move == transpositionMove) continue
+
+            moves[count] = move
+            scores[count] = if (tactical) materialSwing(move) else materialSwing(move) + captureScore(move)
+            count++
+        }
+
+        captureEnd = count
+        index = 0
+        badCount = 0
+        badIndex = 0
+    }
+
+    /**
+     * The best capture left that clears the threshold, or [Move.NONE] once there is none. One that does not is put
+     * aside in front of the captures still to come, in a place already handed out, or dropped from the tactical list.
+     */
+    private fun nextCapture(): Move {
+        while (index < captureEnd) {
+            val best = scores.firstHighest(index, captureEnd)
+            if (best != index) swap(best, index)
+
+            val move = moves[index++]
+
+            if (see(move, threshold)) return move
+
+            if (!tactical) moves[badCount++] = move
+        }
+
+        return Move.NONE
+    }
+
+    /** Whether a [killer] goes out on its own: a quiet move here, not the table's, that the position vouches for. */
+    private fun killerPlayable(killer: Move): Boolean =
+        killer != Move.NONE &&
+            killer != transpositionMove &&
+            !position.isTactical(killer) &&
+            position.vouchesFor(killer)
+
+    /**
+     * Takes the position's quiet moves, less the table's and the killers handed out already, behind the captures, and
+     * scores them by the history as it stands now. A killer the position could not vouch for keeps its place at the
+     * head of them.
+     */
+    private fun loadQuiets() {
+        val quietMoves = position.quietMoves
+        val color = position.colorToMove
+
+        if (pawns != null) pawnBucket = PawnHistory.bucketOf(position.pawnKey)
+
+        count = captureEnd
+        index = captureEnd
+
+        for (i in 0 ..< quietMoves.size) {
+            val move = quietMoves[i]
+            if (move == transpositionMove || move == firstKillerOut || move == secondKillerOut) continue
+
+            moves[count] = move
+            scores[count] =
+                when (move) {
+                    firstKiller -> KILLER + 1
+                    secondKiller -> KILLER
+                    else -> history.score(color, move) + continuationScore(move) + pawnScore(move)
+                }
+            count++
+        }
     }
 
     private fun swap(i: Int, j: Int) {
@@ -395,5 +567,16 @@ class MovePicker(
         const val WINNING = 1 shl 20
         const val KILLER = 1 shl 17
         const val LOSING = -(1 shl 20)
+
+        // The stages of the late picker, in the order it goes through them.
+        const val TABLE = 0
+        const val LOAD_CAPTURES = 1
+        const val CAPTURES = 2
+        const val FIRST_KILLER = 3
+        const val SECOND_KILLER = 4
+        const val LOAD_QUIETS = 5
+        const val QUIETS = 6
+        const val BAD_CAPTURES = 7
+        const val DONE = 8
     }
 }

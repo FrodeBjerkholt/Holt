@@ -304,6 +304,13 @@ data class SearchOptions(
      */
     val stagedPicker: Boolean = true,
     /**
+     * Turning this off generates the rest of a node's moves at once, and puts every capture to the exchange, as soon
+     * as a second move is wanted. With it the captures are generated alone and each is put to the exchange as it comes
+     * up, and the quiet moves are generated only once the captures and the killers are through, and scored by the
+     * history as it stands then. Nothing without [stagedPicker]. See [MovePicker].
+     */
+    val lateGeneration: Boolean = true,
+    /**
      * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
      * called a draw. See [Chess.repeats].
      */

@@ -17,7 +17,8 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   `nocont2corr`; `nocont` leaves out the continuation history and with it the two continuation corrections, which find
   the moves before a node the same way; `nopawnhist` leaves out the pawn history, and
   `nofaillowbonus` and `nottcutlearn` the two lesser occasions the quiet tables are taught on, and `noevaldiff` the
-  teaching by how the evaluation moved. Two change only how fast the network's sums are kept, never a node count:
+  teaching by how the evaluation moved; `nostaged` generates every move before the first is tried, and `nolategen`
+  the rest at once after the table's move. Two change only how fast the network's sums are kept, never a node count:
   `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a node count but never one to
   a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every pass of the aspiration window
   to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's order. `RunSuite help` lists

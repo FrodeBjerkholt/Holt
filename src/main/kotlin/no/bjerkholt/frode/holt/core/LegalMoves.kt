@@ -63,6 +63,22 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         }
     }
 
+    /**
+     * The moves that leave the material alone, [generate]'s list with [generateTactical]'s taken out of it and in the
+     * order it lists them: what a search tries once the captures have not cut it off.
+     */
+    fun generateQuiet() {
+        val targetSquares = position.empty
+
+        if (position.checkers.isMultipleOneBits()) {
+            kingMoves(targetSquares, castling = false)
+        } else {
+            quietPawnMoves()
+            pieceMoves(targetSquares and position.checkMask)
+            kingMoves(targetSquares, castling = true)
+        }
+    }
+
     /** The moves of the knights, bishops, rooks and queens to [moveableSquares], the pinned ones along their pins. */
     private fun pieceMoves(moveableSquares: Bitboard) {
         if (position.diagonalPins.isNotEmpty()) {
@@ -161,6 +177,21 @@ class LegalMoveGenerator(private val position: Position, private val ownSide: Si
         pawnMovesAndPromotions(getPawnForwardFromSquares(pawnsThatCanMoveForward), ownSide.pawnForwardDelta)
 
         pawnCaptures()
+    }
+
+    /** The pawn moves that leave the material alone, the pushes that do not promote, as [pawnMoves] lists them. */
+    private fun quietPawnMoves() {
+        val pawnsThatCanMoveForward =
+            ownSide.pawns and position.diagonalPinsInv and enemySide.pawnsForward(position.empty)
+
+        pawnMoves(
+            getPawnPushes(pawnsThatCanMoveForward and ownSide.pawnsFirstRank.toBitboard()),
+            ownSide.pawnPushDelta,
+        )
+        pawnMoves(
+            getPawnForwardFromSquares(pawnsThatCanMoveForward) and ownSide.pawnsBeforePromotionRank.toBitboard().inv(),
+            ownSide.pawnForwardDelta,
+        )
     }
 
     /** The pawn moves that change material: the promotions by pushing, then the captures as [pawnMoves] lists them. */

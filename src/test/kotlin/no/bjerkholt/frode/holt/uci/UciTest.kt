@@ -776,11 +776,12 @@ internal class UciWarmUpTest :
 
         test("nothing is left behind: the first search after warming up is the search of an engine never warmed") {
             // The table, the histories and the corrections a search learns are all the warming up's
-            // own, thrown away
-            // with it, so the lines told agree to the node once the clock is taken out of them.
+            // own, thrown away with it, so the lines told agree to the node once the clock is taken
+            // out of them. The move played is not drawn among those nearly as good, which a random
+            // with no seed does, and a move drawn is told in a line of its own.
             fun told(warmUpDepth: Depth?): List<String> =
                 TestEngine(warmUpDepth = warmUpDepth)
-                    .send("isready", "position startpos moves e2e4")
+                    .send("setoption name RandomizeRootMoves value false", "isready", "position startpos moves e2e4")
                     .think("go depth 8")
                     .filter { it.startsWith("info depth ") }
                     .map { it.replace(Regex(" (nps|time) \\d+"), "") }

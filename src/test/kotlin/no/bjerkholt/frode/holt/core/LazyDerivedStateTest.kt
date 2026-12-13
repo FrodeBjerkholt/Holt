@@ -96,6 +96,7 @@ internal class LazyDerivedStateTest :
             val moves = position.legalMoves.toList()
             val checks = moves.map { position.givesCheck(it) }
             val tactical = position.tacticalMoves.toList()
+            val quiet = position.quietMoves.toList()
 
             return listOf(
                 position.checkers,
@@ -112,16 +113,18 @@ internal class LazyDerivedStateTest :
                 moves,
                 checks,
                 tactical,
+                quiet,
             )
         }
 
         /** Asks some of the lazy values of the position now, so that they are kept for a later visit to the ply. */
         fun askSome(position: DefaultPosition, random: Random) {
-            when (random.nextInt(5)) {
+            when (random.nextInt(6)) {
                 0 -> position.straightPins
                 1 -> position.hasLegalMove()
                 2 -> position.legalMoves.firstOrNull()?.let { position.givesCheck(it) }
                 3 -> position.tacticalMoves.size
+                4 -> position.quietMoves.size
                 else -> {}
             }
         }

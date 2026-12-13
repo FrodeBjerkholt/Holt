@@ -54,16 +54,21 @@ private fun Position.changesMaterial(move: Move): Boolean =
         (getPiece(move.to) != Piece.NONE || move.type == MoveType.EN_PASSANT || move.type == MoveType.PROMOTION)
 
 /** The legal moves with the quiet ones left out, written as the list writes itself. */
-private fun Position.legalMovesThatChangeMaterial(): String {
-    val legal = legalMoves
-    val kept = (0 ..< legal.size).map { legal[it] }.filter { changesMaterial(it) }
+private fun Position.legalMovesThatChangeMaterial(): String = legalMovesWhere { changesMaterial(it) }
 
-    return kept.joinToString(", ", "[", "]")
+/** The legal moves with the ones that change material left out, written as the list writes itself. */
+private fun Position.legalMovesThatKeepMaterial(): String = legalMovesWhere { !changesMaterial(it) }
+
+private fun Position.legalMovesWhere(kept: (Move) -> Boolean): String {
+    val legal = legalMoves
+
+    return (0 ..< legal.size).map { legal[it] }.filter(kept).joinToString(", ", "[", "]")
 }
 
 /** Checks the position and every position within [depth] plies of it, and counts them. */
 private fun checkTree(chess: DefaultChess, depth: Int): Int {
     chess.tacticalMoves.toString() shouldEqual chess.legalMovesThatChangeMaterial()
+    chess.quietMoves.toString() shouldEqual chess.legalMovesThatKeepMaterial()
 
     if (depth == 0) return 1
 
@@ -91,6 +96,15 @@ internal class TacticalMovesTest :
             chess.tacticalMoves.toString() shouldEqual chess.legalMovesThatChangeMaterial()
         }
 
+        withTests(
+            nameFn = { "the quiet moves of $it are the legal moves that leave material alone, in their order" },
+            POSITIONS,
+        ) { fen ->
+            val chess = DefaultChess(FEN(fen))
+
+            chess.quietMoves.toString() shouldEqual chess.legalMovesThatKeepMaterial()
+        }
+
         test("and so at every position three plies deep from the perft positions") {
             var checked = 0
 
@@ -99,16 +113,20 @@ internal class TacticalMovesTest :
             checked shouldBeGreaterThan 100_000
         }
 
-        test("the list is worked out once and kept, and again after a move") {
+        test("the lists are worked out once and kept, and again after a move") {
             val chess = DefaultChess(FEN(POSITIONS[1]))
             val before = chess.tacticalMoves.toString()
+            val quietBefore = chess.quietMoves.toString()
 
             chess.tacticalMoves.toString() shouldEqual before
+            chess.quietMoves.toString() shouldEqual quietBefore
 
             chess.make(chess.legalMoves[0])
             chess.tacticalMoves.toString() shouldEqual chess.legalMovesThatChangeMaterial()
+            chess.quietMoves.toString() shouldEqual chess.legalMovesThatKeepMaterial()
             chess.unmake()
 
             chess.tacticalMoves.toString() shouldEqual before
+            chess.quietMoves.toString() shouldEqual quietBefore
         }
     })

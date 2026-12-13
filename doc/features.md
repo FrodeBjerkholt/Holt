@@ -56,6 +56,9 @@
 ## Move ordering
 
 - The transposition table move first, tried before any other moves are generated
+- After it, each part of the list generated only when it is reached: the captures alone, each put to the exchange only
+  as it comes up; the killers where the position vouches for them; the quiet moves only once those have not cut the
+  node off, scored by the history as it stands then; and last the captures that lose material
 - At the root, the moves after the best in the order of the nodes their searches took in the iteration before
 - Captures by victim and attacker, with a capture history, and SEE to send the losing ones last
 - Two killer moves per ply

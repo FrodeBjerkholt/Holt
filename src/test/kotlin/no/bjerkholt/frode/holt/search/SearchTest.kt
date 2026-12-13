@@ -1135,12 +1135,13 @@ internal class NullWallTest :
 
         test("looking for a repetition behind a null move as well is a different search") {
             // A rook ending with the kings free to shuffle, where the null move search gets far
-            // enough below a pass for a line to come back to a board from before it. At depth 12
-            // the search visited 38,550 nodes with the wall and 66,963 without it; in middlegames
-            // to depth 11 and in the bench's positions to depth 10 the two did not differ at all.
+            // enough below a pass for a line to come back to a board from before it. At depth 16
+            // the search visited 211,631 nodes with the wall and 111,153 without it, where to depth
+            // 12 and 13 the two did not differ; in middlegames to depth 11 and in the bench's
+            // positions to depth 10 they did not differ at all.
             val rookEnding = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
 
-            nodes(rookEnding, 12, stopsAtNull = true) shouldNotEqual nodes(rookEnding, 12, stopsAtNull = false)
+            nodes(rookEnding, 16, stopsAtNull = true) shouldNotEqual nodes(rookEnding, 16, stopsAtNull = false)
         }
     })
 
@@ -1876,6 +1877,31 @@ internal class StagedPickerTest :
 
         test("a mate is still found through it") {
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, stagedPicker = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+    })
+
+internal class LateGenerationTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, lateGeneration: Boolean): SearchResult {
+            val chess = DefaultChess(FEN(fen))
+
+            return Search(chess, options = SearchOptions(lateGeneration = lateGeneration)).search(Depth(depth))
+        }
+
+        test("generating the captures and the quiet moves only when they are reached changes the search") {
+            // Not the same search: moves that tie come out in another order, and the quiet moves
+            // are
+            // scored later, after the captures have been searched.
+            fun nodes(lateGeneration: Boolean) = shortcutNodes { fen, depth -> search(fen, depth, lateGeneration) }
+
+            nodes(lateGeneration = true) shouldNotEqual nodes(lateGeneration = false)
+        }
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, lateGeneration = true)
 
             result.bestMove.toString() shouldEqual "a1a8"
             result.score shouldEqual Score.MATE - 1

@@ -600,9 +600,8 @@ internal class RootSearch(
      * picker's first, the last best, and then the rest of what it holds in the order of the nodes they took the
      * iteration before. See [RootEffort.orderByLastIteration].
      *
-     * The rest are drawn from the picker when the second move is asked for, which is when the picker would have
-     * generated and scored them by itself, so that the order they are drawn in, and the order left where the counts
-     * are equal, is the one it would have handed them out in.
+     * The rest are drawn from the picker, all of them, when the second move is asked for, so that the order they are
+     * drawn in, and the order left where the counts are equal, is the picker's as it stands then.
      */
     private fun nextRootMove(picker: MovePicker, handedOut: Int, byNodes: Boolean): Move {
         if (!byNodes || handedOut == 0) return picker.next()

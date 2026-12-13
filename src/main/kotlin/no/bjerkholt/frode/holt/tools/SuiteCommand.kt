@@ -140,6 +140,9 @@ private val SWITCHES =
             it.copy(quiescenceContext = false)
         },
         SwitchWord("nostaged", "every move generated before the first is tried") { it.copy(stagedPicker = false) },
+        SwitchWord("nolategen", "the rest of the moves generated and exchanged at once after the table's") {
+            it.copy(lateGeneration = false)
+        },
         SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
         SwitchWord("nonullwall", "a repetition looked for behind a null move too") {
             it.copy(repetitionStopsAtNull = false)
