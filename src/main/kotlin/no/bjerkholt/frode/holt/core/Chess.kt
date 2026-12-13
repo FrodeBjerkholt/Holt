@@ -34,6 +34,14 @@ data class DefaultGameState(
     override val result: GameResult? = null,
     override val endReason: GameEndReason? = null,
 ) : GameState {
+    /** This state as a search reads it: the side to move is the one a checkmate has beaten. */
+    val ending: Ending =
+        when {
+            !finished -> Ending.ONGOING
+            result == GameResult.DRAW -> Ending.DRAWN
+            else -> Ending.MATED
+        }
+
     companion object {
         val ONGOING = DefaultGameState()
         val WHITE_WIN = DefaultGameState(true, GameResult.WHITE_WON, GameEndReason.CHECKMATE)
@@ -75,7 +83,8 @@ interface Chess : Position {
      * line that comes back to a position it has itself passed through has gained nothing by the detour, and a side
      * that could repeat once can repeat again, so one earlier occurrence below the root is enough. A position from the
      * game as it was played before the root, or the root itself, is another matter: the players went on from it once
-     * already, and there it still takes two. Stockfish draws the line in the same place.
+     * already, and there it still takes two. Stockfish draws the line in the same place. Asked at [Ply.ROOT], then,
+     * this is the rules' own threefold repetition.
      *
      * Nothing behind the last pass is looked at, unless [throughNull] says to. A pass is no move of chess, so a board
      * that comes back by way of one has not been repeated by any game: it is the null move search asking what would
@@ -89,11 +98,10 @@ interface Chess : Position {
      * [Ending.ONGOING], [Ending.MATED] for the side to move, or [Ending.DRAWN] by stalemate, the fifty move rule,
      * repetition or bare kings.
      *
-     * [gameState] answers the same question and names the reason, which a search does not need, and it scans the key
-     * history for a threefold repetition only for the search to scan it again for a twofold one. Here the one scan
-     * does for both: with [twofold], [repeats] already calls a line that comes back to a position below the root a
-     * draw, and a threefold repetition is a twofold one seen from further on. Without it the rules' own test is made.
-     * Either looks no further back than the last pass unless [throughNull] says to, as [repeats] tells.
+     * It is [gameState]'s question without the reason, which a search does not need. With [twofold] a repetition is
+     * judged as [repeats] judges it from [ply], which already calls a line that comes back to a position below the
+     * root a draw; a threefold repetition is a twofold one seen from further on. Without it the rules' own test is
+     * made. Either looks no further back than the last pass unless [throughNull] says to, as [repeats] tells.
      */
     fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean = false): Ending
 
@@ -164,36 +172,26 @@ open class DefaultChess() : DefaultPosition(), Chess {
             ((bishops and Bitboard.lightSquares).isEmpty() || (bishops and Bitboard.darkSquares).isEmpty())
     }
 
+    override fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean): Ending =
+        state(if (twofold) ply else Ply.ROOT, throughNull).ending
+
     /**
-     * Whether the current position has occurred [times] times in the game so far.
-     *
-     * Only every second ply is examined, since a repetition needs the same side to move, and none before the last
-     * capture or pawn move, since those change the position for good and no earlier key can match. A search asks this
-     * at every node, a hundred moves into a game as well as ten, so the second half matters.
+     * What the game has come to, with a repetition judged as [repeats] judges it from [ply], which at [Ply.ROOT] is
+     * the rules' own threefold one: the one list of the ways a game ends, for [gameState] and [ending] both.
      */
-    private fun isRepetition(times: Int, throughNull: Boolean = false): Boolean {
-        val key = polyglot.key
-        val oldest = oldestRepeatable(throughNull)
-        var seen = 1
-        var ply = pliesPlayed - REPETITION_DISTANCE
+    private fun state(ply: Ply, throughNull: Boolean): DefaultGameState {
+        // Asked rather than counted. Whether the game is over turns on there being no move at all,
+        // which is a cheaper question than what the moves are. See DefaultPosition.hasLegalMove.
+        if (!hasLegalMove()) {
+            if (checkers.isEmpty()) return DefaultGameState.STALEMATE
 
-        while (ply >= oldest) {
-            if (keyHistory[ply] == key && ++seen >= times) {
-                return true
-            }
-            ply -= 2
+            return if (isWhiteToMove()) DefaultGameState.BLACK_WIN else DefaultGameState.WHITE_WIN
         }
+        if (halfMoveClock >= FIFTY_MOVE_PLIES) return DefaultGameState.MOVE_CLOCK_RULE
+        if (repeats(ply, throughNull)) return DefaultGameState.REPETITION
+        if (isInsufficientMaterial()) return DefaultGameState.INSUFFICIENT_MATERIAL
 
-        return false
-    }
-
-    override fun ending(ply: Ply, twofold: Boolean, throughNull: Boolean): Ending {
-        if (!hasLegalMove()) return if (checkers.isEmpty()) Ending.DRAWN else Ending.MATED
-        if (halfMoveClock >= FIFTY_MOVE_PLIES) return Ending.DRAWN
-        if (if (twofold) repeats(ply, throughNull) else isRepetition(THREEFOLD, throughNull)) return Ending.DRAWN
-        if (isInsufficientMaterial()) return Ending.DRAWN
-
-        return Ending.ONGOING
+        return DefaultGameState.ONGOING
     }
 
     override fun repeats(ply: Ply, throughNull: Boolean): Boolean {
@@ -203,6 +201,9 @@ open class DefaultChess() : DefaultPosition(), Chess {
         var seenBefore = 0
         var at = pliesPlayed - REPETITION_DISTANCE
 
+        // Only every second ply, since a repetition needs the same side to move, and none before
+        // the last capture or pawn move: a search asks this at every node, a hundred moves into a
+        // game as well as ten.
         while (at >= oldest) {
             if (keyHistory[at] == key && (at > root || ++seenBefore >= 2)) return true
 
@@ -305,43 +306,11 @@ open class DefaultChess() : DefaultPosition(), Chess {
     }
 
     override val gameState: GameState
-        get() = _gameState ?: checkGameState().also { _gameState = it }
-
-    private fun checkGameState(): GameState {
-        // Asked rather than counted. Whether the game is over turns on there being no move at all,
-        // which is a cheaper question than what the moves are. See DefaultPosition.hasLegalMove.
-        if (!hasLegalMove()) {
-            if (checkers.isEmpty()) {
-                return DefaultGameState.STALEMATE
-            }
-
-            return if (isWhiteToMove()) DefaultGameState.BLACK_WIN else DefaultGameState.WHITE_WIN
-        }
-
-        if (halfMoveClock >= FIFTY_MOVE_PLIES) {
-            return DefaultGameState.MOVE_CLOCK_RULE
-        }
-
-        if (isRepetition(THREEFOLD)) {
-            return DefaultGameState.REPETITION
-        }
-
-        if (isInsufficientMaterial()) {
-            return DefaultGameState.INSUFFICIENT_MATERIAL
-        }
-
-        return DefaultGameState.ONGOING
-    }
+        get() = _gameState ?: state(Ply.ROOT, throughNull = false).also { _gameState = it }
 }
 
 /** The fewest plies a position can come back in: each side has to move a piece away and then back again. */
 private const val REPETITION_DISTANCE = 4
-
-/**
- * How many times a position has to come up for the game to be drawn by the rules. The search draws its own line at the
- * second time, see [Chess.repeats], since a line that comes back to a position it has seen is going nowhere.
- */
-private const val THREEFOLD = 3
 
 /**
  * The plies of the fifty move rule: a game is drawn once this many have passed without a capture or a pawn move, and

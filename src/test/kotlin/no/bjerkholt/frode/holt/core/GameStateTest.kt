@@ -121,6 +121,20 @@ internal class SearchRepetitionTest :
             chess.repeats(ply = Ply(2)) shouldEqual true
         }
 
+        test("an ending asked without twofold draws waits for the rules' third time, as the game's state does") {
+            // The knights are out at ply 2 and again at ply 6, below a root at the start.
+            val once = played(out, back, out)
+
+            once.ending(Ply(6), twofold = true) shouldEqual Ending.DRAWN
+            once.ending(Ply(6), twofold = false) shouldEqual Ending.ONGOING
+            once.gameState.endReason shouldEqual null
+
+            val twice = played(out, back, out, back)
+
+            twice.ending(Ply(8), twofold = false) shouldEqual Ending.DRAWN
+            twice.gameState.endReason shouldEqual GameEndReason.REPETITION
+        }
+
         test("a pass is a wall a repetition is not looked for behind, unless the search asks for it") {
             // The pawns' moves start the count. The white king goes round a triangle while the
             // black king steps out and back, and black then passes: white is to move on the board
