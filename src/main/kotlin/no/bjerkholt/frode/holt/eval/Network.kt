@@ -195,8 +195,9 @@ class Network(
     /**
      * A vector of [sums] from [index], clamped to nought and [FEATURE_SCALE].
      *
-     * Inline, and with no type written for what it hands back, as with [evenLanes] and [oddLanes]: a type written out
-     * puts a null check on the vector, as a cast does (see [narrowSum]), and the vector is made an object.
+     * Inline, and with no type written for what it hands back, as with [evenLanes] and [oddLanes]: where the build
+     * leaves Kotlin's null checks on, a type written out puts one on the vector, as a cast does (see [narrowSum]), and
+     * the vector is made an object.
      */
     private inline fun clamped(sums: ShortArray, index: Int) =
         ShortVector.fromArray(LANES, sums, index).max(FLOOR).min(CEILING)
@@ -225,6 +226,8 @@ class Network(
      *
      * Inline, so that the totals never cross a call: the loop of [narrowSum] is large enough that the virtual machine
      * stops taking small methods into it, and left the last two of its four asks as calls, each total made an object.
+     * The null check Kotlin puts in front of a vector handed to a function is such a call too, and the fourth one fell
+     * past that point and made the last total an object at every evaluation: the build turns those checks off.
      */
     private inline fun sumOfLanes(totals: IntVector): Long =
         when (INT_LANES.length()) {

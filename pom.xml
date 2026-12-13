@@ -166,6 +166,11 @@
                              both this compiler and every virtual machine that runs the result have to be told
                              to resolve it; see the note on running in README.md. -->
                         <arg>-Xadd-modules=jdk.incubator.vector</arg>
+                        <!-- No null check on a value of a Java type passed where Kotlin wants one that is never
+                             null. The vectors are all of that type, and a check is a call with the vector as its
+                             argument: where the compiler of the virtual machine has run out of room to take it in,
+                             as at the end of Network.narrowSum, the vector is made an object at every evaluation. -->
+                        <arg>-Xno-call-assertions</arg>
                     </args>
                 </configuration>
             </plugin>
