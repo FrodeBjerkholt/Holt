@@ -201,6 +201,7 @@ class Search(
     private val killers = options.killers
     private val reverseFutility = options.reverseFutility
     private val lateMovePruning = options.lateMovePruning
+    private val lateQuietsDropped = options.lateQuietsDropped
     private val futilityPruning = options.futilityPruning
     private val reducedDepthPruning = options.reducedDepthPruning
     private val captureFutility = options.captureFutility
@@ -767,6 +768,7 @@ class Search(
         val captureFutility = captureFutilityValue(depth, alpha, kind, eval)
 
         val exchangesPruned = seePruningAllowed(depth, kind)
+        var quietsDropped = !lateQuietsDropped
 
         while (true) {
             val move = picker.next()
@@ -778,8 +780,15 @@ class Search(
             val killer = picker.isKiller(move)
             val passable = mayBePassedOver(checking, killer, bestScore)
 
-            // A quiet move is left out past the limit, before anything else is worked out for it.
-            if (passable && quiet && searched >= quietLimit) continue
+            // A quiet move is left out past the limit, before anything else is worked out for it,
+            // and the first takes every other the limit leaves out from the list with it.
+            if (passable && quiet && searched >= quietLimit) {
+                if (!quietsDropped) {
+                    picker.dropLateQuiets()
+                    quietsDropped = true
+                }
+                continue
+            }
 
             // Worked out before the pruning asks, since a quiet move is judged by the depth it
             // would be searched to, which is this much less than the node's.
@@ -900,7 +909,8 @@ class Search(
     /**
      * Whether a move may be left out of the search on the strength of the pruning rules: never one that gives check or
      * has already cut a sibling off, and not while everything searched so far loses outright, since a quiet move may
-     * be the one way out. Which also means the first move is always searched.
+     * be the one way out. Which also means the first move is always searched. [MovePicker.dropLateQuiets] keeps the
+     * same moves on its own, so the two must change together.
      */
     private fun mayBePassedOver(checking: Boolean, killer: Boolean, bestScore: Score): Boolean =
         !checking && !killer && bestScore > -LONGEST_TABLEBASE_WIN

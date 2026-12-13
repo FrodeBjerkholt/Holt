@@ -1908,6 +1908,30 @@ internal class LateGenerationTest :
         }
     })
 
+internal class LateQuietsDroppedTest :
+    FunSpec({
+        fun search(fen: String, depth: Int, lateQuietsDropped: Boolean, lateMovePruning: Boolean = true) =
+            Search(
+                    DefaultChess(FEN(fen)),
+                    options = SearchOptions(lateMovePruning = lateMovePruning, lateQuietsDropped = lateQuietsDropped),
+                )
+                .search(Depth(depth))
+
+        test("a mate is still found through it") {
+            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, lateQuietsDropped = true)
+
+            result.bestMove.toString() shouldEqual "a1a8"
+            result.score shouldEqual Score.MATE - 1
+        }
+
+        test("without late move pruning nothing is dropped, and the search is the same") {
+            val fen = "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - -"
+
+            search(fen, 8, lateQuietsDropped = true, lateMovePruning = false).nodes shouldEqual
+                search(fen, 8, lateQuietsDropped = false, lateMovePruning = false).nodes
+        }
+    })
+
 internal class DoubleExtensionTest :
     FunSpec({
         fun search(fen: String, depth: Int, doubleExtension: Boolean): SearchResult {

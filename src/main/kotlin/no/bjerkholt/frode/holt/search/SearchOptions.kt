@@ -119,6 +119,12 @@ data class SearchOptions(
      */
     val lateMovePruning: Boolean = true,
     /**
+     * Turning this off picks every quiet move past the late move limit and passes it over one at a time, where with it
+     * they are dropped from the list in one pass. The same moves are left out; only moves that score alike can come in
+     * another order. Nothing without [lateGeneration]. See [MovePicker.dropLateQuiets].
+     */
+    val lateQuietsDropped: Boolean = true,
+    /**
      * Turning this off searches every quiet move, however far short of alpha the evaluation leaves it. See
      * [Search.futilityValue].
      */

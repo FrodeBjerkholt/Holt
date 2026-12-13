@@ -18,7 +18,8 @@
 - Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
   [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),
   [futility](https://www.chessprogramming.org/Futility_Pruning) of quiet moves and of captures,
-  [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning) and
+  [late move pruning](https://www.chessprogramming.org/Futility_Pruning#MoveCountBasedPruning), which drops the
+  quiet moves left from the list in one pass once a node reaches its limit, and
   [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
   aware of whether the side to move is "improving", a quiet move's futility and exchange judged by the depth it is
   searched to once reduced, and futility pruning of the captures in the quiescence search

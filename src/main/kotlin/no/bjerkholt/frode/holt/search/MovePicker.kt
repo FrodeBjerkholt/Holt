@@ -473,6 +473,30 @@ class MovePicker(
         }
     }
 
+    /**
+     * Leaves out of the quiet moves still to come every one that is neither a killer nor a check: the moves the search
+     * passes over once a node is past its late move limit, since every move of this stage is one it calls quiet. See
+     * [Search.mayBePassedOver]. One pass here spares a scan of the quiet moves for each of them. The moves kept stay
+     * in the order they lay in, which the scans hand out the same way except where two of them score alike; the
+     * captures put aside are not touched. Nothing is done before the quiet moves are reached, or where the list is
+     * generated at once.
+     */
+    fun dropLateQuiets() {
+        if (!late || stage != QUIETS) return
+
+        var kept = index
+        for (i in index ..< count) {
+            val move = moves[i]
+            if (!isKiller(move) && !position.givesCheck(move)) continue
+
+            moves[kept] = move
+            scores[kept] = scores[i]
+            kept++
+        }
+
+        count = kept
+    }
+
     private fun swap(i: Int, j: Int) {
         moves.swap(i, j)
 

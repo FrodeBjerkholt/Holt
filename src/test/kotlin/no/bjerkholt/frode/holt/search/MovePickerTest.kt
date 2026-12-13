@@ -82,6 +82,78 @@ internal class MovePickerTest :
                 FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"),
             )
 
+        test("dropping the late quiet moves leaves the checks among them, and then the losing capture") {
+            val position = DefaultPosition()
+            position.load(FEN("7k/8/8/2p5/3pR3/8/8/6K1 w - -"))
+
+            val picker = MovePicker(position)
+            picker.addKiller(position.moveFor("e4g4"))
+            picker.reset()
+
+            picker.next().toString() shouldEqual "e4g4"
+            val first = picker.next()
+            position.isTactical(first) shouldEqual false
+            position.givesCheck(first) shouldEqual false
+            picker.dropLateQuiets()
+
+            val left = generateSequence { picker.next().takeIf { it != Move.NONE } }.map { it.toString() }.toList()
+
+            left.dropLast(1).sorted() shouldEqual listOf("e4e8", "e4h4")
+            left.last() shouldEqual "e4d4"
+        }
+
+        test("before the quiet moves are reached, or with the list generated at once, nothing is dropped") {
+            val position = DefaultPosition()
+            position.load(FEN("7k/8/8/2p5/3pR3/8/8/6K1 w - -"))
+            val legal = position.legalMoves.toList().toSet()
+
+            listOf(true, false).forEach { late ->
+                val picker = MovePicker(position, late = late)
+                picker.reset()
+                picker.dropLateQuiets()
+
+                generateSequence { picker.next().takeIf { it != Move.NONE } }.toSet() shouldEqual legal
+            }
+        }
+
+        withTests(
+            nameFn = {
+                "dropped at the first quiet move as the search drops them, $it keeps the moves it would search"
+            },
+            positions,
+        ) { fen ->
+            val position = DefaultPosition()
+            position.load(fen)
+
+            val quiets = position.legalMoves.toList().filter { !position.isTactical(it) }
+            val killers = listOf(quiets.first(), quiets.last())
+
+            fun picker() =
+                MovePicker(position).apply {
+                    killers.forEach { addKiller(it) }
+                    reset()
+                }
+
+            fun MovePicker.drain() = generateSequence { next().takeIf { it != Move.NONE } }.toList()
+
+            val dropping = picker()
+            val passing = picker()
+            val before = mutableListOf<Move>()
+
+            // Hands out what the search would search before its first quiet move past the limit:
+            // the captures that win, the killers, and the first quiet move that is neither.
+            while (true) {
+                val move = dropping.next()
+                passing.next() shouldEqual move
+                before.add(move)
+                if (!position.isTactical(move) && move !in killers) break
+            }
+            dropping.dropLateQuiets()
+
+            val kept = passing.drain().filter { position.isTactical(it) || it in killers || position.givesCheck(it) }
+            dropping.drain().sortedBy { it.data } shouldEqual kept.sortedBy { it.data }
+        }
+
         withTests(nameFn = { "every legal move of $it is handed out exactly once" }, positions) { fen ->
             val position = DefaultPosition()
             position.load(fen)

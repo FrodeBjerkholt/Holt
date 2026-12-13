@@ -64,6 +64,9 @@ private val SWITCHES =
         },
         SwitchWord("norfp", "no reverse futility pruning") { it.copy(reverseFutility = false) },
         SwitchWord("nolmp", "no late move pruning") { it.copy(lateMovePruning = false) },
+        SwitchWord("nolmpdrop", "the quiet moves past the late move limit passed over one at a time") {
+            it.copy(lateQuietsDropped = false)
+        },
         SwitchWord("nofp", "no futility pruning") { it.copy(futilityPruning = false) },
         SwitchWord("nolmrfut", "quiet moves pruned by the plies left rather than the depth they are searched to") {
             it.copy(reducedDepthPruning = false)
