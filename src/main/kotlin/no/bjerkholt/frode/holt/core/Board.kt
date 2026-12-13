@@ -44,6 +44,12 @@ interface Board {
      */
     fun setCastlingRooks(whiteKingSide: Square, whiteQueenSide: Square, blackKingSide: Square, blackQueenSide: Square)
 
+    /**
+     * The running sums of an evaluation network, for a board that has been given one to keep. They are sums over the
+     * pieces like the rest, only wider, and are told of every piece that comes and goes. See [Accumulator].
+     */
+    var accumulator: Accumulator?
+
     val whiteCastleQueenSideOccupied: Bitboard
     val blackCastleQueenSideOccupied: Bitboard
     val whiteCastleQueenSideAttacked: Bitboard
@@ -168,11 +174,7 @@ open class DefaultBoard : Board {
     val pieceBoards: BitboardArray = BitboardArray(12)
     val pieces: PieceArray = PieceArray(64) { Piece.NONE }
 
-    /**
-     * The running sums of an evaluation network, for a board that has been given one to keep. They are sums over the
-     * pieces like the rest, only wider, and are told of every piece that comes and goes. See [Accumulator].
-     */
-    var accumulator: Accumulator? = null
+    final override var accumulator: Accumulator? = null
 
     final override var pawnKey = PawnKey()
         private set

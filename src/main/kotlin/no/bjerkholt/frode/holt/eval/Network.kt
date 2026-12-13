@@ -33,7 +33,6 @@ import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
 import no.bjerkholt.frode.holt.core.Board
 import no.bjerkholt.frode.holt.core.Color
-import no.bjerkholt.frode.holt.core.DefaultPosition
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
@@ -486,16 +485,14 @@ class NetworkEvaluator(
  */
 fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true, stacked: Boolean = true): Evaluators =
     Evaluators { position, own, _ ->
-        val board = position as DefaultPosition
-
         val accumulator =
-            board.accumulator?.takeIf {
+            position.accumulator?.takeIf {
                 it.network === network && it.refreshCache == refreshCache && it.stacked == stacked
             }
                 ?: Accumulator(network, refreshCache, stacked).also {
-                    it.refresh(board)
-                    board.accumulator = it
+                    it.refresh(position)
+                    position.accumulator = it
                 }
 
-        NetworkEvaluator(network, accumulator, board, ownWhite = own.color == Color.WHITE)
+        NetworkEvaluator(network, accumulator, position, ownWhite = own.color == Color.WHITE)
     }

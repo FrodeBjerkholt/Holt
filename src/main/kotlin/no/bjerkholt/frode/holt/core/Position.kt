@@ -29,7 +29,6 @@ import no.bjerkholt.frode.holt.core.piece.knightMoves
 import no.bjerkholt.frode.holt.core.piece.pinBetween
 import no.bjerkholt.frode.holt.core.piece.rookAttacks
 import no.bjerkholt.frode.holt.core.piece.rookMoves
-import no.bjerkholt.frode.holt.eval.Accumulator
 
 /** For every square, the squares a bishop standing on it would reach across an empty board. See [givesCheck]. */
 private val DIAGONALS_THROUGH = LongArray(64) { Square(it).bishopAttacks(Bitboard.empty).toLong() }
@@ -354,13 +353,6 @@ open class DefaultPosition(
      */
     var pliesPlayed: Int = 0
         private set
-
-    /** The running sums of an evaluation network, which the board keeps where it has been given any. */
-    var accumulator: Accumulator?
-        get() = board.accumulator
-        set(value) {
-            board.accumulator = value
-        }
 
     // Held as fields rather than made where they are wanted. Side is a value class over the
     // position, so it costs nothing as itself, but handing one to something that asked for the
