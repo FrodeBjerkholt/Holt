@@ -39,12 +39,13 @@ import no.bjerkholt.frode.holt.core.Square
  */
 class CaptureHistory(private val linear: Boolean = true) {
 
-    private val entries = IntArray(12 * 64 * KINDS)
+    // Shorts, which MAX_SCORE keeps every score inside, take half the cache that ints would.
+    private val entries = ShortArray(12 * 64 * KINDS)
 
     /**
      * How well [piece] taking a [captured] on [to] has done in the search so far, zero where it has not been tried.
      */
-    fun score(piece: Piece, to: Square, captured: PieceType): Int = entries[indexOf(piece, to, captured)]
+    fun score(piece: Piece, to: Square, captured: PieceType): Int = entries[indexOf(piece, to, captured)].toInt()
 
     /** Records that [piece] taking a [captured] on [to] caused a cutoff at [depth]. */
     fun reward(piece: Piece, to: Square, captured: PieceType, depth: Depth) =
@@ -57,14 +58,16 @@ class CaptureHistory(private val linear: Boolean = true) {
     fun clear() = entries.fill(0)
 
     private fun update(index: Int, bonus: Int) {
-        entries[index] += bonus - entries[index] * abs(bonus) / MAX_SCORE
+        val entry = entries[index].toInt()
+
+        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
     }
 
     private fun indexOf(piece: Piece, to: Square, captured: PieceType): Int =
         (piece.index * 64 + to.index) * KINDS + captured.index
 
     companion object {
-        /** The same limit as [HistoryHeuristic.MAX_SCORE]. */
+        /** The same limit as [HistoryHeuristic.MAX_SCORE], which also keeps every score inside a [Short]. */
         const val MAX_SCORE = HistoryHeuristic.MAX_SCORE
 
         /** The six kinds of piece and [PieceType.NONE]. */

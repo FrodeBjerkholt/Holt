@@ -60,10 +60,11 @@ value class HistoryWeight(val percent: Int) {
  */
 class HistoryHeuristic(private val linear: Boolean = true) {
 
-    private val entries = IntArray(2 * 64 * 64)
+    // Shorts, which MAX_SCORE keeps every score inside, take half the cache that ints would.
+    private val entries = ShortArray(2 * 64 * 64)
 
     /** How much this move has been worth in the search so far, zero for a move that has not been tried. */
-    fun score(color: Color, move: Move): Int = entries[indexOf(color, move)]
+    fun score(color: Color, move: Move): Int = entries[indexOf(color, move)].toInt()
 
     /** Records that [move] caused a cutoff at [depth]. Deeper cutoffs say more, so they count for more. */
     fun reward(color: Color, move: Move, depth: Depth) = update(color, move, bonusFor(depth, linear))
@@ -90,14 +91,20 @@ class HistoryHeuristic(private val linear: Boolean = true) {
 
     private fun update(color: Color, move: Move, bonus: Int) {
         val index = indexOf(color, move)
-        entries[index] += bonus - entries[index] * abs(bonus) / MAX_SCORE
+        val entry = entries[index].toInt()
+
+        entries[index] = (entry + bonus - entry * abs(bonus) / MAX_SCORE).toShort()
     }
 
     private fun indexOf(color: Color, move: Move): Int =
         (color.index shl 12) or (move.from.index shl 6) or move.landing.index
 
     companion object {
-        /** Chosen so that scores stay well inside the band the move picker reserves for quiet moves. */
+        /**
+         * Chosen so that scores stay well inside the band the move picker reserves for quiet moves, and inside the
+         * [Short] every history table holds them in, as long as no bonus is larger: [bonusFor], [HistoryWeight.of] and
+         * [adjust] each see to that, and a tunable bonus cap must stay below it.
+         */
         const val MAX_SCORE = 1 shl 14
 
         /** How far a cutoff moves a score for every ply of depth it was found at. */
