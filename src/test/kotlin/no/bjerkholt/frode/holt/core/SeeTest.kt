@@ -142,3 +142,24 @@ internal class SeeEdgeTest :
             move(-1000) shouldEqual true
         }
     })
+
+/** The pair the search shares weighs an exchange for whichever side is to move, a pass in between or not. */
+internal class ExchangesTest :
+    FunSpec({
+        test("the exchange is weighed for the side to move, and for the other side once a pass hands it the move") {
+            // White's bishop takes a knight a pawn defends, ten centipawns down; once White passes,
+            // Black's knight takes a pawn nothing defends.
+            val chess = DefaultChess(FEN("4k3/8/2p5/3n4/4BP2/8/8/4K3 w - -"))
+            val exchanges = Exchanges(chess)
+            val bishopTakes = chess.legalMoves.first { it.toString() == "e4d5" }
+
+            exchanges.greaterOrEqual(bishopTakes, -10) shouldEqual true
+            exchanges.greaterOrEqual(bishopTakes, -9) shouldEqual false
+
+            chess.makeNull()
+            val knightTakes = chess.legalMoves.first { it.toString() == "d5f4" }
+
+            exchanges.greaterOrEqual(knightTakes, 100) shouldEqual true
+            exchanges.greaterOrEqual(knightTakes, 101) shouldEqual false
+        }
+    })

@@ -19,6 +19,7 @@
 package no.bjerkholt.frode.holt.search
 
 import no.bjerkholt.frode.holt.core.Color
+import no.bjerkholt.frode.holt.core.Exchanges
 import no.bjerkholt.frode.holt.core.Move
 import no.bjerkholt.frode.holt.core.MoveArray
 import no.bjerkholt.frode.holt.core.MoveList
@@ -26,7 +27,6 @@ import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Position
-import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.core.vouchesFor
 
 /**
@@ -116,21 +116,14 @@ class MovePicker(
     private val staged: Boolean = true,
     /** Whether, after the table's move, each part of the list is generated and scored only when it is reached. */
     late: Boolean = true,
+    /** The search's own, so that every picker of it weighs an exchange with the one pair. */
+    private val exchanges: Exchanges = Exchanges(position, PIECE_VALUES),
 ) {
 
     private val late = late && staged
 
     private val moves = MoveArray(MoveList.MAX_MOVES)
     private val scores = IntArray(MoveList.MAX_MOVES)
-
-    /**
-     * One exchange evaluator a colour, since each is built knowing which side of the board is its own.
-     *
-     * Both are kept rather than the one for this ply's colour, because a ply does not have a colour: a null move hands
-     * the turn over without going anywhere, so the same picker can be asked about either side.
-     */
-    private val whiteSee = See(position, position.whiteSide, position.blackSide, PIECE_VALUES)
-    private val blackSee = See(position, position.blackSide, position.whiteSide, PIECE_VALUES)
 
     private var count = 0
     private var index = 0
@@ -551,8 +544,7 @@ class MovePicker(
     }
 
     /** Whether the exchange on this move clears [threshold], asked of whichever side is to move. */
-    private fun see(move: Move, threshold: Int): Boolean =
-        (if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, threshold)
+    private fun see(move: Move, threshold: Int): Boolean = exchanges.greaterOrEqual(move, threshold)
 
     /** Most valuable victim first, and among equal victims the least valuable attacker. */
     private fun materialSwing(move: Move): Int {

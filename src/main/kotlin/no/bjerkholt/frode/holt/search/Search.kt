@@ -23,6 +23,7 @@ import no.bjerkholt.frode.holt.core.Chess
 import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.Ending
+import no.bjerkholt.frode.holt.core.Exchanges
 import no.bjerkholt.frode.holt.core.GameEndReason
 import no.bjerkholt.frode.holt.core.GameState
 import no.bjerkholt.frode.holt.core.MAX_PLY
@@ -40,7 +41,6 @@ import no.bjerkholt.frode.holt.core.Score.Companion.LONGEST_TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.Score.Companion.MATE
 import no.bjerkholt.frode.holt.core.Score.Companion.TABLEBASE_WIN
 import no.bjerkholt.frode.holt.core.ScoreArray
-import no.bjerkholt.frode.holt.core.See
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.syzygy.SyzygyProbe
@@ -261,15 +261,22 @@ class Search(
     /** And the quiet moves by the pawn structure only where the search keeps that table. */
     private val pickerPawns = if (pawnHistory) pawnHistoryTable else null
 
-    internal val pickers =
-        Array(MAX_PLY + 1) {
-            MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker, lateGeneration)
-        }
+    private val exchanges = Exchanges(position, PIECE_VALUES)
 
-    // One a colour, as the move picker keeps them, since an exchange is worked out for the side to
-    // move.
-    private val whiteSee = See(position, position.whiteSide, position.blackSide, PIECE_VALUES)
-    private val blackSee = See(position, position.blackSide, position.whiteSide, PIECE_VALUES)
+    /** A picker for a ply, sharing the search's tables and its exchanges with every other. */
+    private fun newPicker() =
+        MovePicker(
+            position,
+            history,
+            continuation,
+            pickerCaptures,
+            pickerPawns,
+            stagedPicker,
+            lateGeneration,
+            exchanges,
+        )
+
+    internal val pickers = Array(MAX_PLY + 1) { newPicker() }
 
     /**
      * How many moves on the line to the current node were given two plies for standing far alone, so that the second
@@ -283,10 +290,7 @@ class Search(
      * Those run at the ply they are asked from rather than below it, so they would otherwise walk over the move list
      * the node asking is halfway through.
      */
-    private val verifyingPickers =
-        Array(MAX_PLY + 1) {
-            MovePicker(position, history, continuation, pickerCaptures, pickerPawns, stagedPicker, lateGeneration)
-        }
+    private val verifyingPickers = Array(MAX_PLY + 1) { newPicker() }
 
     /** The move a node is to pretend it does not have, while working out whether it is the only one worth having. */
     private val excluded = MoveArray(MAX_PLY + 1)
@@ -1607,7 +1611,7 @@ class Search(
     private fun givesTooMuchAway(move: Move, quiet: Boolean, depth: Depth): Boolean {
         val margin = if (quiet) SEE_QUIET_MARGIN * depth.plies * depth.plies else SEE_CAPTURE_MARGIN * depth.plies
 
-        return !(if (position.isWhiteToMove()) whiteSee else blackSee).greaterOrEqual(move, -margin)
+        return !exchanges.greaterOrEqual(move, -margin)
     }
 
     /**

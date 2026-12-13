@@ -175,3 +175,18 @@ class See(
         return ownAhead == 1
     }
 }
+
+/**
+ * One [See] a colour for [position], asked of whichever side is to move.
+ *
+ * A node cannot settle on one: a null move hands the turn over without going anywhere, so the same ply can be asked
+ * about either side. Built once a search and shared by everything in it that weighs an exchange.
+ */
+class Exchanges(private val position: Position, values: PieceValues = PieceValues.DEFAULT) {
+    private val white = See(position, position.whiteSide, position.blackSide, values)
+    private val black = See(position, position.blackSide, position.whiteSide, values)
+
+    /** Whether [move] wins at least [threshold] centipawns for the side to move. See [See.greaterOrEqual]. */
+    fun greaterOrEqual(move: Move, threshold: Int): Boolean =
+        (if (position.isWhiteToMove()) white else black).greaterOrEqual(move, threshold)
+}
