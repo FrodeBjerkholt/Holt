@@ -168,13 +168,11 @@ class Search(
 ) {
 
     private val pruning = options.pruning
-    private val singular = options.singular
     private val multiCut = options.multiCut
     private val singularMargin = options.singularMargin
     private val singularDepthDivisor = options.singularDepthDivisor
     private val doubleExtension = options.doubleExtension
     private val negativeExtension = options.negativeExtension
-    private val probCut = options.probCut
     private val probCutMargin = options.probCutMargin
     /**
      * Whether the search scores the root moves nearly as good as the best exactly, which a group of threads changes
@@ -194,17 +192,22 @@ class Search(
      */
     internal var boundReportMillis = RootSearch.BOUND_REPORT_MILLIS
 
-    // The null move and the reductions go with the pruning as a whole as well as each on its own,
-    // so each is one flag here where the search asks.
+    // The shortcuts and the singular extension go with the pruning as a whole as well as each on
+    // its own, so each is one flag here where the search asks.
     private val nullMove = options.pruning && options.nullMove
     private val lateMoveReductions = options.pruning && options.lateMoveReductions
+    private val singular = options.pruning && options.singular
+    private val probCut = options.pruning && options.probCut
+    private val reverseFutility = options.pruning && options.reverseFutility
+    private val lateMovePruning = options.pruning && options.lateMovePruning
+    private val futilityPruning = options.pruning && options.futilityPruning
+    private val captureFutility = options.pruning && options.captureFutility
+    private val seePruning = options.pruning && options.seePruning
+    private val quiescenceFutility = options.pruning && options.quiescenceFutility
+    private val iterativeReductions = options.pruning && options.iterativeReductions
     private val killers = options.killers
-    private val reverseFutility = options.reverseFutility
-    private val lateMovePruning = options.lateMovePruning
     private val lateQuietsDropped = options.lateQuietsDropped
-    private val futilityPruning = options.futilityPruning
     private val reducedDepthPruning = options.reducedDepthPruning
-    private val captureFutility = options.captureFutility
     private val continuationHistory = options.continuationHistory
     private val historyReductions = options.historyReductions
     private val linearHistory = options.linearHistory
@@ -214,13 +217,11 @@ class Search(
     private val failLowBonus = options.failLowBonus
     private val tableCutoffLearning = options.tableCutoffLearning
     private val evalDifferenceHistory = options.evalDifferenceHistory
-    private val seePruning = options.seePruning
     private val pawnEndingPruning = options.pawnEndingPruning
     private val trackImproving = options.trackImproving
     private val improvingReductions = options.improvingReductions
     private val quiescenceTable = options.quiescenceTable
     private val quiescenceTableScore = options.quiescenceTableScore
-    private val quiescenceFutility = options.quiescenceFutility
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
     private val tableScoreEval = options.tableScoreEval
@@ -237,7 +238,6 @@ class Search(
     private val captureReductions = options.captureReductions
     private val killerReductions = options.killerReductions
     private val deeperResearch = options.deeperResearch
-    private val iterativeReductions = options.iterativeReductions
 
     private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
     private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
@@ -769,7 +769,7 @@ class Search(
 
         // The most a capture can be hoped to bring this node, before what it takes. See
         // [captureFutilityValue].
-        val captureFutility = captureFutilityValue(depth, alpha, kind, eval)
+        val captureHope = captureFutilityValue(depth, alpha, kind, eval)
 
         val exchangesPruned = seePruningAllowed(depth, kind)
         var quietsDropped = !lateQuietsDropped
@@ -818,9 +818,9 @@ class Search(
                 // A promotion is not a capture of anything and is never left out here.
                 if (
                     !quiet &&
-                        captureFutility != NO_FUTILITY_VALUE &&
+                        captureHope != NO_FUTILITY_VALUE &&
                         move.type != MoveType.PROMOTION &&
-                        captureFutility + PIECE_VALUES[position.victimOf(move)] <= alpha
+                        captureHope + PIECE_VALUES[position.victimOf(move)] <= alpha
                 ) {
                     continue
                 }
@@ -1013,8 +1013,7 @@ class Search(
      */
     private fun depthAfterIterativeReduction(wanted: Depth, entry: TranspositionEntry, verifying: Boolean): Depth =
         if (
-            pruning &&
-                iterativeReductions &&
+            iterativeReductions &&
                 !verifying &&
                 wanted >= ITERATIVE_REDUCTION_MIN_DEPTH &&
                 (!entry.present || entry.move == Move.NONE)
@@ -1102,7 +1101,7 @@ class Search(
         beta: Score,
         kind: NodeKind,
     ): Extension {
-        if (!pruning || !singular || depth < SINGULAR_MIN_DEPTH) return Extension.NONE
+        if (!singular || depth < SINGULAR_MIN_DEPTH) return Extension.NONE
         if (!entry.present || move != entry.move) return Extension.NONE
         if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return Extension.NONE
 
@@ -1300,7 +1299,7 @@ class Search(
      * it.
      */
     private fun quiescenceFutilityBase(inCheck: Boolean, standPat: Score, alpha: Score): Score =
-        if (!pruning || !quiescenceFutility || inCheck || alpha.isDecisive) NO_FUTILITY_VALUE
+        if (!quiescenceFutility || inCheck || alpha.isDecisive) NO_FUTILITY_VALUE
         else standPat + QUIESCENCE_FUTILITY_MARGIN
 
     /**
@@ -1338,7 +1337,7 @@ class Search(
         eval: Score,
         rawEval: Score,
     ): Score {
-        if (!pruning || !probCut || kind.principal || kind.inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
+        if (!probCut || kind.principal || kind.inCheck || depth < PROB_CUT_MIN_DEPTH) return NO_CUT
 
         // A margin added to a mate or tablebase score is not a number worth searching towards.
         if (beta.isDecisive) return NO_CUT
@@ -1465,7 +1464,7 @@ class Search(
      * better guess, as it is for every shortcut here that judges a node by its evaluation.
      */
     private fun reverseFutilityCut(depth: Depth, beta: Score, kind: NodeKind, eval: Score): Boolean {
-        if (!pruning || !reverseFutility || kind.principal || kind.inCheck || kind.verifying) return false
+        if (!reverseFutility || kind.principal || kind.inCheck || kind.verifying) return false
         if (depth > REVERSE_FUTILITY_MAX_DEPTH || beta.isDecisive) return false
 
         val plies = (if (trackImproving && kind.improving) depth - 1 else depth).plies
@@ -1492,7 +1491,7 @@ class Search(
      * no node reaches.
      */
     private fun lateMoveLimit(depth: Depth, kind: NodeKind): Int {
-        if (!pruning || !lateMovePruning || kind.principal || kind.inCheck || kind.verifying) return NO_LATE_MOVE_LIMIT
+        if (!lateMovePruning || kind.principal || kind.inCheck || kind.verifying) return NO_LATE_MOVE_LIMIT
         if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !quietPruningAllowed()) return NO_LATE_MOVE_LIMIT
 
         val limit = LATE_MOVE_PRUNING_BASE + depth.plies * depth.plies
@@ -1516,7 +1515,7 @@ class Search(
      * Anywhere it does not apply, the answer is a value no alpha reaches.
      */
     private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!pruning || !futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !quietPruningAllowed()) return NO_FUTILITY_VALUE
 
         return eval + FUTILITY_MARGINS[depth.plies]
@@ -1542,7 +1541,7 @@ class Search(
      * apply, the answer is a value no alpha reaches, which the caller hands on unchanged.
      */
     private fun reducedFutilityFloor(alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!pruning || !futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (alpha.isDecisive || !quietPruningAllowed()) return NO_FUTILITY_VALUE
 
         return eval + REDUCED_FUTILITY_BASE + (if (eval > alpha) REDUCED_FUTILITY_ABOVE_ALPHA else 0)
@@ -1574,7 +1573,7 @@ class Search(
      * reaches, which the caller asks about before adding anything to it.
      */
     private fun captureFutilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!pruning || !captureFutility || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!captureFutility || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > CAPTURE_FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
         return eval + CAPTURE_FUTILITY_BASE + CAPTURE_FUTILITY_PER_PLY * depth.plies
@@ -1590,8 +1589,7 @@ class Search(
      * search left for a sacrifice to be shown to pay.
      */
     private fun seePruningAllowed(depth: Depth, kind: NodeKind): Boolean =
-        pruning &&
-            seePruning &&
+        seePruning &&
             !kind.principal &&
             !kind.inCheck &&
             !kind.verifying &&
