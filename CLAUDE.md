@@ -6,11 +6,12 @@ is not kept here: it is in the session's plan and memory, or in a hand-over docu
 
 ## The goal
 
-Make Holt the strongest chess engine running on the JVM, which means beating
-[Calvin](https://github.com/kelseyde/calvin-chess-engine) (6.1.1 is about 3620 Elo: NNUE, modern search, MIT).
-Games decide what is an improvement. The test suites (ERET, STS, WAC) are sanity checks only. Prefer work that
-carries over to a network engine: search, time management, speed, test tooling. The evaluation network is the
-necessary big step, and the only evaluation: the one written by hand was taken out in October 2026.
+Make Holt as strong as it can be, as the CCRL Blitz list would rate it (owner, 2026-12-13; until then the goal was
+beating Calvin, the strongest engine on the JVM). Its place there is judged by gauntlets against engines rated on
+that list, played in its setup. Games decide what is an improvement. The test suites (ERET, STS, WAC) are sanity
+checks only. Prefer work that carries over to a network engine: search, time management, speed, test tooling. The
+evaluation network is the necessary big step, and the only evaluation: the one written by hand was taken out in
+October 2026.
 
 ## How the work goes
 
