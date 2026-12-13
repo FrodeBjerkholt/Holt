@@ -59,6 +59,11 @@ internal class SquareTest :
         fun bits(squares: List<Square>): Bitboard =
             squares.fold(Bitboard.empty) { acc, square -> acc or square.toBitboard() }
 
+        test("every square gives its own bit, and the square off the board gives none rather than a1's") {
+            (0 ..< 64).all { Square[it].toBitboard() == Bitboard(1L shl it) } shouldEqual true
+            Square.NONE.toBitboard() shouldEqual Bitboard.empty
+        }
+
         test("a square is named by its file and its rank and reads back the same") {
             Square["e4"] shouldEqual e4
             Square["a1"] shouldEqual a1

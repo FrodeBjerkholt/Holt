@@ -62,8 +62,7 @@ object King {
         val moveDirection: (Square) -> Square = enemy.getMoveDirection(king)
         if (moveDirection == Square::self) return Bitboard()
         val mask = enemy.traceUntilBlockerInclusive(moveDirection, king.toBitboard())
-        val behindKing = moveDirection(king)
-        return if (behindKing != Square.NONE) mask xor behindKing.toBitboard() else mask
+        return mask xor moveDirection(king).toBitboard()
     }
 }
 

@@ -25,7 +25,11 @@ import kotlin.math.absoluteValue
 @JvmInline
 value class Square(val index: Int) : Comparable<Square> {
 
-    inline fun toBitboard() = Bitboard(1L shl index)
+    // NONE, one past the board, gives no bit rather than a1's, which a shift by 64 would give: the
+    // JVM shifts by the count's low six bits. The bit shifted is one on the board and nought past
+    // it, so that a function called many times a node takes no branch. Exact for the squares and
+    // NONE only, which are all a square is ever made as.
+    inline fun toBitboard() = Bitboard(((index ushr 6) xor 1).toLong() shl index)
 
     inline val file: File
         inline get() = File[index % 8]
@@ -127,10 +131,7 @@ value class Square(val index: Int) : Comparable<Square> {
         var mask = Bitboard()
 
         for (operator in operators) {
-            val after = operator(this)
-            if (after != NONE) {
-                mask = mask or after.toBitboard()
-            }
+            mask = mask or operator(this).toBitboard()
         }
 
         return mask
