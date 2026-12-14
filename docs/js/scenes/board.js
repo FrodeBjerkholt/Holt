@@ -270,7 +270,7 @@
 
   /* ================================================================ The scene */
 
-  const TIMING = { move: 1400, heavy: 1900, hold: 4000, slide: 450, think: 520 };
+  const TIMING = { move: 2800, heavy: 3800, hold: 4000, slide: 450, think: 520 };
 
   function mount(el, opts) {
     opts = opts || {};
