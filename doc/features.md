@@ -13,7 +13,8 @@
   three entries of eight bytes and a long holding a 16-bit check key for each, found by multiplying the key's high
   bits onto any number of clusters, with depth/age replacement that protects principal-variation entries; entries
   also keep the static evaluation, and the stored score stands in for it where the bound allows, in the quiescence
-  search as well
+  search as well; from a halfmove clock of ninety the table hands no node its score outright, the clock being no part
+  of the key (`nottclock` takes it however near the fifty move rule)
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
 - Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
   [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),

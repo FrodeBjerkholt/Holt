@@ -229,6 +229,9 @@ object Tuning {
     // The transposition table: the plies of depth an entry is reckoned to lose for every search it
     // has sat through unused, when a slot is chosen to write over. See TranspositionTable.
     val AGE_PENALTY = tunable("AgePenalty", 8, 0, 32)
+    // The halfmove clock from which the table hands a node no score outright, the clock being no
+    // part of the key. See Search.nearFiftyMoves.
+    val TABLE_CUTOFF_MAX_CLOCK = tunable("TableCutoffMaxClock", 90, 60, 100)
 
     // The endgame tables: how many plies deeper than asked their result is written into the table.
     // See Search.tablebaseCutoff.

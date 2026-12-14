@@ -217,6 +217,7 @@ class Search(
     private val quiescenceTableScore = options.quiescenceTableScore
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
+    private val tableCutoffClockGuard = options.tableCutoffClockGuard
     private val tableScoreEval = options.tableScoreEval
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
@@ -781,7 +782,8 @@ class Search(
      *
      * An entry searched at least as deep as this node is asked for answers it where it is exact, and where it is a
      * bound that already settles the window: a lower bound at or above beta, an upper bound at or below alpha. Never
-     * while a move's uniqueness is being checked, when what the table holds is an answer to another question.
+     * while a move's uniqueness is being checked, when what the table holds is an answer to another question, nor
+     * where [nearFiftyMoves].
      */
     private fun tableCutoff(
         entry: TranspositionEntry,
@@ -791,12 +793,23 @@ class Search(
         beta: Score,
         verifying: Boolean,
     ): Score {
-        if (verifying || !entry.present || entry.depth < wanted) return NO_CUT
+        if (verifying || !entry.present || entry.depth < wanted || nearFiftyMoves()) return NO_CUT
 
         val score = entry.score.fromTable(ply)
 
         return if (entry.bound.settles(score, alpha, beta)) score else NO_CUT
     }
+
+    /**
+     * Whether the fifty move rule is near enough that the table's score for the position may not hold here.
+     *
+     * The key leaves the halfmove clock out, so an entry written for the position a few moves after a pawn moved
+     * answers for it too when the clock stands at ninety six, where every line short of a capture or a pawn move is
+     * drawn in two moves. Taken from the table, a win there is kept, and the search shuffles on in a won ending
+     * instead of pushing the pawn that would save it. Stockfish 17.1 makes no cutoff from the table in its main search
+     * from ninety on.
+     */
+    private fun nearFiftyMoves(): Boolean = tableCutoffClockGuard && position.halfMoveClock >= TABLE_CUTOFF_MAX_CLOCK
 
     /**
      * The score the endgame tables give a node outright, or [NO_CUT] where they give none.
@@ -1062,7 +1075,7 @@ class Search(
         val key = position.zobristKey
         val entry = if (quiescenceTable) table.probe(key) else TranspositionEntry.NONE
 
-        if (entry.present) {
+        if (entry.present && !nearFiftyMoves()) {
             val score = entry.score.fromTable(ply)
 
             if (entry.bound.settles(score, alpha, beta)) return score
@@ -1536,6 +1549,7 @@ class Search(
         val ITERATIVE_REDUCTION_MIN_DEPTH = Tuning.ITERATIVE_REDUCTION_MIN_DEPTH
 
         val NULL_MOVE_MIN_DEPTH = Tuning.NULL_MOVE_MIN_DEPTH
+        val TABLE_CUTOFF_MAX_CLOCK = Tuning.TABLE_CUTOFF_MAX_CLOCK
         val PIECE_VALUES = Tuning.PIECE_VALUES
 
         /** Plies a null move is searched shallower by, and one more for every [NULL_MOVE_DEPTH_DIVISOR] plies left. */

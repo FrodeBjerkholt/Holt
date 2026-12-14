@@ -131,6 +131,9 @@ private val SWITCHES =
         // Likewise changes how fast the sums are kept, never what they come to; the same way.
         SwitchWord(NO_STACK, "the sums kept move by move, made and taken back") { it },
         SwitchWord("nottscore", "the pruning judging by the evaluation alone") { it.copy(tableScoreEval = false) },
+        SwitchWord("nottclock", "the table's score taken however near the fifty move rule") {
+            it.copy(tableCutoffClockGuard = false)
+        },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
         SwitchWord("nocontcorr", "no correction by the move just played") { it.copy(continuationCorrection = false) },
         SwitchWord("nominorcorr", "no correction by the minor pieces and the kings") {

@@ -426,6 +426,27 @@ internal class SearchTest :
             setOf(asPlayed, withoutNull, withoutReductions, withoutKillers).size shouldEqual 4
         }
 
+        test("the table hands no score outright near the fifty move rule, where its score may not hold") {
+            // A rook up, but two plies from the fifty move rule: no move takes or pushes a
+            // pawn, and none mates, so every line is drawn. The table is given a win for every
+            // reply, as an entry written when the clock stood lower would say.
+            fun found(options: SearchOptions): SearchResult {
+                val chess = DefaultChess(FEN("7k/8/8/8/8/2K5/8/R7 w - - 98 120"))
+                val table = TranspositionTable(8)
+
+                for (move in chess.legalMoves) {
+                    chess.make(move)
+                    table.store(chess.zobristKey, Move.NONE, Score(-1000), Depth(20), Bound.EXACT)
+                    chess.unmake()
+                }
+
+                return Search(chess, table = table, options = options).search(Depth(4))
+            }
+
+            found(SearchOptions()).score shouldEqual Score(0)
+            found(SearchOptions(tableCutoffClockGuard = false)).score shouldEqual Score(1000)
+        }
+
         test("the shallow look aims a margin above beta, and a little less for a side that is improving") {
             Search.probCutBeta(Score(10), improving = false) shouldEqual Score(10 + Search.PROB_CUT_MARGIN)
             Search.probCutBeta(Score(10), improving = true) shouldEqual

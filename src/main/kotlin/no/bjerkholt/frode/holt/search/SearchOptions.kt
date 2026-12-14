@@ -277,6 +277,12 @@ data class SearchOptions(
      */
     val tableScoreEval: Boolean = true,
     /**
+     * Turning this off lets the table hand a node its score outright however near the fifty move rule the node is,
+     * where with it no score is taken from the table from [Tuning.TABLE_CUTOFF_MAX_CLOCK] on. See
+     * [Search.nearFiftyMoves].
+     */
+    val tableCutoffClockGuard: Boolean = true,
+    /**
      * Turning this off files what the search learns about the evaluation under the pawns alone, where with it the
      * pieces each side has besides its pawns get a table each as well. See [CorrectionHistory].
      */
