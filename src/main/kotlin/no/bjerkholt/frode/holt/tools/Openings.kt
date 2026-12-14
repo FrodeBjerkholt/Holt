@@ -32,20 +32,38 @@ import no.bjerkholt.frode.holt.core.load
  *
  * Each position is set up on a board as it is read, so that a book with a line the generator could not play from is
  * refused before a game is begun, with the line or game named, rather than failing a thread hours into a run. What is
- * kept is the position as the board writes it. The positions are held as plain strings and one board is used for the
- * whole file: a book of two and a half million lines would otherwise be as many boards made and thrown away, each with
- * its history of a thousand plies, and as many FENs boxed in the list.
+ * kept is the position as the board writes it. A position where the game is already over, mate or a draw by rule, is
+ * counted and left out, since no game can be played from it, and a book with nothing else is refused. The positions
+ * are held as plain strings and one board is used for the whole file: a book of two and a half million lines would
+ * otherwise be as many boards made and thrown away, each with its history of a thousand plies, and as many FENs boxed
+ * in the list.
  */
-internal fun readOpenings(file: File): List<String> {
-    val openings = if (file.name.endsWith(".pgn", ignoreCase = true)) pgnEndings(file) else fenLines(file)
+internal fun readOpenings(file: File): Openings {
+    val openings = Kept()
 
-    require(openings.isNotEmpty()) { "the book $file holds no positions" }
+    if (file.name.endsWith(".pgn", ignoreCase = true)) pgnEndings(file, openings) else fenLines(file, openings)
 
-    return openings
+    require(openings.positions.isNotEmpty()) {
+        if (openings.over == 0) "the book $file holds no positions"
+        else "the book $file holds only games already over, ${openings.over} of them"
+    }
+
+    return Openings(openings.positions, openings.over)
 }
 
-private fun fenLines(file: File): List<String> {
-    val openings = ArrayList<String>()
+/** The positions of a book the games can begin from, and how many it held where the game was already [over]. */
+internal class Openings(val positions: List<String>, val over: Int)
+
+private class Kept {
+    val positions = ArrayList<String>()
+    var over = 0
+
+    fun add(board: DefaultChess) {
+        if (board.gameState.finished) over++ else positions.add(FEN(board).string)
+    }
+}
+
+private fun fenLines(file: File, openings: Kept) {
     val board = DefaultChess()
 
     file.useLines { lines ->
@@ -65,20 +83,17 @@ private fun fenLines(file: File): List<String> {
                     "line ${index + 1} of $file" +
                         (if (line.startsWith("[")) ", a PGN tag in a file not named .pgn" else "")
                 }
-                openings.add(FEN(board).string)
+                openings.add(board)
             }
         }
     }
-
-    return openings
 }
 
 /**
  * Plays out each game of a PGN file, from its `FEN` tag where it has one, and keeps where it ended. A game ends at its
  * result, or at the next game's tags where the result was left out, or at the end of the file.
  */
-private fun pgnEndings(file: File): List<String> {
-    val openings = ArrayList<String>()
+private fun pgnEndings(file: File, openings: Kept) {
     val board = DefaultChess()
     var start: FEN = FEN.STARTING_POSITION
     val moves = ArrayList<String>()
@@ -103,7 +118,7 @@ private fun pgnEndings(file: File): List<String> {
             board.make(move)
         }
 
-        openings.add(FEN(board).string)
+        openings.add(board)
         start = FEN.STARTING_POSITION
         moves.clear()
         tagged = false
@@ -170,8 +185,6 @@ private fun pgnEndings(file: File): List<String> {
     }
     // A last game written without its result is a game all the same, as one of tags alone is.
     if (moves.isNotEmpty() || tagged) endGame()
-
-    return openings
 }
 
 /** Sets [board] up at [fen], or fails saying, by [where], which part of the book it came from. */

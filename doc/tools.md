@@ -41,7 +41,10 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   name ending in `.pgn` is PGN, each game played to its end from its `FEN` tag or the starting position, and any other
   is a FEN or EPD record to a line, with `#` beginning a line to pass over; a book named like a variant is given with
   its folder, `./chess960`. The book is read whole before the first game, so a move or a line that cannot be played
-  stops the run then, naming it, as a book that is not there does. The generations from the fifty second on are
+  stops the run then, naming it, as a book that is not there does. A position where the game is already over, by mate
+  or a draw by rule, is left out and counted, and a book of nothing else is refused. A thread whose openings are given
+  up a thousand times in a row, over or too one-sided to play from, as the ends of whole games would be, stops the run
+  rather than search for ever with nothing written. The generations from the fifty second on are
   played from a book the owner chooses for each, `8moves_v3.pgn` for the fifty second.
 - **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given, the
   held-back error every network of the pile is measured by: the mean squared error, through the curve that turns a

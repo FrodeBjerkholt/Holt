@@ -225,7 +225,7 @@ class DataGen(
     /**
      * Plays [randomPlies] moves of [chess], or one more, picked by [random]: the opening that makes the games differ.
      * After a book's position it is from none to [bookPlies], the book having made the opening already. Answers false
-     * where the game ended before the opening did.
+     * where the game is over by the end of the opening, which after a book's position may be with no move played.
      */
     private fun playRandomOpening(chess: DefaultChess, random: Random): Boolean {
         val plies = if (start == Start.BOOK) random.nextInt(bookPlies + 1) else randomPlies + random.nextInt(2)
@@ -237,7 +237,7 @@ class DataGen(
             chess.make(moves[random.nextInt(moves.size)])
         }
 
-        return true
+        return !chess.gameState.finished
     }
 
     /** The best move, or one drawn by [random] among those the search found nearly as good, where there are any. */
@@ -415,7 +415,9 @@ fun runDataGen(args: Array<String>) {
     val book =
         if (start == DataGen.Start.BOOK) {
             println("reading the book $bookFile")
-            readOpenings(checkNotNull(bookFile))
+            val openings = readOpenings(checkNotNull(bookFile))
+            if (openings.over > 0) println("${openings.over} positions of the book left out, the game over there")
+            openings.positions
         } else emptyList()
 
     println(
@@ -443,7 +445,8 @@ fun runDataGen(args: Array<String>) {
  *
  * The file is closed by [stop], which a shutdown hook calls while the run goes, so that a run stopped by hand leaves a
  * whole file: a compressed one is of no use without the trailer its closing writes. A thread that fails stops the run
- * too, and [run] throws the failure once the file is closed and the count said.
+ * too, and [run] throws the failure once the file is closed and the count said; so does one that is given up opening
+ * after opening, [MAX_OPENINGS_LOST] in a row.
  */
 internal class Playing(
     private val output: File,
@@ -551,9 +554,20 @@ internal class Playing(
         try {
             val generator = newGenerator()
             val random = Random(seeds[index])
+            var lost = 0
 
             while (!stopping && written.get() < wanted) {
-                val game = generator.play(random) ?: continue
+                val game = generator.play(random)
+                if (game == null) {
+                    // An opening given up is the generator's way and costs at most one search, but
+                    // nothing else in a long row means openings no game is played from, such as the
+                    // ends of whole games, and the run would search for ever and write nothing.
+                    check(++lost < MAX_OPENINGS_LOST) {
+                        "$lost openings in a row were over or too one-sided to play from, so the run stops"
+                    }
+                    continue
+                }
+                lost = 0
                 val lines = game.lines()
 
                 synchronized(writer) {
@@ -628,5 +642,8 @@ private const val POSITIONAL_ARGUMENTS = 5
 private const val REPORT_MILLIS = 60_000L
 
 private const val POLL_MILLIS = 500L
+
+/** The openings given up in a row past which a thread stops the run. See [Playing]. */
+private const val MAX_OPENINGS_LOST = 1_000
 
 private const val USAGE = "RunDataGen <output> <positions> [nodes] [threads] [seed] [net=FILE] [vary=N] [start=WHERE]"

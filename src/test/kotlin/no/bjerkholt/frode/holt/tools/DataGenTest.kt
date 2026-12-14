@@ -189,6 +189,20 @@ internal class PlayingTest :
             linesOf(output) shouldEqual emptyList()
         }
 
+        test("a thread given nothing but openings too one-sided to play stops the run, saying why") {
+            val output = output()
+            val lopsided = "4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1"
+            val run =
+                Playing(output, wanted = 10, threads = 1, seed = 1) {
+                    DataGen(nodes = 200, start = DataGen.Start.BOOK, book = listOf(lopsided), bookPlies = 0)
+                }
+
+            val thrown = shouldThrow<IllegalStateException> { run.run() }
+
+            thrown.cause!!.message!! shouldContain "openings in a row"
+            linesOf(output) shouldEqual emptyList()
+        }
+
         test("a run of no positions or no nodes is refused before it begins") {
             val output = output().path
 

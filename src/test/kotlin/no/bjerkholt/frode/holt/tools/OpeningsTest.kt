@@ -49,6 +49,7 @@ internal class OpeningsTest :
         }
 
         val endgame = FEN("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
+        val foolsMate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"
 
         test("a PGN book gives where each of its games ended, its comments, variations and marks passed over") {
             val pgn =
@@ -79,7 +80,7 @@ internal class OpeningsTest :
                 """
                         .trimIndent()
 
-            readOpenings(book(".pgn", pgn)) shouldEqual
+            readOpenings(book(".pgn", pgn)).positions shouldEqual
                 listOf(
                     after("e4", "e5", "Nf3", "Nc6", "Bb5", "a6"),
                     after("e4", "Kd7", "Kd2", from = endgame),
@@ -101,7 +102,7 @@ internal class OpeningsTest :
                     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - bm Nf3; id \"x\";\n"
 
             // The record leaves the clocks out, so the board takes them as nought and one.
-            readOpenings(book(".epd", text)) shouldEqual
+            readOpenings(book(".epd", text)).positions shouldEqual
                 listOf(after("e4"), "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1")
         }
 
@@ -115,6 +116,22 @@ internal class OpeningsTest :
             refused(".epd", "8/8/8/8 w - -\n") shouldContain "line 1 of"
             refused(".txt", "[Event \"?\"]\n1. e4 *\n") shouldContain "a PGN tag in a file not named .pgn"
             refused(".epd", "\n# nothing\n") shouldContain "no positions"
+            refused(".pgn", "1. f3 e5 2. g4 Qh4# 0-1\n") shouldContain "only games already over, 1 of them"
+        }
+
+        test("a position where the game is already over, by mate or stalemate, is left out of the book and counted") {
+            // Mate, then stalemate, then a position to play from.
+            val text = "$foolsMate\n" + "k7/8/1Q6/8/8/8/8/7K b - - 0 1\n" + "${endgame.string}\n"
+            val openings = readOpenings(book(".epd", text))
+
+            openings.positions shouldEqual listOf(endgame.string)
+            openings.over shouldEqual 2
+        }
+
+        test("a game begun from a book's position where the game is already over is given up, not played") {
+            val generator = DataGen(nodes = 300, start = DataGen.Start.BOOK, book = listOf(foolsMate), bookPlies = 0)
+
+            generator.play(Random(1)) shouldEqual null
         }
 
         test("a game from a book begins at one of its positions, with no more random moves than it is given") {
