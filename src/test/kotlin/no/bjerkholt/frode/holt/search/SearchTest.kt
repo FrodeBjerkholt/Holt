@@ -1157,9 +1157,8 @@ internal class NullWallTest :
         test("looking for a repetition behind a null move as well is a different search") {
             // A rook ending with the kings free to shuffle, where the null move search gets far
             // enough below a pass for a line to come back to a board from before it. At depth 16
-            // the search visited 211,631 nodes with the wall and 111,153 without it, where to depth
-            // 12 and 13 the two did not differ; in middlegames to depth 11 and in the bench's
-            // positions to depth 10 they did not differ at all.
+            // the search visited 110,059 nodes with the wall and 220,870 without it, where to
+            // depth 14 the two did not differ.
             val rookEnding = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"
 
             nodes(rookEnding, 16, stopsAtNull = true) shouldNotEqual nodes(rookEnding, 16, stopsAtNull = false)
