@@ -279,16 +279,13 @@ internal class ParallelSearchTest :
         test(
             "a helper thread that falls over, with an error as with an exception, is reported and the search answers"
         ) {
-            // The caller's board is given its two evaluators first, so the replica's are the ones
-            // that fall over, at the helper's first evaluation. The first thread still has a move.
+            // The caller's board is given its evaluator first, so the replica's is the one that
+            // falls over, at the helper's first evaluation. The first thread still has a move.
             var made = 0
-            val failing = Evaluators { position, own, enemy ->
+            val failing = Evaluators { position ->
                 made++
-                if (made <= 2) Evaluators.DEFAULT.of(position, own, enemy)
-                else
-                    object : StaticEvaluator {
-                        override fun evaluate(): Score = throw StackOverflowError("a helper's")
-                    }
+                if (made <= 1) Evaluators.DEFAULT.of(position)
+                else StaticEvaluator { throw StackOverflowError("a helper's") }
             }
             val group = ParallelSearch(board(freeQueen), failing, table = TranspositionTable(8), threads = 2)
 
@@ -300,13 +297,9 @@ internal class ParallelSearchTest :
 
         test("a helper thread that falls over leaves the first thread searching to its own end") {
             var made = 0
-            val failing = Evaluators { position, own, enemy ->
+            val failing = Evaluators { position ->
                 made++
-                if (made <= 2) Evaluators.DEFAULT.of(position, own, enemy)
-                else
-                    object : StaticEvaluator {
-                        override fun evaluate(): Score = error("a helper's")
-                    }
+                if (made <= 1) Evaluators.DEFAULT.of(position) else StaticEvaluator { error("a helper's") }
             }
             val group = ParallelSearch(board(middlegame), failing, table = TranspositionTable(16), threads = 2)
 
@@ -323,36 +316,32 @@ internal class ParallelSearchTest :
         test(
             "a first thread that falls over in the tree answers with the helpers' move and gets the caller's game back"
         ) {
-            // The first thread's two evaluators are made first. They fall over some way into the
-            // tree, and not before the helper has been searching long enough to have finished an
-            // iteration or several, so that it has a move to give. A helper that never gets that
-            // far fails the test rather than leaving it waiting for ever.
+            // The first thread's evaluator is made first. It falls over some way into the tree, and
+            // not before the helper has been searching long enough to have finished an iteration or
+            // several, so that it has a move to give. A helper that never gets that far fails the
+            // test rather than leaving it waiting for ever.
             val first = AtomicLong()
             val helper = AtomicLong()
             var made = 0
-            val failing = Evaluators { position, own, enemy ->
+            val failing = Evaluators { position ->
                 made++
-                val real = Evaluators.DEFAULT.of(position, own, enemy)
-                if (made <= 2)
-                    object : StaticEvaluator {
-                        override fun evaluate(): Score {
-                            if (first.incrementAndGet() >= 2_000) {
-                                val deadline = System.nanoTime() + 30_000_000_000L
-                                while (helper.get() < 20_000) {
-                                    check(System.nanoTime() < deadline) { "the helper never got going" }
-                                    Thread.onSpinWait()
-                                }
-                                error("the first thread's")
+                val real = Evaluators.DEFAULT.of(position)
+                if (made <= 1)
+                    StaticEvaluator {
+                        if (first.incrementAndGet() >= 2_000) {
+                            val deadline = System.nanoTime() + 30_000_000_000L
+                            while (helper.get() < 20_000) {
+                                check(System.nanoTime() < deadline) { "the helper never got going" }
+                                Thread.onSpinWait()
                             }
-                            return real.evaluate()
+                            error("the first thread's")
                         }
+                        real.evaluate()
                     }
                 else
-                    object : StaticEvaluator {
-                        override fun evaluate(): Score {
-                            helper.incrementAndGet()
-                            return real.evaluate()
-                        }
+                    StaticEvaluator {
+                        helper.incrementAndGet()
+                        real.evaluate()
                     }
             }
             // A game and not only a position: the starting position twice over, once at the start
@@ -378,12 +367,10 @@ internal class ParallelSearchTest :
 
         test("a group whose every thread falls over throws the first thread's failure to the caller") {
             var made = 0
-            val failing = Evaluators { _, _, _ ->
+            val failing = Evaluators { _ ->
                 made++
-                val whose = if (made <= 2) "the first thread's" else "a helper's"
-                object : StaticEvaluator {
-                    override fun evaluate(): Score = error(whose)
-                }
+                val whose = if (made <= 1) "the first thread's" else "a helper's"
+                StaticEvaluator { error(whose) }
             }
             val position = board(middlegame)
             val group = ParallelSearch(position, failing, table = TranspositionTable(16), threads = 3)
@@ -393,11 +380,7 @@ internal class ParallelSearchTest :
         }
 
         test("a search that falls over on its only thread is thrown to the caller, and the group is broken") {
-            val failing = Evaluators { _, _, _ ->
-                object : StaticEvaluator {
-                    override fun evaluate(): Score = error("the only thread's")
-                }
-            }
+            val failing = Evaluators { _ -> StaticEvaluator { error("the only thread's") } }
             val group = ParallelSearch(board(freeQueen), failing, table = TranspositionTable(8), threads = 1)
 
             shouldThrow<IllegalStateException> { group.search(Depth(4)) }.message shouldEqual "the only thread's"

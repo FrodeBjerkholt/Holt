@@ -125,11 +125,11 @@ data class RootLine(val move: Move, val score: Score)
 class Search(
     private val position: Chess,
     /**
-     * How this search's two evaluators are made, one for each colour of [position].
+     * How this search's evaluator is made.
      *
-     * An evaluator is built for a board and a side and cannot be lent to another board, so a search is handed the way
-     * to make one rather than one already made. That is also what lets a suite search with another network: it passes
-     * the evaluators of that network and nothing else changes.
+     * An evaluator is built for a board and cannot be lent to another, so a search is handed the way to make one
+     * rather than one already made. That is also what lets a suite search with another network: it passes the
+     * evaluators of that network and nothing else changes.
      */
     evaluators: Evaluators = Evaluators.DEFAULT,
     private val table: TranspositionTable = TranspositionTable(),
@@ -228,8 +228,7 @@ class Search(
     private val killerReductions = options.killerReductions
     private val deeperResearch = options.deeperResearch
 
-    private val whiteEvaluator = evaluators.of(position, position.whiteSide, position.blackSide)
-    private val blackEvaluator = evaluators.of(position, position.blackSide, position.whiteSide)
+    private val evaluator = evaluators.of(position)
 
     /** The line the search is on, which the history tables and the corrections read as well as the search. */
     internal val path = Path(position, continuationHistory)
@@ -388,15 +387,8 @@ class Search(
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
     internal fun shareOf(move: Move): Int = root.shareOf(move)
 
-    /**
-     * The score from the point of view of whoever is to move.
-     *
-     * Two evaluators, one a colour, and the one matching the side to move is asked. A negamax search wants the score
-     * relative to the mover at every node, and an evaluator built for a colour answers for that colour, so which of
-     * them to ask is the whole of the conversion.
-     */
-    internal fun evaluate(): Score =
-        if (position.isWhiteToMove()) whiteEvaluator.evaluate() else blackEvaluator.evaluate()
+    /** The score from the point of view of whoever is to move. */
+    internal fun evaluate(): Score = evaluator.evaluate()
 
     /**
      * The evaluation of the root with what the correction tables have learnt added, the number every node below it

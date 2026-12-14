@@ -35,6 +35,7 @@ import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.set
+import no.bjerkholt.frode.holt.core.toFEN
 import no.bjerkholt.frode.holt.search.Search
 
 /** A network of numbers drawn at random, which knows nothing about chess and is as good as any for these tests. */
@@ -92,7 +93,7 @@ internal class NetworkTest :
 
         fun board(fen: String, network: Network): DefaultChess {
             val chess = DefaultChess(FEN(fen))
-            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network).of(chess)
 
             return chess
         }
@@ -182,7 +183,7 @@ internal class NetworkTest :
             // Kept move by move, so that the sums are right after every move without being asked
             // for. The sums kept by ply are tested in AccumulatorTest.
             val chess = DefaultChess(FEN(kiwipete))
-            Evaluators.of(network, stacked = false).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network, stacked = false).of(chess)
             val random = Random(7)
 
             fun check() {
@@ -225,7 +226,7 @@ internal class NetworkTest :
                 // b files, in other buckets or no longer mirrored.
                 val network = randomBucketNetwork(phases = 4)
                 val chess = DefaultChess(FEN(kiwipete))
-                Evaluators.of(network, stacked = stacked).of(chess, chess.whiteSide, chess.blackSide)
+                Evaluators.of(network, stacked = stacked).of(chess)
 
                 chess.load(FEN("8/2k5/3p4/8/2P5/1K6/8/6R1 w - -"))
 
@@ -243,31 +244,43 @@ internal class NetworkTest :
             val white = board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -", network)
             val black = board("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", network)
 
-            val forWhite = Evaluators.of(network).of(white, white.whiteSide, white.blackSide).evaluate().cp
-            val forBlack = Evaluators.of(network).of(black, black.blackSide, black.whiteSide).evaluate().cp
+            val forWhite = Evaluators.of(network).of(white).evaluate().cp
+            val forBlack = Evaluators.of(network).of(black).evaluate().cp
 
             forWhite shouldEqual forBlack
             forWhite shouldNotEqual 0
         }
 
-        test("each colour's evaluator reads its own side's sums first, and does not ask whose move it is") {
+        test("the evaluator gives the network the sums of the side to move first") {
             val network = randomNetwork()
-            val chess = board(kiwipete, network)
-            val sums = chess.accumulator!!
+            val white = board(kiwipete, network)
+            val black = board(kiwipete.replace(" w ", " b "), network)
 
-            val forWhite = Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate().cp
-            val forBlack = Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide).evaluate().cp
+            val forWhite = Evaluators.of(network).of(white).evaluate().cp
+            val forBlack = Evaluators.of(network).of(black).evaluate().cp
 
-            forWhite shouldEqual network.evaluate(sums.white, sums.black)
-            forBlack shouldEqual network.evaluate(sums.black, sums.white)
+            forWhite shouldEqual network.evaluate(white.accumulator!!.white, white.accumulator!!.black)
+            forBlack shouldEqual network.evaluate(black.accumulator!!.black, black.accumulator!!.white)
+            forWhite shouldNotEqual forBlack
         }
 
-        test("the two evaluators of a board share its sums") {
+        test("the evaluator of a board follows the side to move as moves are played") {
+            val network = randomNetwork()
+            val chess = board(kiwipete, network)
+            val evaluator = Evaluators.of(network).of(chess)
+            val move = chess.legalMoves.first()
+
+            chess.make(move)
+
+            evaluator.evaluate() shouldEqual Evaluators.of(network).of(DefaultChess(chess.toFEN())).evaluate()
+        }
+
+        test("a second evaluator of a board shares its sums") {
             val network = randomNetwork()
             val chess = board(kiwipete, network)
             val first = chess.accumulator
 
-            Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide)
+            Evaluators.of(network).of(chess)
 
             (chess.accumulator === first) shouldEqual true
         }
@@ -338,10 +351,9 @@ internal class NetworkTest :
             (extreme(-127).evaluate(top, top, 0) < -Score.MAX_EVAL.cp) shouldEqual true
 
             for ((network, expected) in listOf(extreme(127) to Score.MAX_EVAL, extreme(-127) to -Score.MAX_EVAL)) {
-                val chess = board(kiwipete, network)
-
-                Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide).evaluate() shouldEqual expected
-                Evaluators.of(network).of(chess, chess.blackSide, chess.whiteSide).evaluate() shouldEqual expected
+                for (fen in listOf(kiwipete, kiwipete.replace(" w ", " b "))) {
+                    Evaluators.of(network).of(board(fen, network)).evaluate() shouldEqual expected
+                }
             }
         }
     })
@@ -474,13 +486,13 @@ internal class NetworkShapeTest :
             val second = randomNetwork(seed = 2)
             val chess = DefaultChess(FEN.STARTING_POSITION)
 
-            Evaluators.of(first).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(first).of(chess)
             val kept = chess.accumulator
 
-            Evaluators.of(first).of(chess, chess.blackSide, chess.whiteSide)
+            Evaluators.of(first).of(chess)
             (chess.accumulator === kept) shouldEqual true
 
-            Evaluators.of(second).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(second).of(chess)
             (chess.accumulator === kept) shouldEqual false
             (chess.accumulator!!.network === second) shouldEqual true
         }

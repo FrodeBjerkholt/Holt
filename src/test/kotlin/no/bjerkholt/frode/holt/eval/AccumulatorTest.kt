@@ -66,7 +66,7 @@ internal class AccumulatorTest :
                 ) {
                     val network = randomBucketNetwork(kingBuckets = buckets, phases = 4)
                     val chess = DefaultChess(FEN(kiwipete))
-                    Evaluators.of(network, stacked = stacked).of(chess, chess.whiteSide, chess.blackSide)
+                    Evaluators.of(network, stacked = stacked).of(chess)
                     val random = Random(29)
                     val stages = mutableSetOf<Int>()
                     val nulls = ArrayDeque<Boolean>()
@@ -128,7 +128,7 @@ internal class AccumulatorTest :
                 val moves = chess.legalMoves.toList()
                 chess.make(moves.firstOrNull { chess.getPiece(it.to) != Piece.NONE } ?: moves.first())
             }
-            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network).of(chess)
 
             repeat(plies) {
                 chess.unmake()
@@ -148,7 +148,7 @@ internal class AccumulatorTest :
             }
 
             repeat(4) { captureOrFirst() }
-            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network).of(chess)
             chess.unmake()
             chess.unmake()
             repeat(3) { captureOrFirst() }
@@ -176,7 +176,7 @@ internal class AccumulatorTest :
             ) {
                 val network = randomBucketNetwork(kingBuckets = buckets)
                 val chess = DefaultChess(FEN(kiwipete))
-                Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+                Evaluators.of(network).of(chess)
                 val random = Random(17)
                 val nulls = ArrayDeque<Boolean>()
 
@@ -219,7 +219,7 @@ internal class AccumulatorTest :
                 val moves = chess.legalMoves.toList()
                 chess.make(moves.firstOrNull { chess.getPiece(it.from).type == PieceType.KING } ?: moves.first())
             }
-            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network).of(chess)
 
             repeat(plies) {
                 chess.unmake()

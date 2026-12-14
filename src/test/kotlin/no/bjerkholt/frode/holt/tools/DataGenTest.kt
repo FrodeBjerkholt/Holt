@@ -179,7 +179,7 @@ internal class PlayingTest :
 
         test("a thread that fails stops the run, which closes the file and throws the failure") {
             val output = output()
-            val broken = Evaluators { _, _, _ -> throw IllegalArgumentException("a broken network") }
+            val broken = Evaluators { _ -> throw IllegalArgumentException("a broken network") }
             val run = Playing(output, wanted = 10, threads = 2, seed = 1) { DataGen(nodes = 200, evaluators = broken) }
 
             val thrown = shouldThrow<IllegalStateException> { run.run() }

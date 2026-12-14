@@ -47,8 +47,8 @@ import no.bjerkholt.frode.holt.syzygy.Tablebases
  * measured in seconds. The [Search] objects outlive them, so that the killers and history each thread has built up are
  * still there for the next search on that thread.
  *
- * [evaluators] is how each thread makes the two evaluators its own board needs. Nothing is shared between threads by
- * it: an evaluator belongs to the board it was built for, and every thread here has a board of its own.
+ * [evaluators] is how each thread makes the evaluator its own board needs. Nothing is shared between threads by it: an
+ * evaluator belongs to the board it was built for, and every thread here has a board of its own.
  */
 class ParallelSearch(
     position: DefaultChess,

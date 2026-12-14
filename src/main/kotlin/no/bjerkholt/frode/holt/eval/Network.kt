@@ -31,9 +31,8 @@ import jdk.incubator.vector.ShortVector
 import jdk.incubator.vector.VectorOperators
 import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
-import no.bjerkholt.frode.holt.core.Board
-import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Piece
+import no.bjerkholt.frode.holt.core.Position
 import no.bjerkholt.frode.holt.core.Score
 import no.bjerkholt.frode.holt.core.Square
 
@@ -448,27 +447,25 @@ class Network(
 }
 
 /**
- * Scores a position with a [Network], for the colour it was built for. See [StaticEvaluator].
+ * Scores a position with a [Network], for the side to move. See [StaticEvaluator].
  *
  * A network answers for the side to move, whose sums it is given first, since having the move is part of what it was
- * taught to weigh. A search asks the evaluator of the side to move and no other, so each colour's evaluator is handed
- * its [own] side's sums first and the [other] side's second when it is made, and never has to ask whose move it is.
- * Asked about a position where its side is not to move, it answers as though it were.
+ * taught to weigh.
  */
 class NetworkEvaluator(
     private val network: Network,
     private val accumulator: Accumulator,
-    private val board: Board,
-    private val ownWhite: Boolean,
+    private val position: Position,
 ) : StaticEvaluator {
 
     override fun evaluate(): Score {
-        if (accumulator.stale) accumulator.freshen(board)
+        if (accumulator.stale) accumulator.freshen(position)
 
-        val own = if (ownWhite) accumulator.white else accumulator.black
-        val other = if (ownWhite) accumulator.black else accumulator.white
+        val white = position.isWhiteToMove()
+        val own = if (white) accumulator.white else accumulator.black
+        val other = if (white) accumulator.black else accumulator.white
 
-        val raw = network.evaluate(own, other, network.shape.outputBucket(board.occupied.countOneBits()))
+        val raw = network.evaluate(own, other, network.shape.outputBucket(position.occupied.countOneBits()))
 
         // Held to what an evaluation may say, see [Score.MAX_EVAL]: the sums and weights can add up
         // far past it, for a network given from outside or a board of many queens, and past it the
@@ -479,12 +476,12 @@ class NetworkEvaluator(
 }
 
 /**
- * Evaluators that ask [network]. The two evaluators of a board share one set of running sums, which the board is given
+ * Evaluators that ask [network]. Every evaluator of a board shares one set of running sums, which the board is given
  * to keep up to date. See [Accumulator], whose [refreshCache] and [stacked] change how fast the sums are kept, never
  * what they come to.
  */
 fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true, stacked: Boolean = true): Evaluators =
-    Evaluators { position, own, _ ->
+    Evaluators { position ->
         val accumulator =
             position.accumulator?.takeIf {
                 it.network === network && it.refreshCache == refreshCache && it.stacked == stacked
@@ -494,5 +491,5 @@ fun Evaluators.Companion.of(network: Network, refreshCache: Boolean = true, stac
                     position.accumulator = it
                 }
 
-        NetworkEvaluator(network, accumulator, position, ownWhite = own.color == Color.WHITE)
+        NetworkEvaluator(network, accumulator, position)
     }

@@ -64,17 +64,13 @@ internal class NetworkBucketTest :
 
         fun board(fen: String, network: Network): DefaultChess {
             val chess = DefaultChess(FEN(fen))
-            Evaluators.of(network).of(chess, chess.whiteSide, chess.blackSide)
+            Evaluators.of(network).of(chess)
 
             return chess
         }
 
         fun score(fen: String, network: Network): Int {
-            val chess = board(fen, network)
-            val own = if (chess.isWhiteToMove()) chess.whiteSide else chess.blackSide
-            val enemy = if (chess.isWhiteToMove()) chess.blackSide else chess.whiteSide
-
-            return Evaluators.of(network).of(chess, own, enemy).evaluate().cp
+            return Evaluators.of(network).of(board(fen, network)).evaluate().cp
         }
 
         test("a king's key names its bucket and whether its side sees the board in a mirror") {
