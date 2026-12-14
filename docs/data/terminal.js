@@ -14,7 +14,7 @@ window.HoltData.terminal = [
   { type: 'out', text: 'option name OwnBook type check default false', delay: 30 },
   { type: 'out', text: 'option name BookFile type string default <empty>', delay: 30 },
   { type: 'out', text: 'option name UCI_Chess960 type check default false', delay: 30 },
-  { type: 'out', text: 'option name RandomizeRootMoves type check default true', delay: 30 },
+  { type: 'out', text: 'option name RandomizeRootMoves type check default false', delay: 30 },
   { type: 'out', text: 'option name RootMoveDelta type spin default 10 min 0 max 1000', delay: 30 },
   { type: 'out', text: 'option name RandomizeUntilMove type spin default 8 min 0 max 1000', delay: 30 },
   { type: 'out', text: 'option name MoveOverhead type spin default 30 min 0 max 5000', delay: 30 },

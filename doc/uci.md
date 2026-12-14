@@ -12,7 +12,7 @@
 | `OwnBook` | false | Play from the opening book named by `BookFile` |
 | `BookFile` | | A [Polyglot](http://hgm.nubati.net/book_format.html) opening book, moves drawn by weight |
 | `UCI_Chess960` | false | Chess960 castling notation |
-| `RandomizeRootMoves` | true | Play a move near the best rather than always the best, early in the game |
+| `RandomizeRootMoves` | false | Play a move near the best rather than always the best, early in the game |
 | `RootMoveDelta` | 10 | How many centipawns below the best such a move may be |
 | `RandomizeUntilMove` | 8 | The last move of the game that may be randomized |
 | `MoveOverhead` | 30 | Milliseconds held back for the GUI on every move |

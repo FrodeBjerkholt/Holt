@@ -106,7 +106,7 @@ internal class UciCommandTest :
             engine.lines shouldContain
                 "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
             engine.lines shouldContain "option name UCI_Chess960 type check default false"
-            engine.lines shouldContain "option name RandomizeRootMoves type check default true"
+            engine.lines shouldContain "option name RandomizeRootMoves type check default false"
             engine.lines shouldContain
                 "option name RandomizeUntilMove type spin default ${Uci.RANDOMIZE_UNTIL_MOVE} min 0 max ${Uci.MAX_RANDOMIZE_UNTIL_MOVE}"
             engine.lines shouldContain
@@ -156,6 +156,20 @@ internal class UciCommandTest :
             unknown(TestEngine().send("position chess324 999 moves d1c3")) shouldEqual true
         }
 
+        test("by default no move is drawn, however wide the delta") {
+            // A new game before each, as below, so that what one search leaves in the table
+            // cannot move the next to another move.
+            val engine = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 100")
+            val moves =
+                (1..5).map {
+                    engine.send("ucinewgame", "position startpos").think("go depth 4")
+                    engine.bestMove
+                }
+
+            moves.toSet().size shouldEqual 1
+            engine.lines.none { it.startsWith("info string playing") } shouldEqual true
+        }
+
         test("with the choice among moves turned off, a position is answered the same every time") {
             // A new game before each, which empties the table: what one search leaves in it is
             // enough for the next to settle on another move, with nothing drawn at all. The
@@ -177,7 +191,9 @@ internal class UciCommandTest :
             // alone and thirty named it alone for the 256-wide network: with two or more to draw
             // from, all twelve coming out alike is a chance of one in a couple of thousand at the
             // very worst.
-            val engine = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 100")
+            val engine =
+                TestEngine(random = Random(1))
+                    .send("setoption name RandomizeRootMoves value true", "setoption name RootMoveDelta value 100")
             val moves = mutableSetOf<String>()
 
             repeat(12) {
@@ -221,7 +237,11 @@ internal class UciCommandTest :
             for (threads in listOf(1, 4)) {
                 val engine =
                     TestEngine(random = Random(3))
-                        .send("setoption name Threads value $threads", "setoption name RootMoveDelta value 30")
+                        .send(
+                            "setoption name RandomizeRootMoves value true",
+                            "setoption name Threads value $threads",
+                            "setoption name RootMoveDelta value 30",
+                        )
 
                 for (fen in positions) repeat(2) {
                     val said = engine.send("ucinewgame", "position fen $fen").think("go movetime 40")
@@ -236,20 +256,28 @@ internal class UciCommandTest :
             // drawn however wide the delta. Told to vary until nine, one is.
             val late = "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 9"
 
-            val settled = TestEngine(random = Random(1)).send("setoption name RootMoveDelta value 100")
+            val settled =
+                TestEngine(random = Random(1))
+                    .send("setoption name RandomizeRootMoves value true", "setoption name RootMoveDelta value 100")
             val drawn = (1..12).flatMap { settled.send(late).think("go depth 4") }
             drawn.none { it.startsWith("info string playing") } shouldEqual true
 
             val varied =
                 TestEngine(random = Random(1))
-                    .send("setoption name RootMoveDelta value 100", "setoption name RandomizeUntilMove value 9")
+                    .send(
+                        "setoption name RandomizeRootMoves value true",
+                        "setoption name RootMoveDelta value 100",
+                        "setoption name RandomizeUntilMove value 9",
+                    )
             (1..12)
                 .flatMap { varied.send(late).think("go depth 4") }
                 .any { it.startsWith("info string playing") } shouldEqual true
         }
 
         test("the delta is a setting, and a mate is played whatever it is") {
-            val engine = TestEngine(random = Random(3)).send("setoption name RootMoveDelta value 500")
+            val engine =
+                TestEngine(random = Random(3))
+                    .send("setoption name RandomizeRootMoves value true", "setoption name RootMoveDelta value 500")
 
             engine.send("position fen $MATE_IN_ONE").think("go depth 3")
 

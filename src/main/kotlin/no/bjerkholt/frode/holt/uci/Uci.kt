@@ -118,11 +118,13 @@ internal constructor(
     private val info = UciInfo(position, table)
 
     /**
-     * Whether to play one of the moves the search found nearly as good as the best, drawn at random. On by default, so
-     * that Holt does not play the same game twice against the same opponent; a match or a suite wanting the search's
-     * own answer every time turns it off. See [Search.nearBest] and [chosen].
+     * Whether to play one of the moves the search found nearly as good as the best, drawn at random. Off by default: a
+     * rating list varies its games with an opening book of its own, and plays then the Holt the matches measured,
+     * where a move drawn costs a little and the wider look at the root it needs costs a little more. Play against
+     * people, where Holt should not play the same game twice against the same opponent, turns it on. See
+     * [Search.nearBest] and [chosen].
      */
-    private var randomizeRootMoves = true
+    private var randomizeRootMoves = false
 
     /** How far below the best a move may score and still be drawn, in centipawns: what `RootMoveDelta` says. */
     private var rootMoveDelta = RootSearch.NEAR_BEST_DELTA
@@ -191,7 +193,7 @@ internal constructor(
             UciOption.check("OwnBook", false) { ownBook = it },
             UciOption.string("BookFile", ::useBook),
             UciOption.check("UCI_Chess960", false) { info.chess960 = it },
-            UciOption.check("RandomizeRootMoves", true) { on -> dropGroup { randomizeRootMoves = on } },
+            UciOption.check("RandomizeRootMoves", false) { on -> dropGroup { randomizeRootMoves = on } },
             UciOption.spin("RootMoveDelta", RootSearch.NEAR_BEST_DELTA, 0, MAX_ROOT_MOVE_DELTA) { delta ->
                 dropGroup { rootMoveDelta = delta }
             },

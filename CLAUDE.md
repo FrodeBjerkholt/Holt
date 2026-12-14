@@ -65,7 +65,7 @@ October 2026.
   (`UHO_Lichess_4852_v1.epd`, CC0, since 2026-10-31; the balanced book before it) played with both colours, engines
   run with `-Xmx512m -XX:+UseSerialGC`, and Holt with `-XX:+UseLargePages` beside them (since 2026-12-03: five percent
   more nodes a second, the same nodes; other engines as their authors ship them). `RandomizeRootMoves` is set to false for both engines (since 2026-11-21; it
-  is on unless set, and was on in every match before that): the book varies the games, and moves drawn in the first
+  was on unless set until 2026-12-14, and on in every match before 2026-11-21): the book varies the games, and moves drawn in the first
   eight pull the two games of a pair apart. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
   score=600 twosided. Gauntlets play the UHO book too, so their CCRL anchor is a guide and does not compare with
   the gauntlets before. The training data was played from eight or nine random moves through the fifty first
