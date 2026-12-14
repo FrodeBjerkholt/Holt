@@ -218,6 +218,7 @@ class Search(
     private val correctionHistory = options.correctionHistory
     private val tableEval = options.tableEval
     private val tableCutoffClockGuard = options.tableCutoffClockGuard
+    private val tableFreshMoves = options.tableFreshMoves
     private val tableScoreEval = options.tableScoreEval
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
@@ -762,6 +763,7 @@ class Search(
                 bound,
                 principal = kind.principal,
                 staticEval = rawEval,
+                freshMove = tableFreshMoves,
             )
         }
 
@@ -1151,7 +1153,15 @@ class Search(
         if (quiescenceTable) {
             val bound = boundOf(bestScore, originalAlpha, beta)
 
-            table.store(key, bestMove, bestScore.toTable(ply), Depth.ZERO, bound, staticEval = rawEval)
+            table.store(
+                key,
+                bestMove,
+                bestScore.toTable(ply),
+                Depth.ZERO,
+                bound,
+                staticEval = rawEval,
+                freshMove = tableFreshMoves,
+            )
         }
 
         return bestScore
@@ -1249,6 +1259,7 @@ class Search(
                     (searchDepth + 1).coerceAtLeast(Depth(1)),
                     Bound.LOWER,
                     staticEval = rawEval,
+                    freshMove = tableFreshMoves,
                 )
 
                 return score

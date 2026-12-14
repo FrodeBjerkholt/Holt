@@ -74,6 +74,10 @@ value class TranspositionEntry(val data: Long) {
     inline val move: Move
         inline get() = Move((data and 0xFFFF).toUShort())
 
+    /** This entry with [move] in place of its own, and everything else as it was. */
+    inline fun withMove(move: Move): TranspositionEntry =
+        TranspositionEntry((data and 0xFFFF.inv().toLong()) or move.data.toLong())
+
     inline val score: Score
         inline get() = Score(((data ushr SCORE_SHIFT).toInt() and 0xFFFF).toShort().toInt())
 
@@ -208,10 +212,12 @@ private value class ClusterChecks(val data: Long) {
  * by three slots, so storing into it means reading it, changing sixteen bits and writing it back. A reader that comes
  * between the two writes, or two threads storing into one cluster at once, one of whose checks the other writes back
  * over, can leave a check over an entry it was not written with. What that costs is a result lost or a position
- * answered with another's entry, the same as a check that matches by chance, and the same care covers it. What it
- * never does is tear a value: every read and write here is of a whole long, which the language leaves the virtual
- * machine free to split in two but which a 64-bit HotSpot always makes in one. [resize], [clear] and [newSearch] are
- * for a table nobody is searching against.
+ * answered with another's entry, the same as a check that matches by chance, and the same care covers it. A store that
+ * gives an entry only its move reads the entry and writes it back changed, and another thread storing into the slot in
+ * between loses its result or leaves the old entry under its check, at the same cost. What it never does is tear a
+ * value: every read and write here is of a whole long, which the language leaves the virtual machine free to split in
+ * two but which a 64-bit HotSpot always makes in one. [resize], [clear] and [newSearch] are for a table nobody is
+ * searching against.
  *
  * Scores that mention mate are relative to the ply they were found at, so a search must shift them towards the root
  * before storing and back again after probing. This table stores whatever it is given.
@@ -335,6 +341,13 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
      * The entry is written before its check, and the checks are read again just before they are written back, so that
      * the window in which another thread's store into the same cluster can be lost is as short as it can be made; it
      * is not closed, and need not be. See the class.
+     *
+     * A store the entry already held is kept out by, being shallower and not exact, still gives it its move where
+     * [freshMove] asks and the store is a cutoff: the entry was searched deeper and keeps its score, but a move that
+     * has just refuted the position is the likelier to be its best now, and the next visit tries it first, as in
+     * Stockfish. A store that failed low names whichever move came back highest, which says little, and leaves the
+     * move alone, as does a store into an entry on the principal variation, whose move is part of the line reported
+     * and pondered on.
      */
     fun store(
         key: Polyglot,
@@ -344,6 +357,7 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
         bound: Bound,
         principal: Boolean = false,
         staticEval: Score = TranspositionEntry.NO_EVAL,
+        freshMove: Boolean = false,
     ) {
         val start = clusterFor(key)
         val check = ClusterChecks.of(key)
@@ -355,7 +369,12 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
         val stored = TranspositionEntry(table[start + 1 + slot])
 
-        if (samePosition && !replaces(stored, depth, bound)) return
+        if (samePosition && !replaces(stored, depth, bound)) {
+            if (freshMove && bound == Bound.LOWER && !stored.principal && move != Move.NONE && move != stored.move) {
+                table[start + 1 + slot] = stored.withMove(move).data
+            }
+            return
+        }
 
         // A new entry for the same position that has no move to offer should not throw away the one
         // already known.

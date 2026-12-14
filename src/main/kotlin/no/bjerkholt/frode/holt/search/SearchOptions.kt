@@ -283,6 +283,11 @@ data class SearchOptions(
      */
     val tableCutoffClockGuard: Boolean = true,
     /**
+     * Turning this off keeps an entry's move along with the rest of it when a store for its position is refused, where
+     * with it a cutoff move found since is written over it. See [TranspositionTable.store].
+     */
+    val tableFreshMoves: Boolean = true,
+    /**
      * Turning this off files what the search learns about the evaluation under the pawns alone, where with it the
      * pieces each side has besides its pawns get a table each as well. See [CorrectionHistory].
      */

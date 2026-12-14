@@ -252,6 +252,55 @@ internal class TranspositionTableTest :
             table.probe(Polyglot(0x50L)).depth shouldEqual Depth(1)
         }
 
+        test("a cutoff kept out for its depth still leaves its move, and the rest of the entry as it was") {
+            val table = TranspositionTable(1)
+            val fresh = Move(Square.e2, Square.e4)
+
+            table.store(Polyglot(0x70L), move, Score(100), Depth(9), Bound.LOWER, staticEval = Score(30))
+            table.store(
+                Polyglot(0x70L),
+                fresh,
+                Score(150),
+                Depth(2),
+                Bound.LOWER,
+                staticEval = Score(40),
+                freshMove = true,
+            )
+
+            val entry = table.probe(Polyglot(0x70L))
+            entry.move shouldEqual fresh
+            entry.score shouldEqual Score(100)
+            entry.depth shouldEqual Depth(9)
+            entry.bound shouldEqual Bound.LOWER
+            entry.staticEval shouldEqual Score(30)
+        }
+
+        test("a store kept out with no move to give leaves the entry's move") {
+            val table = TranspositionTable(1)
+
+            table.store(Polyglot(0x80L), move, Score(100), Depth(9), Bound.LOWER)
+            table.store(Polyglot(0x80L), Move.NONE, Score(150), Depth(2), Bound.LOWER, freshMove = true)
+
+            table.probe(Polyglot(0x80L)).move shouldEqual move
+        }
+
+        test("a store kept out leaves the entry's move where it failed low, stood on the line, or was not asked to") {
+            val table = TranspositionTable(1)
+            val fresh = Move(Square.e2, Square.e4)
+
+            table.store(Polyglot(0x90L), move, Score(100), Depth(9), Bound.LOWER)
+            table.store(Polyglot(0x90L), fresh, Score(50), Depth(2), Bound.UPPER, freshMove = true)
+            table.probe(Polyglot(0x90L)).move shouldEqual move
+
+            table.store(Polyglot(0xA0L), move, Score(100), Depth(9), Bound.LOWER, principal = true)
+            table.store(Polyglot(0xA0L), fresh, Score(150), Depth(2), Bound.LOWER, freshMove = true)
+            table.probe(Polyglot(0xA0L)).move shouldEqual move
+
+            table.store(Polyglot(0xB0L), move, Score(100), Depth(9), Bound.LOWER)
+            table.store(Polyglot(0xB0L), fresh, Score(150), Depth(2), Bound.LOWER)
+            table.probe(Polyglot(0xB0L)).move shouldEqual move
+        }
+
         test("storing without a move keeps the one already known for that position") {
             val table = TranspositionTable(1)
 

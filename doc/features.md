@@ -14,7 +14,8 @@
   bits onto any number of clusters, with depth/age replacement that protects principal-variation entries; entries
   also keep the static evaluation, and the stored score stands in for it where the bound allows, in the quiescence
   search as well; from a halfmove clock of ninety the table hands no node its score outright, the clock being no part
-  of the key (`nottclock` takes it however near the fifty move rule)
+  of the key (`nottclock` takes it however near the fifty move rule); a cutoff the replacement keeps out still writes
+  its move over the one the entry holds, off the principal variation (`nottmove` leaves the old move)
 - [Lazy SMP](https://www.chessprogramming.org/Lazy_SMP) on any number of threads sharing one table
 - Pruning: [null move](https://www.chessprogramming.org/Null_Move_Pruning),
   [reverse futility](https://www.chessprogramming.org/Reverse_Futility_Pruning),

@@ -134,6 +134,9 @@ private val SWITCHES =
         SwitchWord("nottclock", "the table's score taken however near the fifty move rule") {
             it.copy(tableCutoffClockGuard = false)
         },
+        SwitchWord("nottmove", "a refused store into the table leaves its move as it was") {
+            it.copy(tableFreshMoves = false)
+        },
         SwitchWord("nonpcorr", "no correction by the pieces besides the pawns") { it.copy(nonPawnCorrection = false) },
         SwitchWord("nocontcorr", "no correction by the move just played") { it.copy(continuationCorrection = false) },
         SwitchWord("nominorcorr", "no correction by the minor pieces and the kings") {
