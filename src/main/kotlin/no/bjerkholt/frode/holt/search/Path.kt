@@ -76,6 +76,15 @@ internal class Path(private val position: Chess, private val continuationHistory
         quietPlayed[ply] = Move.NONE
     }
 
+    /**
+     * Writes down that [move] is about to be played at [ply.index] in quiescence, for the continuation tables of the
+     * nodes below. [quietPlayed] and [playedNumbers] are left as they were: only the main search reads them, and none
+     * of its nodes lies below one of quiescence.
+     */
+    fun noteQuiescence(ply: Ply, move: Move) {
+        played[ply] = contextOf(move)
+    }
+
     /** Writes down that the ply at [ply.index] passes, which leaves the node below nothing to learn about. */
     fun notePassed(ply: Ply) {
         played[ply] = MoveContext.NONE
@@ -83,7 +92,7 @@ internal class Path(private val position: Chess, private val continuationHistory
     }
 
     /** [move] as [ContinuationHistory] knows it, which has to be asked before the move is played. */
-    fun contextOf(move: Move): MoveContext = MoveContext.of(position.getPiece(move.from), move.landing)
+    private fun contextOf(move: Move): MoveContext = MoveContext.of(position.getPiece(move.from), move.landing)
 
     /**
      * The move played [back] plies above the node at [ply.index], or [MoveContext.NONE] where there is none, or where

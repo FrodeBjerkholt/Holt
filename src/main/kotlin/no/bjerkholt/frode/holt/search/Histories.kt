@@ -53,10 +53,10 @@ internal class Histories(options: SearchOptions, private val position: Chess, pr
     /** And the quiet moves by the pawn structure only where the search keeps that table. */
     val pickerPawns = if (pawnHistory) pawnHistoryTable else null
 
-    private val quietsTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
+    private val quietsTried = Array(MAX_PLY + 1) { MoveArray(MAX_TRIED) }
     private val quietCounts = IntArray(MAX_PLY + 1)
 
-    private val capturesTried = Array(MAX_PLY + 1) { MoveArray(MAX_QUIETS) }
+    private val capturesTried = Array(MAX_PLY + 1) { MoveArray(MAX_TRIED) }
     private val captureCounts = IntArray(MAX_PLY + 1)
 
     /** Forgets the moves tried at [ply.index], for a node that is about to search its own. */
@@ -101,7 +101,7 @@ internal class Histories(options: SearchOptions, private val position: Chess, pr
         val tried = if (quiet) quietsTried[ply.index] else capturesTried[ply.index]
         val count = counts[ply.index]
 
-        if (count < MAX_QUIETS) {
+        if (count < MAX_TRIED) {
             tried[count] = move
             counts[ply.index] = count + 1
         }
@@ -318,7 +318,10 @@ internal class Histories(options: SearchOptions, private val position: Chess, pr
     }
 
     companion object {
-        const val MAX_QUIETS = 64
+        /**
+         * The most quiet moves, and the most captures, a node remembers having tried; past it the rest go untaught.
+         */
+        const val MAX_TRIED = 64
 
         /** What [PawnHistory] is read at in [quietHistory], out of [PawnHistory.UNIT_WEIGHT]. */
         val PAWN_HISTORY_REDUCTION_WEIGHT = Tuning.PAWN_HISTORY_REDUCTION_WEIGHT

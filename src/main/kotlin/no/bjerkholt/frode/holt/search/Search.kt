@@ -1116,7 +1116,7 @@ class Search(
                 }
             }
 
-            if (quiescenceContext) path.played[ply] = path.contextOf(move)
+            if (quiescenceContext) path.noteQuiescence(ply, move)
             play(move)
             val score = -quiescence(ply + 1, -beta, -alpha)
             position.unmake()
