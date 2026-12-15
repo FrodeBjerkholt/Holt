@@ -1,0 +1,149 @@
+# Builds the release packages from a version tag, such as v1.0: for Windows and Linux an engine that needs no Java
+# installed and no flags typed, the virtual machine and its options packed beside it, and the plain jar for those who
+# run their own. Each package plays a UCI session and a bench before it is kept, and its bench must visit the same
+# nodes as the plain jar's. A tag makes a draft release for the owner to write the notes of and publish; started by
+# hand, the packages are only kept with the run, to be tried before a tag is pushed.
+
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, such as 1.0 (numbers and dots only)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+            launcher: Holt/Holt.exe
+          - os: ubuntu-latest
+            platform: linux-x64
+            launcher: Holt/bin/Holt
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up JDK 27
+      uses: actions/setup-java@v6
+      with:
+        java-version: '27'
+        distribution: 'temurin'
+        cache: maven
+
+    # jpackage takes only numbers and dots for a version, and Windows at most four of them.
+    - name: Read the version
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = "push" ]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT_VERSION"; fi
+        if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]; then
+          echo "The version '$version' is not numbers and dots, such as 1.0" >&2
+          exit 1
+        fi
+        echo "VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Build and test with Maven
+      run: mvn -B -Drevision="$VERSION" package --file pom.xml
+
+    # The runtime holds only the modules the jar uses, the Vector API among them. HotSpot's own messages go to stderr,
+    # so that nothing but the engine's lines reaches the GUI on stdout. Large pages are left out: on Windows they take
+    # the whole heap when the engine starts, and most testers' accounts may not lock pages anyway.
+    - name: Package
+      run: |
+        jar="holt-$VERSION.jar"
+        modules=$(jdeps --ignore-missing-deps --print-module-deps --multi-release 27 "target/$jar" |
+          tail -n 1 | tr -d '\r')
+        if [[ ",$modules," != *",jdk.incubator.vector,"* ]]; then
+          echo "jdeps gave no module list with the Vector API in it: '$modules'" >&2
+          exit 1
+        fi
+        mkdir input && cp "target/$jar" input/
+        options=(--type app-image --name Holt --app-version "$VERSION" --input input --main-jar "$jar"
+          --add-modules "$modules"
+          --jlink-options "--strip-debug --strip-native-commands --no-header-files --no-man-pages"
+          --java-options "--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g -XX:+DisplayVMOutputToStderr"
+          --dest dist)
+        # Without a console the launcher has no stdin and stdout, and a GUI could not speak UCI with it.
+        if [ "$RUNNER_OS" = "Windows" ]; then options+=(--win-console); fi
+        jpackage "${options[@]}"
+        cp LICENSE tools/release/README.txt dist/Holt/
+
+    - name: Play a UCI session with the package
+      run: |
+        expected=$(tools/release/smoke.sh "$VERSION" java --add-modules jdk.incubator.vector -Xmx2g -XX:+UseSerialGC \
+          -jar "target/holt-$VERSION.jar")
+        nodes=$(tools/release/smoke.sh "$VERSION" "dist/${{ matrix.launcher }}")
+        echo "Bench: the jar $expected nodes, the package $nodes"
+        if [ "$nodes" != "$expected" ]; then exit 1; fi
+        echo "$nodes" > bench.txt
+
+    - name: Pack
+      run: |
+        mkdir out
+        name="holt-$VERSION-${{ matrix.platform }}"
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          (cd dist && 7z a -tzip "../out/$name.zip" Holt > /dev/null)
+        else
+          tar -czf "out/$name.tar.gz" -C dist Holt
+          cp "target/holt-$VERSION.jar" out/
+        fi
+        cp bench.txt "out/bench-${{ matrix.platform }}.txt"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.platform }}
+        path: out/
+        if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/download-artifact@v8
+      with:
+        path: out
+        merge-multiple: true
+
+    - name: Make a draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="${GITHUB_REF_NAME#v}"
+        cd out
+        if [ "$(sort -u bench-*.txt | wc -l)" -ne 1 ]; then
+          echo "The packages' benches differ:" >&2; cat bench-*.txt >&2; exit 1
+        fi
+        bench=$(cat bench-linux-x64.txt)
+        rm bench-*.txt
+        sha256sum * > SHA256SUMS.txt
+        {
+          echo "Holt $version, a UCI chess engine."
+          echo
+          echo "- \`holt-$version-windows-x64.zip\`: for Windows, with its own Java;"
+          echo "  point the GUI at \`Holt\\Holt.exe\`."
+          echo "- \`holt-$version-linux-x64.tar.gz\`: for Linux, with its own Java;"
+          echo "  point the GUI at \`Holt/bin/Holt\`."
+          echo "- \`holt-$version.jar\`: for a Java 27 of your own, run as"
+          echo "  \`java --add-modules jdk.incubator.vector -jar holt-$version.jar\`."
+          echo
+          echo "Hash up to 1024 MB in the packages. Bench (\`bench\`, depth 14): $bench nodes."
+        } > ../notes.md
+        gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Holt $version" --notes-file ../notes.md *

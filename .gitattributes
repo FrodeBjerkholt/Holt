@@ -1,2 +1,5 @@
 # The networks are whole numbers, not text: keep git from touching their line endings.
 *.nn binary
+
+# Shell scripts run in Git Bash on the Windows release runner too, where a carriage return ends every line wrongly.
+*.sh text eol=lf

@@ -71,3 +71,21 @@ On Linux, `-XX:+UseTransparentHugePages` in place of `-XX:+UseLargePages` asks t
 set-up, as long as `/sys/kernel/mm/transparent_hugepage/enabled` is `madvise` or `always`, which it is on most
 distributions. It has not been measured with Holt. On macOS the virtual machine does not support large pages for the
 heap; it ignores the flag.
+
+## Releases
+
+A release is made by pushing a tag of numbers and dots after a `v`, such as `v1.0`. The
+[release workflow](../.github/workflows/release.yml) builds the jar with `-Drevision=1.0`, so that it is
+`holt-1.0.jar` and its manifest carries the version, which the engine names to the GUI as `id name Holt 1.0`; a
+build without the switch is a development build and says `Holt DEV-SNAPSHOT`. For Windows and Linux it then packs the
+engine with `jpackage` beside a runtime of the modules the jar uses, started with
+`--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g -XX:+DisplayVMOutputToStderr`, so that a tester needs no
+Java and types no flags. Large pages are left out of it, since on Windows they take the whole heap when the engine
+starts. The heap of two gigabytes takes a `Hash` of up to 1024 MB, the old table and the new one being held together
+while it is resized; 1536 is refused.
+
+Each package plays a UCI session through its launcher before it is kept ([`tools/release/smoke.sh`](../tools/release/smoke.sh)):
+it must name the version, take `Hash` at 256 and 1024 MB, answer `isready`, and visit the same nodes in `bench` as the
+plain jar on the same machine. The packages, the jar and their SHA-256 sums go into a draft release, with the bench
+signature in its notes, to be written and published by hand. Started by hand from the Actions tab with a version, the
+workflow builds and checks the packages and only keeps them with the run, to be tried before a tag is pushed.

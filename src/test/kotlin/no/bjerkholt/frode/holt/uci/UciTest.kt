@@ -98,7 +98,7 @@ internal class UciCommandTest :
         test("the engine names itself and its options") {
             val engine = TestEngine().send("uci")
 
-            engine.lines shouldContain "id name ${Uci.NAME}"
+            engine.lines shouldContain "id name ${Uci.NAME_AND_VERSION}"
             engine.lines shouldContain "id author ${Uci.AUTHOR}"
             engine.lines shouldContain "option name Clear Hash type button"
             engine.lines.last() shouldEqual "uciok"

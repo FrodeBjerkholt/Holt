@@ -281,7 +281,7 @@ internal constructor(
     }
 
     private fun identify() {
-        output("id name $NAME")
+        output("id name $NAME_AND_VERSION")
         output("id author $AUTHOR")
         options.forEach { output(it.announcement) }
         output("uciok")
@@ -770,6 +770,13 @@ internal constructor(
 
     companion object {
         const val NAME = "Holt"
+
+        /**
+         * The name with the version the jar's manifest gives, which the release build takes from its tag, so that a
+         * rating list tells one release from the next; the bare name where there is no jar, as in the tests.
+         */
+        val NAME_AND_VERSION: String =
+            listOfNotNull(NAME, Uci::class.java.`package`?.implementationVersion).joinToString(" ")
 
         const val AUTHOR = "Frode Bjerkholt"
 

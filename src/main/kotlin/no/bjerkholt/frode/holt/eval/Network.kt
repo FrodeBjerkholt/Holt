@@ -424,7 +424,7 @@ class Network(
             } catch (_: ClassNotFoundException) {
                 System.err.println(
                     "Holt adds up its network with the Vector API, which a virtual machine only resolves when it " +
-                        "is asked to.\nRun it with: java --add-modules jdk.incubator.vector -jar holt.jar"
+                        "is asked to.\nRun it with: java --add-modules jdk.incubator.vector -jar <the jar>"
                 )
                 kotlin.system.exitProcess(1)
             }

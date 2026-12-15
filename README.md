@@ -34,8 +34,12 @@ WebAssembly and running in the browser. The site is in [`docs/`](docs/) and need
 
 ## Quick start
 
-Holt is built with Maven and needs JDK 27. The jar holds the engine, the Kotlin runtime and the network it plays
-with:
+Each [release](https://github.com/FrodeBjerkholt/Holt/releases) has Holt for Windows and Linux with its own Java
+runtime: unpack it and point the GUI at `Holt\Holt.exe` or `Holt/bin/Holt`. The jar is there too, for a Java 27 of
+your own.
+
+To build it yourself, Maven and JDK 27 are needed. The jar holds the engine, the Kotlin runtime and the network it
+plays with:
 
 ```bash
 mvn package
@@ -73,7 +77,7 @@ percent faster where the system allows large pages; on Windows that takes a righ
 
 | Page | What it covers |
 | --- | --- |
-| [Build and run](doc/building.md) | Maven, JDK 27, the jar, and the Vector API flag |
+| [Build and run](doc/building.md) | Maven, JDK 27, the jar, the Vector API flag, and how a release is made |
 | [Features](doc/features.md) | The search, move ordering, the network, the variants and the board representation |
 | [UCI](doc/uci.md) | The options, what each `info` line reports, root move randomization, `bench` and `tune` |
 | [Tools](doc/tools.md) | `RunSuite`, `RunDataGen` and `RunHeldBack`, and the labeller and SPSA tuner outside the build |
