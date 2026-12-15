@@ -68,6 +68,7 @@ internal class MovePickerTest :
         // Winning captures first, then quiet moves, then captures that lose material.
         fun DefaultPosition.rank(move: Move): Int =
             when {
+                move.type == MoveType.PROMOTION && move.promoteTo in listOf(PieceType.ROOK, PieceType.BISHOP) -> 0
                 !isTactical(move) -> 1
                 See(this, ownSide, enemySide).greaterOrEqual(move, 0) -> 2
                 else -> 0
@@ -192,6 +193,38 @@ internal class MovePickerTest :
 
             position.isTactical(picked.first()) shouldEqual false
             picked.takeLast(2).map { it.toString() } shouldEqual listOf("e4e7", "e4d4")
+        }
+
+        context("a promotion to a rook or a bishop goes after the quiet moves") {
+            withTests(nameFn = { if (it) "late" else "at once" }, true, false) { late ->
+                val position = DefaultPosition()
+                position.load(FEN("8/P5k1/8/8/8/8/8/K7 w - -"))
+
+                val picker = MovePicker(position, late = late)
+                picker.reset()
+
+                val picked =
+                    generateSequence { picker.next().takeIf { it != Move.NONE } }.map { it.toString() }.toList()
+
+                picked.take(2) shouldEqual listOf("a7a8q", "a7a8n")
+                picked.takeLast(2).toSet() shouldEqual setOf("a7a8r", "a7a8b")
+                picked.size shouldEqual position.legalMoves.size
+            }
+        }
+
+        context("the tactical list leaves a promotion to a rook or a bishop out") {
+            withTests(nameFn = { if (it) "with the rule" else "without it" }, true, false) { last ->
+                val position = DefaultPosition()
+                position.load(FEN("8/P5k1/8/8/8/8/8/K7 w - -"))
+
+                val picker = MovePicker(position, slightPromotionsLast = last)
+                picker.resetTactical()
+
+                val picked =
+                    generateSequence { picker.next().takeIf { it != Move.NONE } }.map { it.toString() }.toSet()
+
+                picked shouldEqual if (last) setOf("a7a8q", "a7a8n") else setOf("a7a8q", "a7a8n", "a7a8r", "a7a8b")
+            }
         }
 
         test("the transposition move is tried first even when it loses material") {
@@ -663,12 +696,11 @@ internal class MovePickerTacticalTest :
         }
 
         test(
-            "a promotion to a queen comes before the lesser ones, and a promotion that captures before one that does not"
+            "a promotion to a queen comes before one to a knight, and a promotion that captures before one that does not"
         ) {
-            position("4k3/1P6/8/8/8/8/8/4K3 w - -").pickAll().take(4) shouldEqual
-                listOf("b7b8q", "b7b8r", "b7b8b", "b7b8n")
-            position("1n2k3/2P5/8/8/8/8/8/4K3 w - -").pickAll().take(8) shouldEqual
-                listOf("c7b8q", "c7b8r", "c7b8b", "c7b8n", "c7c8q", "c7c8r", "c7c8b", "c7c8n")
+            position("4k3/1P6/8/8/8/8/8/4K3 w - -").pickAll().take(2) shouldEqual listOf("b7b8q", "b7b8n")
+            position("1n2k3/2P5/8/8/8/8/8/4K3 w - -").pickAll().take(4) shouldEqual
+                listOf("c7b8q", "c7b8n", "c7c8q", "c7c8n")
         }
 
         test("the tactical list holds the captures that do not lose material, in the same order, and nothing else") {
@@ -700,8 +732,7 @@ internal class MovePickerTacticalTest :
         }
 
         test("promotions and an en passant capture are in the tactical list, ordered by what they win") {
-            position("4k3/1P6/8/3pP3/8/8/8/4K3 w - d6").pickTactical() shouldEqual
-                listOf("e5d6", "b7b8q", "b7b8r", "b7b8b", "b7b8n")
+            position("4k3/1P6/8/3pP3/8/8/8/4K3 w - d6").pickTactical() shouldEqual listOf("e5d6", "b7b8q", "b7b8n")
         }
 
         test("the killers are the last two moves added, and a third pushes the oldest out") {

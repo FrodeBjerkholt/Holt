@@ -155,6 +155,9 @@ private val SWITCHES =
         SwitchWord("nolategen", "the rest of the moves generated and exchanged at once after the table's") {
             it.copy(lateGeneration = false)
         },
+        SwitchWord("noqsunder", "promotions to a rook or a bishop ordered and searched as captures") {
+            it.copy(slightPromotionsLast = false)
+        },
         SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
         SwitchWord("nocycle", "no look ahead for a move that repeats") { it.copy(upcomingRepetition = false) },
         SwitchWord("nonullwall", "a repetition looked for behind a null move too") {

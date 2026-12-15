@@ -71,6 +71,12 @@ private const val PLACES = 0xFFFF_FFFFL
  * they have done elsewhere in the search, after the moves that led here and with the pawns as they stand, and last the
  * captures that lose material.
  *
+ * With [slightPromotionsLast], a pawn promoting to a rook or a bishop goes with the captures that lose material,
+ * whatever it takes, and the tactical list leaves it out. A queen does all a rook or a bishop would, and better; the
+ * position where the lesser piece is the right one, a stalemate the queen would give, is rare enough to wait for the
+ * end of the list, and a quiescence search that follows the exchanges has no use for it. The knight is kept with the
+ * captures, since it moves as no queen does and gives the checks a queen cannot.
+ *
  * Captures are ranked most valuable victim first and, among equal victims, least valuable attacker first, with how the
  * capture has done in the search so far added where there is a [CaptureHistory] to ask. Whether a capture counts as
  * winning is decided by [See] against a threshold, so a queen grab that loses the queen to a recapture is searched
@@ -118,6 +124,8 @@ class MovePicker(
     late: Boolean = true,
     /** The search's own, so that every picker of it weighs an exchange with the one pair. */
     private val exchanges: Exchanges = Exchanges(position, PIECE_VALUES),
+    /** Whether a pawn promoting to a rook or a bishop goes with the losing captures, and out of the tactical list. */
+    private val slightPromotionsLast: Boolean = true,
 ) {
 
     private val late = late && staged
@@ -248,7 +256,7 @@ class MovePicker(
             val move = legalMoves[i]
 
             if (tactical) {
-                if (!see(move, threshold)) continue
+                if (isSlight(move) || !see(move, threshold)) continue
 
                 moves[count] = move
                 scores[count] = if (move == transpositionMove) TRANSPOSITION else materialSwing(move)
@@ -302,7 +310,7 @@ class MovePicker(
      * clears the threshold.
      */
     private fun playable(move: Move): Boolean {
-        if (tactical && (!position.isTactical(move) || !see(move, threshold))) return false
+        if (tactical && (!position.isTactical(move) || isSlight(move) || !see(move, threshold))) return false
 
         return position.vouchesFor(move) ||
             (if (position.isTactical(move)) position.tacticalMoves else position.quietMoves).contains(move)
@@ -412,8 +420,9 @@ class MovePicker(
     }
 
     /**
-     * The best capture left that clears the threshold, or [Move.NONE] once there is none. One that does not is put
-     * aside in front of the captures still to come, in a place already handed out, or dropped from the tactical list.
+     * The best capture left that clears the threshold, or [Move.NONE] once there is none. One that does not, or that
+     * [promotes to a lesser piece][isSlight], is put aside in front of the captures still to come, in a place already
+     * handed out, or dropped from the tactical list.
      */
     private fun nextCapture(): Move {
         while (index < captureEnd) {
@@ -422,7 +431,7 @@ class MovePicker(
 
             val move = moves[index++]
 
-            if (see(move, threshold)) return move
+            if (!isSlight(move) && see(move, threshold)) return move
 
             if (!tactical) moves[badCount++] = move
         }
@@ -511,8 +520,14 @@ class MovePicker(
 
         val value = materialSwing(move) + captureScore(move)
 
-        return if (see(move, threshold)) WINNING + value else LOSING + value
+        return if (!isSlight(move) && see(move, threshold)) WINNING + value else LOSING + value
     }
+
+    /** Whether [move] promotes to a rook or a bishop and so goes last, where [slightPromotionsLast] says. */
+    private fun isSlight(move: Move): Boolean =
+        slightPromotionsLast &&
+            move.type == MoveType.PROMOTION &&
+            (move.promoteTo == PieceType.ROOK || move.promoteTo == PieceType.BISHOP)
 
     /** How well a quiet [move] has done after the two moves before it, nought with no table to ask. */
     private fun continuationScore(move: Move): Int {

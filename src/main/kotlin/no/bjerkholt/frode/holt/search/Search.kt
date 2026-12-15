@@ -224,6 +224,7 @@ class Search(
     private val quiescenceContext = options.quiescenceContext
     private val stagedPicker = options.stagedPicker
     private val lateGeneration = options.lateGeneration
+    private val slightPromotionsLast = options.slightPromotionsLast
     private val twofoldDraws = options.twofoldDraws
     private val repetitionThroughNull = !options.repetitionStopsAtNull
     private val upcomingRepetition = options.upcomingRepetition && options.twofoldDraws
@@ -253,6 +254,7 @@ class Search(
             stagedPicker,
             lateGeneration,
             exchanges,
+            slightPromotionsLast,
         )
 
     internal val pickers = Array(MAX_PLY + 1) { newPicker() }

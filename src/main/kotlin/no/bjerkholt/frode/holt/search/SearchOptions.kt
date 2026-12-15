@@ -333,6 +333,12 @@ data class SearchOptions(
      */
     val lateGeneration: Boolean = true,
     /**
+     * Turning this off orders a promotion to a rook or a bishop with the captures, by what it takes and its exchange,
+     * and searches it in the quiescence search like any other. With it, the move goes with the losing captures, and
+     * the quiescence search and ProbCut leave it out. See [MovePicker].
+     */
+    val slightPromotionsLast: Boolean = true,
+    /**
      * Turning this off waits for the third occurrence of a position, as the rules do, before a line that repeats is
      * called a draw. See [Chess.repeats].
      */

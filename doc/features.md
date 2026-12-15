@@ -67,6 +67,8 @@
   node off, scored by the history as it stands then; and last the captures that lose material
 - At the root, the moves after the best in the order of the nodes their searches took in the iteration before
 - Captures by victim and attacker, with a capture history, and SEE to send the losing ones last
+- Promotions to a rook or a bishop sent last with the losing captures, and left out of the quiescence search out of
+  check (`noqsunder` orders and searches them as captures)
 - Two killer moves per ply
 - [History](https://www.chessprogramming.org/History_Heuristic), continuation history and a pawn history (by pawn
   structure, piece and square) for the quiet moves, all three read in the order and in the reductions
