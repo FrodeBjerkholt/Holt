@@ -225,6 +225,7 @@ class Search(
     private val lateGeneration = options.lateGeneration
     private val twofoldDraws = options.twofoldDraws
     private val repetitionThroughNull = !options.repetitionStopsAtNull
+    private val upcomingRepetition = options.upcomingRepetition && options.twofoldDraws
     private val nodeKindReductions = options.nodeKindReductions
     private val captureReductions = options.captureReductions
     private val killerReductions = options.killerReductions
@@ -474,7 +475,7 @@ class Search(
     private fun alphaBeta(
         wanted: Depth,
         ply: Ply,
-        originalAlpha: Score,
+        askedAlpha: Score,
         beta: Score,
         allowNull: Boolean,
         cutNode: Boolean,
@@ -489,7 +490,13 @@ class Search(
             Ending.DRAWN -> return DRAW
         }
 
-        if (wanted <= Depth.ZERO) return quiescenceOngoing(ply, originalAlpha, beta)
+        // A node checking whether a move stands alone has that move taken away, which may
+        // be the one that repeats, so it is not raised.
+        val drawFloored = excluded[ply] == Move.NONE && drawInReach(ply, askedAlpha)
+        if (drawFloored && DRAW >= beta) return DRAW
+        val originalAlpha = if (drawFloored) DRAW else askedAlpha
+
+        if (wanted <= Depth.ZERO) return quiescenceOngoing(ply, originalAlpha, beta, drawFloored)
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
@@ -519,8 +526,9 @@ class Search(
         val inCheck = position.checkers.isNotEmpty()
 
         // A node given the full window is one the answer runs through, rather than one being shown
-        // not to matter. Every other node here was asked a yes or no question.
-        val principal = beta - originalAlpha > 1
+        // not to matter. Every other node here was asked a yes or no question. Asked by the window
+        // it was given, before a draw in reach narrowed it.
+        val principal = beta - askedAlpha > 1
 
         // Worked out once, for the shortcuts below that judge a node by it and for the nodes two
         // plies down that measure themselves against it. Nought where neither needs it. A search
@@ -566,6 +574,7 @@ class Search(
             ply = ply,
             depth = depth,
             originalAlpha = originalAlpha,
+            drawFloored = drawFloored,
             beta = beta,
             key = key,
             entry = entry,
@@ -591,6 +600,7 @@ class Search(
         val ply = handOver.ply
         val depth = handOver.depth
         val originalAlpha = handOver.originalAlpha
+        val drawFloored = handOver.drawFloored
         val beta = handOver.beta
         val key = handOver.key
         val entry = handOver.entry
@@ -741,6 +751,9 @@ class Search(
         // Nothing left to try once the one move was taken away: it plays that or it is mated, and
         // saying so keeps an invented score out of the answer above.
         if (verifying && searched == 0) return alpha
+
+        // A draw in reach is not answered with less by the node's own search. See [drawInReach].
+        if (drawFloored && bestScore < DRAW) bestScore = DRAW
 
         val bound = boundOf(bestScore, originalAlpha, beta)
 
@@ -1044,7 +1057,7 @@ class Search(
      * below corrects its evaluation by the move just played and would otherwise go by whatever some earlier node of
      * the main search last played at this ply. See [SearchOptions.quiescenceContext].
      */
-    private fun quiescence(ply: Ply, originalAlpha: Score, beta: Score): Score {
+    private fun quiescence(ply: Ply, askedAlpha: Score, beta: Score): Score {
         if (checkStopped()) return DRAW
 
         // Only the first node of a quiescence search, or one answering a check, can be a position
@@ -1054,15 +1067,30 @@ class Search(
             Ending.DRAWN -> return DRAW
         }
 
-        return quiescenceOngoing(ply, originalAlpha, beta)
+        val drawFloored = drawInReach(ply, askedAlpha)
+        if (drawFloored && DRAW >= beta) return DRAW
+
+        return quiescenceOngoing(ply, if (drawFloored) DRAW else askedAlpha, beta, drawFloored)
     }
+
+    /**
+     * Whether a node held below a draw by [alpha] can have one for a move, the side to move able to bring back a
+     * position of the line, as Stockfish's search asks. Such a node is answered with a draw at once where a draw
+     * already reaches beta, and otherwise has its alpha raised to one, so that it need not prove anything worse; and
+     * since the move that repeats may be left out of its list by the pruning, its own search answers no less than a
+     * draw either, nor writes less into the table; a bound the table already holds may still settle it lower, as in
+     * Stockfish. Only with repetitions called draws the first time, which is what the test looks for. See
+     * [Chess.upcomingRepetition].
+     */
+    private fun drawInReach(ply: Ply, alpha: Score): Boolean =
+        upcomingRepetition && alpha < DRAW && position.upcomingRepetition(ply, repetitionThroughNull)
 
     /**
      * [quiescence] at a node already known to be still in play, which is where [alphaBeta] hands over at the horizon:
      * it has asked [Chess.ending] of the same position at the same ply a moment before, and the answer cannot have
      * changed, nor the clock, since no node has been counted in between.
      */
-    private fun quiescenceOngoing(ply: Ply, originalAlpha: Score, beta: Score): Score {
+    private fun quiescenceOngoing(ply: Ply, originalAlpha: Score, beta: Score, drawFloored: Boolean = false): Score {
         if (ply.index >= MAX_PLY) return evaluate()
 
         nodes++
@@ -1149,6 +1177,9 @@ class Search(
 
             if (score >= beta) break
         }
+
+        // A draw in reach is not answered with less by the node's own search. See [drawInReach].
+        if (drawFloored && bestScore < DRAW) bestScore = DRAW
 
         if (quiescenceTable) {
             val bound = boundOf(bestScore, originalAlpha, beta)
@@ -1809,15 +1840,16 @@ class Search(
  * What a node has found out about itself by the time its moves are to be tried, on its way from [Search.alphaBeta] to
  * [Search.searchMoves].
  *
- * Twelve values are too many to pass as arguments and too many to leave in a function that also decides what the node
- * does, so they travel in one object. It is made once for a search and filled again for every node, since a node is
- * searched a million times a second and nothing is to be allocated for it. That is safe because the hand over is the
- * very next thing to happen, before any move is made and so before any other node can be reached.
+ * Thirteen values are too many to pass as arguments and too many to leave in a function that also decides what the
+ * node does, so they travel in one object. It is made once for a search and filled again for every node, since a node
+ * is searched a million times a second and nothing is to be allocated for it. That is safe because the hand over is
+ * the very next thing to happen, before any move is made and so before any other node can be reached.
  */
 private class NodeFacts {
     var ply = Ply(0)
     var depth = Depth.ZERO
     var originalAlpha = Score(0)
+    var drawFloored = false
     var beta = Score(0)
     var key = Polyglot()
     var entry = TranspositionEntry(0L)
@@ -1832,6 +1864,7 @@ private class NodeFacts {
         ply: Ply,
         depth: Depth,
         originalAlpha: Score,
+        drawFloored: Boolean,
         beta: Score,
         key: Polyglot,
         entry: TranspositionEntry,
@@ -1845,6 +1878,7 @@ private class NodeFacts {
         this.ply = ply
         this.depth = depth
         this.originalAlpha = originalAlpha
+        this.drawFloored = drawFloored
         this.beta = beta
         this.key = key
         this.entry = entry

@@ -402,4 +402,79 @@ internal class ChessTest :
 
             replica.toFEN() shouldEqual FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")
         }
+
+        test("the table of moves that can be taken back holds every such move of every piece, both ways as one") {
+            // Stockfish's count for the same pieces and squares: knights 336, bishops 560, rooks
+            // 896,
+            // queens 1456 and kings 420, for both colours.
+            Cuckoo.count shouldEqual 3668
+        }
+
+        test("a move that brings back a position of the line is seen before it is played") {
+            // White's knight goes out and back; Black's knight, out, can go back as well, to the
+            // starting position, three plies up the line.
+            val chess = chess(FEN.STARTING_POSITION.string)
+            chess.play("g1f3", "g8f6", "f3g1")
+
+            chess.upcomingRepetition(Ply(4)) shouldEqual true
+        }
+
+        test("a position at the root or before it has to have come up twice, as for a repetition itself") {
+            val chess = chess(FEN.STARTING_POSITION.string)
+            chess.play("g1f3", "g8f6", "f3g1")
+            chess.upcomingRepetition(Ply(0)) shouldEqual false
+
+            chess.play("f6g8", "g1f3", "g8f6", "f3g1")
+            chess.upcomingRepetition(Ply(0)) shouldEqual true
+        }
+
+        test("a move back is no repetition where a piece stands in its way, or the other side has not come back") {
+            // Black's rook goes round from a8 to a5 while White's king walks out and home again,
+            // so that only the start is the board the rook could go back to, straight up the file.
+            fun walked(fen: String): DefaultChess =
+                chess(fen).also { it.play("h1g1", "a8b8", "g1f1", "b8b5", "f1g1", "b5a5", "g1h1") }
+
+            walked("r6k/8/8/8/8/8/8/7K w - - 0 1").upcomingRepetition(Ply(8)) shouldEqual true
+            walked("r6k/8/p7/8/8/8/8/7K w - - 0 1").upcomingRepetition(Ply(8)) shouldEqual false
+
+            // The king ends a square from home, so no board since has White's pieces where they
+            // stand now.
+            val astray = chess("r6k/8/8/8/8/8/8/7K w - - 0 1")
+            astray.play("h1g1", "a8b8", "g1f1", "b8b5", "f1g1", "b5a5", "g1h2")
+            astray.upcomingRepetition(Ply(8)) shouldEqual false
+        }
+
+        test("wherever a move on the board repeats a position, the look ahead has seen it coming") {
+            // Pieces that wander back and forth, so that repetitions come up often. The look ahead
+            // may answer yes for a move the board does not allow, a pinned piece's, so only this
+            // way round is asserted.
+            val random = Random(13)
+            var found = 0
+            for (fen in listOf("r3k2n/8/8/8/8/8/8/N2K3R w - - 0 1", "4k3/8/3q4/8/8/3Q4/8/4K3 w - - 0 1")) {
+                val game = chess(fen)
+
+                for (played in 0 ..< 400) {
+                    if (game.gameState.finished) break
+                    val ply = Ply(random.nextInt(0, 12))
+                    val repeating =
+                        game.legalMoves.any { move ->
+                            game.make(move)
+                            val repeats = game.halfMoveClock > 0 && game.repeats(ply + 1)
+                            game.unmake()
+                            repeats
+                        }
+                    if (repeating) {
+                        found++
+                        game.upcomingRepetition(ply) shouldEqual true
+                    }
+
+                    game.make(game.legalMoves[random.nextInt(game.legalMoves.size)])
+                }
+            }
+
+            // Fourteen such positions come up in these two games, so the test does not pass for
+            // want
+            // of any.
+            (found >= 10) shouldEqual true
+        }
     })

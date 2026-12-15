@@ -12,6 +12,7 @@ code. If something here is misattributed or missing, please open an issue.
 | Source | Licence | What Holt took | Where |
 | --- | --- | --- | --- |
 | [The Stockfish team](https://github.com/official-stockfish/Stockfish) | GPL-3.0 | The compact 16-bit move encoding | [`Move.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/core/Move.kt) |
+| [The Stockfish team](https://github.com/official-stockfish/Stockfish), after Marcel van Kervinck's method | GPL-3.0 | The cuckoo table of the moves that can be taken back and the look one move ahead for a repetition (`upcoming_repetition` in `position.cpp`), over Polyglot's keys in place of Stockfish's own | [`Cuckoo.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/core/Cuckoo.kt), [`Chess.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/core/Chess.kt) |
 | [Ronald de Man](https://github.com/syzygy1/tb), through Stockfish's `tbprobe.cpp` | GPL-3.0 (de Man's own generator is GPL-2.0 and none of it is used) | The Syzygy file format and probing algorithm | [`SyzygyIndex.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyIndex.kt), [`TablebaseFile.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/syzygy/TablebaseFile.kt), [`Tablebases.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/syzygy/Tablebases.kt), [`SyzygyProbe.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/syzygy/SyzygyProbe.kt) |
 | [Jamie Whiting](https://github.com/jw1912/bullet), the bullet trainer | MIT | The network's plain shape, its integer arithmetic, its file layout and the training method (squared error through a sigmoid against blended score and result), so that a bullet network loads as it is and its held-back error is measured as bullet teaches; Holt's own trainer followed the same method, with AdamW and weights clipped to what sixteen bits hold, until it was taken out in November 2026. The network in the jar was itself trained by bullet, run outside the build | [`Network.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/eval/Network.kt), [`HeldBack.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/tools/HeldBack.kt) |
 | [Fabien Letouzey](https://www.chessprogramming.org/Fabien_Letouzey) and the [Polyglot](https://www.chessprogramming.org/PolyGlot) project | Polyglot is GPL; its [book format](http://hgm.nubati.net/book_format.html) is published as freely implementable, with its random numbers not covered by copyright, and only those are used | The Zobrist keys use Polyglot's random numbers, and the book reader reads Polyglot's record layout; no Polyglot code | [`Polyglot.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/core/Polyglot.kt), [`Book.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/uci/Book.kt) |
@@ -38,10 +39,10 @@ search follows Stockfish:
   search as well; pruning in the pawn endings; futility and SEE pruning of the quiet moves by the depth they are
   searched to once reduced; playing the best root move so far of an interrupted iteration; the re-search after a fail
   high of the aspiration window a ply shallower for each in a row (its `failedHighCnt`); no cutoff from the
-  transposition table once the fifty move rule is near; a cutoff's move written into the table's entry even where
-  the store is refused; and ProbCut's shape (its margin less for an improving side, the quiescence search before the
-  reduced one, the table's move first, and the lower bound written a ply deeper than its look with the evaluation
-  beside it). ProbCut itself is
+  transposition table once the fifty move rule is near; a cutoff's move written into the table's entry even where the
+  store is refused; a node raised to a draw before it searches where a move ahead repeats (see the table above); and
+  ProbCut's shape (its margin less for an improving side, the quiescence search before the reduced one, the table's
+  move first, and the lower bound written a ply deeper than its look with the evaluation beside it). ProbCut itself is
   [Michael Buro](https://www.chessprogramming.org/ProbCut)'s, after his ProbCut for Othello; Holt's depths are its own.
 - *In the history and correction tables* ([`Histories.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Histories.kt),
   [`Corrections.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Corrections.kt),

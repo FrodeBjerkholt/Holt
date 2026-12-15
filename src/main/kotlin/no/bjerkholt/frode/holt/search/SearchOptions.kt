@@ -333,6 +333,12 @@ data class SearchOptions(
      */
     val twofoldDraws: Boolean = true,
     /**
+     * Turning this off leaves a draw the side to move could bring about by repeating to be found among its moves,
+     * where with it a node below a draw is raised to one before it searches. Only with [twofoldDraws]. See
+     * [Search.drawInReach].
+     */
+    val upcomingRepetition: Boolean = true,
+    /**
      * Turning this off looks for a repetition behind the last null move as well: a board that comes back only by way
      * of a pass is then a draw, which no game can reach. See [Chess.repeats].
      */

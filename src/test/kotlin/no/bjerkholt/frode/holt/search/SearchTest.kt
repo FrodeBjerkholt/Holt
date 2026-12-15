@@ -1229,6 +1229,18 @@ internal class TwofoldDrawTest :
             deep.score shouldEqual Score.DRAW
         }
 
+        test("looking ahead for a move that repeats changes the search") {
+            fun nodes(upcoming: Boolean) =
+                (2..8).sumOf { depth ->
+                    val options = SearchOptions(upcomingRepetition = upcoming)
+
+                    Search(DefaultChess(FEN(perpetual)), options = options).search(Depth(depth)).nodes
+                }
+
+            // 3,238 nodes with it and 3,310 without, too thin a saving to hold on to.
+            nodes(upcoming = true) shouldNotEqual nodes(upcoming = false)
+        }
+
         test("calling the first repetition a draw changes the search") {
             // Asked over the four positions the other shortcut tests use, this comes to the very
             // same count either way, because none of those four has a repetition worth the name at

@@ -153,6 +153,7 @@ private val SWITCHES =
             it.copy(lateGeneration = false)
         },
         SwitchWord("notwofold", "a repetition is a draw only the third time") { it.copy(twofoldDraws = false) },
+        SwitchWord("nocycle", "no look ahead for a move that repeats") { it.copy(upcomingRepetition = false) },
         SwitchWord("nonullwall", "a repetition looked for behind a null move too") {
             it.copy(repetitionStopsAtNull = false)
         },

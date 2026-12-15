@@ -94,6 +94,20 @@ interface Chess : Position {
     fun repeats(ply: Ply, throughNull: Boolean = false): Boolean
 
     /**
+     * Whether the side to move has a move that brings back a position of the line, by the same measure [repeats] calls
+     * a repetition from [ply]: one that came after the root once, one at the root or before it twice.
+     *
+     * The search can then count on a draw before it has looked at a move, or a side that is losing, with a draw in
+     * reach, would be scored as losing until the move that repeats came up in its list. A move can be taken back only
+     * where nothing has been taken and no pawn moved since, so only the positions since then are asked about, two
+     * plies apart, as [repeats] asks; and of those only where every move the other side has made since cancels out,
+     * which the keys tell without a board. What is left between the two keys is then one move of the side to move,
+     * which a table of every move a piece can take back holds by its key, and it has to have its path clear. Marcel
+     * van Kervinck's method, as Stockfish's `upcoming_repetition` has it. See [Cuckoo].
+     */
+    fun upcomingRepetition(ply: Ply, throughNull: Boolean = false): Boolean
+
+    /**
      * What the game has come to at a node [ply] below the root, for a search that wants only to know whether to go on:
      * [Ending.ONGOING], [Ending.MATED] for the side to move, or [Ending.DRAWN] by stalemate, the fifty move rule,
      * repetition or bare kings.
@@ -208,6 +222,65 @@ open class DefaultChess() : DefaultPosition(), Chess {
             if (keyHistory[at] == key && (at > root || ++seenBefore >= 2)) return true
 
             at -= 2
+        }
+
+        return false
+    }
+
+    override fun upcomingRepetition(ply: Ply, throughNull: Boolean): Boolean {
+        val oldest = oldestRepeatable(throughNull)
+        val reach = pliesPlayed - oldest
+        if (reach < 3) return false
+
+        val key = polyglot.key
+
+        // The other side's moves since each earlier position, as the keys of the boards before and
+        // after each of them, the side to move left out. Nought where they have come to nothing.
+        var theirs = key xor keyHistory[pliesPlayed - 1] xor Polyglot.RANDOM_WHITE_TO_MOVE
+        var back = 3
+
+        while (back <= reach) {
+            theirs =
+                theirs xor
+                    keyHistory[pliesPlayed - back + 1] xor
+                    keyHistory[pliesPlayed - back] xor
+                    Polyglot.RANDOM_WHITE_TO_MOVE
+
+            if (theirs == 0L) {
+                val earlier = pliesPlayed - back
+                val slot = Cuckoo.slotOf(key xor keyHistory[earlier])
+
+                if (slot >= 0 && (Cuckoo.passed(slot) and occupied).isEmpty()) {
+                    if (ply.index > back) return true
+
+                    // At the root or before it the position has to have been there twice, and the
+                    // move has to be the side to move's: the table holds a move and its way back as
+                    // one, and either of the two squares may be the piece's.
+                    if (ownPieceOn(Cuckoo.from(slot), Cuckoo.to(slot)) && occurredBefore(earlier, oldest)) return true
+                }
+            }
+
+            back += 2
+        }
+
+        return false
+    }
+
+    private fun ownPieceOn(one: Square, other: Square): Boolean {
+        val piece = getPiece(if (occupied contains one) one else other)
+
+        return piece != Piece.NONE && piece.color == colorToMove
+    }
+
+    /** Whether the position the game stood in at [at] had come up before, no further back than [oldest]. */
+    private fun occurredBefore(at: Int, oldest: Int): Boolean {
+        val key = keyHistory[at]
+        var earlier = at - REPETITION_DISTANCE
+
+        while (earlier >= oldest) {
+            if (keyHistory[earlier] == key) return true
+
+            earlier -= 2
         }
 
         return false

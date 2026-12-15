@@ -41,7 +41,9 @@
   so that "improving" compares like with like (`norootcorr` leaves it as the network gives it)
 - A repetition inside the search tree counts as a draw at once; one reaching back into the game still has to occur
   twice. None is looked for behind a null move, since a board that comes back only by way of a pass has been
-  repeated by no game (`nonullwall` looks behind it as well)
+  repeated by no game (`nonullwall` looks behind it as well). A node below a draw whose side to move can bring back
+  a position of the line in one move is raised to a draw before it searches, the move found by its key in a cuckoo
+  table of every move that can be taken back (`nocycle` waits for the move to come up)
 - [Syzygy](https://www.chessprogramming.org/Syzygy_Bases) tablebase probing in the search and at the root, where
   the search chooses among the moves that keep a sure win until a position has come up twice, and from then on plays
   the one nearest to a capture or pawn move, so that a won ending is not drawn by repetition
