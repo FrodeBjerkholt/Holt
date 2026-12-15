@@ -96,4 +96,5 @@ Each package plays a UCI session through its launcher before it is kept ([`tools
 it must name the version, take `Hash` at 256 and 1024 MB, answer `isready`, and visit the same nodes in `bench` as the
 plain jar on the same machine. The packages, the jar and their SHA-256 sums go into a draft release, with the bench
 signature in its notes, to be written and published by hand. Started by hand from the Actions tab with a version, the
-workflow builds and checks the packages and only keeps them with the run, to be tried before a tag is pushed.
+workflow builds and checks the packages and only keeps them with the run, to be tried before a tag is pushed: each is
+downloaded from the run's page as the zip or tarball itself.

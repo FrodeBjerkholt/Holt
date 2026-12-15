@@ -2,7 +2,7 @@
 # installed and no flags typed, the virtual machine and its options packed beside it, and the plain jar for those who
 # run their own. Each package plays a UCI session and a bench before it is kept, and its bench must visit the same
 # nodes as the plain jar's. A tag makes a draft release for the owner to write the notes of and publish; started by
-# hand, the packages are only kept with the run, to be tried before a tag is pushed.
+# hand, the packages are only kept with the run, to be tried before a tag is pushed, each downloaded as it is.
 
 name: Release
 
@@ -102,11 +102,23 @@ jobs:
         fi
         cp bench.txt "out/bench-${{ matrix.platform }}.txt"
 
-    - uses: actions/upload-artifact@v7
+    # Uploaded as it is, so that the package downloaded from the run's page is the zip or tarball itself and not
+    # wrapped in another zip; the artifact takes the file's name.
+    - name: Keep the package with the run
+      uses: actions/upload-artifact@v7
       with:
-        name: ${{ matrix.platform }}
+        path: out/holt-*-${{ matrix.platform }}.*
+        archive: false
+        if-no-files-found: error
+
+    # Everything the release job needs, the jar and the bench count included, handed on in one zipped artifact.
+    - name: Hand the files on to the release
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-${{ matrix.platform }}
         path: out/
         if-no-files-found: error
+        retention-days: 1
 
   release:
     if: github.event_name == 'push'
@@ -119,6 +131,7 @@ jobs:
     - uses: actions/checkout@v7
     - uses: actions/download-artifact@v8
       with:
+        pattern: release-*
         path: out
         merge-multiple: true
 
