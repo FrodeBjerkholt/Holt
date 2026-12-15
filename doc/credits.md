@@ -41,10 +41,11 @@ search follows Stockfish:
   high of the aspiration window a ply shallower for each in a row (its `failedHighCnt`); no cutoff from the
   transposition table once the fifty move rule is near; a cutoff's move written into the table's entry even where the
   store is refused; a node raised to a draw before it searches where a move ahead repeats (see the table above); the
-  pruning of a node's moves on the principal variation below the root as off it; and ProbCut's shape (its margin less
-  for an improving side, the quiescence search before the reduced one, the table's move first, and the lower bound
-  written a ply deeper than its look with the evaluation beside it). ProbCut itself is
-  [Michael Buro](https://www.chessprogramming.org/ProbCut)'s, after his ProbCut for Othello; Holt's depths are its own.
+  pruning of a node's moves on the principal variation below the root as off it; no move asked to stand alone once a
+  line has gone twice the iteration's depth; and ProbCut's shape (its margin less for an improving side, the quiescence
+  search before the reduced one, the table's move first, and the lower bound written a ply deeper than its look with
+  the evaluation beside it). ProbCut itself is [Michael Buro](https://www.chessprogramming.org/ProbCut)'s, after his
+  ProbCut for Othello; Holt's depths are its own.
 - *In the history and correction tables* ([`Histories.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Histories.kt),
   [`Corrections.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/Corrections.kt),
   [`PawnHistory.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/PawnHistory.kt)): the correction tables by the

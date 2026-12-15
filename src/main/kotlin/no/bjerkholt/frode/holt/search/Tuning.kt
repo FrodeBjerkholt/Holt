@@ -131,6 +131,7 @@ object Tuning {
     val SINGULAR_DOUBLE_MARGIN = tunable("SingularDoubleMargin", 19, 5, 60)
     val DOUBLE_MIN_DEPTH = Depth(tunable("DoubleMinDepth", 6, 4, 12))
     val DOUBLE_LIMIT = tunable("DoubleLimit", 1, 0, 4)
+    val EXTENSION_PLY_PERCENT = tunable("ExtensionPlyPercent", 200, 100, 400)
 
     // Internal iterative reductions and ProbCut. See Search.depthAfterIterativeReduction and
     // Search.probCut.

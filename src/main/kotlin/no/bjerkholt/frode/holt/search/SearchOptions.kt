@@ -82,6 +82,11 @@ data class SearchOptions(
      */
     val negativeExtension: Boolean = true,
     /**
+     * Turning this off asks whether a move stands alone however far down a line the node lies, where with it nothing
+     * is asked from [Search.EXTENSION_PLY_PERCENT] percent of the iteration's depth. See [Search.extensionFor].
+     */
+    val extensionLimit: Boolean = true,
+    /**
      * Turning this off gives up the shallow look at the captures described on [Search.probCut]: Stockfish's shape, at
      * [Search.probCutBeta] and to [Search.probCutDepth], though from depth five rather than its three.
      */

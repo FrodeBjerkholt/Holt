@@ -170,6 +170,7 @@ class Search(
     private val singularDepthDivisor = options.singularDepthDivisor
     private val doubleExtension = options.doubleExtension
     private val negativeExtension = options.negativeExtension
+    private val extensionLimit = options.extensionLimit
     private val probCutMargin = options.probCutMargin
     /**
      * Whether the search scores the root moves nearly as good as the best exactly, which a group of threads changes
@@ -309,6 +310,9 @@ class Search(
      * then a store into the same line.
      */
     internal var selectiveDepth = 0
+
+    /** The depth of the iteration under way, which [extensionFor] measures how far down a line has gone against. */
+    internal var rootDepth = Depth.ZERO
 
     /**
      * What the last [TranspositionTable.touch] read, kept only so that the read is not thrown away as unused. Each
@@ -979,6 +983,11 @@ class Search(
      *
      * The answer is a ply or two for a move that stands alone, a ply taken off one that does not where the node is
      * expected to be cut off anyway, or [Extension.MULTI_CUT] where the asking found the node a cutoff.
+     *
+     * With [extensionLimit], nothing is asked once a line has gone [EXTENSION_PLY_PERCENT] percent of the iteration's
+     * depth in plies, twice the depth as in Stockfish: each ply given lets the next node ask again, and a forced line
+     * of moves that each stand alone would otherwise be followed on and on, an iteration's whole time spent down one
+     * line.
      */
     private fun extensionFor(
         move: Move,
@@ -989,6 +998,7 @@ class Search(
         kind: NodeKind,
     ): Extension {
         if (!singular || depth < SINGULAR_MIN_DEPTH) return Extension.NONE
+        if (extensionLimit && pastExtensionLimit(ply, rootDepth)) return Extension.NONE
         if (!entry.present || move != entry.move) return Extension.NONE
         if (!(entry.bound holds Bound.LOWER) || entry.depth < depth - SINGULAR_TABLE_MARGIN) return Extension.NONE
 
@@ -1728,6 +1738,12 @@ class Search(
         val DOUBLE_LIMIT = Tuning.DOUBLE_LIMIT
 
         /**
+         * How far a line may run, in percent of the iteration's depth, before no move on it is asked to stand alone:
+         * in percent rather than as a multiple, so that a tuning run can move it by less than a whole depth.
+         */
+        val EXTENSION_PLY_PERCENT = Tuning.EXTENSION_PLY_PERCENT
+
+        /**
          * Depth below which a shallow look at the captures is not shallow enough to be worth taking: five, where
          * Stockfish's three found fewer of Win At Chess's answers.
          */
@@ -1762,6 +1778,13 @@ class Search(
          */
         fun probCutDepth(depth: Depth, improving: Boolean): Depth =
             depth - PROB_CUT_REDUCTION - (if (improving) PROB_CUT_IMPROVING_REDUCTION else 0)
+
+        /**
+         * Whether a node at [ply] of an iteration to [rootDepth] lies past [EXTENSION_PLY_PERCENT] percent of that
+         * depth, where no move is asked to stand alone. See [extensionFor].
+         */
+        fun pastExtensionLimit(ply: Ply, rootDepth: Depth): Boolean =
+            ply.index * 100 >= EXTENSION_PLY_PERCENT * rootDepth.plies
 
         /**
          * No cutoff: what [probCut], [tableCutoff], [tablebaseCutoff] and [nullMoveCutoff] answer where they found

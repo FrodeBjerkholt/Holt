@@ -35,7 +35,8 @@
   clearly
 - [Internal iterative reductions](https://www.chessprogramming.org/Internal_Iterative_Reductions) where the table has
   no move
-- Singular extensions with double extensions, negative extensions and multi-cut
+- Singular extensions with double extensions, negative extensions and multi-cut, none asked once a line has gone
+  twice the iteration's depth
 - [Correction history](https://www.chessprogramming.org/Static_Evaluation_Correction_History) by pawn structure, by
   the minor pieces and kings, by each side's other pieces, by the move just played, and by that move together with
   the one before it, each table read at a weight of its own; the root's evaluation is corrected as every node's is,

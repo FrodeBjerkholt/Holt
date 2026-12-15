@@ -100,6 +100,9 @@ private val SWITCHES =
             it.copy(negativeExtension = false)
         },
         SwitchWord("nosingular", "no asking whether a move stands alone") { it.copy(singular = false) },
+        SwitchWord("noextlimit", "a move asked to stand alone however deep the line") {
+            it.copy(extensionLimit = false)
+        },
         SwitchWord("nomulticut", "a node given up on only when a move stands alone") { it.copy(multiCut = false) },
         SwitchWord("noprobcut", "no shallow look at the captures before the node is searched") {
             it.copy(probCut = false)

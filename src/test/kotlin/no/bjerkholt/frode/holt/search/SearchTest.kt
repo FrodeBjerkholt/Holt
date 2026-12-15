@@ -447,6 +447,15 @@ internal class SearchTest :
             found(SearchOptions(tableCutoffClockGuard = false)).score shouldEqual Score(1000)
         }
 
+        test("a move is asked to stand alone only short of the share of the iteration's depth the tuning allows") {
+            // The first ply past it, rounded up: at the default of 200 percent, ply 20 of an
+            // iteration to depth 10.
+            val edge = (Search.EXTENSION_PLY_PERCENT * 10 + 99) / 100
+
+            Search.pastExtensionLimit(Ply(edge - 1), Depth(10)) shouldEqual false
+            Search.pastExtensionLimit(Ply(edge), Depth(10)) shouldEqual true
+        }
+
         test("the shallow look aims a margin above beta, and a little less for a side that is improving") {
             Search.probCutBeta(Score(10), improving = false) shouldEqual Score(10 + Search.PROB_CUT_MARGIN)
             Search.probCutBeta(Score(10), improving = true) shouldEqual

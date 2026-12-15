@@ -105,6 +105,7 @@ internal class RootSearch(
     private var selectiveDepth by search::selectiveDepth
     private var probeLimit by search::probeLimit
     private var doublesOnPath by search::doublesOnPath
+    private var rootDepth by search::rootDepth
     private val multiPv by search::multiPv
     private val boundReportMillis by search::boundReportMillis
     private val nearBest by search::nearBest
@@ -166,6 +167,7 @@ internal class RootSearch(
         for (iteration in (1 + thread % 2).coerceAtMost(last.plies.coerceAtLeast(1))..last.plies) {
             val depth = Depth(iteration)
             val before = nodes
+            rootDepth = depth
             effort.begin(nodes)
             selectiveDepth = 0
 
