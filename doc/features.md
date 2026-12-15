@@ -24,7 +24,8 @@
   quiet moves left from the list in one pass once a node reaches its limit, and
   [SEE](https://www.chessprogramming.org/Static_Exchange_Evaluation) pruning of losing captures and quiet moves, all
   aware of whether the side to move is "improving", a quiet move's futility and exchange judged by the depth it is
-  searched to once reduced, and futility pruning of the captures in the quiescence search
+  searched to once reduced, and futility pruning of the captures in the quiescence search; the four prune on the
+  principal variation below the root as well (`nopvprune` keeps them off it)
 - [ProbCut](https://www.chessprogramming.org/ProbCut), off the principal variation from a depth of five: a capture
   whose exchange can bridge the gap, tried with the table's move first, that clears beta by a margin (less for an
   improving side) in the quiescence search and then three plies shallower (five for an improving side) ends the node,

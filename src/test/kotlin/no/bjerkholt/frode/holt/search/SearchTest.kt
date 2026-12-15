@@ -877,6 +877,17 @@ internal class SeePruningTest :
             nodes(seePruning = true) shouldNotEqual nodes(seePruning = false)
         }
 
+        test("pruning on the principal variation as well saves nodes") {
+            fun nodes(principal: Boolean) = shortcutNodes { fen, depth ->
+                val options = SearchOptions(principalPruning = principal)
+
+                Search(DefaultChess(FEN(fen)), options = options).search(Depth(depth))
+            }
+
+            // 244,259 nodes with it and 276,722 without.
+            nodes(principal = true) shouldBeLessThan nodes(principal = false)
+        }
+
         test("a mate is still found through it") {
             val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, seePruning = true)
 

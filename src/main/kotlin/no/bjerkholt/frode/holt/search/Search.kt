@@ -200,6 +200,7 @@ class Search(
     private val futilityPruning = options.pruning && options.futilityPruning
     private val captureFutility = options.pruning && options.captureFutility
     private val seePruning = options.pruning && options.seePruning
+    private val principalPruning = options.principalPruning
     private val quiescenceFutility = options.pruning && options.quiescenceFutility
     private val iterativeReductions = options.pruning && options.iterativeReductions
     private val killers = options.killers
@@ -1383,6 +1384,15 @@ class Search(
     }
 
     /**
+     * Whether the pruning of the moves in a node's list, late move, futility and SEE pruning, may work at a node of
+     * [kind]: off the principal variation always, and on it as well where [principalPruning] says, as in Stockfish,
+     * which prunes there everywhere but at the root. No node this search asks is the root, which the root search keeps
+     * to itself. What judges a node whole, reverse futility, the null move and ProbCut, stays off the principal
+     * variation either way.
+     */
+    private fun prunesOn(kind: NodeKind): Boolean = !kind.principal || principalPruning
+
+    /**
      * How many moves a node searches before it stops searching its quiet ones: late move pruning, sometimes called
      * move count pruning.
      *
@@ -1395,13 +1405,13 @@ class Search(
      * not [improving][isImproving] stops after half as many, since a position getting no better is less likely to be
      * turned round by a quiet move from late in the list.
      *
-     * Only off the principal variation; never in check, where every legal move is an answer to the check; never while
-     * a move's uniqueness is being checked; and, unless the search is told to prune there too, never for a side with
+     * Only where [prunesOn] allows it; never in check, where every legal move is an answer to the check; never while a
+     * move's uniqueness is being checked; and, unless the search is told to prune there too, never for a side with
      * nothing but pawns, where the quiet moves are the whole game. Anywhere it does not apply, the answer is a count
      * no node reaches.
      */
     private fun lateMoveLimit(depth: Depth, kind: NodeKind): Int {
-        if (!lateMovePruning || kind.principal || kind.inCheck || kind.verifying) return NO_LATE_MOVE_LIMIT
+        if (!lateMovePruning || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_LATE_MOVE_LIMIT
         if (depth > LATE_MOVE_PRUNING_MAX_DEPTH || !quietPruningAllowed()) return NO_LATE_MOVE_LIMIT
 
         val limit = LATE_MOVE_PRUNING_BASE + depth.plies * depth.plies
@@ -1419,13 +1429,13 @@ class Search(
      * margin grows. The moves that change material are searched whatever this says, since the margin is no guess at
      * what they gain, and so are checks and killers.
      *
-     * Only off the principal variation; never in check, where the evaluation of a position under attack says little;
+     * Only where [prunesOn] allows it; never in check, where the evaluation of a position under attack says little;
      * never while a move's uniqueness is being checked; never against a mate or tablebase score, which no margin of
      * centipawns reaches; and, unless the search is told to prune there too, never for a side with nothing but pawns.
      * Anywhere it does not apply, the answer is a value no alpha reaches.
      */
     private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!futilityPruning || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !quietPruningAllowed()) return NO_FUTILITY_VALUE
 
         return eval + FUTILITY_MARGINS[depth.plies]
@@ -1451,7 +1461,7 @@ class Search(
      * apply, the answer is a value no alpha reaches, which the caller hands on unchanged.
      */
     private fun reducedFutilityFloor(alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!futilityPruning || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!futilityPruning || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (alpha.isDecisive || !quietPruningAllowed()) return NO_FUTILITY_VALUE
 
         return eval + REDUCED_FUTILITY_BASE + (if (eval > alpha) REDUCED_FUTILITY_ABOVE_ALPHA else 0)
@@ -1477,13 +1487,13 @@ class Search(
      * not the move that raises it. The margin grows with the plies left as the quiet one does, and is a larger one,
      * since a capture changes more than a quiet move. Stockfish and Calvin both prune their captures this way.
      *
-     * Only off the principal variation; never in check; never while a move's uniqueness is being checked; never
-     * against a mate or tablebase score; never for a side with nothing but pawns; and only within
-     * [CAPTURE_FUTILITY_MAX_DEPTH] plies of the horizon. Anywhere it does not apply, the answer is a value no alpha
-     * reaches, which the caller asks about before adding anything to it.
+     * Only where [prunesOn] allows it; never in check; never while a move's uniqueness is being checked; never against
+     * a mate or tablebase score; never for a side with nothing but pawns; and only within [CAPTURE_FUTILITY_MAX_DEPTH]
+     * plies of the horizon. Anywhere it does not apply, the answer is a value no alpha reaches, which the caller asks
+     * about before adding anything to it.
      */
     private fun captureFutilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!captureFutility || kind.principal || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
+        if (!captureFutility || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
         if (depth > CAPTURE_FUTILITY_MAX_DEPTH || alpha.isDecisive || !sideHasPieces()) return NO_FUTILITY_VALUE
 
         return eval + CAPTURE_FUTILITY_BASE + CAPTURE_FUTILITY_PER_PLY * depth.plies
@@ -1493,14 +1503,14 @@ class Search(
      * Whether this node may pass over moves that give material away: SEE pruning, after the static exchange evaluation
      * it rests on.
      *
-     * Only off the principal variation; never in check, where the moves are answers to the check rather than offers;
+     * Only where [prunesOn] allows it; never in check, where the moves are answers to the check rather than offers;
      * never while a move's uniqueness is being checked; unless the search is told to prune there too, never for a side
      * with nothing but pawns; and only within [SEE_PRUNING_MAX_DEPTH] plies of the horizon, where there is too little
      * search left for a sacrifice to be shown to pay.
      */
     private fun seePruningAllowed(depth: Depth, kind: NodeKind): Boolean =
         seePruning &&
-            !kind.principal &&
+            prunesOn(kind) &&
             !kind.inCheck &&
             !kind.verifying &&
             depth <= SEE_PRUNING_MAX_DEPTH &&

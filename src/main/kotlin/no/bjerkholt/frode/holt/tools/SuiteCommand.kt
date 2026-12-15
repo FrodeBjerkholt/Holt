@@ -115,6 +115,9 @@ private val SWITCHES =
             it.copy(searchOnWhenMated = false)
         },
         SwitchWord("nosee", "no SEE pruning") { it.copy(seePruning = false) },
+        SwitchWord("nopvprune", "late move, futility and SEE pruning off the principal variation only") {
+            it.copy(principalPruning = false)
+        },
         SwitchWord("nopawnprune", "pruning kept out of the pawn endings") { it.copy(pawnEndingPruning = false) },
         SwitchWord("noimp", "pruning and reductions blind to improving") { it.copy(trackImproving = false) },
         SwitchWord("noimpred", "reductions blind to improving") { it.copy(improvingReductions = false) },
