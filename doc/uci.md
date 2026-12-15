@@ -89,8 +89,17 @@ book named later are warmed at the next `isready`. Last it waits for the JVM to 
 up, which a runtime put together without the `java.management` module cannot be asked about and is not waited for. All
 of it together is given two seconds and is left where they end, so that many engines started at once on too few cores
 still answer in time; what was not reached is then met cold in the game. Nothing is written while it goes on, so the
-first line after `isready` is `readyok`. Should the warming up fail, `readyok` is sent all the same, and what failed is
-said after it as an `info string`.
+first line after `isready` is `readyok`, apart from the first `isready`'s word on large pages below. Should the
+warming up fail, `readyok` is sent all the same, and what failed is said after it as an `info string`.
+
+At the first `isready`, after the warming up and before `readyok`, the engine says whether it would run faster on
+large pages, since the virtual machine's own warning goes to the error stream, which a GUI does not show. On
+Windows, started without `-XX:+UseLargePages`, it says
+`info string Holt searches about five percent faster on large pages: ...`; started with it by a user without the
+right to lock pages in memory, `info string large pages were asked for and not given: ...`, with where the right is
+given. On Linux without huge pages it names `-XX:+UseTransparentHugePages`, or, where the kernel has them off, the
+setting that turns them on. On large pages, with them turned off on purpose, where the kernel gives them to every
+process, or on macOS, which has none for the heap, it says nothing. See [Large pages](building.md#large-pages).
 
 `bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
 given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is

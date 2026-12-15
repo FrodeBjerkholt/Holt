@@ -61,6 +61,12 @@ internal constructor(
     private val warmUp: WarmUp?,
     /** What draws a book move and a move among those nearly as good as the best; a test hands one it can predict. */
     private val random: Random,
+    /**
+     * What the engine has to say about how it was started, each said once as an `info string` before the first
+     * `readyok`, as [LargePages] is when the engine is run: asked for no earlier, since the machine takes a fifth of a
+     * second to answer the first such question, which `uci` need not wait for and the warming up has paid by then.
+     */
+    private val notes: () -> List<String> = { emptyList() },
 ) {
     /**
      * The loop as the engine is run with it: [warmUpDepth] is how deep the engine searches to warm up before it
@@ -71,7 +77,11 @@ internal constructor(
         send: (String) -> Unit,
         warmUpDepth: Depth? = null,
         random: Random = Random.Default,
-    ) : this(input, send, warmUpDepth?.let { WarmUp(it) }, random)
+        notes: () -> List<String> = { emptyList() },
+    ) : this(input, send, warmUpDepth?.let { WarmUp(it) }, random, notes)
+
+    /** Whether [notes] have been said. */
+    private var noted = false
 
     private val table = TranspositionTable()
 
@@ -370,7 +380,9 @@ internal constructor(
     /**
      * Answers `isready`, warming the engine up first where there is something not yet warmed and nothing is being
      * searched: `isready` is the one moment a GUI has said it will wait. Asked in the middle of a search, as a GUI
-     * may, it is answered at once. Nothing is said before `readyok`. See [WarmUp].
+     * may, it is answered at once. See [WarmUp]. The first time, the [notes] are said before `readyok`, and nothing
+     * else is. They come after the warming up, so that they take nothing from its time and one that fails cannot keep
+     * it from being done.
      *
      * It is answered where the warming up fails as well, and the failure is said after it, as [handle] says any: a GUI
      * waits for `readyok` and nothing else, and the engine that has not been warmed plays all the same.
@@ -379,6 +391,10 @@ internal constructor(
         try {
             if (worker?.isAlive != true) warmUp?.run(evaluators, tablebases, book)
         } finally {
+            if (!noted) {
+                noted = true
+                runCatching(notes).getOrDefault(emptyList()).forEach { output("info string $it") }
+            }
             output("readyok")
         }
     }
@@ -833,6 +849,7 @@ fun runEngine() {
                 out.flush()
             },
             warmUpDepth = WarmUp.DEPTH,
+            notes = { listOfNotNull(LargePages.advice()) },
         )
         .run()
 }

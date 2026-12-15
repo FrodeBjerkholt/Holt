@@ -49,7 +49,8 @@ java --add-modules jdk.incubator.vector -jar target/holt-DEV-SNAPSHOT.jar
 `--add-modules jdk.incubator.vector` is required on every command that runs Holt: the network is computed with the
 Vector API, which is still an incubator module. `-Xmx512m -XX:+UseLargePages` beside it makes Holt about five
 percent faster where the system allows large pages; on Windows that takes a right given once, as
-[Large pages](doc/building.md#large-pages) shows step by step. [Build and run](doc/building.md) has the details.
+[Large pages](doc/building.md#large-pages) shows step by step, and Holt says in an `info string` at the first
+`isready` when it runs without them. [Build and run](doc/building.md) has the details.
 
 ## What is inside
 

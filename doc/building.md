@@ -63,6 +63,12 @@ pages and goes on with small ones, so a command with the flag always runs, only 
 found free and unbroken in memory: on a machine that has been up a long time the request can fail even with the right,
 and `page_size=4K` then usually means that a restart is needed.
 
+Holt says when it went on without large pages, where a GUI shows it. At the first `isready` it sends
+`info string large pages were asked for and not given: ...` with the steps above in short when the virtual machine went
+on without them, and an engine started on Windows without the flag is told to add it. It knows the right was missing
+because the virtual machine then turns the flag off again; pages not found free leave the flag on, and that case is
+not seen.
+
 In a GUI, put `-XX:+UseLargePages` beside `-Xmx` in the engine's command, before `-jar`.
 
 ### Linux and macOS
@@ -70,7 +76,9 @@ In a GUI, put `-XX:+UseLargePages` beside `-Xmx` in the engine's command, before
 On Linux, `-XX:+UseTransparentHugePages` in place of `-XX:+UseLargePages` asks the kernel for huge pages without any
 set-up, as long as `/sys/kernel/mm/transparent_hugepage/enabled` is `madvise` or `always`, which it is on most
 distributions. It has not been measured with Holt. On macOS the virtual machine does not support large pages for the
-heap; it ignores the flag.
+heap; it warns on the error stream that the flag is not supported and goes on. At the first `isready` on Linux where
+none are in use, Holt names the transparent huge pages, or the kernel setting where it is `never`; it says nothing
+where it is `always`, since the kernel then gives them unasked, and nothing on macOS.
 
 ## Releases
 
