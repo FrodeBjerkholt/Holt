@@ -69,7 +69,9 @@ on without them, and an engine started on Windows without the flag is told to ad
 because the virtual machine then turns the flag off again; pages not found free leave the flag on, and that case is
 not seen.
 
-In a GUI, put `-XX:+UseLargePages` beside `-Xmx` in the engine's command, before `-jar`.
+In a GUI, put `-XX:+UseLargePages` beside `-Xmx` in the engine's command, before `-jar`. A release package has no
+command of its own: there the line `java-options=-XX:+UseLargePages` goes at the end of `Holt\app\Holt.cfg`, the
+launcher's settings file, as the engine says at its first `isready`.
 
 ### Linux and macOS
 

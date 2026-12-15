@@ -12,8 +12,12 @@ Options: Hash (up to 1024 MB in this package), Threads, Ponder, MultiPV, SyzygyP
 (30 ms unless set) and others; the GUI lists them all. The network is built in. Started in a terminal, the engine
 answers `bench` by searching sixteen positions to depth 14; the node count it prints is the one in the release notes.
 
-The virtual machine is started with --add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g. A larger Hash
-needs a larger heap: run the jar from the release with a Java 27 of your own and a larger -Xmx.
+The virtual machine is started with --add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g
+-XX:+DisplayVMOutputToStderr, as the file Holt\app\Holt.cfg (Holt/lib/app/Holt.cfg on Linux) says, one java-options
+line each. A larger Hash needs a larger heap: run the jar from the release with a Java 27 of your own and a larger
+-Xmx. Large pages make Holt about five percent faster where the system gives them; the engine says at its first
+isready which line to add at the end of that file. On Windows they take the whole heap of two gigabytes when the
+engine starts.
 
 Holt is free software under the GNU General Public License, version 3 or later; see LICENSE. The source is at the
 address above.

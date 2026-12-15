@@ -24,6 +24,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 
 class LargePagesTest :
@@ -34,7 +35,8 @@ class LargePagesTest :
             given: Boolean = false,
             transparent: Boolean = false,
             kernel: String? = null,
-        ) = LargePages.advice(os, arguments.toList(), given, transparent, kernel)
+            settings: String? = null,
+        ) = LargePages.advice(os, arguments.toList(), given, transparent, kernel, settings)
 
         test("on Windows an engine started without the flag is told to give it") {
             val said = advice("Windows 11", "-Xmx512m").shouldNotBeNull()
@@ -86,6 +88,15 @@ class LargePagesTest :
 
         test("on Linux nothing is said where the kernel gives huge pages to every process unasked") {
             advice("Linux", kernel = "always").shouldBeNull()
+        }
+
+        test("started from a release package, the line for its settings file is named in place of the command") {
+            val windows = advice("Windows 11", settings = "C:\\Holt\\app\\Holt.cfg").shouldNotBeNull()
+            windows shouldContain "add the line java-options=-XX:+UseLargePages at the end of C:\\Holt\\app\\Holt.cfg"
+            windows shouldNotContain "start it with"
+
+            val linux = advice("Linux", kernel = "madvise", settings = "/opt/Holt.cfg").shouldNotBeNull()
+            linux shouldContain "add the line java-options=-XX:+UseTransparentHugePages at the end of /opt/Holt.cfg"
         }
 
         test("on macOS, which has no large pages for the heap, nothing is said") {

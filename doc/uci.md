@@ -99,7 +99,9 @@ Windows, started without `-XX:+UseLargePages`, it says
 right to lock pages in memory, `info string large pages were asked for and not given: ...`, with where the right is
 given. On Linux without huge pages it names `-XX:+UseTransparentHugePages`, or, where the kernel has them off, the
 setting that turns them on. On large pages, with them turned off on purpose, where the kernel gives them to every
-process, or on macOS, which has none for the heap, it says nothing. See [Large pages](building.md#large-pages).
+process, or on macOS, which has none for the heap, it says nothing. Started from a release package, which has no
+command to add a flag to, it names instead the line to add at the end of the launcher's settings file, `Holt.cfg` beside the jar
+(`Holt\app\Holt.cfg` on Windows), with the file's whole path. See [Large pages](building.md#large-pages).
 
 `bench [depth]`, Holt's own command beside the protocol's, searches sixteen fixed positions to a depth (14 unless
 given) on one thread, each from an emptied 64 MB table, and prints the nodes searched and the speed. The node count is
