@@ -158,5 +158,8 @@ jobs:
           echo "  \`java --add-modules jdk.incubator.vector -jar holt-$version.jar\`."
           echo
           echo "Hash up to 1024 MB in the packages. Bench (\`bench\`, depth 14): $bench nodes."
+          echo
+          echo "The network is Holt's own, taught only from Holt's self-play and scored by its own search; see"
+          echo "[where the network comes from](https://github.com/FrodeBjerkholt/Holt#where-the-network-comes-from)."
         } > ../notes.md
         gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Holt $version" --notes-file ../notes.md *
