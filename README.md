@@ -61,7 +61,7 @@ percent faster where the system allows large pages; on Windows that takes a righ
   a ply; a lockless transposition table shared by any number of threads; correction history and time management
   scaled by how sure the search is.
 - **Evaluation.** A `(768x4x4p -> 1024)x2 -> 1x8` NNUE network in integer arithmetic, its first layer kept apart by
-  stage of the game, trained on 9.3 billion positions from fifty generations of Holt's own games, each generation
+  stage of the game, trained on 10.4 billion positions from fifty one generations of Holt's own games, each generation
   played by the network taught on everything before it. The rings on the right are those generations.
 - **Variants.** Chess960 and Chess324 beside standard chess, Syzygy tablebases, Polyglot opening books, and numbered
   starting positions for both variants.
