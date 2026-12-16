@@ -1,4 +1,5 @@
 
+import * as aG9sdHNpbWQ from './holtsimd.mjs';
 import * as d2FzbTpqcy1zdHJpbmc from './holt.js-builtins.mjs';
 
 const wasmJsTag = WebAssembly.JSTag;
@@ -103,6 +104,7 @@ const js_code = {
     'no.bjerkholt.frode.holt.core.performanceNow' : () => performance.now(),
     'no.bjerkholt.frode.holt.web.netWord' : (i) => globalThis.holtNet[i],
     'no.bjerkholt.frode.holt.web.netWords' : () => globalThis.holtNet.length,
+    'no.bjerkholt.frode.holt.web.netBase' : () => globalThis.holtNetBase,
     'no.bjerkholt.frode.holt.web.report' : (s) => globalThis.holtReport(s)
 }
 
@@ -119,5 +121,6 @@ export const importObject = {
     },
     "'": StringConstantsProxy,
     'wasm:js-string': d2FzbTpqcy1zdHJpbmc,
+    'holtsimd': aG9sdHNpbWQ,
 };
     

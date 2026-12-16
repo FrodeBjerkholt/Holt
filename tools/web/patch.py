@@ -3,9 +3,10 @@
 The core, the evaluation and the search are written for the JVM in a handful of places: the network's rows are
 added up with the Vector API, its reader uses java.io and java.nio, a few fields are @Volatile, the value classes
 carry @JvmInline, and the search asks System, Math and kotlin.concurrent.thread for the time, a multiplication and
-a thread. This script takes those out of a copy of the sources, leaving the plain loops that were always beside the
-vector ones and the stand-ins of core/Platform.kt and syzygy/Stub.kt. Nothing it does changes what the search does:
-the browser build visits exactly the nodes the jar visits (bench depth 14 gave the same count in December 2026).
+a thread. This script takes those out of a copy of the sources, puts the stand-ins of core/Platform.kt and
+syzygy/Stub.kt in their place, and hands the network's sums to holtsimd.wat, whose vectors Kotlin/Wasm cannot write.
+Nothing it does changes what the search does: the browser build visits exactly the nodes the jar visits (searches
+to depths 13 and 16 gave the same counts on 16 December 2026).
 
 Run by build.sh on a copy; never on the sources themselves."""
 import re, sys, pathlib
@@ -71,18 +72,98 @@ edit("eval/Network.kt",
      "val sum = wideSum(own, offset) + wideSum(other, offset + hidden)", 1),
     (r"    /\*\*\n     \* Both sides' squashed sums(?:.*\n)*?(?=    private fun wideSum)", "", 1),
     (r"    /\*\*\n     \* Writes the network as \[read\] reads it(?:.*\n)*?    \}\n\n(?=    companion object \{)", "", 1),
-    (r"        /\*\*\n         \* How many of the sums one vector instruction handles(?:.*\n)*?        private val CEILING[^\n]*\n", "", 1),
+    (r"        /\*\* As many of the sums as one vector instruction(?:.*\n)*?        private const val SHORT_BITS = 16\n\n", "", 1),
     (r"fun read\(stream: InputStream\): Network \{\n(?:.*\n)*?            return Network\(shape, featureWeights, featureBiases, outputWeights, outputBiases\)\n        \}", lambda m: NEW_READ, 1),
     (r"        fun read\(file: File\): Network = file\.inputStream\(\)\.use \{ read\(it\) \}\n", "", 1),
     (r"fun requireVectorApi\(\) \{\n(?:.*\n)*?        \}\n", "fun requireVectorApi() {}\n", 1),
     (r"val EMBEDDED: Network by lazy \{\n(?:.*\n)*?        \}\n", 'val EMBEDDED: Network by lazy { error("no network is carried in the browser build") }\n', 1),
 )
 
+# The network's sums go to holtsimd.wat (tools/web), which adds them up with WebAssembly's 128-bit vectors where
+# Kotlin/Wasm can only go a number at a time. The accumulator keeps its sums in that module's memory and holds their
+# addresses where it held arrays; the row helpers keep their names and arguments and hand the work to the module.
+# The sums wrap at sixteen bits there as they do here, so the search visits the same nodes.
+SIMD_ROWS = """        fun addRow(sums: Int, weights: ShortArray, row: Int, hidden: Int) = simdAddRow(sums, row)
+
+        fun subtractRow(sums: Int, weights: ShortArray, row: Int, hidden: Int) = simdSubtractRow(sums, row)
+
+        fun addOneRemoveOne(sums: Int, from: Int, weights: ShortArray, added: Int, removed: Int, hidden: Int) =
+            simdAddOneRemoveOne(sums, from, added, removed)
+
+        fun addOneRemoveTwo(
+            sums: Int,
+            from: Int,
+            weights: ShortArray,
+            added: Int,
+            removed: Int,
+            removedToo: Int,
+            hidden: Int,
+        ) = simdAddOneRemoveTwo(sums, from, added, removed, removedToo)
+
+        fun addTwoRemoveTwo(
+            sums: Int,
+            from: Int,
+            weights: ShortArray,
+            added: Int,
+            addedToo: Int,
+            removed: Int,
+            removedToo: Int,
+            hidden: Int,
+        ) = simdAddTwoRemoveTwo(sums, from, added, addedToo, removed, removedToo)
+    }
+"""
+
+SIMD_CACHED = """        var cached = cachedSums[side][key.packed]
+
+        if (cached == 0) {
+            cached = simdAlloc(network.shape.hidden * 2)
+            simdCopyBiases(cached)
+            cachedSums[side][key.packed] = cached
+        }
+"""
+
 edit("eval/Accumulator.kt",
     (r"^import jdk\.[^\n]*\n", "", None),
-    (r"        /\*\*\n         \* How many of the rows' numbers(?:.*\n)*?        val LANES: VectorSpecies<Short> = ShortVector\.SPECIES_PREFERRED\n\n", "", 1),
-    (r"            val bound = LANES\.loopBound\(hidden\)\n", "", 5),
-    (r"            while \(i < bound\) \{\n(?:.*\n)*?            \}\n\n", "", 5),
+    (r"        /\*\* As many of the rows' numbers[^\n]*\n        val LANES: VectorSpecies<Short> = ShortVector\.SPECIES_PREFERRED\n\n", "", 1),
+    (r"Array\(if \(stacked\) PLIES_HELD else 1\) \{ ShortArray\(network\.shape\.hidden\) \}",
+     "IntArray(if (stacked) PLIES_HELD else 1) { simdAlloc(network.shape.hidden * 2) }", 2),
+    (r"(    val (?:white|black)): ShortArray\n", r"\1: Int\n", 2),
+    (r"Array\(VIEWS\) \{ arrayOfNulls<ShortArray>\(keyCount\) \}", "Array(VIEWS) { IntArray(keyCount) }", 1),
+    (r"Array\(plies\) \{ if \(it < (whites|blacks)\.size\) \1\[it\] else ShortArray\(hidden\) \}",
+     r"IntArray(plies) { if (it < \1.size) \1[it] else simdAlloc(hidden * 2) }", 2),
+    (r"        /\*\*\n         \* A width that is not a whole number of vectors(?:.*\n)*?    \}\n(?=\n    /\*\* Builds both sums again)",
+     lambda m: SIMD_ROWS, 1),
+    (r"(private fun \w+\(board: Board, white: Boolean, (?:key: ViewKey, )?sums: )ShortArray", r"\1Int", 3),
+    (r"from\.copyInto\(sums\)", "simdCopy(sums, from)", 1),
+    (r"network\.featureBiases\.copyInto\(sums\)", "simdCopyBiases(sums)", 1),
+    (r"        val cached =\n            cachedSums\[side\]\[key\.packed\] \?: network\.featureBiases\.copyOf\(\)[^\n]*\n",
+     lambda m: SIMD_CACHED, 1),
+    (r"cached\.copyInto\(sums\)", "simdCopy(sums, cached)", 1),
+)
+
+SIMD_EVALUATE = """    /**
+     * Gives holtsimd.wat this network, whose file the page has copied into that module's memory as it is, at [base]:
+     * [header] is the bytes before the rows. The module weighs a clamped sum times its weight in sixteen bits, which
+     * is exact for weights up to 128 either way, and bullet writes none larger than 127.
+     */
+    fun attach(base: Int, header: Int) {
+        require(hidden % 8 == 0) { "the browser's sums want a width that is a multiple of eight: $hidden" }
+        require(outputWeights.all { it in -128..128 }) { "an output weight outside -128..128" }
+
+        val weights = base + header
+        val biases = weights + shape.featureWeightCount * 2
+        val outputs = biases + hidden * 2
+
+        simdSetup(hidden, weights, biases, outputs, outputs + shape.outputWeightCount * 2)
+    }
+
+    /** As the other evaluate, for sums kept in holtsimd.wat's memory, which [Accumulator] keeps there. */
+    fun evaluate(own: Int, other: Int, bucket: Int): Int = simdEvaluate(own, other, bucket)
+
+"""
+
+edit("eval/Network.kt",
+    (r"(?=    /\*\*\n     \* The score in centipawns for the side whose sums are \[own\])", lambda m: SIMD_EVALUATE, 1),
 )
 
 edit("core/FEN.kt", (r"String\((\w+)\)", r"\1.concatToString()", 4))

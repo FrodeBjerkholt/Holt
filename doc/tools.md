@@ -58,15 +58,17 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
 records for the tuner of the old hand-written evaluation.
 
 [`tools/web`](../tools/web) builds Holt for the browser, for the website's play page (`docs/play.html`): `build.sh`
-copies the `core`, `eval` and `search` packages and the UCI move parser, lets `patch.py` rewrite the few places
-written for the JVM (the Vector API in the network and the accumulator, `java.io`, `System.nanoTime`,
-`Math.unsignedMultiplyHigh`, threads, the annotations the JVM wants), adds the small sources under `tools/web/src`
+copies the `core`, `eval` and `search` packages, the UCI move parser and the Syzygy `Wdl` type, lets `patch.py` rewrite the few places
+written for the JVM (`java.io`, `System.nanoTime`,
+`Math.unsignedMultiplyHigh`, threads, the annotations the JVM wants, and the Vector API in the network and the
+accumulator, whose sums are handed to `holtsimd.wat`, WebAssembly's 128-bit vectors written by hand, since Kotlin/Wasm
+has none: the engine imports its functions with `@WasmImport` and calls them directly), adds the small sources under `tools/web/src`
 (a `Platform.kt` with those names on top of the browser's `performance.now()`, a Syzygy stub that never finds a
 table, and `Web.kt`, the API the page calls: `loadNetwork`, `newGame`, `play`, `undo`, `search`, `analyse`, for several
 lines at once and, with a null move first, for the other side's threats, and `state`, each answering JSON), and compiles the lot to WebAssembly with the Kotlin compiler IntelliJ IDEA bundles, in the two steps
 the K2 compiler wants; Binaryen's `wasm-opt` then shrinks the module to a third and makes it half again as fast. The
 result goes to `docs/play/` beside the worker and the network the page fetches. The engine so built is the same
-search over the same network, with one thread, no tablebases and no SIMD: about a quarter of the JVM's speed.
+search over the same network, visiting the same nodes, with one thread and no tablebases: about half the JVM's speed. The build assembles `holtsimd.wat` with Binaryen's `wasm-as` beside the module.
 
 [`tools/spsa`](../tools/spsa) holds the SPSA tuner, outside the build too: it steps the numbers `tune` lists to either
 side, plays the two sides against each other with fastchess, and moves each number towards the side that won, on

@@ -278,6 +278,15 @@
     movesEl.scrollTop = movesEl.scrollHeight;
   }
 
+  // A bar under the status while the network comes, so that the wait is seen to move. A width that is not known, where
+  // the server sends no length, is shown as a bar that sweeps.
+  function progressBar(pct, label) {
+    const known = pct !== null;
+    return '<span class="pl-progress' + (known ? '' : ' is-indeterminate') + '" role="progressbar" aria-label="' + label +
+      '" aria-valuemin="0" aria-valuemax="100"' + (known ? ' aria-valuenow="' + pct + '"' : '') + '>' +
+      '<span class="pl-progress-fill" style="width:' + (known ? pct : 30) + '%"></span></span>';
+  }
+
   function setStatus(html, cls) {
     status.className = 'pl-status' + (cls ? ' ' + cls : '');
     status.innerHTML = html;
@@ -469,7 +478,7 @@
     worker.onmessage = (e) => onEngine(e.data || {});
     worker.onerror = (e) => setStatus('<strong>Holt could not start.</strong> ' + (e.message || ''), 'is-error');
     worker.postMessage({ cmd: 'init', net: new URL(NET, location.href).href });
-    setStatus('Fetching Holt’s network…');
+    setStatus('Fetching Holt’s network…' + progressBar(0, 'Fetching Holt’s network'));
   }
 
   function send(msg) { if (worker) worker.postMessage(msg); }
@@ -477,8 +486,16 @@
   function onEngine(m) {
     switch (m.type) {
       case 'progress': {
-        const mb = (n) => (n / 1048576).toFixed(m.total > 10 * 1048576 ? 0 : 1);
-        setStatus('Fetching Holt’s network… ' + mb(m.got) + (m.total ? ' of ' + mb(m.total) : '') + ' MB.');
+        const mb = (n) => (n / 1e6).toFixed(m.total > 10e6 ? 0 : 1);
+        // A server that compresses the file gives the compressed length, which the bytes counted may pass before
+        // they are all in, so only the worker's last word says the fetch is done.
+        const known = m.total > 0;
+        const done = !!m.fetched;
+        const pct = known ? Math.min(100, Math.round(100 * m.got / m.total)) : 0;
+        const text = done
+          ? 'Setting Holt up…'
+          : 'Fetching Holt’s network… ' + mb(m.got) + (known ? ' of ' + mb(m.total) : '') + ' MB.';
+        setStatus(text + progressBar(known ? pct : null, done ? 'Setting Holt up' : 'Fetching Holt’s network'));
         break;
       }
       case 'ready':

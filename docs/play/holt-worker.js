@@ -72,14 +72,20 @@ async function fetchNetwork(url) {
   const bytes = new Uint8Array(got);
   let at = 0;
   for (const c of chunks) { bytes.set(c, at); at += c.byteLength; }
-  postMessage({ type: 'progress', got, total: got });
+  postMessage({ type: 'progress', got, total: got, fetched: true });
   return new Int32Array(bytes.buffer);
 }
 
 async function init(net) {
+  // The network's sums are added up by holtsimd.wat, out of a copy of the file in its own memory. It is loaded first:
+  // a browser without WebAssembly's vectors fails here, before the network has been fetched for nothing.
+  const simd = await import('./holtsimd.mjs');
   const words = await fetchNetwork(net);
+  const base = simd.alloc(words.byteLength);
+  new Uint8Array(simd.memory.buffer, base, words.byteLength).set(new Uint8Array(words.buffer));
   const mod = await import('./holt.mjs');
   self.holtNet = words;
+  self.holtNetBase = base;
   const shape = mod.loadNetwork();
   self.holtNet = null;
   api = mod;

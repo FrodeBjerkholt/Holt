@@ -60,6 +60,8 @@ import no.bjerkholt.frode.holt.uci.moveFor
 
 @JsFun("() => globalThis.holtNet.length") private external fun netWords(): Int
 
+@JsFun("() => globalThis.holtNetBase") private external fun netBase(): Int
+
 @JsFun("(s) => globalThis.holtReport(s)") private external fun report(s: String)
 
 /** Hash in megabytes: enough for a few seconds a move, small enough for a phone. */
@@ -96,6 +98,10 @@ fun loadNetwork(): String {
     }
 
     val net = Network.read(bytes)
+    val second = bytes.size > 16 && "HN2".indices.all { bytes[2 * it] == "HN2"[it].code.toByte() && bytes[2 * it + 1] == 0.toByte() }
+
+    // The worker has copied the same file into holtsimd.wat's memory, where the sums are added up.
+    net.attach(netBase(), header = if (second) Network.HEADER_SHORTS * 2 else 0)
     network = net
     evaluators = Evaluators.of(net)
 

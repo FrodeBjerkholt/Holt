@@ -90,11 +90,18 @@ capture, a high bell for a check and a low double bell for mate, all synthesised
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
-is a change to `data-net`, not a rebuild. The page's network is `web256-h256-k4o8.nn`, (768x4 -> 256)x2 -> 1x8,
-1.5 MB, taught for the web on the same data as the jar's 1024-wide one, since Kotlin/Wasm has no SIMD and sums the
-network one number at a time: with it the browser searches about 400 thousand nodes a second on the author's Mac,
-where the jar runs its wide network at 1.4 million, and with the wide network the browser managed 300 to 330
-thousand. Its held-back error is 0.0268 against the wide network's 0.0251; no match has measured the difference.
+is a change to `data-net`, not a rebuild. The page's network is the jar's own, `gen51-1024-k4x4p-o8.nn`, 25 MB (the
+same file as `src/main/resources`, so git keeps it once); the worker tells the page how much of it has come, and the
+page shows that as a bar. Kotlin/Wasm has no SIMD, so the network's sums are added up by `holtsimd.wasm`, a small
+module written by hand in WebAssembly's text format (`tools/web/holtsimd.wat`) with its 128-bit vectors, which the
+engine imports and calls directly; the worker copies the network file into that module's memory, where it keeps the
+running sums as well. The search visits the same nodes as the jar's. Measured on the author's Mac with nothing else
+running in December 2026, the bench's sixteen positions searched one by one from an emptied 32 MB table, in
+alternating pairs: the browser ran 979 thousand nodes a second at depth 14 and 956 thousand at depth 16, the jar 1.92
+and 1.88 million, so the browser searches at half the jar's speed (0.51 at both depths). The vectors alone make it
+2.8 times as fast as it was without them: the bench to depth 14 ran at 883 thousand against 319 thousand. The 256-wide
+network taught for the web, which the page used before, is in the history of `docs/play/`. A browser without WebAssembly's vectors (Safari before
+16.4) cannot run the engine and says so before it fetches the network.
 
 ## Scenes
 

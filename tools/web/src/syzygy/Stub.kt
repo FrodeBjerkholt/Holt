@@ -16,7 +16,7 @@ class SyzygyProbe(tablebases: Tablebases, position: Chess) {
     val succeeded: Boolean
         get() = false
 
-    fun probeWdl(): Int = DRAW
+    fun probeWdl(): Wdl = Wdl.DRAW
 
     fun probeDtz(): Int = 0
 
