@@ -23,9 +23,9 @@ import no.bjerkholt.frode.holt.core.piece.rookAttacks
 
 /**
  * What the pieces are worth, in centipawns, where an exchange is weighed and where the captures are ordered. The
- * search hands down the values a tuning run may set, since core knows nothing of the search; the engine's own values
- * are the defaults here, which core and its tests use. The king's value only ever ranks it as the least desirable
- * attacker: an exchange that reaches the king has already been decided.
+ * search hands down the values a tuning run sets, since core knows nothing of the search; the defaults here are the
+ * round values the search started from, which core and its tests use. The king's value only ever ranks it as the least
+ * desirable attacker: an exchange that reaches the king has already been decided.
  */
 class PieceValues(
     val pawn: Int = 100,

@@ -24,8 +24,6 @@ import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import no.bjerkholt.frode.holt.core.Depth
-import no.bjerkholt.frode.holt.core.PieceType
-import no.bjerkholt.frode.holt.core.PieceValues
 
 internal class TuningTest :
     FunSpec({
@@ -73,16 +71,13 @@ internal class TuningTest :
             CorrectionHistory.LIMIT shouldEqual Tuning.CORRECTION_LIMIT
         }
 
-        test("the piece values the search hands down are the ones core keeps as its defaults") {
-            for (type in listOf(PieceType.PAWN, PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN)) {
-                Tuning.PIECE_VALUES[type] shouldEqual PieceValues.DEFAULT[type]
-            }
+        test("the piece values the search hands down are Tuning's") {
             Search.PIECE_VALUES shouldEqual Tuning.PIECE_VALUES
         }
 
         test("the correction's curve is the square of the depth at the scale written, up to its cap") {
-            CorrectionHistory.weightOf(Depth(3)) shouldEqual 16
-            CorrectionHistory.weightOf(Depth(10)) shouldEqual 121
+            CorrectionHistory.weightOf(Depth(3)) shouldEqual 12
+            CorrectionHistory.weightOf(Depth(10)) shouldEqual 90
             CorrectionHistory.weightOf(Depth(30)) shouldEqual Tuning.CORRECTION_MAX_WEIGHT
         }
 

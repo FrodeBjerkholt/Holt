@@ -839,11 +839,11 @@ internal class LateMoveReductionTest :
         test("history too slight for a ply of its own still counts") {
             // The table puts this move only just past four plies, so a quarter of a ply of history
             // is enough to take one off.
-            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 43, history = 0)
+            val unknown = Search.lateMoveReduction(depth = Depth(12), searched = 45, history = 0)
 
             Search.lateMoveReduction(
                 depth = Depth(12),
-                searched = 43,
+                searched = 45,
                 history = Search.HISTORY_PER_PLY / 4,
             ) shouldEqual unknown - 1
         }

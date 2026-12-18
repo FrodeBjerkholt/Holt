@@ -67,7 +67,7 @@ percent faster where the system allows large pages; on Windows that takes a righ
   starting positions for both variants.
 - **Board.** Bitboards with magic bitboards, a fully legal move generator from pin and check masks, incremental
   Zobrist keys in the Polyglot format, and FEN, EPD and SAN reading and writing.
-- **Measured.** Every change meant to make Holt stronger first plays the engine without it, and thirty nine search
+- **Measured.** Every change meant to make Holt stronger first plays the engine without it, and forty seven search
   constants were tuned by SPSA over tens of thousands of game pairs.
 
 [Features](doc/features.md) describes each of these in full.

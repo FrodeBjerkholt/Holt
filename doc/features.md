@@ -58,7 +58,10 @@
 - Twenty four search constants tuned together by [SPSA](https://www.chessprogramming.org/SPSA), fishtest style:
   +35.5 ± 20 Elo over 491 games against the hand-set values; twenty one of them, with the margins added since,
   tuned again over 20,000 game pairs: +8.0 ± 6.0 Elo over 4,006 games against the values before; thirty nine, the
-  newer history and correction weights among them, tuned over 20,000 pairs more: +7.9 ± 5.9 Elo over 3,846 games
+  newer history and correction weights among them, tuned over 20,000 pairs more: +7.9 ± 5.9 Elo over 3,846 games;
+  forty seven, the exchange's piece values and the aspiration window's ceiling among them, tuned over 20,000 pairs
+  more together with the clock's numbers, whose tuned values were not taken: +1.4 ± 4.6 Elo over 11,254 games, no
+  gain shown
 
 ## Move ordering
 
