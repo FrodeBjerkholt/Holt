@@ -18,8 +18,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tunes the numbers Holt's search runs on by SPSA, simultaneous perturbation stochastic approximation, on the
- * schedule fishtest runs it by.
+ * Tunes the numbers Holt's search runs on, or those of Bjerk, its port to Rust, by SPSA, simultaneous perturbation
+ * stochastic approximation, on the schedule fishtest runs it by.
  *
  * Every number being tuned is moved a step to one side or the other, each by the toss of a coin, and the engine with
  * those values plays a batch of game pairs against the engine with every number moved the same step the opposite way.
@@ -34,10 +34,10 @@ import java.util.regex.Pattern;
  * that is stopped, with Ctrl-C or by putting a file named `stop` in the folder, goes on from its standing when it is
  * started again.
  *
- * The engine is asked for its numbers and their ranges with `tune`, and each side is started with
- * `-Dholt.tune.<Name>=<value>` for every number being tuned. The games are played by fastchess under the conditions
- * Holt's matches are played under. A batch in which a game was lost on time or to a lost connection is played again
- * and not counted, since such a game says nothing of the numbers.
+ * The engine is asked for its numbers and their ranges with `tune`, and each side is started with a word for every
+ * number being tuned: `-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for Bjerk. The games are played
+ * by fastchess under the conditions Holt's matches are played under. A batch in which a game was lost on time or to a
+ * lost connection is played again and not counted, since such a game says nothing of the numbers.
  *
  * Usage: java tools/spsa/Spsa.java <run folder> [simulate | values]
  */
@@ -143,21 +143,58 @@ public class Spsa {
             return Double.parseDouble(text(key, String.valueOf(unlessGiven)));
         }
 
-        /** The command that starts the engine with [values] set, as the words after the java executable. */
-        String engineArguments(Map<String, Integer> values) {
-            StringBuilder arguments = new StringBuilder(text("javaOptions", ""));
-            values.forEach((name, value) -> arguments.append(" -Dholt.tune.").append(name).append('=').append(value));
-            return arguments.append(" -jar ").append(text("jar")).toString().trim();
+        /** Whether the engine is a program of its own, which Bjerk is, and not a jar the virtual machine runs. */
+        boolean program() {
+            boolean program = !text("engine", "").isEmpty();
+            if (program && !(text("jar", "") + text("java", "") + text("javaOptions", "")).isEmpty()) {
+                throw new IllegalArgumentException("spsa.properties has an engine beside a java, javaOptions or jar");
+            }
+            return program;
         }
 
-        /** The numbers the engine says it can be tuned by, in the order it lists them. */
+        /** The program that is started: the engine, or the java executable that runs it. */
+        String engine() {
+            return text(program() ? "engine" : "java");
+        }
+
+        /** The word that starts the engine with [value] for the number [name]. */
+        String word(String name, int value) {
+            return (program() ? "tune." : "-Dholt.tune.") + name + '=' + value;
+        }
+
+        /** The words that start the engine with [values] set, after the program itself. */
+        List<String> engineArguments(Map<String, Integer> values) {
+            List<String> arguments = new ArrayList<>();
+            if (!text("javaOptions", "").isEmpty()) arguments.addAll(List.of(text("javaOptions").split("\\s+")));
+            values.forEach((name, value) -> arguments.add(word(name, value)));
+            if (!program()) arguments.addAll(List.of("-jar", text("jar")));
+            return arguments;
+        }
+
+        /**
+         * The numbers the engine says it can be tuned by, in the order it lists them. It is asked again with every one
+         * of them set to what it is, since the ordinary build of Bjerk lists its numbers but refuses to be given any,
+         * and fastchess would only say that the engine did not start.
+         */
         Map<String, Tunable> tunables() throws IOException, InterruptedException {
-            List<String> command = new ArrayList<>(List.of(text("java")));
-            command.addAll(List.of(engineArguments(Map.of()).split("\\s+")));
+            Map<String, Tunable> tunables = tunables(Map.of());
+            Map<String, Integer> values = new LinkedHashMap<>();
+            tunables.forEach((name, tunable) -> values.put(name, tunable.value()));
+            tunables(values);
+            return tunables;
+        }
+
+        /** The numbers the engine lists when it is started with [values] set. */
+        private Map<String, Tunable> tunables(Map<String, Integer> values) throws IOException, InterruptedException {
+            List<String> command = new ArrayList<>(List.of(engine()));
+            command.addAll(engineArguments(values));
             Process engine = new ProcessBuilder(command).redirectErrorStream(true).start();
             try (Writer toEngine = engine.outputWriter()) {
                 toEngine.write("tune\nquit\n");
+            } catch (IOException e) {
+                // An engine that refused its words is gone before it is asked, and what it said of them is read below.
             }
+            String last = "nothing";
             Map<String, Tunable> tunables = new LinkedHashMap<>();
             try (BufferedReader fromEngine = engine.inputReader()) {
                 for (String line; (line = fromEngine.readLine()) != null; ) {
@@ -166,10 +203,13 @@ public class Spsa {
                         tunables.put(
                                 words[1], new Tunable(words[1], parse(words[2]), parse(words[3]), parse(words[4])));
                     }
+                    if (!line.isBlank()) last = line;
                 }
             }
             engine.waitFor();
-            if (tunables.isEmpty()) throw new IOException("the engine listed nothing to tune: " + command);
+            if (tunables.isEmpty()) {
+                throw new IOException(engine() + " did not list its numbers; its last words were: " + last);
+            }
             return tunables;
         }
 
@@ -255,14 +295,15 @@ public class Spsa {
         @Override
         public Outcome play(Map<String, Integer> plus, Map<String, Integer> minus, int pairs, long seed)
                 throws IOException, InterruptedException {
-            String java = "cmd=" + settings.text("java");
+            String engine = "cmd=" + settings.engine();
             String book = settings.text("book");
             String bookFormat = "format=" + book.substring(book.lastIndexOf('.') + 1);
             List<String> command =
                     List.of(
                             settings.text("fastchess"),
-                            "-engine", java, "name=plus", "args=" + settings.engineArguments(plus),
-                            "-engine", java, "name=minus", "args=" + settings.engineArguments(minus),
+                            "-engine", engine, "name=plus", "args=" + String.join(" ", settings.engineArguments(plus)),
+                            "-engine", engine, "name=minus",
+                                    "args=" + String.join(" ", settings.engineArguments(minus)),
                             "-each", "proto=uci", "tc=" + settings.text("timeControl", "8+0.08"),
                             "option.Hash=" + settings.number("hash", 64), "option.Threads=1",
                             "-openings", "file=" + book, bookFormat, "order=random",
@@ -436,7 +477,7 @@ public class Spsa {
     /** Prints what each number started as and has come to, and the words that start the engine with them. */
     void printValues() {
         System.out.printf("after %d of %d pairs%n", standing.played, schedule.pairs());
-        StringBuilder flags = new StringBuilder();
+        List<String> words = new ArrayList<>();
         for (Parameter parameter : parameters) {
             Tunable tunable = parameter.tunable();
             int now = standing.rounded(tunable.name());
@@ -449,9 +490,9 @@ public class Spsa {
                     standing.theta.get(tunable.name()),
                     tunable.min(),
                     tunable.max());
-            if (now != tunable.value()) flags.append(" -Dholt.tune.").append(tunable.name()).append('=').append(now);
+            if (now != tunable.value()) words.add(settings.word(tunable.name(), now));
         }
-        System.out.println(flags.isEmpty() ? "nothing has moved" : flags.toString().trim());
+        System.out.println(words.isEmpty() ? "nothing has moved" : String.join(" ", words));
     }
 
     /** Prints how near a run without games came to the best values it was given to find. */

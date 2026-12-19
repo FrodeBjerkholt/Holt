@@ -1,7 +1,8 @@
 # SPSA tuner
 
-`Spsa.java` tunes the numbers Holt's search runs on, those `tune` lists, by playing games. It is not part of the
-engine and the build does not touch it.
+`Spsa.java` tunes the numbers Holt's search runs on, those `tune` lists, by playing games, and as well those of
+[Bjerk](https://github.com/FrodeBjerkholt/Bjerk), Holt's port to Rust. It is not part of the engine and the build does
+not touch it.
 
 SPSA, simultaneous perturbation stochastic approximation, moves every number being tuned at once. Each is stepped to
 one side or the other by the toss of a coin, and the engine with those values plays a batch of game pairs against the
@@ -48,7 +49,8 @@ java tools/spsa/Spsa.java ~/tuning/tier3
 
 `parameters` names the numbers to tune, or says `all`. `pairs` is the length of the run in game pairs, which the
 schedule is laid out over, and `batchPairs` how many are played between one toss of the coins and the next. The paths
-must not have spaces in them, since fastchess is given the engine's command as one line of words.
+must not have spaces in them, since fastchess is given the engine's command as one line of words. On Windows they are
+written with `/`, since a properties file reads a single `\` as something else.
 
 The engine is asked for its numbers and their ranges, and each number starts where the engine has it. In the last
 batch a number is stepped a twentieth of its range to either side, and never less than a half, so that the two sides
@@ -57,6 +59,15 @@ another share of their ranges. `rate.<Name>` gives a number another rate of lear
 `c_end` and `r_end`. A number with only a few values in its range, a depth or a count of moves, is stepped a whole
 value to either side however small its share, which is a large change to play with: such numbers are better left out
 and settled by a match each.
+
+Bjerk is a program of its own, so `engine` names it, in place of `java`, `javaOptions` and `jar`:
+
+```properties
+engine = /home/me/bjerk/target/tune/release/bjerk
+```
+
+It has to be Bjerk's build for tuning, made with `cargo build --release --features tune --target-dir target/tune`. The
+ordinary build lists its numbers but refuses to be given others, and a run with it stops at once and says so.
 
 After every batch the run prints what it came to, writes where it stands to `state.properties`, and adds a line to
 `history.csv` with every number as it then stood, which is the file to draw the run from. A batch in which a game was
@@ -70,9 +81,10 @@ once and loses the batch being played; a file named `stop` put in the folder sto
 java tools/spsa/Spsa.java ~/tuning/tier3 values
 ```
 
-prints what each number started as and has come to, and the `-Dholt.tune` words that start the engine with the
-values, at any time during a run or after it. A run's values are a candidate like any other change: they are played
-against the values they would replace before they are taken.
+prints what each number started as and has come to, and the words that start the engine with the values,
+`-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for Bjerk, at any time during a run or after it. A
+run's values are a candidate like any other change: they are played against the values they would replace before they
+are taken.
 
 ```bash
 java tools/spsa/Spsa.java ~/tuning/tier3 simulate
