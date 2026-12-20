@@ -91,7 +91,8 @@
 - The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
   is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables"),
-  at the ply where it moved, so that every position searched after the move goes on from the same sums
+  at the ply where it moved, so that every position searched after the move goes on from the same sums. The pieces that
+  have come and gone since the cached sums were built are added and taken away two of each in a pass
 - Each thread keeps the last evaluations of the network in a table of 65,536, half a megabyte, by the position's key,
   and asks it before the network: some positions come back soon, by another order of the same moves or an iteration
   later, and the transposition table may have let them go (`noevalcache` asks the network every time)

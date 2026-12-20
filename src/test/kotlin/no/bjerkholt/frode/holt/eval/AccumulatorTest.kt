@@ -18,6 +18,7 @@
 */
 package no.bjerkholt.frode.holt.eval
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.random.Random
@@ -219,6 +220,35 @@ internal class AccumulatorTest :
                 Evaluators.of(network).of(chess)
 
                 checkEveryLine(chess, network, plies = 3)
+            }
+        }
+
+        test("sums built from the cache are those built from nothing, however many pieces have come and gone") {
+            val network = randomBucketNetwork(kingBuckets = 4)
+            val elsewhere = DefaultChess(FEN("8/8/4k3/8/8/4K3/8/8 w - -"))
+
+            fun rankOf(piece: Char, count: Int) = "$piece".repeat(count) + if (count < 8) "${8 - count}" else ""
+
+            // The white pawns go and the black knights come while the kings stand still, so that a
+            // side's cached sum has just so many rows to take away and to add. Then the kings go
+            // elsewhere and come back, to a cached sum with nothing to add, which has only to be
+            // copied.
+            for (pawns in 0..8) {
+                for (knights in 0..8) {
+                    val before = DefaultChess(FEN("4k3/8/8/8/8/8/${rankOf('P', pawns)}/4K3 w - -"))
+                    val after = DefaultChess(FEN("4k3/8/${rankOf('n', knights)}/8/8/8/8/4K3 w - -"))
+                    val cached = Accumulator(network)
+
+                    listOf(before, after, elsewhere, after).forEach { chess ->
+                        val fresh = Accumulator(network, refreshCache = false).also { it.refresh(chess) }
+                        cached.refresh(chess)
+
+                        withClue("$pawns pawns gone and $knights knights come") {
+                            cached.white.toList() shouldEqual fresh.white.toList()
+                            cached.black.toList() shouldEqual fresh.black.toList()
+                        }
+                    }
+                }
             }
         }
 

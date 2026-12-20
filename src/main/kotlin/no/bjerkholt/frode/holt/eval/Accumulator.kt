@@ -77,9 +77,10 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
     private var pieceCount = 0
     private var phase = 0
 
-    // Where the rows that a ply adds and takes away begin, gathered before they are summed.
-    private val addedRows = IntArray(MOST_CHANGES)
-    private val removedRows = IntArray(MOST_CHANGES)
+    // Where the rows that a ply or a rebuild adds and takes away begin, gathered before they are
+    // summed. A rebuild has no more of either than the board has squares.
+    private val addedRows = IntArray(64)
+    private val removedRows = IntArray(64)
 
     /** White's sums, as the board stands. Read after [freshen]. */
     val white: ShortArray
@@ -343,7 +344,7 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
         /**
          * Writes into [sums] the sums [from] with the row at [added] added and the row at [removed] taken away, in one
          * pass: a quiet move. Each vector of sums is read once and written once, where adding and taking away row by
-         * row reads and writes it once for each row. See [addRow].
+         * row reads and writes it once for each row. [from] may be [sums] itself, as in a rebuild. See [addRow].
          */
         fun addOneRemoveOne(
             sums: ShortArray,
@@ -633,11 +634,12 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
      */
     private fun refreshFromCache(white: Boolean, key: ViewKey, sums: ShortArray) {
         val side = if (white) WHITE_VIEW else BLACK_VIEW
-        val weights = network.featureWeights
         val hidden = network.shape.hidden
         val cached =
             cachedSums[side][key.packed] ?: network.featureBiases.copyOf().also { cachedSums[side][key.packed] = it }
         val built = cachedPieces[side][key.packed] ?: LongArray(PIECES).also { cachedPieces[side][key.packed] = it }
+        var adds = 0
+        var removes = 0
 
         for (index in 0 ..< PIECES) {
             val now = pieces[index]
@@ -651,20 +653,55 @@ class Accumulator(val network: Network, val refreshCache: Boolean = true, val st
 
             while (added != 0L) {
                 val square = Square(added.countTrailingZeroBits())
-                addRow(cached, weights, Network.feature(white, key, piece, square) * hidden, hidden)
+                addedRows[adds++] = Network.feature(white, key, piece, square) * hidden
                 added = added and (added - 1)
             }
 
             while (removed != 0L) {
                 val square = Square(removed.countTrailingZeroBits())
-                subtractRow(cached, weights, Network.feature(white, key, piece, square) * hidden, hidden)
+                removedRows[removes++] = Network.feature(white, key, piece, square) * hidden
                 removed = removed and (removed - 1)
             }
 
             built[index] = now
         }
 
+        sumRows(cached, adds, removes)
         cached.copyInto(sums)
+    }
+
+    /**
+     * Adds the first [adds] of [addedRows] to [sums] and takes away the first [removes] of [removedRows], two of each
+     * to a pass for as long as there are two of each, with the passes a move has. Pieces mostly move, so a rebuild has
+     * about as many rows of the one as of the other.
+     */
+    private fun sumRows(sums: ShortArray, adds: Int, removes: Int) {
+        val weights = network.featureWeights
+        val hidden = network.shape.hidden
+        var added = adds
+        var removed = removes
+
+        while (added >= 2 && removed >= 2) {
+            added -= 2
+            removed -= 2
+            addTwoRemoveTwo(
+                sums,
+                sums,
+                weights,
+                addedRows[added],
+                addedRows[added + 1],
+                removedRows[removed],
+                removedRows[removed + 1],
+                hidden,
+            )
+        }
+
+        if (added > 0 && removed > 0) {
+            addOneRemoveOne(sums, sums, weights, addedRows[--added], removedRows[--removed], hidden)
+        }
+
+        while (added > 0) addRow(sums, weights, addedRows[--added], hidden)
+        while (removed > 0) subtractRow(sums, weights, removedRows[--removed], hidden)
     }
 
     /** Writes where each piece stands on [board] into [pieces]. */
