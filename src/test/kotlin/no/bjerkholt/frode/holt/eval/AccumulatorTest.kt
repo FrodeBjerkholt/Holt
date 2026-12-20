@@ -24,6 +24,7 @@ import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
+import no.bjerkholt.frode.holt.core.MoveType
 import no.bjerkholt.frode.holt.core.Piece
 import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.search.Search
@@ -41,6 +42,23 @@ internal class AccumulatorTest :
             kept.white.toList() shouldEqual fresh.white.toList()
             kept.black.toList() shouldEqual fresh.black.toList()
         }
+
+        /** Plays every line of [plies] moves and checks the sums at its end, and at each ply on the way back down. */
+        fun checkEveryLine(chess: DefaultChess, network: Network, plies: Int) {
+            if (plies > 0) {
+                chess.legalMoves.toList().forEach { move ->
+                    chess.make(move)
+                    checkEveryLine(chess, network, plies - 1)
+                    chess.unmake()
+                }
+            }
+
+            checkSums(chess, network)
+        }
+
+        /** Castling is held as the king going to its rook's square, so that a piece there does not make a capture. */
+        fun firstCapture(chess: DefaultChess) =
+            chess.legalMoves.toList().first { it.type != MoveType.CASTLING && chess.getPiece(it.to) != Piece.NONE }
 
         test("without the stack, a move taken back is nothing to do, as a move made is") {
             val network = randomNetwork()
@@ -154,6 +172,54 @@ internal class AccumulatorTest :
             repeat(3) { captureOrFirst() }
 
             checkSums(chess, network)
+        }
+
+        test("every line after a king's move taken back from before the sums were set up comes out right") {
+            // As above, with a king's move taken back: the ply at the bottom is left with the key
+            // of the bucket the king had gone to, and the plies above it take theirs from it.
+            val network = randomBucketNetwork()
+            val chess = DefaultChess(FEN(kiwipete))
+
+            chess.make(chess.legalMoves.toList().first { it.type == MoveType.CASTLING })
+            Evaluators.of(network).of(chess)
+            chess.unmake()
+
+            checkEveryLine(chess, network, plies = 2)
+        }
+
+        test("every line after captures taken back from before the sums were set up comes out right, in stages") {
+            // The ply at the bottom is left with the count of pieces from after the captures, two
+            // short, and the plies above it count on from there. With eighteen pieces the count is
+            // wrong and the stage right, and with sixteen the stage is wrong too.
+            listOf(
+                    "r3k2r/pp3pp1/2n5/3q4/3Q4/2N5/PP3PP1/R3K2R w KQkq -",
+                    "r3k2r/pp3p2/2n5/3q4/3Q4/2N5/PP3P2/R3K2R w KQkq -",
+                )
+                .forEach { fen ->
+                    val network = randomBucketNetwork(phases = 4)
+                    val chess = DefaultChess(FEN(fen))
+
+                    repeat(2) { chess.make(firstCapture(chess)) }
+                    Evaluators.of(network).of(chess)
+                    repeat(2) { chess.unmake() }
+
+                    checkEveryLine(chess, network, plies = 3)
+                }
+        }
+
+        // Kings that may castle or cross the middle, so that many lines have a ply to be built
+        // again with others above it. The first has sixteen pieces, so that the first capture takes
+        // the board into the next stage down, and the second a promotion and a pawn to take en
+        // passant.
+        listOf("r3k2r/pp3p2/2n5/3q4/3Q4/2N5/PP3P2/R3K2R w KQkq -", "4k3/1P4p1/8/5pP1/8/8/3r4/R3K2R w KQ f6").forEach {
+            fen ->
+            test("sums built again at a ply further down are those built from nothing, there and above: $fen") {
+                val network = randomBucketNetwork(phases = 4)
+                val chess = DefaultChess(FEN(fen))
+                Evaluators.of(network).of(chess)
+
+                checkEveryLine(chess, network, plies = 3)
+            }
         }
 
         test("a search visits the same nodes with the sums kept by ply or move by move, cache or none, in stages") {
