@@ -19,8 +19,8 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   `nofaillowbonus` and `nottcutlearn` the two lesser occasions the quiet tables are taught on, and `noevaldiff` the
   teaching by how the evaluation moved; `nostaged` generates every move before the first is tried, `nolategen`
   the rest at once after the table's move, and `nolmpdrop` passes the quiet moves past the late move limit over one at
-  a time. Two change only how fast the network's sums are kept, never a node count:
-  `nofinny` and `noaccstack`. Two judge an iteration cut short, so they change a run to a node count but never one to
+  a time. Three change only how fast the network answers, never a node count: `nofinny`, `noaccstack` and
+  `noevalcache`. Two judge an iteration cut short, so they change a run to a node count but never one to
   a depth: `nopartial` and `noovertake`. Two are the root's: `nofhreduce` searches every pass of the aspiration window
   to the iteration's depth, and `norootnodes` keeps the root moves in the move picker's order. `RunSuite help` lists
   them all; an unknown word stops the run.

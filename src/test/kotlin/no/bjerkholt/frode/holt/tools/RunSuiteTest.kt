@@ -112,6 +112,7 @@ internal class RunSuiteTest :
                     "noprobcut",
                     "nopruning",
                     "nofinny",
+                    "noevalcache",
                     "noonemove",
                     "nofhreduce",
                     "norootnodes",

@@ -91,6 +91,9 @@
 - The accumulators are kept by ply and updated lazily: a move only notes the pieces it moved, and when an evaluation
   is asked for, each ply still waiting is summed from the one below in a single pass, so taking a move back costs
   nothing. A king moving to another bucket is refreshed from a cache of the last sums for that bucket ("Finny tables")
+- Each thread keeps the last evaluations of the network in a table of 65,536, half a megabyte, by the position's key,
+  and asks it before the network: some positions come back soon, by another order of the same moves or an iteration
+  later, and the transposition table may have let them go (`noevalcache` asks the network every time)
 - The stages of the game (`768x4x4p`): four sets of switches for every king bucket, told by the number of pieces on
   the board (up to nine, ten to fifteen, sixteen to twenty three, more), as Triumviratus 8.0 does. A capture that
   crosses into another stage has both accumulators refreshed from the cache. Taught from the same positions in the

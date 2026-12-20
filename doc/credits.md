@@ -100,5 +100,9 @@ iteration before is an old idea, as the Chess Programming Wiki's page on it desc
 each root move's nodes it already keeps for the clock
 ([`RootEffort.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/RootEffort.kt)).
 
+**Evaluation cache**: evaluations kept by the position's key, the
+[evaluation hash table](https://www.chessprogramming.org/Evaluation_Hash_Table) the Chess Programming Wiki describes
+([`EvaluationCache.kt`](../src/main/kotlin/no/bjerkholt/frode/holt/search/EvaluationCache.kt)).
+
 **The [Chess Programming Wiki](https://www.chessprogramming.org/) community**, whose write-ups of the techniques
 linked throughout these pages hold decades of engine-building knowledge.

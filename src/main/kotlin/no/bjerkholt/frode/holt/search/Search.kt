@@ -236,6 +236,9 @@ class Search(
 
     private val evaluator = evaluators.of(position)
 
+    /** The evaluations made last, or null for a search that asks the network every time. See [evaluate]. */
+    private val evaluations = if (options.evaluationCache) EvaluationCache() else null
+
     /** The line the search is on, which the history tables and the corrections read as well as the search. */
     internal val path = Path(position, continuationHistory)
 
@@ -397,8 +400,22 @@ class Search(
     /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
     internal fun shareOf(move: Move): Int = root.shareOf(move)
 
-    /** The score from the point of view of whoever is to move. */
-    internal fun evaluate(): Score = evaluator.evaluate()
+    /**
+     * The score from the point of view of whoever is to move, from [evaluations] where the position was evaluated a
+     * little before.
+     */
+    internal fun evaluate(): Score {
+        val cache = evaluations ?: return evaluator.evaluate()
+        val key = position.zobristKey
+        val kept = cache.get(key)
+
+        if (kept != Score.NONE) return kept
+
+        val score = evaluator.evaluate()
+        cache.put(key, score)
+
+        return score
+    }
 
     /**
      * The evaluation of the root with what the correction tables have learnt added, the number every node below it

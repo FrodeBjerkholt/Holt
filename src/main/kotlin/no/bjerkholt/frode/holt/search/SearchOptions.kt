@@ -281,6 +281,11 @@ data class SearchOptions(
      */
     val tableEval: Boolean = true,
     /**
+     * Turning this off asks the network of every position to be evaluated, where with it each thread keeps the last
+     * evaluations it made and reads them back. The search is the same search either way. See [EvaluationCache].
+     */
+    val evaluationCache: Boolean = true,
+    /**
      * Turning this off has the pruning judge a node by its evaluation alone, where with it the score the table holds
      * for the position stands in for the evaluation wherever its bound says it is the better guess. See
      * [Search.refined].

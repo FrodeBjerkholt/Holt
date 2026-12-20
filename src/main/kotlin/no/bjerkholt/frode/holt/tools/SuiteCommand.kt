@@ -53,8 +53,8 @@ private class SwitchWord(
  *
  * Five of them bear on the clock alone, and so change nothing in a run to a depth: `noeffort`, `noscorestab`,
  * `nopartial`, `noovertake` and `noonemove`. Two of those, `nopartial` and `noovertake`, judge an iteration cut short,
- * and a run to a node count is cut short as a clock cuts it, so they do change what such a run finds. `nofinny` and
- * `noaccstack` change how fast the search goes, never what it finds.
+ * and a run to a node count is cut short as a clock cuts it, so they do change what such a run finds. `nofinny`,
+ * `noaccstack` and `noevalcache` change how fast the search goes, never what it finds.
  */
 private val SWITCHES =
     listOf(
@@ -131,6 +131,9 @@ private val SWITCHES =
         SwitchWord("noqsfut", "no futility pruning in the quiescence search") { it.copy(quiescenceFutility = false) },
         SwitchWord("nocorr", "the evaluation taken as it comes") { it.copy(correctionHistory = false) },
         SwitchWord("notteval", "the evaluation worked out afresh at every node") { it.copy(tableEval = false) },
+        SwitchWord("noevalcache", "the network asked again of a position evaluated just before") {
+            it.copy(evaluationCache = false)
+        },
         // Changes how fast a king's new sums are built, never what they come to, so it leaves the
         // options alone: judgeOf hands it to Evaluators.of instead.
         SwitchWord(NO_REFRESH_CACHE, "a king's new bucket summed from nothing") { it },

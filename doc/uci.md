@@ -5,7 +5,7 @@
 | Option | Default | What it does |
 | --- | --- | --- |
 | `Hash` | 16 | Transposition table size in MB, 1 to 16384, all of it used; the Java heap (`-Xmx`) has to have room for it |
-| `Threads` | 1 | Search threads, 1 to 256; the heap has to have room for their searches, six to eight megabytes each, so 256 want a heap of two gigabytes |
+| `Threads` | 1 | Search threads, 1 to 256; the heap has to have room for their searches, six to eight megabytes each, so 256 want a heap of two and a quarter gigabytes |
 | `Clear Hash` | | Empties the transposition table |
 | `SyzygyPath` | | Folders holding Syzygy tablebases, separated as in the system's path |
 | `EvalFile` | | A network to use instead of the embedded one |
