@@ -406,7 +406,7 @@ class Network(
 
         fun read(file: File): Network = file.inputStream().use { read(it) }
 
-        const val EMBEDDED_NAME = "gen51-1024-k4x4p-o8.nn"
+        const val EMBEDDED_NAME = "gen52-1024-k4x4p-o8.nn"
 
         /**
          * Stops with a word of explanation when the virtual machine has not been told to resolve the Vector API.
