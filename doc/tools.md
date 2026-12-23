@@ -44,8 +44,9 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   stops the run then, naming it, as a book that is not there does. A position where the game is already over, by mate
   or a draw by rule, is left out and counted, and a book of nothing else is refused. A thread whose openings are given
   up a thousand times in a row, over or too one-sided to play from, as the ends of whole games would be, stops the run
-  rather than search for ever with nothing written. The generations from the fifty second on are
-  played from a book the owner chooses for each, `8moves_v3.pgn` for the fifty second.
+  rather than search for ever with nothing written. The generations from the fifty second on are played from a book
+  the owner chooses, `8moves_v3.pgn` for the first twenty runs of the fifty second and a book of the openings of CCRL
+  40/15 games after them.
 - **`RunHeldBack <positions[,more]> <network> [network...]`** prints each network's error over the positions given, the
   held-back error every network of the pile is measured by: the mean squared error, through the curve that turns a
   score into a result, against half the game's result and half the search's score, worked out from the network as it is

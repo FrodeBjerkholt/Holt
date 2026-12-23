@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Holt — a chess engine from the birch grove</title>
-  <meta name="description" content="Holt is a UCI chess engine written in Kotlin by Frode Bjerkholt. It judges positions with a neural network trained on 9.3 billion positions of its own play, and it was brewed on black coffee in a birch holt.">
+  <meta name="description" content="Holt is a UCI chess engine written in Kotlin by Frode Bjerkholt. It judges positions with a neural network trained on 10.4 billion positions of its own play, and it was brewed on black coffee in a birch holt.">
   <meta name="theme-color" content="#0b0f16">
   <meta property="og:title" content="Holt — a chess engine from the birch grove">
-  <meta property="og:description" content="A UCI chess engine in Kotlin, taught by fifty generations of its own games. Nordic, cozy, and black-coffee strong.">
+  <meta property="og:description" content="A UCI chess engine in Kotlin, taught by fifty one generations of its own games, with the fifty second played. Nordic, cozy, and black-coffee strong.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -84,7 +84,7 @@
     <h1 class="hero__title" aria-label="Holt">
       <span style="--i:0" aria-hidden="true">H</span><span style="--i:1" aria-hidden="true">o</span><span style="--i:2" aria-hidden="true">l</span><span style="--i:3" aria-hidden="true">t</span>
     </h1>
-    <p class="hero__sub"><b>Written in Kotlin.</b> Taught by nine billion positions of its own play. Brewed on black coffee, in a birch grove in Norway.</p>
+    <p class="hero__sub"><b>Written in Kotlin.</b> Taught by ten billion positions of its own play. Brewed on black coffee, in a birch grove in Norway.</p>
     <div class="hero__actions btn-row">
       <a class="btn btn--primary" href="#game">Watch it play
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
@@ -130,14 +130,14 @@
   <div class="container">
     <div class="section__head reveal">
       <p class="eyebrow">Inside</p>
-      <h2>Fifty rings, <em>one for every generation</em></h2>
+      <h2>Fifty two rings, <em>one for every generation</em></h2>
     </div>
 
     <div class="engine-intro">
-      <div class="rings-scene scene reveal reveal--scale" data-scene="rings" aria-label="A birch cross-section with fifty growth rings, one for each generation of the network"></div>
+      <div class="rings-scene scene reveal reveal--scale" data-scene="rings" aria-label="A birch cross-section with fifty two growth rings, one for each generation of Holt's games"></div>
       <div class="prose reveal">
-        <p class="lede">Holt judges a position with a neural network that it taught itself. Fifty times, the network played a generation of games against itself; fifty times, a new network was trained on everything played so far and took the old one's place in the jar.</p>
-        <p>9.3 billion positions in all. The hand-written evaluation it began with, piece tables and a few tuned terms, was taken out in October 2026 and has not been missed.</p>
+        <p class="lede">Holt judges a position with a neural network that it taught itself. Fifty two times, the network played a generation of games against itself; after each of the first fifty one, a new network was trained on everything played so far and took the old one's place in the jar. The fifty second's is being taught now.</p>
+        <p>11.4 billion positions in all, 10.4 billion of them in the network Holt plays with today. The hand-written evaluation it began with, piece tables and a few tuned terms, was taken out in October 2026 and has not been missed.</p>
         <p>The early rings are thin. The outermost is more than a billion positions wide, played on two machines through the night.</p>
       </div>
     </div>
@@ -177,18 +177,18 @@
         <span class="card__num">06</span>
         <svg class="card__glyph" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 6v36M8 42h32M24 10 8 18M24 10l16 8M8 18l-6 12h12zM40 18l-6 12h12z"/></svg>
         <h3>Measured</h3>
-        <p>Thirty-nine search constants tuned by SPSA over tens of thousands of game pairs. Every change meant to make Holt stronger first plays the engine without it, and is kept only if the games say so.</p>
+        <p>Forty-seven search constants tuned by SPSA over tens of thousands of game pairs. Every change meant to make Holt stronger first plays the engine without it, and is kept only if the games say so.</p>
       </article>
     </div>
 
     <div class="stats stagger">
       <div class="stat reveal">
-        <div class="stat__value"><span data-count="9.3" data-decimals="1">0.0</span><sup>bn</sup></div>
-        <p class="stat__label">positions the network was taught from</p>
+        <div class="stat__value"><span data-count="11.4" data-decimals="1">0.0</span><sup>bn</sup></div>
+        <p class="stat__label">positions of self-play, the newest billion teaching the next network</p>
       </div>
       <div class="stat reveal">
-        <div class="stat__value"><span data-count="50">0</span></div>
-        <p class="stat__label">generations of self-play, each taught on everything before it</p>
+        <div class="stat__value"><span data-count="52">0</span></div>
+        <p class="stat__label">generations of self-play, each played by a network taught on those before it</p>
       </div>
       <div class="stat reveal">
         <div class="stat__value"><span data-count="290000">0</span><sup>+</sup></div>
