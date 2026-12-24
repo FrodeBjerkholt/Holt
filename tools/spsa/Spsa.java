@@ -18,8 +18,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tunes the numbers Holt's search runs on, or those of Bjerk, its port to Rust, by SPSA, simultaneous perturbation
- * stochastic approximation, on the schedule fishtest runs it by.
+ * Tunes the numbers Holt's search runs on by SPSA, simultaneous perturbation stochastic approximation, on the schedule
+ * fishtest runs it by.
  *
  * Every number being tuned is moved a step to one side or the other, each by the toss of a coin, and the engine with
  * those values plays a batch of game pairs against the engine with every number moved the same step the opposite way.
@@ -35,9 +35,10 @@ import java.util.regex.Pattern;
  * started again.
  *
  * The engine is asked for its numbers and their ranges with `tune`, and each side is started with a word for every
- * number being tuned: `-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for Bjerk. The games are played
- * by fastchess under the conditions Holt's matches are played under. A batch in which a game was lost on time or to a
- * lost connection is played again and not counted, since such a game says nothing of the numbers.
+ * number being tuned: `-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for an engine that is a program
+ * of its own. The games are played by fastchess under the conditions Holt's matches are played under. A batch in which
+ * a game was lost on time or to a lost connection is played again and not counted, since such a game says nothing of
+ * the numbers.
  *
  * Usage: java tools/spsa/Spsa.java <run folder> [simulate | values]
  */
@@ -143,7 +144,7 @@ public class Spsa {
             return Double.parseDouble(text(key, String.valueOf(unlessGiven)));
         }
 
-        /** Whether the engine is a program of its own, which Bjerk is, and not a jar the virtual machine runs. */
+        /** Whether the engine is a program of its own, and not a jar the virtual machine runs. */
         boolean program() {
             boolean program = !text("engine", "").isEmpty();
             if (program && !(text("jar", "") + text("java", "") + text("javaOptions", "")).isEmpty()) {
@@ -173,8 +174,8 @@ public class Spsa {
 
         /**
          * The numbers the engine says it can be tuned by, in the order it lists them. It is asked again with every one
-         * of them set to what it is, since the ordinary build of Bjerk lists its numbers but refuses to be given any,
-         * and fastchess would only say that the engine did not start.
+         * of them set to what it is, since an engine may list its numbers but refuse to be given any, and fastchess
+         * would only say that the engine did not start.
          */
         Map<String, Tunable> tunables() throws IOException, InterruptedException {
             Map<String, Tunable> tunables = tunables(Map.of());

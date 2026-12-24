@@ -73,5 +73,4 @@ search over the same network, visiting the same nodes, with one thread and no ta
 
 [`tools/spsa`](../tools/spsa) holds the SPSA tuner, outside the build too: it steps the numbers `tune` lists to either
 side, plays the two sides against each other with fastchess, and moves each number towards the side that won, on
-fishtest's schedule. A run is kept in a folder, can be stopped and gone on with, and can be tried out without games. It
-tunes Bjerk, the port of Holt to Rust, as well.
+fishtest's schedule. A run is kept in a folder, can be stopped and gone on with, and can be tried out without games.

@@ -1,8 +1,7 @@
 # SPSA tuner
 
-`Spsa.java` tunes the numbers Holt's search runs on, those `tune` lists, by playing games, and as well those of
-[Bjerk](https://github.com/FrodeBjerkholt/Bjerk), Holt's port to Rust. It is not part of the engine and the build does
-not touch it.
+`Spsa.java` tunes the numbers Holt's search runs on, those `tune` lists, by playing games. It is not part of the engine
+and the build does not touch it.
 
 SPSA, simultaneous perturbation stochastic approximation, moves every number being tuned at once. Each is stepped to
 one side or the other by the toss of a coin, and the engine with those values plays a batch of game pairs against the
@@ -60,14 +59,15 @@ another share of their ranges. `rate.<Name>` gives a number another rate of lear
 value to either side however small its share, which is a large change to play with: such numbers are better left out
 and settled by a match each.
 
-Bjerk is a program of its own, so `engine` names it, in place of `java`, `javaOptions` and `jar`:
+An engine that is a program of its own, and not a jar the virtual machine runs, is named by `engine` in place of
+`java`, `javaOptions` and `jar`, and is given each number as the word `tune.<Name>=<value>`:
 
 ```properties
-engine = /home/me/bjerk/target/tune/release/bjerk
+engine = /home/me/engine/release/engine
 ```
 
-It has to be Bjerk's build for tuning, made with `cargo build --release --features tune --target-dir target/tune`. The
-ordinary build lists its numbers but refuses to be given others, and a run with it stops at once and says so.
+It has to list its numbers on `tune` as Holt does and take them as such words. One that lists them but refuses to be
+given them stops the run at once, and the run says so.
 
 After every batch the run prints what it came to, writes where it stands to `state.properties`, and adds a line to
 `history.csv` with every number as it then stood, which is the file to draw the run from. A batch in which a game was
@@ -82,9 +82,9 @@ java tools/spsa/Spsa.java ~/tuning/tier3 values
 ```
 
 prints what each number started as and has come to, and the words that start the engine with the values,
-`-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for Bjerk, at any time during a run or after it. A
-run's values are a candidate like any other change: they are played against the values they would replace before they
-are taken.
+`-Dholt.tune.<Name>=<value>` for Holt and `tune.<Name>=<value>` for a program of its own, at any time during a run or
+after it. A run's values are a candidate like any other change: they are played against the values they would replace
+before they are taken.
 
 ```bash
 java tools/spsa/Spsa.java ~/tuning/tier3 simulate
