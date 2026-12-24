@@ -79,39 +79,28 @@ Qe7+ {+30.42/20 2.0s} 41. Kd3 {-8.75/16 1.7s} Rxe2 {+31.29/21 1.4s}
 43. Kd2 {-8.99/19 2.1s, Black wins by adjudication} 0-1`,
   },
   {
-    id: 'calvin-8',
-    title: 'Holt against Calvin, a knight on d5',
-    white: 'Holt',
-    black: 'Calvin 6.1.1',
-    holt: 'white',
-    event: 'Match, Holt 8c317b9 against Calvin 6.1.1, round 8',
-    date: '11 December 2026',
+    id: 'altair-79',
+    title: 'Holt against Altair, a king to h5',
+    white: 'Altair 7.0.0',
+    black: 'Holt',
+    holt: 'black',
+    event: 'Match, Holt b304089 against Altair 7.0.0, round 79',
+    date: '24 December 2026',
     timeControl: '2 min + 1 s',
-    result: '1-0',
-    termination: 'White wins by adjudication',
-    fen: 'r1bq1rk1/ppp1npb1/2np2p1/4p2p/2P1P2P/2NP2P1/PP2NPB1/R1BQK2R w KQ - 1 9',
-    story: 'A closed English in which both sides push the pawns before their own kings. Then 20.Nd5: when the knight is taken, the pawn that takes back opens the c-file. The bishop takes on a5, the queen goes in on c7 and takes the bishop on d7 with check. Holt counts four to six pawns where Calvin counts one, and the game is adjudicated.',
-    pgn: `9. Bg5 {+0.86/14 2.3s} Qd7 {-0.42/17 12s} 10. O-O {+0.88/17 6.6s}
-Kh7 {-0.44/18 6.9s} 11. a3 {+0.93/17 5.2s} a5 {-0.48/17 5.7s}
-12. Qa4 {+0.93/19 8.9s} f6 {-0.41/17 5.3s} 13. Be3 {+0.95/16 2.2s}
-g5 {-0.49/19 11s} 14. hxg5 {+1.40/16 2.6s} fxg5 {-0.34/15 2.8s}
-15. Bxg5 {+0.99/16 2.8s} Qg4 {-0.50/18 6.7s} 16. Bd2 {+1.38/17 3.3s}
-h4 {-0.64/17 8.2s} 17. f3 {+1.37/16 2.2s} Qg6 {-0.52/16 3.3s}
-18. g4 {+0.93/17 2.9s} Bh6 {-0.40/15 3.1s} 19. Qc2 {+1.11/15 1.8s}
-a4 {-0.43/16 4.1s} 20. Nd5 {+2.26/16 2.7s} Bd7 {-0.79/17 6.7s}
-21. Rf2 {+2.18/17 3.8s} Nxd5 {-0.80/17 7.4s} 22. cxd5 {+4.26/17 2.3s}
-Na5 {-0.60/17 3.0s} 23. Bxa5 {+4.55/16 1.9s} Rxa5 {-1.74/14 6.0s}
-24. Qxc7 {+6.57/17 2.3s} Be3 {-2.20/13 5.2s} 25. Rf1 {+8.02/17 3.9s}
-h3 {-2.13/13 5.0s} 26. Qxd7+ {+8.89/19 3.0s} Rf7 {-2.64/14 2.6s}
-27. Qd8 {+11.13/17 2.0s} Rc5 {-2.91/14 3.5s} 28. Bxh3 {+12.55/17 2.7s}
-Rc2 {-3.84/15 4.7s} 29. Kh2 {+12.58/16 2.7s} Qh6 {-3.45/13 2.7s}
-30. Rg2 {+15.39/18 2.8s} Rxe2 {-3.87/14 3.0s} 31. Rxe2 {+17.27/16 1.8s}
-Bg5 {-4.16/15 2.2s} 32. Qe8 {+19.44/17 2.5s} Bf4+ {-4.51/15 2.1s}
-33. Kg2 {+20.53/17 1.7s} Kg7 {-4.86/15 1.6s} 34. g5 {+21.38/18 2.1s}
-Qxg5+ {-5.70/13 3.0s} 35. Kh1 {+25.37/17 2.1s} Bg3 {-7.08/12 2.9s}
-36. Rg2 {+31.72/18 2.0s} Rf4 {-7.77/12 3.3s} 37. Rc1 {+45.36/21 1.6s}
-Rf7 {-9.12/13 0.98s} 38. Rc8 {+55.18/23 1.9s}
-Kf6 {-13.89/12 1.6s, White wins by adjudication} 1-0`,
+    result: '0-1',
+    termination: 'Black wins by adjudication',
+    fen: 'r1b1kb1r/pp3ppp/2n5/8/2P1n3/5N2/PP3PPP/RNBK1B1R w kq - 0 9',
+    story: 'A gambit from the book: Holt, with the black pieces, is a pawn down, the queens are off and the white king has lost the right to castle. Holt castles long with check, and at 14...Rhe8+ it counts itself seven pawns up while Altair, after 15.Kf4, still counts itself less than half a pawn down. With 15...Re4+ Holt announces mate. It gives the bishop on f5 to the king and a rook for the knight on d5, and two knights, a rook and a pawn drive the king to h5. The game is adjudicated one move before 20...g6 mates.',
+    highlight: 30, // the ply of Re4+, counted from the standard initial position as PlyCount does
+    pgn: `9. Be3 {-0.68/21 5.6s}
+Bf5 {+0.75/18 3.5s} 10. Nc3 {-0.68/20 3.5s} O-O-O+ {+1.96/19 4.6s}
+11. Ke2 {-0.43/21 3.7s} Be7 {+2.14/19 4.6s} 12. Nd5 {-0.46/21 3.0s}
+Bc5 {+1.95/19 2.7s} 13. Bxc5 {-0.61/20 4.7s} Nxc5 {+3.30/17 3.4s}
+14. Ke3 {-0.52/21 2.5s} Rhe8+ {+7.02/20 2.6s} 15. Kf4 {-0.39/19 4.0s}
+Re4+ {+M13/20 0.089s} 16. Kxf5 {-3.84/23 10s} Rxd5+ {+M9/14 0.064s}
+17. cxd5 {-M8/39 3.5s} Ne7+ {+M7/1 0s} 18. Kg5 {-M6/104 3.4s} h6+ {+M5/1 0s}
+19. Kh5 {-M10/22 3.4s} Nf5 {+M3/1 0s}
+20. b4 {-M2/255 0.057s, Black wins by adjudication} 0-1`,
   },
   {
     id: 'bread-115',

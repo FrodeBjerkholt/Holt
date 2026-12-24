@@ -143,9 +143,10 @@ output level, for tests.
 
 ## The games and numbers
 
-The games come from the author's match folder, as cutechess-cli recorded them, the four shown from the matches of
-11 December 2026 against Calvin 6.1.1 and Bread 4.0.0 (560 games each at two minutes and a second a move, begun
-from the book `8moves_v3.pgn`, so each is shown from its ninth move); the scores beside the moves are what
-each engine reported from its own side. The figures in the page (positions, generations, games, the score against
+The games come from the author's match folder, as cutechess-cli recorded them: three of the four shown from the
+matches of 11 December 2026 against Calvin 6.1.1 and Bread 4.0.0 (560 games each), and one from the match of
+24 December 2026 against Altair 7.0.0, all at two minutes and a second a move and begun from the book
+`8moves_v3.pgn`, so each is shown from its ninth move; the scores beside the moves are what each engine reported
+from its own side. The figures in the page (positions, generations, games, the score against
 Calvin 6.1.1) are from the desktop's ledgers on 23 December 2026 and the match folder on 11 December 2026, and will go stale as Holt goes on; they are
 written in `index.html` by hand.
