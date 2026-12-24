@@ -32,7 +32,8 @@ shift
 session='uci
 setoption name Hash value 256
 setoption name Hash value 1024
-setoption name Hash value 256
+setoption name Hash value 2048
+setoption name Hash value 2048
 isready
 bench
 quit'

@@ -243,16 +243,30 @@ class TranspositionTable(megabytes: Int = DEFAULT_MEGABYTES) {
 
     /**
      * Throws away everything and sizes the table to [megabytes], or as near below it as a whole number of clusters
-     * comes.
+     * comes. A size there is no memory for throws [OutOfMemoryError] and leaves the table at its old size, empty, or
+     * at one cluster should even that not be had again.
      */
     fun resize(megabytes: Int) {
         val clusters = clustersFor(megabytes)
+        val previous = maxOf(this.clusters, 1)
 
-        // Allocated before anything is changed, so that a size there is no memory for leaves the
-        // table as it was.
+        // The old array is let go before the new one is made, so that the heap needs room for one
+        // table and not two, which a GUI setting a large Hash again for every game would need.
+        // One cluster holds the place meanwhile, so that the table is never left without one.
+        allocate(1)
+        generation = 0
+
+        try {
+            allocate(clusters)
+        } catch (e: OutOfMemoryError) {
+            allocate(previous)
+            throw e
+        }
+    }
+
+    private fun allocate(clusters: Int) {
         table = LongArray(clusters * LONGS_PER_CLUSTER)
         clusterCount = clusters.toLong()
-        generation = 0
     }
 
     fun clear() {

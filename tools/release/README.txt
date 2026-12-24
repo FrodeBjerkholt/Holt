@@ -8,16 +8,16 @@ This package carries its own Java runtime, so nothing needs installing. Point th
 
 and keep the folder whole: the launcher finds the runtime and the engine beside it.
 
-Options: Hash (up to 1024 MB in this package), Threads, Ponder, MultiPV, SyzygyPath, UCI_Chess960, MoveOverhead
+Options: Hash (up to 2048 MB in this package), Threads, Ponder, MultiPV, SyzygyPath, UCI_Chess960, MoveOverhead
 (30 ms unless set) and others; the GUI lists them all. The network is built in. Started in a terminal, the engine
 answers `bench` by searching sixteen positions to depth 14; the node count it prints is the one in the release notes.
 
-The virtual machine is started with --add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g
+The virtual machine is started with --add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx3g -Xmn128m
 -XX:+DisplayVMOutputToStderr, as the file Holt\app\Holt.cfg (Holt/lib/app/Holt.cfg on Linux) says, one java-options
-line each. A larger Hash needs a larger heap: run the jar from the release with a Java 27 of your own and a larger
--Xmx. Large pages make Holt about five percent faster where the system gives them; the engine says at its first
-isready which line to add at the end of that file. On Windows they take the whole heap of two gigabytes when the
-engine starts.
+line each. A larger Hash needs a larger heap: run the jar from the release with a Java 27 of your own, a larger -Xmx
+and -Xmn128m, which lets the table have nearly all of it. Large pages make Holt about five percent faster where the
+system gives them; the engine says at its first isready which line to add at the end of that file. On Windows they
+take the whole heap of three gigabytes when the engine starts.
 
 The network is Holt's own, taught only from Holt's self-play: every position was played by Holt and scored by its
 own search. Most of it, the second generation to the fiftieth, was played to a hard 2,000 nodes a move; the games

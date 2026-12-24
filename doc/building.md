@@ -95,14 +95,17 @@ A release is made by pushing a tag of numbers and dots after a `v`, such as `v1.
 `holt-1.0.jar` and its manifest carries the version, which the engine names to the GUI as `id name Holt 1.0`; a
 build without the switch is a development build and says `Holt DEV-SNAPSHOT`. For Windows and Linux it then packs the
 engine with `jpackage` beside a runtime of the modules the jar uses, started with
-`--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g -XX:+DisplayVMOutputToStderr`, so that a tester needs no
-Java and types no flags. Large pages are left out of it, since on Windows they take the whole heap when the engine
-starts. The heap of two gigabytes takes a `Hash` of up to 1024 MB, the old table and the new one being held together
-while it is resized; 1536 is refused.
+`--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx3g -Xmn128m -XX:+DisplayVMOutputToStderr`, so that a tester
+needs no Java and types no flags. Large pages are left out of it, since on Windows they take the whole heap when the
+engine starts. The table is one array, which the serial collector has to place whole in the old generation, two thirds
+of the heap unless the young one is set; with the young generation held at 128 MB the heap of three gigabytes takes a
+`Hash` of up to 2048 MB, the most CCRL's rules give four CPUs on the 40/15 list, set as often as a GUI likes, since
+the old table is let go before the new one is made. The young generation of 128 MB was collected six times in a
+fifteen-second search on four threads, all in its first two seconds.
 
 Each package plays a UCI session through its launcher before it is kept ([`tools/release/smoke.sh`](../tools/release/smoke.sh)):
-it must name the version, take `Hash` at 256 and 1024 MB, answer `isready`, and visit the same nodes in `bench` as the
-plain jar on the same machine. The packages, the jar and their SHA-256 sums go into a draft release, with the bench
+it must name the version, take `Hash` at 256, 1024 and twice 2048 MB, answer `isready`, and visit the same nodes in
+`bench` as the plain jar on the same machine. The packages, the jar and their SHA-256 sums go into a draft release, with the bench
 signature in its notes, to be written and published by hand. Started by hand from the Actions tab with a version, the
 workflow builds and checks the packages and only keeps them with the run, to be tried before a tag is pushed: each is
 downloaded from the run's page as the zip or tarball itself.

@@ -74,7 +74,7 @@ jobs:
         options=(--type app-image --name Holt --app-version "$VERSION" --input input --main-jar "$jar"
           --add-modules "$modules"
           --jlink-options "--strip-debug --strip-native-commands --no-header-files --no-man-pages"
-          --java-options "--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx2g -XX:+DisplayVMOutputToStderr"
+          --java-options "--add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx3g -Xmn128m -XX:+DisplayVMOutputToStderr"
           --dest dist)
         # Without a console the launcher has no stdin and stdout, and a GUI could not speak UCI with it.
         if [ "$RUNNER_OS" = "Windows" ]; then options+=(--win-console); fi
@@ -83,7 +83,7 @@ jobs:
 
     - name: Play a UCI session with the package
       run: |
-        expected=$(tools/release/smoke.sh "$VERSION" java --add-modules jdk.incubator.vector -Xmx2g -XX:+UseSerialGC \
+        expected=$(tools/release/smoke.sh "$VERSION" java --add-modules jdk.incubator.vector -Xmx3g -Xmn128m -XX:+UseSerialGC \
           -jar "target/holt-$VERSION.jar")
         nodes=$(tools/release/smoke.sh "$VERSION" "dist/${{ matrix.launcher }}")
         echo "Bench: the jar $expected nodes, the package $nodes"
@@ -157,7 +157,7 @@ jobs:
           echo "- \`holt-$version.jar\`: for a Java 27 of your own, run as"
           echo "  \`java --add-modules jdk.incubator.vector -jar holt-$version.jar\`."
           echo
-          echo "Hash up to 1024 MB in the packages. Bench (\`bench\`, depth 14): $bench nodes."
+          echo "Hash up to 2048 MB in the packages. Bench (\`bench\`, depth 14): $bench nodes."
           echo
           echo "The network is Holt's own, taught only from Holt's self-play and scored by its own search; see"
           echo "[where the network comes from](https://github.com/FrodeBjerkholt/Holt#where-the-network-comes-from)."

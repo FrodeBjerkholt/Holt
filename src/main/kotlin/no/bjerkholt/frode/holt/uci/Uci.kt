@@ -329,7 +329,8 @@ internal constructor(
 
     /**
      * Sizes the table to [megabytes]. A size the virtual machine was not started with the memory for is said and the
-     * table left as it was, since a table of many gigabytes can be asked of an engine started with a small heap.
+     * table kept at its old size, emptied, since a table of many gigabytes can be asked of an engine started with a
+     * small heap.
      *
      * The search that may be running is stopped first, as for `Clear Hash` and every option a group is built from: its
      * threads read the table as they go, and one swapped out under them is read half old and half new.
