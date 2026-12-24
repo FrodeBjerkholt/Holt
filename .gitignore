@@ -28,3 +28,8 @@ replay_pid*
 /target/
 /.idea/
 /.ai/
+
+# Local tooling: Claude Code sessions and worktrees, a lock left by a tool, and macOS folder metadata
+/.claude/
+/.LOCK
+.DS_Store

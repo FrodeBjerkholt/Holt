@@ -15,7 +15,7 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-KOTLINC_HOME="${1:-${KOTLINC_HOME:-/Users/frode/Applications/IntelliJ IDEA.app/Contents/plugins/Kotlin/kotlinc}}"
+KOTLINC_HOME="${1:-${KOTLINC_HOME:-$HOME/Applications/IntelliJ IDEA.app/Contents/plugins/Kotlin/kotlinc}}"
 WASM_OPT="${2:-${WASM_OPT:-$(command -v wasm-opt || echo /opt/homebrew/bin/wasm-opt)}}"
 WASM_AS="${WASM_AS:-$(dirname "$WASM_OPT")/wasm-as}"
 OUT="$REPO/docs/play"
@@ -23,7 +23,7 @@ WORK="${TMPDIR:-/tmp}/holt-web-build"
 STDLIB="$KOTLINC_HOME/lib/kotlin-stdlib-wasm-js.klib"
 SRC="$REPO/src/main/kotlin/no/bjerkholt/frode/holt"
 
-[ -f "$STDLIB" ] || { echo "no Wasm standard library at $STDLIB"; exit 1; }
+[ -f "$STDLIB" ] || { echo "no Wasm standard library at $STDLIB: give the kotlinc home or set KOTLINC_HOME"; exit 1; }
 [ -x "$WASM_OPT" ] || { echo "no wasm-opt at $WASM_OPT"; exit 1; }
 [ -x "$WASM_AS" ] || { echo "no wasm-as at $WASM_AS"; exit 1; }
 

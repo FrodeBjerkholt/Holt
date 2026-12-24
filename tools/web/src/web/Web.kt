@@ -1,5 +1,5 @@
 /*
- * This file is part of Holt, an UCI chess engine written in Kotlin.
+ * This file is part of Holt, a UCI chess engine written in Kotlin.
  *
  * Copyright (c) 2026-2026. Frode Bjerkholt <frode.bjerkholt@gmail.com>.
  *
