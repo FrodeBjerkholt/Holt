@@ -38,6 +38,12 @@ Give the heap a size with it. On Windows, large pages are taken whole when the v
 from the start, as the space for compiled code is taken whole too. With the serial collector, 512 MB holds the network
 and a transposition table of up to about 320 MB; for a larger `Hash`, raise `-Xmx` with it.
 
+Several Holts at once, as in a match, may not all get them. The desktop the matches are played on, with 32 GB of
+memory, was given about 5 GB in large pages at a time however much was free, and the engines started after that ran on
+small pages. Less memory for each makes room for more: `-Xmx160m -Xmn40m -XX:ReservedCodeCacheSize=48m` is enough at a
+`Hash` of 64 and `-Xmx300m -XX:ReservedCodeCacheSize=48m` at 128. Of 28 Holts at once, 26 then got large pages, where 8
+did with `-Xmx512m` alone.
+
 ### Setting it up on Windows
 
 Windows lets a program lock large pages in memory only if the user has the right to, and no one has it unless it is

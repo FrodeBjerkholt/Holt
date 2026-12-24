@@ -63,8 +63,12 @@ October 2026.
 
 - cutechess-cli, SPRT with elo0=0 elo1=10 alpha=beta=0.05, 8+0.08, Hash 64, Threads 1, the UHO book
   (`UHO_Lichess_4852_v1.epd`, CC0, since 2026-10-31; the balanced book before it) played with both colours, engines
-  run with `-Xmx512m -XX:+UseSerialGC`, and Holt with `-XX:+UseLargePages` beside them (since 2026-12-03: five percent
-  more nodes a second, the same nodes; other engines as their authors ship them). `RandomizeRootMoves` is set to false for both engines (since 2026-11-21; it
+  run with `-XX:+UseSerialGC`, and Holt with `-XX:+UseLargePages` beside it (since 2026-12-03: five percent
+  more nodes a second, the same nodes; other engines as their authors ship them) and
+  `-Xmx160m -Xmn40m -XX:ReservedCodeCacheSize=48m` (since 2026-12-24, `-Xmx512m` before it; at the hash of 128 MB of
+  the gauntlets `-Xmx300m -XX:ReservedCodeCacheSize=48m`). Windows gives the desktop about 5 GB in large pages at a
+  time and the Holts beyond that run on small ones without a word, so the match scripts count, a minute in, how many
+  got them: of the 28 in fourteen games 26 do, and 8 did at 512 MB. `RandomizeRootMoves` is set to false for both engines (since 2026-11-21; it
   was on unless set until 2026-12-14, and on in every match before 2026-11-21): the book varies the games, and moves drawn in the first
   eight pull the two games of a pair apart. Adjudication: draw movenumber=40 movecount=8 score=10; resign movecount=4
   score=600 twosided. Gauntlets play the UHO book too, so their CCRL anchor is a guide and does not compare with
