@@ -90,7 +90,7 @@ capture, a high bell for a check and a low double bell for mate, all synthesised
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
-is a change to `data-net`, not a rebuild. The page's network is the jar's own, `gen51-1024-k4x4p-o8.nn`, 25 MB (the
+is a change to `data-net`, not a rebuild. The page's network is the jar's own, `gen52-1024-k4x4p-o8.nn`, 25 MB (the
 same file as `src/main/resources`, so git keeps it once); the worker tells the page how much of it has come, and the
 page shows that as a bar. Kotlin/Wasm has no SIMD, so the network's sums are added up by `holtsimd.wasm`, a small
 module written by hand in WebAssembly's text format (`tools/web/holtsimd.wat`) with its 128-bit vectors, which the

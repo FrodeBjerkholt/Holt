@@ -120,8 +120,8 @@
   1,019.0 million positions in 93 runs, 10 from this machine and 83 from the Mac, closed on 22 December 2026, which
   brings the pile to 11,375.6 million, 6,027.8 million of them played on the Mac. Its first 20 runs began from
   `8moves_v3.pgn` and the other 73 from the openings of CCRL 40/15 games, which the fifty third begins from too. Its
-  network, of the same shape and taught from all but the last 11 runs, is being taught; until it is in, the jar keeps
-  the fifty first's.
+  network, of the same shape, was taught from the whole pile with the newest runs held back, and has been in the jar
+  since 23 December 2026.
 
 ## Variants
 

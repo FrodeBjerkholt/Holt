@@ -54,7 +54,7 @@ percent faster where the system allows large pages; on Windows that takes a righ
 
 ## What is inside
 
-<img align="right" width="300" src="docs/assets/rings.webp" alt="A birch cross-section with fifty rings, one for each generation of the network">
+<img align="right" width="300" src="docs/assets/rings.webp" alt="A birch cross-section with fifty two rings, one for each generation of Holt's games">
 
 - **Search.** Negamax alpha-beta with principal variation search, iterative deepening and aspiration windows; null
   move, futility, late move and SEE pruning, ProbCut, singular extensions, and late move reductions in fractions of
@@ -88,8 +88,10 @@ it.
 Most of the pile, the second generation to the fiftieth, was played to a hard 2,000 nodes a move. The games played
 since, from the fifty first generation on, are searched to a soft mark of 5,000 nodes (10,000 for its first three
 runs), past which no further iteration is begun, and from the fifty second they begin from an opening book chosen for
-each generation; they will teach the next network. The networks through the fifteenth generation were taught by
-Holt's own trainer, all after it by [bullet](https://github.com/jw1912/bullet) (MIT).
+each generation. The fifty second, 1.02 billion positions in 93 runs, began from `8moves_v3.pgn` and then from the
+openings of CCRL 40/15 games, which the fifty third, now under way, begins from too. The networks through the
+fifteenth generation were taught by Holt's own trainer, all after it by [bullet](https://github.com/jw1912/bullet)
+(MIT).
 
 ## Documentation
 
