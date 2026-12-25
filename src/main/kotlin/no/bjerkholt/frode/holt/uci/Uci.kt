@@ -83,7 +83,14 @@ internal constructor(
     /** Whether [notes] have been said. */
     private var noted = false
 
+    /**
+     * Made small, and brought to [DEFAULT_HASH_MEGABYTES] by [sizeTable] only where no `Hash` came before the engine
+     * needed it, so that an engine started with a heap too small for the default and told a smaller size starts.
+     */
     private val table = TranspositionTable()
+
+    /** Whether the table has been given its size, by `Hash` or by [sizeTable]. */
+    private var tableSized = false
 
     /**
      * The one board the game is kept on. It is loaded afresh for every `position` command rather than replaced, since
@@ -186,13 +193,10 @@ internal constructor(
      */
     private val options =
         listOf(
-            UciOption.spin(
-                "Hash",
-                TranspositionTable.DEFAULT_MEGABYTES,
-                MIN_HASH_MEGABYTES,
-                MAX_HASH_MEGABYTES,
-                ::resizeTable,
-            ),
+            UciOption.spin("Hash", DEFAULT_HASH_MEGABYTES, MIN_HASH_MEGABYTES, MAX_HASH_MEGABYTES) { megabytes ->
+                tableSized = true
+                resizeTable(megabytes)
+            },
             UciOption.spin("Threads", 1, 1, ParallelSearch.MAX_THREADS) { wanted -> dropGroup { threads = wanted } },
             UciOption.button("Clear Hash") {
                 stopSearch()
@@ -345,6 +349,13 @@ internal constructor(
         }
     }
 
+    /** Gives the table the default size where no `Hash` has given it one, once. */
+    private fun sizeTable() {
+        if (tableSized) return
+        tableSized = true
+        resizeTable(DEFAULT_HASH_MEGABYTES)
+    }
+
     /**
      * Has the engine judge positions by the network in the file at [path], or by the one in the jar where it is null.
      */
@@ -390,7 +401,10 @@ internal constructor(
      */
     private fun ready() {
         try {
-            if (worker?.isAlive != true) warmUp?.run(evaluators, tablebases, book)
+            if (worker?.isAlive != true) {
+                warmUp?.run(evaluators, tablebases, book)
+                sizeTable()
+            }
         } finally {
             if (!noted) {
                 noted = true
@@ -570,6 +584,7 @@ internal constructor(
         val started = System.nanoTime()
 
         stopSearch()
+        sizeTable()
 
         val limits = Limits.parse(arguments, moveOverhead)
         val allowed = limits.millisFor(position.colorToMove)
@@ -797,10 +812,14 @@ internal constructor(
 
         const val AUTHOR = "Frode Bjerkholt"
 
+        /** The least the table can be made, as in Stockfish. */
         const val MIN_HASH_MEGABYTES = 1
 
-        /** As large as the table can be made; the default and the least are Stockfish's, 16 and 1. */
+        /** As large as the table can be made. */
         const val MAX_HASH_MEGABYTES = TranspositionTable.MAX_MEGABYTES
+
+        /** What CCRL asks an engine to come with, beside one thread. */
+        const val DEFAULT_HASH_MEGABYTES = 256
 
         /** The Chess960 number of the ordinary starting position, which `position chess960` without one sets up. */
         const val CHESS960_STANDARD = 518

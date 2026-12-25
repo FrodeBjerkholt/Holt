@@ -102,7 +102,7 @@ internal class UciCommandTest :
             engine.lines shouldContain "id author ${Uci.AUTHOR}"
             engine.lines shouldContain "option name Clear Hash type button"
             engine.lines.last() shouldEqual "uciok"
-            engine.lines shouldContain "option name Hash type spin default 16 min 1 max 16384"
+            engine.lines shouldContain "option name Hash type spin default 256 min 1 max 16384"
             engine.lines shouldContain
                 "option name Threads type spin default 1 min 1 max ${ParallelSearch.MAX_THREADS}"
             engine.lines shouldContain "option name UCI_Chess960 type check default false"
@@ -360,6 +360,25 @@ internal class UciCommandTest :
             val engine = TestEngine().send("setoption name Hash value 4", "setoption name Clear Hash", "isready")
 
             engine.lines shouldEqual listOf("readyok")
+        }
+
+        test("the table is as large as the default where no Hash is set, and as large as Hash says where one is") {
+            // How full the table is at the end of the same search, in thousandths: the default is
+            // all but empty, where sixteen megabytes, the size the table is made at, and one are
+            // filling up.
+            fun hashfull(vararg setUp: String): Int {
+                val engine = TestEngine().send(*setUp, "isready", "position startpos")
+                val last = engine.think("go depth 10").last { " hashfull " in it }
+
+                return last.substringAfter(" hashfull ").substringBefore(' ').toInt()
+            }
+
+            val default = hashfull()
+            val sixteen = hashfull("setoption name Hash value 16")
+            val one = hashfull("setoption name Hash value 1")
+
+            default shouldBeLessThan sixteen
+            sixteen shouldBeLessThan one
         }
 
         test("an option the engine does not have is ignored") {

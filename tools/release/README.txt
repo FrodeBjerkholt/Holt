@@ -8,9 +8,10 @@ This package carries its own Java runtime, so nothing needs installing. Point th
 
 and keep the folder whole: the launcher finds the runtime and the engine beside it.
 
-Options: Hash (up to 2048 MB in this package), Threads, Ponder, MultiPV, SyzygyPath, UCI_Chess960, MoveOverhead
-(30 ms unless set) and others; the GUI lists them all. The network is built in. Started in a terminal, the engine
-answers `bench` by searching sixteen positions to depth 14; the node count it prints is the one in the release notes.
+Options: Hash (256 MB unless set, up to 2048 MB in this package), Threads, Ponder, MultiPV, SyzygyPath,
+UCI_Chess960, MoveOverhead (30 ms unless set) and others; the GUI lists them all. The network is built in. Started in
+a terminal, the engine answers `bench` by searching sixteen positions to depth 14; the node count it prints is the one
+in the release notes.
 
 The virtual machine is started with --add-modules jdk.incubator.vector -XX:+UseSerialGC -Xmx3g -Xmn128m
 -XX:+DisplayVMOutputToStderr, as the file Holt\app\Holt.cfg (Holt/lib/app/Holt.cfg on Linux) says, one java-options
