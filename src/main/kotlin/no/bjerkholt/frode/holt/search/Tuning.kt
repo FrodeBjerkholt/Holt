@@ -40,9 +40,9 @@ data class Tunable(val name: String, val default: Int, val min: Int, val max: In
  *
  * Each is a `static final` field of this object, which the virtual machine folds into the compiled code as it folds a
  * constant once the class is loaded, so the search reads them at no cost. A value that could change while the engine
- * runs would have to be read from memory at every node, which is the percent or two CLAUDE.md warns of, and that is
- * why they are set on the command line and not with `setoption`: an SPSA run starts the engines afresh for every game
- * it plays, so a property is all it needs. `tune` on the protocol lists them with their ranges for the driver.
+ * runs would have to be read from memory at every node, which costs a percent or two of the speed, and that is why
+ * they are set on the command line and not with `setoption`: an SPSA run starts the engines afresh for every game it
+ * plays, so a property is all it needs. `tune` on the protocol lists them with their ranges for the driver.
  *
  * Where the search has a flag for a technique and a number for it, the flag stays on [SearchOptions] and the number is
  * here; the options that carry a number of their own, [SearchOptions.singularMargin] among them, take it from here as
