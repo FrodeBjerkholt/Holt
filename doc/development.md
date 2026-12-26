@@ -20,11 +20,12 @@ there. The root package holds only the launchers `Holt`, `RunSuite`, `RunDataGen
 
 ## How Holt is developed
 
-Much of Holt's code, tests, tools and documentation has been written with [Claude Code](https://claude.com/claude-code),
-Anthropic's AI coding assistant, under the author's direction. The author decides what is tried, what is kept and
-what is published. Every change passes the test suite before it is committed, and every change meant to make the
-engine stronger is first played against the engine without it. Commits the assistant wrote carry a `Co-Authored-By`
-line naming the model.
+Much of Holt's code, tests, tools and documentation has been written with
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, under the author's direction. The
+author decides what is tried, what is kept and what is published. Every change passes the test suite before it is
+committed, every change to the search meant to make the engine stronger is first played against the engine without
+it, and a new network takes the jar's place, without a match, as the training games grow. Commits the assistant wrote
+carry a `Co-Authored-By` line naming the model.
 
 Some cautions, stated plainly:
 

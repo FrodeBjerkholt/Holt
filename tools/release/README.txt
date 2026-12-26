@@ -20,9 +20,10 @@ and -Xmn128m, which lets the table have nearly all of it. Large pages make Holt 
 system gives them; the engine says at its first isready which line to add at the end of that file. On Windows they
 take the whole heap of three gigabytes when the engine starts.
 
-The network is Holt's own, taught only from Holt's self-play: every position was played by Holt and scored by its
-own search. Most of it, the second generation to the fiftieth, was played to a hard 2,000 nodes a move; the games
-since are searched to a soft 5,000. The README at the address above tells the whole of it.
+The network is Holt's own, taught only from Holt's self-play: every position was scored by its own search, and every
+move after any opening book was played by Holt. Most of it, the second generation to the fiftieth, was played to a
+hard 2,000 nodes a move; the games since are searched to a soft 5,000. The README at the address above tells the
+whole of it.
 
 Holt is free software under the GNU General Public License, version 3 or later; see LICENSE. The source is at the
 address above.
