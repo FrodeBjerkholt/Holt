@@ -39,7 +39,7 @@ To bring the site up to date:
 | Path | What it is |
 | --- | --- |
 | `index.html` | The page: every section, its copy, and the mount points for the scenes (`data-scene="..."`) |
-| `play.html` | The page that plays against Holt: the same nav and footer, and the mount point `#play`, whose `data-net` names the network to fetch and `data-worker` the worker |
+| `play.html` | The page that plays against Holt: the same nav, but for the Play pill that phones get on the front page, and footer, and the mount point `#play`, whose `data-net` names the network to fetch and `data-worker` the worker |
 | `js/play.js` | The game: the board (the board scene's pieces and squares through `window.HoltBoardKit`), moving by drag or by two clicks, the promotion chooser, the evaluation bar, the panel with the moves and the controls, and the talk with the worker |
 | `css/play.css` | What playing adds to the board scene's styles: the selected square and the dots, the chooser, the bar, the panel |
 | `play/` | The engine for the browser: `holt.wasm` and the `.mjs` files beside it, built by `tools/web/build.sh` from the Kotlin sources; `holt-worker.js`, which runs it off the page's thread; and the network file the page fetches |
