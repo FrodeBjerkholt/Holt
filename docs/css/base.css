@@ -999,6 +999,26 @@ code {
   margin-left: 0.1em;
 }
 
+/* On a phone the large type comes down to 40-80 px, where the display cut's hairlines, the H's crossbar
+   among them, thin to about a pixel and vanish; the optical sizes meant for those sizes keep them. Here,
+   after every rule it overrides, as the selectors weigh the same. */
+@media (max-width: 640px) {
+  .hero__title {
+    font-variation-settings: "opsz" 72, "SOFT" 60, "WONK" 1;
+  }
+  .definition__word {
+    font-variation-settings: "opsz" 48, "SOFT" 50, "WONK" 1;
+  }
+  .stat__value {
+    font-variation-settings: "opsz" 48, "SOFT" 40;
+  }
+  h2 em,
+  h1 em,
+  .display em {
+    font-variation-settings: "opsz" 48, "SOFT" 100, "WONK" 1;
+  }
+}
+
 .stat__label {
   margin-top: 0.75rem;
   color: var(--ink-2);
