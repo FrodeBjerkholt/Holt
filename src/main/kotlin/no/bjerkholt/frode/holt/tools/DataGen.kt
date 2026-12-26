@@ -158,36 +158,18 @@ class DataGen(
         table.clear()
 
         // A search for the whole game, so the next move can use what one learns about ordering.
-        val search =
-            Search(
-                chess,
-                evaluators,
-                table,
-                // An iteration the ceiling cuts short is thrown away whole, so that
-                // the score kept is always that of a whole iteration. See [HARD_NODES_TIMES].
-                options = SearchOptions(nearBest = vary > 0, nearBestDelta = vary, partialIterations = false),
-            )
-        val samples = ArrayList<Sample>()
+        val search = searchOf(chess)
+        val record = GameRecord()
         val adjudication = Adjudication()
-
         var opening = true
-        var moves = 0
-        var drawn = 0
-        var notBest = 0
 
         while (true) {
             val state = chess.gameState
-            if (state.finished)
-                return SelfPlayGame(
-                    samples,
-                    checkNotNull(state.result) { "a finished game has a result" },
-                    chess.pliesPlayed,
-                    moves,
-                    drawn,
-                    notBest,
-                )
-            if (chess.pliesPlayed >= MAX_PLIES)
-                return SelfPlayGame(samples, GameResult.DRAW, chess.pliesPlayed, moves, drawn, notBest)
+            if (state.finished) {
+                val result = checkNotNull(state.result) { "a finished game has a result" }
+                return record.ended(result, chess.pliesPlayed)
+            }
+            if (chess.pliesPlayed >= MAX_PLIES) return record.ended(GameResult.DRAW, chess.pliesPlayed)
 
             val found = search.search(SearchBudget(softNodes = nodes, nodes = hardNodes))
             val move = chosen(found, random)
@@ -197,21 +179,29 @@ class DataGen(
             opening = false
 
             adjudication.verdict(score, chess.fullMoveCount)?.let {
-                return SelfPlayGame(samples, it, chess.pliesPlayed, moves, drawn, notBest)
+                return record.ended(it, chess.pliesPlayed)
             }
 
             // Judged by the move the search wanted, whatever is played: it is that move's score
             // that is written.
-            if (worthKeeping(chess, found.bestMove, found.score)) samples.add(Sample(FEN(chess).string, score))
+            if (worthKeeping(chess, found.bestMove, found.score)) record.keep(Sample(FEN(chess).string, score))
 
-            // Counted only for a move that is played, not for the search that ends a game.
-            moves++
-            if (found.nearBest.size >= 2) drawn++
-            if (move != found.bestMove) notBest++
-
+            record.countMove(found, move)
             chess.make(move)
         }
     }
+
+    /**
+     * The search that plays both sides of [chess]. An iteration the ceiling cuts short is thrown away whole, so that
+     * the score kept is always that of a whole iteration. See [HARD_NODES_TIMES].
+     */
+    private fun searchOf(chess: DefaultChess): Search =
+        Search(
+            chess,
+            evaluators,
+            table,
+            options = SearchOptions(nearBest = vary > 0, nearBestDelta = vary, partialIterations = false),
+        )
 
     /** Where a game begins: the ordinary position, or one of the variant's drawn by [random]. */
     private fun startingPosition(random: Random): FEN =
@@ -307,6 +297,28 @@ class DataGen(
     }
 }
 
+/** What is kept of a game while it is played, and made a [SelfPlayGame] when it ends. */
+private class GameRecord {
+    private val samples = ArrayList<Sample>()
+    private var moves = 0
+    private var drawn = 0
+    private var notBest = 0
+
+    fun keep(sample: Sample) {
+        samples.add(sample)
+    }
+
+    /** Counts [move], played on what the search [found]. The search that ends a game plays none and is not counted. */
+    fun countMove(found: SearchResult, move: Move) {
+        moves++
+        if (found.nearBest.size >= 2) drawn++
+        if (move != found.bestMove) notBest++
+    }
+
+    fun ended(result: GameResult, plies: Int): SelfPlayGame =
+        SelfPlayGame(samples, result, plies, moves, drawn, notBest)
+}
+
 /**
  * Decides when a game is over before it has been played out: won once the score has stood at [DataGen.WIN_SCORE] or
  * more for the same side for [DataGen.WIN_PLIES] plies, drawn once it has stood within [DataGen.DRAW_SCORE] for
@@ -363,79 +375,130 @@ fun runDataGen(args: Array<String>) {
 
     if (line.tooFew(2, USAGE)) return
 
-    // Past the five arguments that have a place anything left is one the run does not know, most
-    // likely a setting mistyped, and a run that went on without it would play days of games as if
-    // it had not been given. A name with a value is the one to point at wherever it stands, since
-    // it has pushed the others out of their places; without one it is what comes after the five.
-    val positional = line.positional
+    val settings = GenerationSettings.of(line)
+    val book = settings.readBook()
 
-    require(positional.size <= POSITIONAL_ARGUMENTS) {
-        val strangers = positional.filter { '=' in it }.ifEmpty { positional.drop(POSITIONAL_ARGUMENTS) }
+    printHeader(settings, book)
 
-        "arguments not known: ${strangers.joinToString(" ")}; usage: $USAGE"
+    with(settings) { Playing(output, wanted, threads, seed) { generator(book) }.run() }
+}
+
+/** What a run was asked for, read off its command line and checked. See [runDataGen]. */
+private class GenerationSettings(
+    val output: File,
+    val wanted: Long,
+    val nodes: Long,
+    val threads: Int,
+    val seed: Long,
+    val vary: Int,
+    /** The network the games are played with, or null for the one carried in the jar. */
+    val network: Network?,
+    val start: DataGen.Start,
+    /** The book's file where [start] is [DataGen.Start.BOOK], and only then. */
+    val bookFile: File?,
+) {
+    private val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
+
+    /**
+     * The positions of the book, or none where the games do not start from one. Read once and shared by the threads,
+     * which only ever read it.
+     */
+    fun readBook(): List<String> {
+        if (bookFile == null) return emptyList()
+
+        // Said first, since a book of millions of lines takes a while to set up and a silent
+        // start looks like a hang.
+        println("reading the book $bookFile")
+        val openings = readOpenings(bookFile)
+        if (openings.over > 0) println("${openings.over} positions of the book left out, the game over there")
+        return openings.positions
     }
 
-    val network = line.value(NETWORK)?.let { Network.read(File(it)) }
-    val evaluators = network?.let { Evaluators.of(it) } ?: Evaluators.DEFAULT
-    val bookFile = line.value(START)?.takeUnless { it in VARIANTS }?.let { File(it) }
-    val start =
-        when (line.value(START)) {
-            null,
-            "chess" -> DataGen.Start.CHESS
-            "chess324" -> DataGen.Start.CHESS324
-            "chess960" -> DataGen.Start.CHESS960
-            else -> {
-                // Refused as a bad number is, so that a script running the generator sees it fail
-                // rather than a run that ended at once having written nothing.
-                require(bookFile != null && bookFile.isFile) {
-                    "start= is chess, chess324, chess960 or a book's file, and there is no such file: " +
-                        "'${line.value(START)}'" +
-                        (bookFile?.let { " (${it.absolutePath})" } ?: "")
+    /** A generator of these games, for one thread. */
+    fun generator(book: List<String>): DataGen =
+        DataGen(nodes, evaluators = evaluators, start = start, vary = vary, book = book)
+
+    companion object {
+        fun of(line: CommandLine): GenerationSettings {
+            requireKnown(line.positional)
+
+            val network = line.value(NETWORK)?.let { Network.read(File(it)) }
+            val where = line.value(START) ?: ORDINARY
+            val start = VARIANTS[where] ?: DataGen.Start.BOOK
+            val bookFile = if (start == DataGen.Start.BOOK) bookNamed(where) else null
+            val vary = line.int(VARY) ?: DataGen.VARY_DELTA
+            val wanted = line.long(1, "positions", 0)
+            val nodes = line.long(2, "nodes", DataGen.DEFAULT_NODES)
+            val threads = line.int(3, "threads", 1)
+            val seed = line.long(4, "seed", System.nanoTime())
+
+            // Stopped here rather than played: no positions would write nothing and say it was
+            // done, and a search of no nodes has no move to play.
+            require(wanted >= 1) { "positions must be at least one: $wanted" }
+            require(nodes >= 1) { "nodes must be at least one: $nodes" }
+            require(threads >= 1) { "threads must be at least one: $threads" }
+            require(vary >= 0) { "vary= must be nought or more: $vary" }
+
+            return GenerationSettings(
+                output = File(line.positional[0]),
+                wanted = wanted,
+                nodes = nodes,
+                threads = threads,
+                seed = seed,
+                vary = vary,
+                network = network,
+                start = start,
+                bookFile = bookFile,
+            )
+        }
+
+        /**
+         * Refuses a run given more than the five arguments that have a place: anything left is one the run does not
+         * know, most likely a setting mistyped, and a run that went on without it would play days of games as if it
+         * had not been given. A name with a value is the one to point at wherever it stands, since it has pushed the
+         * others out of their places; without one it is what comes after the five.
+         */
+        private fun requireKnown(positional: List<String>) {
+            require(positional.size <= POSITIONAL_ARGUMENTS) {
+                val strangers = positional.filter { '=' in it }.ifEmpty { positional.drop(POSITIONAL_ARGUMENTS) }
+
+                "arguments not known: ${strangers.joinToString(" ")}; usage: $USAGE"
+            }
+        }
+
+        /**
+         * The book's file named [name], refused as a bad number is where there is none, so that a script running the
+         * generator sees it fail rather than a run that ended at once having written nothing.
+         */
+        private fun bookNamed(name: String): File {
+            val file = File(name)
+
+            require(file.isFile) {
+                "start= is chess, chess324, chess960 or a book's file, and there is no such file: " +
+                    "'$name' (${file.absolutePath})"
+            }
+            return file
+        }
+    }
+}
+
+/** What a run says of itself before the first game: how much of what, and where the games begin. */
+private fun printHeader(settings: GenerationSettings, book: List<String>) {
+    with(settings) {
+        println(
+            "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
+                (network?.let { ", judged by a ${it.shape} network" } ?: "") +
+                (if (vary > 0) ", moves drawn among those within $vary of the best"
+                else ", the best move every time") +
+                when (start) {
+                    DataGen.Start.CHESS -> ""
+                    DataGen.Start.BOOK ->
+                        ", from ${book.size} positions of the book $bookFile " +
+                            "and up to ${DataGen.BOOK_PLIES} random moves"
+                    else -> ", from ${start.name.lowercase()} starting positions"
                 }
-                DataGen.Start.BOOK
-            }
-        }
-    val vary = line.int(VARY) ?: DataGen.VARY_DELTA
-
-    val output = File(positional[0])
-    val wanted = line.long(1, "positions", 0)
-    val nodes = line.long(2, "nodes", DataGen.DEFAULT_NODES)
-    val threads = line.int(3, "threads", 1)
-    val seed = line.long(4, "seed", System.nanoTime())
-
-    // Stopped here rather than played: no positions would write nothing and say it was done, and
-    // a search of no nodes has no move to play.
-    require(wanted >= 1) { "positions must be at least one: $wanted" }
-    require(nodes >= 1) { "nodes must be at least one: $nodes" }
-    require(threads >= 1) { "threads must be at least one: $threads" }
-    require(vary >= 0) { "vary= must be nought or more: $vary" }
-
-    // Read once and shared by the threads, which only ever read it. Said first, since a book of
-    // millions of lines takes a while to set up and a silent start looks like a hang.
-    val book =
-        if (start == DataGen.Start.BOOK) {
-            println("reading the book $bookFile")
-            val openings = readOpenings(checkNotNull(bookFile))
-            if (openings.over > 0) println("${openings.over} positions of the book left out, the game over there")
-            openings.positions
-        } else emptyList()
-
-    println(
-        "$wanted positions to $output, $nodes nodes a move, $threads threads, seed $seed" +
-            (network?.let { ", judged by a ${it.shape} network" } ?: "") +
-            (if (vary > 0) ", moves drawn among those within $vary of the best" else ", the best move every time") +
-            when (start) {
-                DataGen.Start.CHESS -> ""
-                DataGen.Start.BOOK ->
-                    ", from ${book.size} positions of the book $bookFile and up to ${DataGen.BOOK_PLIES} random moves"
-                else -> ", from ${start.name.lowercase()} starting positions"
-            }
-    )
-
-    Playing(output, wanted, threads, seed) {
-            DataGen(nodes, evaluators = evaluators, start = start, vary = vary, book = book)
-        }
-        .run()
+        )
+    }
 }
 
 /**
@@ -471,17 +534,12 @@ internal class Playing(
     /** The first thread's failure, where one failed. */
     private val failure = AtomicReference<Throwable?>()
 
-    private val written = AtomicLong()
-
-    val positions: Long
-        get() = written.get()
-
-    private val games = AtomicLong()
-    private val results = Array(GameResult.entries.size) { AtomicLong() }
-    private val moves = AtomicLong()
-    private val drawn = AtomicLong()
-    private val notBest = AtomicLong()
+    private val tally = Tally()
     private val started = System.nanoTime()
+
+    /** The positions written so far. */
+    val positions: Long
+        get() = tally.positions
 
     /**
      * Plays until enough positions are in, or [stop] is called, or a thread fails, and closes the file. A failure is
@@ -556,7 +614,7 @@ internal class Playing(
             val random = Random(seeds[index])
             var lost = 0
 
-            while (!stopping && written.get() < wanted) {
+            while (!stopping && positions < wanted) {
                 val game = generator.play(random)
                 if (game == null) {
                     // An opening given up is the generator's way and costs at most one search, but
@@ -579,12 +637,7 @@ internal class Playing(
                     writer.flush()
                 }
 
-                written.addAndGet(lines.size.toLong())
-                games.incrementAndGet()
-                results[game.result.ordinal].incrementAndGet()
-                moves.addAndGet(game.moves.toLong())
-                drawn.addAndGet(game.drawn.toLong())
-                notBest.addAndGet(game.notBest.toLong())
+                tally.add(game)
             }
         } catch (e: Throwable) {
             failure.compareAndSet(null, e)
@@ -592,24 +645,47 @@ internal class Playing(
         }
     }
 
-    private fun report() {
-        val seconds = seconds(started)
-        val tally = GameResult.entries.joinToString(", ") { "${it.name.lowercase()} ${results[it.ordinal].get()}" }
+    private fun report() = println(tally.report(seconds(started)))
+}
 
-        println(
-            ("%,d positions from %,d games in %.0f s, %.0f a second (%s); " +
-                    "%.1f%% of moves drawn among several, %.1f%% not the best")
-                .format(
-                    Locale.ROOT,
-                    written.get(),
-                    games.get(),
-                    seconds,
-                    written.get() / seconds,
-                    tally,
-                    100.0 * drawn.get() / maxOf(moves.get(), 1L),
-                    100.0 * notBest.get() / maxOf(moves.get(), 1L),
-                )
-        )
+/** The count of what the threads of a run have written, which they add to as each game is in the file. */
+private class Tally {
+    private val written = AtomicLong()
+    private val games = AtomicLong()
+    private val results = Array(GameResult.entries.size) { AtomicLong() }
+    private val moves = AtomicLong()
+    private val drawn = AtomicLong()
+    private val notBest = AtomicLong()
+
+    val positions: Long
+        get() = written.get()
+
+    fun add(game: SelfPlayGame) {
+        written.addAndGet(game.samples.size.toLong())
+        games.incrementAndGet()
+        results[game.result.ordinal].incrementAndGet()
+        moves.addAndGet(game.moves.toLong())
+        drawn.addAndGet(game.drawn.toLong())
+        notBest.addAndGet(game.notBest.toLong())
+    }
+
+    /** How a run of [seconds] so far is going, in a line. */
+    fun report(seconds: Double): String {
+        val ends = GameResult.entries.joinToString(", ") { "${it.name.lowercase()} ${results[it.ordinal].get()}" }
+        val played = maxOf(moves.get(), 1L)
+
+        return ("%,d positions from %,d games in %.0f s, %.0f a second (%s); " +
+                "%.1f%% of moves drawn among several, %.1f%% not the best")
+            .format(
+                Locale.ROOT,
+                positions,
+                games.get(),
+                seconds,
+                positions / seconds,
+                ends,
+                100.0 * drawn.get() / played,
+                100.0 * notBest.get() / played,
+            )
     }
 }
 
@@ -631,8 +707,12 @@ private const val NETWORK = "net="
 
 private const val START = "start="
 
+/** The word for the ordinary starting position, which is where the games begin unless `start=` says otherwise. */
+private const val ORDINARY = "chess"
+
 /** The words `start=` takes for a variant's starting positions; anything else it is given is a book's file. */
-private val VARIANTS = setOf("chess", "chess324", "chess960")
+private val VARIANTS =
+    mapOf(ORDINARY to DataGen.Start.CHESS, "chess324" to DataGen.Start.CHESS324, "chess960" to DataGen.Start.CHESS960)
 
 private const val VARY = "vary="
 
