@@ -62,10 +62,10 @@ internal class ShapeTest :
         ) {
             // A board without a king is summed up as the biases by a network of one set, which a
             // test of the sums asks for.
-            Shape(8).key(true, Square.NONE) shouldEqual ViewKey.PLAIN
+            Shape(8).key(View.WHITE, Square.NONE) shouldEqual ViewKey.PLAIN
 
             for (shape in listOf(Shape(8, kingBuckets = 4), Shape(8, kingBuckets = 8))) {
-                shouldThrow<IllegalArgumentException> { shape.key(true, Square.NONE) }.message shouldEqual
+                shouldThrow<IllegalArgumentException> { shape.key(View.WHITE, Square.NONE) }.message shouldEqual
                     "a point of view needs its king on the board"
             }
         }
@@ -92,15 +92,16 @@ internal class ShapeTest :
         test("a key in a stage of the game is its king bucket counted on by that stage's sets, mirror and all") {
             val staged = Shape(8, kingBuckets = 4, phases = 4)
 
-            staged.key(true, Square.g1, phase = 2) shouldEqual ViewKey(bucket = 8, mirrored = true)
-            staged.key(true, Square.d4, phase = 3) shouldEqual ViewKey(bucket = 14, mirrored = false)
-            staged.key(false, Square.e8, phase = 1) shouldEqual ViewKey(bucket = 5, mirrored = true)
+            staged.key(View.WHITE, Square.g1, phase = 2) shouldEqual ViewKey(bucket = 8, mirrored = true)
+            staged.key(View.WHITE, Square.d4, phase = 3) shouldEqual ViewKey(bucket = 14, mirrored = false)
+            staged.key(View.BLACK, Square.e8, phase = 1) shouldEqual ViewKey(bucket = 5, mirrored = true)
             staged.phaseOf(ViewKey(bucket = 14, mirrored = false)) shouldEqual 3
             staged.inPhase(ViewKey(bucket = 14, mirrored = true), 0) shouldEqual ViewKey(bucket = 2, mirrored = true)
             staged.inPhase(ViewKey(bucket = 1, mirrored = false), 3) shouldEqual ViewKey(bucket = 13, mirrored = false)
 
             // One king bucket and stages: no mirror, the stage is the set.
-            Shape(8, phases = 4).key(true, Square.g1, phase = 2) shouldEqual ViewKey(bucket = 2, mirrored = false)
-            Shape(8, phases = 4).key(true, Square.g1) shouldEqual ViewKey.PLAIN
+            Shape(8, phases = 4).key(View.WHITE, Square.g1, phase = 2) shouldEqual
+                ViewKey(bucket = 2, mirrored = false)
+            Shape(8, phases = 4).key(View.WHITE, Square.g1) shouldEqual ViewKey.PLAIN
         }
     })

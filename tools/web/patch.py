@@ -113,12 +113,12 @@ SIMD_ROWS = """        fun addRow(sums: Int, weights: ShortArray, row: Int, hidd
     }
 """
 
-SIMD_CACHED = """        var cached = cachedSums[side][key.packed]
+SIMD_CACHED = """        var cached = cachedSums[view.index][key.packed]
 
         if (cached == 0) {
             cached = simdAlloc(network.shape.hidden * 2)
             simdCopyBiases(cached)
-            cachedSums[side][key.packed] = cached
+            cachedSums[view.index][key.packed] = cached
         }
 """
 
@@ -128,16 +128,17 @@ edit("eval/Accumulator.kt",
     (r"Array\(if \(stacked\) PLIES_HELD else 1\) \{ ShortArray\(network\.shape\.hidden\) \}",
      "IntArray(if (stacked) PLIES_HELD else 1) { simdAlloc(network.shape.hidden * 2) }", 2),
     (r"(    val (?:white|black)): ShortArray\n", r"\1: Int\n", 2),
-    (r"Array\(VIEWS\) \{ arrayOfNulls<ShortArray>\(keyCount\) \}", "Array(VIEWS) { IntArray(keyCount) }", 1),
+    (r"Array\(View\.COUNT\) \{ arrayOfNulls<ShortArray>\(keyCount\) \}", "Array(View.COUNT) { IntArray(keyCount) }", 1),
     (r"Array\(plies\) \{ if \(it < (whites|blacks)\.size\) \1\[it\] else ShortArray\(hidden\) \}",
      r"IntArray(plies) { if (it < \1.size) \1[it] else simdAlloc(hidden * 2) }", 2),
     (r"        /\*\*\n         \* A width that is not a whole number of vectors(?:.*\n)*?    \}\n(?=\n    /\*\* Builds both sums again)",
      lambda m: SIMD_ROWS, 1),
-    (r"(private fun \w+\((?:board: Board, )?white: Boolean, (?:key: ViewKey, )?sums: )ShortArray", r"\1Int", 3),
+    (r"(private fun \w+\((?:board: Board, )?view: View, (?:key: ViewKey, )?sums: )ShortArray", r"\1Int", 3),
     (r"(private fun sumRows\(sums: )ShortArray", r"\1Int", 1),
+    (r"(private fun sumsAt\(ply: Int, view: View\): )ShortArray", r"\1Int", 1),
     (r"from\.copyInto\(sums\)", "simdCopy(sums, from)", 1),
     (r"network\.featureBiases\.copyInto\(sums\)", "simdCopyBiases(sums)", 1),
-    (r"        val cached =\n            cachedSums\[side\]\[key\.packed\] \?: network\.featureBiases\.copyOf\(\)[^\n]*\n",
+    (r"        val cached =\n            cachedSums\[view\.index\]\[key\.packed\]\n                \?: network\.featureBiases\.copyOf\(\)[^\n]*\n",
      lambda m: SIMD_CACHED, 1),
     (r"cached\.copyInto\(sums\)", "simdCopy(sums, cached)", 1),
 )

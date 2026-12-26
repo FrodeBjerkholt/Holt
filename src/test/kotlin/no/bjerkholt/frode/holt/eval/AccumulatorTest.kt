@@ -20,6 +20,7 @@ package no.bjerkholt.frode.holt.eval
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.equals.shouldEqual
 import kotlin.random.Random
 import no.bjerkholt.frode.holt.core.DefaultChess
@@ -335,6 +336,19 @@ internal class AccumulatorTest :
                         .nodes
 
                 nodes(stacked = true) shouldEqual nodes(stacked = false)
+            }
+        }
+
+        test("the accumulator passes points of view and keys as the numbers they are") {
+            val boxed = setOf(View::class.java, ViewKey::class.java, PieceChange::class.java)
+
+            listOf("bringUp", "rebuildBelow", "sumPly", "rebuildInto", "refreshFromCache").forEach { name ->
+                val methods = Accumulator::class.java.declaredMethods.filter { it.name.startsWith(name) }
+
+                methods.shouldNotBeEmpty()
+                methods.forEach { method ->
+                    (method.parameterTypes.toList() + method.returnType).filter { it in boxed } shouldEqual emptyList()
+                }
             }
         }
     })

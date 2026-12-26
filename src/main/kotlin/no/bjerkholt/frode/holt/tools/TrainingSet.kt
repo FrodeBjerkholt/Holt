@@ -30,6 +30,7 @@ import no.bjerkholt.frode.holt.core.PieceType
 import no.bjerkholt.frode.holt.core.Square
 import no.bjerkholt.frode.holt.eval.Network
 import no.bjerkholt.frode.holt.eval.Shape
+import no.bjerkholt.frode.holt.eval.View
 
 /**
  * Positions to measure a [Network] over, as [DataGen] writes them, held the way [HeldBack] reads them.
@@ -96,8 +97,8 @@ private constructor(
             }
 
             val phase = shape.phase(squares.countOneBits())
-            val whiteKey = shape.key(true, Square(if (white) ownKing else otherKing), phase)
-            val blackKey = shape.key(false, Square(if (white) otherKing else ownKing), phase)
+            val whiteKey = shape.key(View.WHITE, Square(if (white) ownKing else otherKing), phase)
+            val blackKey = shape.key(View.BLACK, Square(if (white) otherKing else ownKing), phase)
 
             left = squares
             i = 0
@@ -108,8 +109,8 @@ private constructor(
                 val pieceIsWhite = (kind < KINDS_A_SIDE) == white
                 val piece = PieceType[kind % KINDS_A_SIDE] color (if (pieceIsWhite) Color.WHITE else Color.BLACK)
 
-                val whites = Network.feature(true, whiteKey, piece, square)
-                val blacks = Network.feature(false, blackKey, piece, square)
+                val whites = Network.feature(View.WHITE, whiteKey, piece, square)
+                val blacks = Network.feature(View.BLACK, blackKey, piece, square)
 
                 own[i] = if (white) whites else blacks
                 other[i] = if (white) blacks else whites

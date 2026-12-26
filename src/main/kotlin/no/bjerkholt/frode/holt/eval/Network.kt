@@ -327,14 +327,14 @@ class Network(
         }
 
         /**
-         * The switch for [piece] on [square] from the point of view that [key] describes (see [Shape.key]): the set of
-         * 768 for its king bucket and stage of the game, and within it the piece and the square as that side sees
-         * them, in a mirror if the key says so.
+         * The switch for [piece] on [square] from [view], as [key] describes it (see [Shape.key]): the set of 768 for
+         * its king bucket and stage of the game, and within it the piece and the square as that side sees them, in a
+         * mirror if the key says so.
          */
-        fun feature(white: Boolean, key: ViewKey, piece: Piece, square: Square): Int {
+        fun feature(view: View, key: ViewKey, piece: Piece, square: Square): Int {
             val table =
-                if (key.mirrored) (if (white) WHITE_MIRRORED else BLACK_MIRRORED)
-                else (if (white) WHITE_VIEW else BLACK_VIEW)
+                if (key.mirrored) (if (view.isWhite) WHITE_MIRRORED else BLACK_MIRRORED)
+                else (if (view.isWhite) WHITE_VIEW else BLACK_VIEW)
 
             return key.bucket * FEATURES + table[(piece.index shl 6) or square.index]
         }
