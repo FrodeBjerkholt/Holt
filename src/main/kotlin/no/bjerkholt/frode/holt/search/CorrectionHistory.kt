@@ -39,7 +39,7 @@ import no.bjerkholt.frode.holt.core.Depth
  * others; Stockfish weighs its tables so. Every table learns the whole difference, and the weight is applied as the
  * average is read, so that a table read at the unit weight gives exactly what it gave before tables had weights.
  */
-class CorrectionHistory {
+internal class CorrectionHistory {
 
     private val entries = ShortArray(2 * SIZE)
 
@@ -50,14 +50,14 @@ class CorrectionHistory {
      * One division by the grain and the unit together, not two, so that at the unit weight this is the average divided
      * by the grain and rounded the same way, to the bit.
      */
-    fun correction(color: Color, key: Long, weight: Int): Int =
+    fun correction(color: Color, key: CorrectionKey, weight: Int): Int =
         entries[indexOf(color, key)] * weight / (GRAIN * UNIT_WEIGHT)
 
     /**
      * Takes note that a search to [depth] found a position filed under [key] with [color] to move to be worth
      * [difference] centipawns more than it had been taken for.
      */
-    fun update(color: Color, key: Long, depth: Depth, difference: Int) {
+    fun update(color: Color, key: CorrectionKey, depth: Depth, difference: Int) {
         val index = indexOf(color, key)
         val weight = weightOf(depth)
         val target = difference.coerceIn(-MAX_DIFFERENCE, MAX_DIFFERENCE) * GRAIN
@@ -68,7 +68,7 @@ class CorrectionHistory {
 
     fun clear() = entries.fill(0)
 
-    private fun indexOf(color: Color, key: Long): Int = color.index * SIZE + (key.toInt() and (SIZE - 1))
+    private fun indexOf(color: Color, key: CorrectionKey): Int = color.index * SIZE + key.slot(SIZE)
 
     companion object {
         /** The most the evaluation is ever moved, in centipawns either way. */

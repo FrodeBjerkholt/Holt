@@ -57,6 +57,7 @@ internal class ValueClassSignatureTest :
                 NodeKind::class.java,
                 HistoryWeight::class.java,
                 PawnBucket::class.java,
+                CorrectionKey::class.java,
                 RootWindow::class.java,
             )
 
@@ -94,6 +95,8 @@ internal class ValueClassSignatureTest :
                     Histories::class.java to "quietHistory",
                     Corrections::class.java to "at",
                     Corrections::class.java to "learn",
+                    Corrections::class.java to "latestMoveKey",
+                    Corrections::class.java to "latestMovesKey",
                     Path::class.java to "notePlayed",
                     Path::class.java to "earlier",
                 )

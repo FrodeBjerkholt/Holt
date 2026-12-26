@@ -25,11 +25,12 @@ import io.kotest.matchers.equals.shouldEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
+import no.bjerkholt.frode.holt.core.PawnKey
 
 internal class CorrectionHistoryTest :
     FunSpec({
-        val pawns = 0x1234_5678_9ABC_DEF0L
-        val others = 0x0FED_CBA9_8765_4321L
+        val pawns = CorrectionKey.of(PawnKey(0x1234_5678_9ABC_DEF0L))
+        val others = CorrectionKey.of(PawnKey(0x0FED_CBA9_8765_4321L))
         val full = CorrectionHistory.UNIT_WEIGHT
 
         test("pawns nothing is known about are not corrected") {

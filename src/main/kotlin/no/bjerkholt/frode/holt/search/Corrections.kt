@@ -53,32 +53,35 @@ internal class Corrections(options: SearchOptions, private val position: Chess, 
         if (!correctionHistory) return 0
 
         val color = position.colorToMove
-        var total = pawnCorrections.correction(color, position.pawnKey.key, CORRECTION_PAWN_WEIGHT)
+        var total = pawnCorrections.correction(color, CorrectionKey.of(position.pawnKey), CORRECTION_PAWN_WEIGHT)
 
         if (minorCorrection) {
-            total += minorCorrections.correction(color, position.minorKey.key, CORRECTION_MINOR_WEIGHT)
+            total += minorCorrections.correction(color, CorrectionKey.of(position.minorKey), CORRECTION_MINOR_WEIGHT)
         }
 
         if (nonPawnCorrection) {
             total +=
-                whiteNonPawnCorrections.correction(color, position.whiteNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
+                whiteNonPawnCorrections.correction(
+                    color,
+                    CorrectionKey.of(position.whiteNonPawnKey),
+                    CORRECTION_NON_PAWN_WEIGHT,
+                )
             total +=
-                blackNonPawnCorrections.correction(color, position.blackNonPawnKey.key, CORRECTION_NON_PAWN_WEIGHT)
+                blackNonPawnCorrections.correction(
+                    color,
+                    CorrectionKey.of(position.blackNonPawnKey),
+                    CORRECTION_NON_PAWN_WEIGHT,
+                )
         }
 
         if (continuationCorrection) {
-            val previous = path.earlier(ply, 1)
-            if (!previous.isNone) {
-                total +=
-                    continuationCorrections.correction(color, previous.index.toLong(), CORRECTION_CONTINUATION_WEIGHT)
-            }
+            val key = latestMoveKey(ply)
+            if (!key.isNone) total += continuationCorrections.correction(color, key, CORRECTION_CONTINUATION_WEIGHT)
         }
 
         if (continuation2Correction) {
-            val pair = continuationPairAt(ply)
-            if (pair != NO_PAIR) {
-                total += continuation2Corrections.correction(color, pair, CORRECTION_CONTINUATION_2_WEIGHT)
-            }
+            val key = latestMovesKey(ply)
+            if (!key.isNone) total += continuation2Corrections.correction(color, key, CORRECTION_CONTINUATION_2_WEIGHT)
         }
 
         return total
@@ -87,41 +90,34 @@ internal class Corrections(options: SearchOptions, private val position: Chess, 
     /** Teaches every correction table kept what the node at [ply.index] found the evaluation to be out by. */
     fun learn(ply: Ply, depth: Depth, difference: Int) {
         val color = position.colorToMove
-        pawnCorrections.update(color, position.pawnKey.key, depth, difference)
+        pawnCorrections.update(color, CorrectionKey.of(position.pawnKey), depth, difference)
 
-        if (minorCorrection) minorCorrections.update(color, position.minorKey.key, depth, difference)
+        if (minorCorrection) minorCorrections.update(color, CorrectionKey.of(position.minorKey), depth, difference)
 
         if (nonPawnCorrection) {
-            whiteNonPawnCorrections.update(color, position.whiteNonPawnKey.key, depth, difference)
-            blackNonPawnCorrections.update(color, position.blackNonPawnKey.key, depth, difference)
+            whiteNonPawnCorrections.update(color, CorrectionKey.of(position.whiteNonPawnKey), depth, difference)
+            blackNonPawnCorrections.update(color, CorrectionKey.of(position.blackNonPawnKey), depth, difference)
         }
 
         if (continuationCorrection) {
-            val previous = path.earlier(ply, 1)
-            if (!previous.isNone) continuationCorrections.update(color, previous.index.toLong(), depth, difference)
+            val key = latestMoveKey(ply)
+            if (!key.isNone) continuationCorrections.update(color, key, depth, difference)
         }
 
         if (continuation2Correction) {
-            val pair = continuationPairAt(ply)
-            if (pair != NO_PAIR) continuation2Corrections.update(color, pair, depth, difference)
+            val key = latestMovesKey(ply)
+            if (!key.isNone) continuation2Corrections.update(color, key, depth, difference)
         }
     }
 
-    /**
-     * The key of the move just played above the node at [ply.index] together with the move before it, or [NO_PAIR]
-     * where either is missing: at the root and the ply below it, and below a null move.
-     *
-     * There are some six hundred thousand pairs and a table has sixteen thousand slots a side, so the pair is mixed by
-     * a multiplication and the high half kept, to spread the pairs a search meets over the slots rather than have the
-     * low bits of one move decide where they all go.
-     */
-    private fun continuationPairAt(ply: Ply): Long {
-        val latest = path.earlier(ply, 1)
-        val before = path.earlier(ply, 2)
-        if (latest.isNone || before.isNone) return NO_PAIR
+    /** The key of the move just played above the node at [ply.index], or none at the root and below a null move. */
+    private fun latestMoveKey(ply: Ply): CorrectionKey = CorrectionKey.of(path.earlier(ply, 1))
 
-        return ((before.index * MoveContext.COUNT + latest.index).toLong() * PAIR_MIXER) ushr 32
-    }
+    /**
+     * The key of the move just played above the node at [ply.index] together with the move before it, or none where
+     * either is missing: at the root and the ply below it, and below a null move.
+     */
+    private fun latestMovesKey(ply: Ply): CorrectionKey = CorrectionKey.of(path.earlier(ply, 1), path.earlier(ply, 2))
 
     companion object {
         /** What each correction table is read at, out of [CorrectionHistory.UNIT_WEIGHT]. See [at]. */
@@ -130,11 +126,5 @@ internal class Corrections(options: SearchOptions, private val position: Chess, 
         val CORRECTION_NON_PAWN_WEIGHT = Tuning.CORRECTION_NON_PAWN_WEIGHT
         val CORRECTION_CONTINUATION_WEIGHT = Tuning.CORRECTION_CONTINUATION_WEIGHT
         val CORRECTION_CONTINUATION_2_WEIGHT = Tuning.CORRECTION_CONTINUATION_2_WEIGHT
-
-        /** What [continuationPairAt] answers where there are not two moves above the node. */
-        private const val NO_PAIR = -1L
-
-        /** The golden ratio's 64-bit multiplier, which spreads a pair of moves over the bits. */
-        private const val PAIR_MIXER = -0x61c8864680b583ebL
     }
 }
