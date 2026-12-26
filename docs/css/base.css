@@ -1197,9 +1197,11 @@ code {
   align-items: start;
 }
 
+/* minmax(0, ...) here and in .step: a code block's unbroken lines scroll inside it rather than
+   widening the page. */
 @media (max-width: 900px) {
   .get-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1211,7 +1213,7 @@ code {
 
 .step {
   display: grid;
-  grid-template-columns: 2.5rem 1fr;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -1430,6 +1432,7 @@ code {
 /* ---------- Nav over the hero: the controls need a backing against the trunks ---------- */
 
 .nav:not(.is-scrolled) .theme-toggle,
+.nav:not(.is-scrolled) .sound-toggle,
 .nav:not(.is-scrolled) .icon-btn {
   color: color-mix(in srgb, var(--hero-ink) 88%, transparent);
   border-color: color-mix(in srgb, var(--hero-ink) 28%, transparent);
@@ -1439,6 +1442,7 @@ code {
 }
 
 .nav:not(.is-scrolled) .theme-toggle:hover,
+.nav:not(.is-scrolled) .sound-toggle:hover,
 .nav:not(.is-scrolled) .icon-btn:hover {
   color: var(--hero-ink);
   border-color: color-mix(in srgb, var(--hero-ink) 50%, transparent);
