@@ -70,16 +70,7 @@ object Tuning {
     val LATE_MOVE_PRUNING_BASE = tunable("LateMovePruningBase", 3, 1, 8)
     val LATE_MOVE_PRUNING_MAX_DEPTH = Depth(tunable("LateMovePruningMaxDepth", 5, 3, 10))
 
-    // Futility, a margin for each ply left, where a quiet move is judged by the plies left. See
-    // Search.futilityValue.
-    val FUTILITY_MARGIN_1 = tunable("FutilityMargin1", 192, 80, 400)
-    val FUTILITY_MARGIN_2 = tunable("FutilityMargin2", 303, 150, 600)
-    val FUTILITY_MARGIN_3 = tunable("FutilityMargin3", 522, 250, 900)
-    // The most plies left a node may have and still pass quiet moves over for their hopes: at most
-    // three, since there is a margin for each ply and no more. See Search.futilityValue.
-    val FUTILITY_MAX_DEPTH = Depth(tunable("FutilityMaxDepth", 3, 1, 3))
-
-    // Futility where a quiet move is judged by the depth it is searched to once reduced: a margin,
+    // Futility, a quiet move judged by the depth it is searched to once reduced: a margin,
     // more for every ply of that depth, more again where the evaluation already stands above
     // alpha, and how deep it reaches. See Search.reducedFutilityFloor.
     val REDUCED_FUTILITY_BASE = tunable("ReducedFutilityBase", 108, 0, 400)

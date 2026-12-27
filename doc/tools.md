@@ -55,9 +55,6 @@ example `java --add-modules jdk.incubator.vector -cp target/holt-DEV-SNAPSHOT.ja
   read, and their records written again. Holt's own CPU trainer, which taught the networks through the fifteenth
   generation, and its shuffler were taken out in November 2026: bullet has taught every network since.
 
-[`tools/nnue`](../tools/nnue) holds a labeller, outside the build, that wrote Stockfish 17.1's expected score onto EPD
-records for the tuner of the old hand-written evaluation.
-
 [`tools/web`](../tools/web) builds Holt for the browser, for the website's play page (`docs/play.html`): `build.sh`
 copies the `core`, `eval` and `search` packages, the UCI move parser and the Syzygy `Wdl` type, lets `patch.py` rewrite the few places
 written for the JVM (`java.io`, `System.nanoTime`,

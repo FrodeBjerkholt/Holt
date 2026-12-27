@@ -82,9 +82,9 @@ search, with the result of its game, and every move after any opening book was p
 evaluations or networks went into it. The first generation was played by the evaluation Holt then had written by
 hand, PeSTO's piece-square tables with terms Texel-tuned to Zurichess's `quiet-labeled.epd`, some 725,000 quiet
 positions from Zurichess's self-play whose results were played out by Stockfish 7 ([credits](doc/credits.md));
-weights fitted to Stockfish 17.1's expected scores for the same positions (the labeller in
-[`tools/nnue`](tools/nnue)) were tried and not played. That evaluation was taken out in October 2026. Each later
-generation was played by the network taught from all the generations before it.
+weights fitted to Stockfish 17.1's expected scores for the same positions were tried and not played. That evaluation
+was taken out in October 2026. Each later generation was played by the network taught from all the generations before
+it.
 
 Most of the pile, the second generation to the fiftieth, was played to a hard 2,000 nodes a move. The games played
 since, from the fifty first generation on, are searched to a soft mark of 5,000 nodes (10,000 for its first three
@@ -101,7 +101,7 @@ fifteenth generation were taught by Holt's own trainer, all after it by [bullet]
 | [Build and run](doc/building.md) | Maven, JDK 27, the jar, the Vector API flag, and how a release is made |
 | [Features](doc/features.md) | The search, move ordering, the network, the variants and the board representation |
 | [UCI](doc/uci.md) | The options, what each `info` line reports, root move randomization, `bench` and `tune` |
-| [Tools](doc/tools.md) | `RunSuite`, `RunDataGen` and `RunHeldBack`, and the labeller and SPSA tuner outside the build |
+| [Tools](doc/tools.md) | `RunSuite`, `RunDataGen` and `RunHeldBack`, and the SPSA tuner outside the build |
 | [Development](doc/development.md) | The code layout, and how Holt is developed with Claude Code under the author's direction |
 | [Credits](doc/credits.md) | Every technique, piece of data and file format taken from elsewhere, with its source's licence |
 | [The website](docs/README.md) | How the page in `docs/` is put together and published |

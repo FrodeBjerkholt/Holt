@@ -68,9 +68,6 @@ private val SWITCHES =
             it.copy(lateQuietsDropped = false)
         },
         SwitchWord("nofp", "no futility pruning") { it.copy(futilityPruning = false) },
-        SwitchWord("nolmrfut", "quiet moves pruned by the plies left rather than the depth they are searched to") {
-            it.copy(reducedDepthPruning = false)
-        },
         SwitchWord("nocapfut", "no futility pruning of the captures") { it.copy(captureFutility = false) },
         SwitchWord("nocont", "no continuation history, nor the corrections by the moves before") {
             it.copy(continuationHistory = false)

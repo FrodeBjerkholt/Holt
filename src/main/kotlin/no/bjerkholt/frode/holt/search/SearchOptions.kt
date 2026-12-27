@@ -131,15 +131,9 @@ data class SearchOptions(
     val lateQuietsDropped: Boolean = true,
     /**
      * Turning this off searches every quiet move, however far short of alpha the evaluation leaves it. See
-     * [Search.futilityValue].
-     */
-    val futilityPruning: Boolean = true,
-    /**
-     * Turning this off judges a quiet move's futility by the three fixed margins of the plies left and its exchange by
-     * the plies left, in place of the depth the move is searched to once its reduction is taken off. See
      * [Search.reducedFutilityFloor].
      */
-    val reducedDepthPruning: Boolean = true,
+    val futilityPruning: Boolean = true,
     /**
      * Turning this off searches every capture, however far short of alpha the evaluation and what it takes together
      * leave it. See [Search.captureFutilityValue].

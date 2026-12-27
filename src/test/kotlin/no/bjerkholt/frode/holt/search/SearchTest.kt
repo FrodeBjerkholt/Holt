@@ -741,6 +741,13 @@ internal class FutilityPruningTest :
             result.score shouldEqual Score.MATE - 1
         }
 
+        test("a win of material is still seen") {
+            // The bishop on d5 can be taken for nothing, by the pawn or by the knight.
+            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, futilityPruning = true)
+
+            result.bestMove.toString().endsWith("d5") shouldEqual true
+        }
+
         test("kept out of the pawn endings, a side with nothing but pawns searches every move") {
             // Neither side has a piece to move besides its king and pawns, so with the gate kept
             // nothing is left out and the two searches are the same search.
@@ -753,63 +760,6 @@ internal class FutilityPruningTest :
             }
 
             nodes(futilityPruning = true) shouldEqual nodes(futilityPruning = false)
-        }
-    })
-
-internal class ReducedDepthPruningTest :
-    FunSpec({
-        fun search(fen: String, depth: Int, reducedDepthPruning: Boolean): SearchResult {
-            val chess = DefaultChess(FEN(fen))
-            val options = SearchOptions(reducedDepthPruning = reducedDepthPruning)
-
-            return Search(chess, options = options).search(Depth(depth))
-        }
-
-        test("judging a quiet move by the depth it is searched to changes the search") {
-            fun nodes(reducedDepthPruning: Boolean) = shortcutNodes { fen, depth ->
-                search(fen, depth, reducedDepthPruning)
-            }
-
-            nodes(reducedDepthPruning = true) shouldNotEqual nodes(reducedDepthPruning = false)
-        }
-
-        test("a mate is still found through it") {
-            val result = search("6k1/5ppp/8/8/8/8/8/R6K w - -", 6, reducedDepthPruning = true)
-
-            result.bestMove.toString() shouldEqual "a1a8"
-            result.score shouldEqual Score.MATE - 1
-        }
-
-        test("a win of material is still seen") {
-            // The bishop on d5 can be taken for nothing, by the pawn or by the knight.
-            val result = search("4k3/8/2n5/3b4/4P3/2N5/8/4K3 w - -", 6, reducedDepthPruning = true)
-
-            result.bestMove.toString().endsWith("d5") shouldEqual true
-        }
-
-        test("without futility pruning the reduced depth still tells, through the exchange test") {
-            fun nodes(reducedDepthPruning: Boolean) = shortcutNodes { fen, depth ->
-                val options = SearchOptions(reducedDepthPruning = reducedDepthPruning, futilityPruning = false)
-
-                Search(DefaultChess(FEN(fen)), options = options).search(Depth(depth))
-            }
-
-            nodes(reducedDepthPruning = true) shouldNotEqual nodes(reducedDepthPruning = false)
-        }
-
-        test("without futility or SEE pruning there is nothing for it to judge, and the search is the same") {
-            fun nodes(reducedDepthPruning: Boolean) = shortcutNodes { fen, depth ->
-                val options =
-                    SearchOptions(
-                        reducedDepthPruning = reducedDepthPruning,
-                        futilityPruning = false,
-                        seePruning = false,
-                    )
-
-                Search(DefaultChess(FEN(fen)), options = options).search(Depth(depth))
-            }
-
-            nodes(reducedDepthPruning = true) shouldEqual nodes(reducedDepthPruning = false)
         }
     })
 

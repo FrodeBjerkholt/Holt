@@ -206,7 +206,6 @@ class Search(
     private val iterativeReductions = options.pruning && options.iterativeReductions
     private val killers = options.killers
     private val lateQuietsDropped = options.lateQuietsDropped
-    private val reducedDepthPruning = options.reducedDepthPruning
     private val continuationHistory = options.continuationHistory
     private val historyReductions = options.historyReductions
     private val failLowBonus = options.failLowBonus
@@ -654,11 +653,9 @@ class Search(
 
         val quietLimit = lateMoveLimit(depth, kind)
 
-        // The most a quiet move can be hoped to bring this node, by the plies left, or the part of
-        // that hope the depth it is searched to adds to. See [futilityValue] and
-        // [reducedFutilityFloor].
-        val futility = if (reducedDepthPruning) NO_FUTILITY_VALUE else futilityValue(depth, alpha, kind, eval)
-        val futilityFloor = if (reducedDepthPruning) reducedFutilityFloor(alpha, kind, eval) else NO_FUTILITY_VALUE
+        // What a quiet move can be hoped to bring this node, before what the depth it is
+        // searched to adds. See [reducedFutilityFloor].
+        val futilityFloor = reducedFutilityFloor(alpha, kind, eval)
 
         // The most a capture can be hoped to bring this node, before what it takes. See
         // [captureFutilityValue].
@@ -690,14 +687,13 @@ class Search(
             // Worked out before the pruning asks, since a quiet move is judged by the depth it
             // would be searched to, which is this much less than the node's.
             val reduction = reductionFor(move, ply, depth, searched, quiet, killer, checking, kind)
-            val searchedDepth = if (reducedDepthPruning && quiet) depth - reduction else depth
+            val searchedDepth = if (quiet) depth - reduction else depth
 
             if (passable) {
                 // A quiet move is left out where the most it can be hoped to bring does not reach
                 // alpha.
                 if (quiet) {
-                    val hope =
-                        if (reducedDepthPruning) reducedFutilityValue(futilityFloor, searchedDepth) else futility
+                    val hope = reducedFutilityValue(futilityFloor, searchedDepth)
 
                     if (hope <= alpha) {
                         // The hope stands in for the move, so that the node does not claim to be
@@ -1449,31 +1445,14 @@ class Search(
     }
 
     /**
-     * The most a quiet move can be hoped to bring this node, a few plies from the horizon: futility pruning.
-     *
-     * One ply from the horizon, a quiet move is followed by nothing but captures, and what a quiet move does to the
-     * evaluation is small next to what a capture does. So where the evaluation with a margin added for whatever the
-     * move might gain still does not reach alpha, the move is not going to be the one that raises it, and searching it
-     * would only show as much. Two and three plies out the other side has a move of its own in between, and so the
-     * margin grows. The moves that change material are searched whatever this says, since the margin is no guess at
-     * what they gain, and so are checks and killers.
-     *
-     * Only where [prunesOn] allows it; never in check, where the evaluation of a position under attack says little;
-     * never while a move's uniqueness is being checked; never against a mate or tablebase score, which no margin of
-     * centipawns reaches; and, unless the search is told to prune there too, never for a side with nothing but pawns.
-     * Anywhere it does not apply, the answer is a value no alpha reaches.
-     */
-    private fun futilityValue(depth: Depth, alpha: Score, kind: NodeKind, eval: Score): Score {
-        if (!futilityPruning || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
-        if (depth > FUTILITY_MAX_DEPTH || alpha.isDecisive || !quietPruningAllowed()) return NO_FUTILITY_VALUE
-
-        return eval + FUTILITY_MARGINS[depth.plies]
-    }
-
-    /**
      * The part of what a quiet move can be hoped to bring this node that does not depend on the move: futility pruning
      * judged by the depth the move is searched to, once its reduction is taken off, in place of the plies the node has
      * left.
+     *
+     * What a quiet move does to the evaluation is small next to what a capture does. So where the evaluation with a
+     * margin added for whatever the move might gain still does not reach alpha, the move is not going to be the one
+     * that raises it, and searching it would only show as much. The moves that change material are searched whatever
+     * this says, since the margin is no guess at what they gain, and so are checks and killers.
      *
      * A late quiet move with a poor history is searched several plies shallower than the node's depth says, and what
      * such a search can find is what a search of that depth can find, so that is the depth to judge the move's hopes
@@ -1485,9 +1464,11 @@ class Search(
      * evaluation already stands above alpha, since a node already doing well has less need of a quiet move to do it
      * for it, as Stockfish has it. The part added here is the node's; [reducedFutilityValue] adds the move's.
      *
-     * Only where [futilityValue] would apply, for the same reasons, and so under the same flag; the reach is
-     * [REDUCED_FUTILITY_MAX_DEPTH] plies of searched depth, asked by [reducedFutilityValue]. Anywhere it does not
-     * apply, the answer is a value no alpha reaches, which the caller hands on unchanged.
+     * Only where [prunesOn] allows it; never in check, where the evaluation of a position under attack says little;
+     * never while a move's uniqueness is being checked; never against a mate or tablebase score, which no margin of
+     * centipawns reaches; and, unless the search is told to prune there too, never for a side with nothing but pawns.
+     * The reach is [REDUCED_FUTILITY_MAX_DEPTH] plies of searched depth, asked by [reducedFutilityValue]. Anywhere it
+     * does not apply, the answer is a value no alpha reaches, which the caller hands on unchanged.
      */
     private fun reducedFutilityFloor(alpha: Score, kind: NodeKind, eval: Score): Score {
         if (!futilityPruning || !prunesOn(kind) || kind.inCheck || kind.verifying) return NO_FUTILITY_VALUE
@@ -1511,10 +1492,11 @@ class Search(
      * The most a capture can be hoped to bring this node before what it takes is added, a few plies from the horizon:
      * futility pruning of the captures.
      *
-     * A capture is judged as a quiet move is by [futilityValue], with what it takes counted in its favour: where the
-     * evaluation, a margin for the plies left and the piece taken together still do not reach alpha, the capture is
-     * not the move that raises it. The margin grows with the plies left as the quiet one does, and is a larger one,
-     * since a capture changes more than a quiet move. Stockfish and Calvin both prune their captures this way.
+     * A capture is judged as a quiet move is by [reducedFutilityFloor], with what it takes counted in its favour:
+     * where the evaluation, a margin for the plies left and the piece taken together still do not reach alpha, the
+     * capture is not the move that raises it. The margin grows with the plies left, where the quiet one grows with the
+     * depth its move is searched to, and is a larger one, since a capture changes more than a quiet move. Stockfish
+     * and Calvin both prune their captures this way.
      *
      * Only where [prunesOn] allows it; never in check; never while a move's uniqueness is being checked; never against
      * a mate or tablebase score; never for a side with nothing but pawns; and only within [CAPTURE_FUTILITY_MAX_DEPTH]
@@ -1675,14 +1657,7 @@ class Search(
                 else -> true
             }
 
-        /** The most plies a node may have left and still pass over the quiet moves that cannot reach alpha. */
-        val FUTILITY_MAX_DEPTH = Tuning.FUTILITY_MAX_DEPTH
-
-        /** Centipawns allowed for what a quiet move might gain, by plies left. See [futilityValue]. */
-        private val FUTILITY_MARGINS =
-            intArrayOf(0, Tuning.FUTILITY_MARGIN_1, Tuning.FUTILITY_MARGIN_2, Tuning.FUTILITY_MARGIN_3)
-
-        /** What [futilityValue] answers where it does not apply: more than any alpha can be. */
+        /** What the futility values answer where they do not apply: more than any alpha can be. */
         private val NO_FUTILITY_VALUE = Score(Int.MAX_VALUE)
 
         /**
