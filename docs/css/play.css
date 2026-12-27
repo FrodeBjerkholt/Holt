@@ -188,6 +188,49 @@
   box-shadow: 0 0 10px var(--ember-glow);
 }
 
+/* How the visitor stands: the word, whose the lead is, and a meter filled by the visitor's share of the bar,
+   with a mark where the two are level. */
+.pl-standing {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.6rem 1rem;
+}
+.pl-standing__word { color: var(--ink); font-weight: 500; }
+.pl-standing__lead {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  text-align: right;
+}
+.pl-standing__meter {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+  overflow: hidden;
+}
+.pl-standing__fill {
+  display: block;
+  width: 50%;
+  height: 100%;
+  background: var(--ember);
+  transition: width 900ms var(--ease-out);
+}
+.pl-standing__meter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-standing__fill { transition: none; }
+}
+
 .pl-status {
   min-height: 3.6em;
   padding: 0.85rem 1rem;

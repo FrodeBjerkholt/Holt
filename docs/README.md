@@ -67,6 +67,12 @@ playing the side to move, and it is the link the engine prints a position as (`P
 FEN's blanks as plus signs), so a position in a log is looked at with a click; *Play as White* and *Play as Black*
 begin a fresh game from the start.
 
+Under the two names the panel says how the visitor stands, in words and from their own side, whichever colour they
+play: level under 0.3, slightly better or worse to 1.0, clearly to 2.5, and winning or losing past that or with a
+mate in sight, with whose the lead is and a meter filled by the visitor's share of the bar. It is Holt's own score,
+told as it searches and kept from its last move while the visitor thinks, so there is none before Holt's first move;
+with *Analyse* on it follows the best line, as the bar does.
+
 *Analyse* in the controls has Holt analyse the position while it is the visitor's move, for the number of lines
 chosen beside it, one to five: the panel lists each line's score and moves, a click on a line plays its first move,
 the bar follows the best line, and an arrow on the board shows each line's first move, drawn as lichess draws them,

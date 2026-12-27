@@ -32,7 +32,7 @@
   let threats = false;       // the analysis is of what the other side threatens, as if it were to move
   let analysisToken = 0;     // which analysis the worker's answers belong to; older ones are dropped
   let analysis = null;       // the last analysis shown: { depth, lines: [{ uci, cp|mate, pv }] }
-  let lastEval = null;       // the last score shown, from White's side: { white: 0..1, text }
+  let lastEval = null;       // the last score shown, from White's side: { white: 0..1, text, cp|mate|over }
   let evals = [];            // the score after each of Holt's moves, by the number of plies, for taking back
   let pieces = [];           // the pieces on the board: { sq, type, colour, el }
   let startFen = START;      // where the game began, for the move numbers
@@ -65,6 +65,14 @@
 
   const side = h('div', 'pl-side');
   const players = h('div', 'pl-players');
+  const standingEl = h('div', 'pl-standing');
+  const standingWord = h('span', 'pl-standing__word');
+  const standingLead = h('span', 'pl-standing__lead');
+  const standingMeter = h('span', 'pl-standing__meter');
+  const standingFill = h('span', 'pl-standing__fill');
+  standingMeter.setAttribute('aria-hidden', 'true');
+  standingMeter.appendChild(standingFill);
+  standingEl.append(standingWord, standingLead, standingMeter);
   const status = h('div', 'pl-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -109,7 +117,7 @@
   linesWrap.append(linesSel);
   controls.append(bWhite, bBlack, bBack, bFlip, bPgn, timeWrap, analyseWrap, threatWrap, linesWrap);
 
-  side.append(players, status, analysisEl, movesEl, controls, fenEl);
+  side.append(players, standingEl, status, analysisEl, movesEl, controls, fenEl);
   root.append(evalBar, stage, side);
   mount.appendChild(root);
 
@@ -302,7 +310,7 @@
       else if (youWon) text = '<strong>Checkmate. You win.</strong> Well played.';
       else text = '<strong>Checkmate.</strong> Holt wins' + (holtWon ? '.' : '.');
       setStatus(text, 'is-over');
-      updateEval(youWon ? (human === 'w' ? 1 : 0) : holtWon ? (human === 'w' ? 0 : 1) : 0.5, state.result);
+      updateEval({ white: youWon ? (human === 'w' ? 1 : 0) : holtWon ? (human === 'w' ? 0 : 1) : 0.5, text: state.result, over: true });
       return;
     }
     if (thinking) return;
@@ -330,14 +338,49 @@
   /* A score in centipawns, seen from White, as the share of the bar that is White's: the curve lichess uses. */
   const share = (cp) => 0.5 + 0.5 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 
-  function updateEval(white, text) {
-    lastEval = { white, text };
+  const NO_SCORE = { white: 0.5, text: '' }; // before Holt has looked at the position
+
+  function updateEval(score) {
+    lastEval = score;
+    const { white, text } = score;
     evalWhite.style.height = (Math.max(0.03, Math.min(0.97, white)) * 100) + '%';
     const whiteText = text, blackText = text;
     if (flipped) { evalTop.textContent = whiteText; evalBottom.textContent = ''; }
     else { evalBottom.textContent = whiteText; evalTop.textContent = ''; }
     evalBar.classList.toggle('is-flipped', flipped);
     void blackText;
+    renderStanding();
+  }
+
+  /* How the visitor stands, in words and from their own side: the bar and the scores are from White's, which a
+     visitor with the black pieces has to turn round. The lead is told as whose it is, so that no sign can be read
+     the wrong way. The steps between the words are the usual ones: three tenths of a pawn, one, and two and a half. */
+  function renderStanding() {
+    const mine = human === 'w' ? 1 : -1;
+    const { white, cp, mate, over } = lastEval;
+    let word;
+    let lead = '';
+    if (over) {
+      word = white === 0.5 ? 'The game is drawn' : (white > 0.5) === (mine > 0) ? 'You won' : 'Holt won';
+    } else if (mate !== undefined) {
+      word = mate * mine > 0 ? 'You are winning' : 'You are losing';
+      lead = (mate * mine > 0 ? 'you mate' : 'Holt mates') + ' in ' + Math.abs(mate);
+    } else if (cp !== undefined) {
+      const by = Math.abs(cp);
+      const ahead = cp * mine > 0;
+      if (by < 30) word = 'You stand level';
+      else if (by < 100) word = 'You stand slightly ' + (ahead ? 'better' : 'worse');
+      else if (by < 250) word = 'You stand clearly ' + (ahead ? 'better' : 'worse');
+      else word = 'You are ' + (ahead ? 'winning' : 'losing');
+      const pawns = (by / 100).toFixed(1);
+      if (pawns !== '0.0') lead = (ahead ? 'you are ' : 'Holt is ') + pawns + ' ahead';
+    } else {
+      word = 'How you stand';
+      lead = 'after Holt’s first move';
+    }
+    standingWord.textContent = word;
+    standingLead.textContent = lead;
+    standingFill.style.width = (mine > 0 ? white : 1 - white) * 100 + '%';
   }
 
   /* A score the engine gave from the mover's side, as the text shown and White's share of the bar. The mover is
@@ -346,15 +389,16 @@
     const mover = (state.turn === 'w') !== !!threat ? 1 : -1;
     if (scored.mate !== undefined) {
       const forWhite = scored.mate * mover;
-      return { text: (forWhite > 0 ? '+' : '−') + 'M' + Math.abs(scored.mate), white: forWhite > 0 ? 1 : 0 };
+      return { text: (forWhite > 0 ? '+' : '−') + 'M' + Math.abs(scored.mate), white: forWhite > 0 ? 1 : 0, mate: forWhite };
     }
     const cp = scored.cp * mover;
-    return { text: (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(1), white: share(cp) };
+    return { text: (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(1), white: share(cp), cp };
   }
 
   function showInfo(info) {
-    const { text, white } = scoreOf(info);
-    updateEval(white, text);
+    const score = scoreOf(info);
+    const { text } = score;
+    updateEval(score);
     const line = (info.pv || []).join(' ');
     setStatus('<strong>Holt is thinking.</strong> Depth ' + info.depth + ', ' + text + ', ' +
       Math.round(info.nps / 1000) + 'k nodes a second.' +
@@ -508,8 +552,7 @@
         state = m.state;
         selected = -1;
         if (m.tag === 'back' || m.tag === 'first') {
-          const seen = evals[state.plies] || { white: 0.5, text: '' };
-          updateEval(seen.white, seen.text);
+          updateEval(evals[state.plies] || NO_SCORE);
         }
         render();
         if (m.tag === 'moved') cue(soundOf(state));
@@ -543,8 +586,7 @@
         renderAnalysis();
         drawArrows();
         if (analysis.lines.length && !analysis.threat) {
-          const { text, white } = scoreOf(analysis.lines[0]);
-          updateEval(white, text);
+          updateEval(scoreOf(analysis.lines[0]));
         }
         break;
       case 'error':
@@ -574,7 +616,8 @@
     evals = [];
     labelSquares();
     pieces.forEach((p) => place(p.el, p.sq));
-    updateEval(0.5, '');
+    dropAnalysis(); // an answer about the position left behind may be on its way
+    updateEval(NO_SCORE);
     if (!ready || thinking) {
       pending = { human: colour, fen: fen || START };
       if (thinking) startWorker();
@@ -704,7 +747,7 @@
     markSquares();
     renderPlayers();
     drawArrows();
-    if (lastEval) updateEval(lastEval.white, lastEval.text);
+    if (lastEval) updateEval(lastEval);
   });
   analyseBox.addEventListener('change', () => { analysing = analyseBox.checked; requestAnalysis(); });
   threatBox.addEventListener('change', () => {
@@ -772,7 +815,7 @@
   applyPosition(START);
   renderPlayers();
   renderMoves();
-  updateEval(0.5, '');
+  updateEval(NO_SCORE);
   if (!NET) {
     setStatus('<strong>No network is set for this page.</strong>', 'is-error');
     return;
