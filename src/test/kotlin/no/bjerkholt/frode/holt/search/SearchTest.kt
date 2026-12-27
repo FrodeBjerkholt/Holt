@@ -949,7 +949,7 @@ internal class SoftLimitTest :
             val chess = DefaultChess(FEN("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"))
 
             val started = System.nanoTime()
-            val result = Search(chess).search(SearchBudget(maxMillis = 60_000, softMillis = 100))
+            val result = Search(chess).search(SearchBudget(time = TimeLimits(maxMillis = 60_000, softMillis = 100)))
             val elapsed = (System.nanoTime() - started) / 1_000_000
 
             // Left to its hard limit it would run the whole minute. A tenth of a second stretched
@@ -1642,7 +1642,7 @@ internal class OneMoveShortcutTest :
             val chess = DefaultChess(FEN(oneMove))
 
             return Search(chess, options = SearchOptions(oneMoveShortcut = oneMoveShortcut))
-                .search(SearchBudget(Depth(maxDepth), softMillis = 10_000))
+                .search(SearchBudget(Depth(maxDepth), time = TimeLimits(softMillis = 10_000)))
         }
 
         test("a position with one legal move is played as soon as it has a score, on a clock") {

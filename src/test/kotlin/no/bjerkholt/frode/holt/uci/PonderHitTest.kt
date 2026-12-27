@@ -28,6 +28,7 @@ import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.FEN
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.TimeLimits
 
 /**
  * A search begun with no clock, which is how one ponders, runs on until it is handed one, and the clock it is handed
@@ -52,7 +53,7 @@ internal class PonderHitTest :
             finished.get() shouldEqual false
 
             val hit = System.nanoTime()
-            search.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+            search.ponderHit(TimeLimits(maxMillis = 200, softMillis = Long.MAX_VALUE))
             worker.join(5_000)
 
             finished.get() shouldEqual true
@@ -72,7 +73,7 @@ internal class PonderHitTest :
             finished.get() shouldEqual false
 
             val hit = System.nanoTime()
-            group.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+            group.ponderHit(TimeLimits(maxMillis = 200, softMillis = Long.MAX_VALUE))
             worker.join(5_000)
 
             finished.get() shouldEqual true
@@ -83,7 +84,7 @@ internal class PonderHitTest :
             val search = Search(chess(kiwipete))
             val finished = AtomicBoolean(false)
 
-            search.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+            search.ponderHit(TimeLimits(maxMillis = 200, softMillis = Long.MAX_VALUE))
 
             val worker =
                 thread(isDaemon = true) {
@@ -100,7 +101,7 @@ internal class PonderHitTest :
             val group = ParallelSearch(chess(kiwipete), threads = 2)
             val finished = AtomicBoolean(false)
 
-            group.ponderHit(maxMillis = 200, softMillis = Long.MAX_VALUE)
+            group.ponderHit(TimeLimits(maxMillis = 200, softMillis = Long.MAX_VALUE))
 
             val worker =
                 thread(isDaemon = true) {
@@ -117,7 +118,7 @@ internal class PonderHitTest :
             val search = Search(chess(kiwipete))
             val finished = AtomicBoolean(false)
 
-            search.ponderHit(maxMillis = 100, softMillis = Long.MAX_VALUE)
+            search.ponderHit(TimeLimits(maxMillis = 100, softMillis = Long.MAX_VALUE))
             search.clearPonderHit()
 
             val worker =
@@ -147,7 +148,7 @@ internal class PonderHitTest :
             Thread.sleep(500)
             finished.get() shouldEqual false
 
-            search.ponderHit(maxMillis = Long.MAX_VALUE, softMillis = 100)
+            search.ponderHit(TimeLimits(maxMillis = Long.MAX_VALUE, softMillis = 100))
             worker.join(10_000)
 
             finished.get() shouldEqual true
@@ -176,7 +177,7 @@ internal class PonderHitTest :
             // Twenty seconds to aim at and a minute at the most: the answer must not wait for
             // either, nor for the iteration under way, which after the pondering is a long one.
             val hit = System.nanoTime()
-            search.ponderHit(maxMillis = 60_000, softMillis = 20_000)
+            search.ponderHit(TimeLimits(maxMillis = 60_000, softMillis = 20_000))
             worker.join(5_000)
             search.stop()
 
@@ -197,7 +198,7 @@ internal class PonderHitTest :
             finished.get() shouldEqual false
 
             val hit = System.nanoTime()
-            group.ponderHit(maxMillis = 60_000, softMillis = 20_000)
+            group.ponderHit(TimeLimits(maxMillis = 60_000, softMillis = 20_000))
             worker.join(5_000)
             group.stop()
 
@@ -209,7 +210,7 @@ internal class PonderHitTest :
             val search = Search(chess(forced))
             var depth = Depth.ZERO
 
-            search.ponderHit(maxMillis = 60_000, softMillis = 20_000)
+            search.ponderHit(TimeLimits(maxMillis = 60_000, softMillis = 20_000))
 
             val worker = thread(isDaemon = true) { depth = search.search(Search.MAX_DEPTH).depth }
 
@@ -230,7 +231,7 @@ internal class PonderHitTest :
                 }
 
             Thread.sleep(300)
-            search.ponderHit(maxMillis = 1_000, softMillis = Long.MAX_VALUE)
+            search.ponderHit(TimeLimits(maxMillis = 1_000, softMillis = Long.MAX_VALUE))
             Thread.sleep(400)
 
             finished.get() shouldEqual false

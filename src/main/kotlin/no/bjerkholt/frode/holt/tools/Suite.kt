@@ -33,6 +33,7 @@ import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
+import no.bjerkholt.frode.holt.search.TimeLimits
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.millisSince
 import no.bjerkholt.frode.holt.syzygy.Tablebases
@@ -233,7 +234,7 @@ data class SuiteResult(
     fun perPosition(): String =
         listOfNotNull(
                 if (budget.nodes < Long.MAX_VALUE) "${budget.nodes} nodes" else null,
-                if (budget.maxMillis < Long.MAX_VALUE) "${budget.maxMillis} ms" else null,
+                if (budget.time.maxMillis < Long.MAX_VALUE) "${budget.time.maxMillis} ms" else null,
             )
             .joinToString(" and ")
             .ifEmpty { "no limit" }
@@ -311,7 +312,7 @@ class Suite(val records: List<EPD>) {
      * the record is asking.
      */
     fun run(
-        budget: SearchBudget = SearchBudget(maxMillis = DEFAULT_MILLIS),
+        budget: SearchBudget = SearchBudget(time = TimeLimits(maxMillis = DEFAULT_MILLIS)),
         engine: SuiteEngine = SuiteEngine(),
         onEntry: (SuiteEntry) -> Unit = {},
     ): SuiteResult {

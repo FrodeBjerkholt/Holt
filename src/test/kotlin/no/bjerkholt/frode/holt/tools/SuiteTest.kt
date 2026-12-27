@@ -36,6 +36,7 @@ import no.bjerkholt.frode.holt.core.SAN
 import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.core.parse
 import no.bjerkholt.frode.holt.search.SearchBudget
+import no.bjerkholt.frode.holt.search.TimeLimits
 
 /** The Eigenmann Rapid Engine Test as published, read off the classpath. */
 private fun eret(): Suite =
@@ -323,7 +324,7 @@ internal class SuiteTest :
         }
 
         test("a record the engine answers is counted as solved") {
-            val result = Suite.of(mateInOne).run(SearchBudget(maxMillis = 500))
+            val result = Suite.of(mateInOne).run(SearchBudget(time = TimeLimits(maxMillis = 500)))
 
             result.total shouldEqual 1
             result.solved shouldEqual 1
@@ -337,7 +338,7 @@ internal class SuiteTest :
             // it. Castling is the only mate here: the king on c1 takes c2 from the king on d3,
             // where Rd1 would leave it there to go to.
             val castle = "8/8/8/8/2p5/2pkp1N1/8/R3K3 w Q - bm O-O-O#; id \"castle\";"
-            val result = Suite.of(castle).run(SearchBudget(maxMillis = 500))
+            val result = Suite.of(castle).run(SearchBudget(time = TimeLimits(maxMillis = 500)))
 
             result.total shouldEqual 1
             result.solved shouldEqual 1
@@ -347,7 +348,8 @@ internal class SuiteTest :
         test("a record the engine misses is counted as missed") {
             // The move named is legal but plainly not the one a search picks, so this fails fairly.
             val result =
-                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";").run(SearchBudget(maxMillis = 200))
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7; id \"wrong\";")
+                    .run(SearchBudget(time = TimeLimits(maxMillis = 200)))
 
             result.solved shouldEqual 0
             result.rate shouldEqual 0.0
@@ -356,9 +358,11 @@ internal class SuiteTest :
 
         test("a record naming a move to avoid is solved by not playing it") {
             val avoided =
-                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra7; id \"avoid\";").run(SearchBudget(maxMillis = 200))
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra7; id \"avoid\";")
+                    .run(SearchBudget(time = TimeLimits(maxMillis = 200)))
             val played =
-                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra8; id \"avoid\";").run(SearchBudget(maxMillis = 200))
+                Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - am Ra8; id \"avoid\";")
+                    .run(SearchBudget(time = TimeLimits(maxMillis = 200)))
 
             avoided.solved shouldEqual 1
             played.solved shouldEqual 0
@@ -368,14 +372,14 @@ internal class SuiteTest :
             val spaced = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7 Ra8; id \"either\";")
             val commas = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Ra7, Ra8; id \"either\";")
 
-            spaced.run(SearchBudget(maxMillis = 200)).solved shouldEqual 1
-            commas.run(SearchBudget(maxMillis = 200)).solved shouldEqual 1
+            spaced.run(SearchBudget(time = TimeLimits(maxMillis = 200))).solved shouldEqual 1
+            commas.run(SearchBudget(time = TimeLimits(maxMillis = 200))).solved shouldEqual 1
         }
 
         test("a record asking for nothing is left out rather than counted against the engine") {
             val result =
                 Suite.of("$mateInOne\n6k1/5ppp/8/8/8/8/8/R6K w - - id \"no question\";")
-                    .run(SearchBudget(maxMillis = 200))
+                    .run(SearchBudget(time = TimeLimits(maxMillis = 200)))
 
             result.total shouldEqual 1
             result.skipped shouldEqual 1
@@ -386,13 +390,13 @@ internal class SuiteTest :
         test("a record naming a move its position cannot play says which record it was") {
             val suite = Suite.of("6k1/5ppp/8/8/8/8/8/R6K w - - bm Qxh7; id \"impossible\";")
 
-            val failure = runCatching { suite.run(SearchBudget(maxMillis = 200)) }.exceptionOrNull()
+            val failure = runCatching { suite.run(SearchBudget(time = TimeLimits(maxMillis = 200))) }.exceptionOrNull()
 
             failure!!.message!! shouldContain "impossible"
         }
 
         test("the summary says what the rate was bought with") {
-            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(maxMillis = 300))
+            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(time = TimeLimits(maxMillis = 300)))
 
             result.solved shouldEqual 2
             result.summary() shouldContain "solved 2 of 2 (100.0%)"
@@ -439,7 +443,7 @@ internal class SuiteTest :
         }
 
         test("a report shows every record and then the summary") {
-            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(maxMillis = 300))
+            val result = Suite.of("$mateInOne\n$freeQueen").run(SearchBudget(time = TimeLimits(maxMillis = 300)))
             val report = result.report()
 
             report shouldContain "ok"
@@ -451,7 +455,7 @@ internal class SuiteTest :
         test("each position is searched on its own, not on what the one before it left behind") {
             // The same position twice. Were the table carried over, the second would be answered
             // out of the first and cost nothing, flattering every suite with a repeated motif.
-            val result = Suite.of("$mateInOne\n$mateInOne").run(SearchBudget(maxMillis = 300))
+            val result = Suite.of("$mateInOne\n$mateInOne").run(SearchBudget(time = TimeLimits(maxMillis = 300)))
 
             result.entries.size shouldEqual 2
             result.entries.forEach { it.nodes shouldBeGreaterThan 0 }
@@ -475,8 +479,8 @@ internal class SuiteTest :
 
         test("the summary says which budget bought the rate") {
             val byNodes = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000))
-            val byClock = Suite.of(freeQueen).run(SearchBudget(maxMillis = 200))
-            val byBoth = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000, maxMillis = 200))
+            val byClock = Suite.of(freeQueen).run(SearchBudget(time = TimeLimits(maxMillis = 200)))
+            val byBoth = Suite.of(freeQueen).run(SearchBudget(nodes = 50_000, time = TimeLimits(maxMillis = 200)))
 
             byNodes.perPosition() shouldEqual "50000 nodes a position"
             byClock.perPosition() shouldEqual "200 ms a position"
@@ -493,7 +497,7 @@ internal class SuiteTest :
         }
 
         test("the time a position is given is the time it takes") {
-            val result = Suite.of(freeQueen).run(SearchBudget(maxMillis = 200))
+            val result = Suite.of(freeQueen).run(SearchBudget(time = TimeLimits(maxMillis = 200)))
 
             result.entries.first().millis shouldBeLessThanOrEqualTo 5_000
         }
@@ -505,7 +509,8 @@ internal class SuiteRecordTest :
         val mateInOne = "6k1/5ppp/8/8/8/8/8/R6K w - -"
         val freeQueen = "4k3/8/8/3q4/4B3/8/4P3/4K3 w - -"
 
-        fun runOne(record: String): SuiteEntry = Suite.of(record).run(SearchBudget(maxMillis = 200)).entries.single()
+        fun runOne(record: String): SuiteEntry =
+            Suite.of(record).run(SearchBudget(time = TimeLimits(maxMillis = 200))).entries.single()
 
         test("a control character in a published line is dropped, but a tab is a blank and stays") {
             val suite = Suite.of("$mateInOne bm Ra8+;\tid \"tabbed\";\u0000\n")
@@ -520,7 +525,7 @@ internal class SuiteRecordTest :
             val suite = Suite.of("\uFEFF$mateInOne bm Ra8; id \"marked\";\n$freeQueen bm Bxd5; id \"next\";\n")
 
             suite.records.map { it.operand(EPD.ID) } shouldEqual listOf("marked", "next")
-            suite.run(SearchBudget(maxMillis = 200)).solved shouldEqual 2
+            suite.run(SearchBudget(time = TimeLimits(maxMillis = 200))).solved shouldEqual 2
         }
 
         test("a check mark left standing on its own describes the move before it, and is not one") {
@@ -576,7 +581,8 @@ internal class SuiteRecordTest :
         test("a scored move the position cannot play says which record scored it") {
             val error =
                 shouldThrow<IllegalArgumentException> {
-                    Suite.of("$mateInOne c0 \"Qh7=10\"; id \"bad\";").run(SearchBudget(maxMillis = 100))
+                    Suite.of("$mateInOne c0 \"Qh7=10\"; id \"bad\";")
+                        .run(SearchBudget(time = TimeLimits(maxMillis = 100)))
                 }
 
             error.message!! shouldContain "bad scores Qh7"
@@ -618,7 +624,7 @@ internal class SuiteRecordTest :
                 SuiteResult(
                     listOf(entry("A.001", true), entry("A.002", true), entry("B.001", false), entry("B.002", true)),
                     0,
-                    SearchBudget(maxMillis = 100),
+                    SearchBudget(time = TimeLimits(maxMillis = 100)),
                 )
 
             grouped.themes().map { it.theme } shouldEqual listOf("B", "A")
@@ -627,9 +633,17 @@ internal class SuiteRecordTest :
 
             // One theme to a record says nothing a rate does not, and neither does a single theme.
             val each =
-                SuiteResult(listOf(entry("A.001", true), entry("B.001", false)), 0, SearchBudget(maxMillis = 100))
+                SuiteResult(
+                    listOf(entry("A.001", true), entry("B.001", false)),
+                    0,
+                    SearchBudget(time = TimeLimits(maxMillis = 100)),
+                )
             val one =
-                SuiteResult(listOf(entry("A.001", true), entry("A.002", false)), 0, SearchBudget(maxMillis = 100))
+                SuiteResult(
+                    listOf(entry("A.001", true), entry("A.002", false)),
+                    0,
+                    SearchBudget(time = TimeLimits(maxMillis = 100)),
+                )
 
             each.report().lines().size shouldEqual 2 + 2
             one.report().lines().size shouldEqual 2 + 2

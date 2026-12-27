@@ -128,8 +128,8 @@ internal class RootSearch(
 
     /**
      * Searches within [budget], deepening one ply at a time so that each iteration can order its moves by what the
-     * last one learned, and so that there is always a usable move if the search is cut short. The two clocks of the
-     * budget are kept by [TimePolicy], which stretches and shortens the mark to aim at; see [SearchBudget].
+     * last one learned, and so that there is always a usable move if the search is cut short. The clock of the budget
+     * is kept by [TimePolicy], which stretches and shortens the mark to aim at; see [TimeLimits].
      *
      * [onIteration] is handed the result of each iteration as it finishes, from the searching thread and with the
      * position back at the root, and [onBound] each pass of an aspiration window that fails once the search has run
@@ -143,7 +143,7 @@ internal class RootSearch(
         this.onBound = onBound
         nodes = 0
         nodeLimit = budget.nodes
-        clock.start(maxMillis = budget.maxMillis, softMillis = budget.softMillis)
+        clock.start(budget.time)
         stopped = false
 
         // Anything but a group, a count below one included, since a group is the only arrangement

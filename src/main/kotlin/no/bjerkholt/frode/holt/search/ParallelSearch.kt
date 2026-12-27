@@ -147,9 +147,9 @@ class ParallelSearch(
      *
      * The soft mark is the first thread's alone, as it is in [search]: the others have none, and stop when it does.
      */
-    fun ponderHit(maxMillis: Long, softMillis: Long) {
+    fun ponderHit(limits: TimeLimits) {
         searches.forEachIndexed { index, search ->
-            search.ponderHit(maxMillis = maxMillis, softMillis = if (index == 0) softMillis else Long.MAX_VALUE)
+            search.ponderHit(if (index == 0) limits else limits.withoutSoftLimit())
         }
     }
 

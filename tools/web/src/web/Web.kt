@@ -42,6 +42,7 @@ import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
+import no.bjerkholt.frode.holt.search.TimeLimits
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.uci.moveFor
 
@@ -167,8 +168,7 @@ fun search(millis: Int, depth: Int): String {
     val budget =
         SearchBudget(
             depth = Depth(depth.coerceIn(1, Search.MAX_DEPTH.plies)),
-            maxMillis = allowed,
-            softMillis = allowed * 3 / 5,
+            time = TimeLimits(maxMillis = allowed, softMillis = allowed * 3 / 5),
         )
 
     val result = searching.search(budget, onIteration = { report(info(it, started)) })
@@ -205,8 +205,7 @@ fun analyse(millis: Int, depth: Int, lines: Int, threat: Boolean): String {
     val budget =
         SearchBudget(
             depth = Depth(depth.coerceIn(1, Search.MAX_DEPTH.plies)),
-            maxMillis = allowed,
-            softMillis = allowed,
+            time = TimeLimits(maxMillis = allowed, softMillis = allowed),
         )
 
     var deepest = ""

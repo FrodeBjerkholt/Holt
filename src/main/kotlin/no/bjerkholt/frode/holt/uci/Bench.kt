@@ -25,6 +25,7 @@ import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.search.Deadline
 import no.bjerkholt.frode.holt.search.ParallelSearch
 import no.bjerkholt.frode.holt.search.SearchBudget
+import no.bjerkholt.frode.holt.search.TimeLimits
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.millisSince
 
@@ -67,7 +68,7 @@ class Bench(
 
             val result =
                 ParallelSearch(DefaultChess(FEN(fen)), evaluators, table, threads = 1)
-                    .search(SearchBudget(depth, maxMillis = deadline.millisLeft()))
+                    .search(SearchBudget(depth, time = TimeLimits(maxMillis = deadline.millisLeft())))
             nodes += result.nodes
 
             report("info string bench ${index + 1}/${POSITIONS.size} ${result.nodes} nodes ${result.bestMove} $fen")

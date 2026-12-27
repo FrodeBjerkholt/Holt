@@ -42,6 +42,7 @@ import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchBudget
 import no.bjerkholt.frode.holt.search.SearchOptions
 import no.bjerkholt.frode.holt.search.SearchResult
+import no.bjerkholt.frode.holt.search.TimeLimits
 import no.bjerkholt.frode.holt.search.TranspositionTable
 import no.bjerkholt.frode.holt.search.Tuning
 import no.bjerkholt.frode.holt.search.millisSince
@@ -559,13 +560,11 @@ internal constructor(
      *
      * A pondering search thinks on the opponent's time, about the move the opponent is expected to play, and the clock
      * the GUI sent is the one the answer will be played against, which does not start until the opponent has played
-     * the move: so the search runs without one until the `ponderhit`, and is given [maxMillis] and [softMillis] then.
-     * See [ponderHit].
+     * the move: so the search runs without one until the `ponderhit`, and is given [time] then. See [ponderHit].
      */
     private class Held(
-        /** What the move is allowed once the clock runs, and what it is meant to take. See [Limits.millisFor]. */
-        val maxMillis: Long,
-        val softMillis: Long,
+        /** What the move is allowed once the clock runs, and what it is meant to take. See [Limits.timeFor]. */
+        val time: TimeLimits,
         /** Whether the search is pondering, so that a `ponderhit` is for it. Over once the `ponderhit` has come. */
         var pondering: Boolean,
         /** Whether the `go` said `infinite`, so that the answer waits for `stop` whatever else is said. */
@@ -587,27 +586,19 @@ internal constructor(
         sizeTable()
 
         val limits = Limits.parse(arguments, moveOverhead)
-        val allowed = limits.millisFor(position.colorToMove)
-        val soft = limits.softMillisFor(position.colorToMove)
+        val time = limits.timeFor(position.colorToMove)
 
         // A pondering or an infinite search holds its answer back, and a pondering one keeps what
         // the clock will allow from the moment of `ponderhit` for then. See [Held].
         val held =
-            if (limits.ponder || limits.infinite)
-                Held(allowed, soft, pondering = limits.ponder, infinite = limits.infinite)
+            if (limits.ponder || limits.infinite) Held(time, pondering = limits.ponder, infinite = limits.infinite)
             else null
         this.held = held
 
         if (ownBook && answerFromBook(held)) return
 
         // No limit while it ponders, the clock not running, and none to an infinite search.
-        val budget =
-            SearchBudget(
-                limits.depth,
-                limits.nodes,
-                maxMillis = if (held == null) allowed else Long.MAX_VALUE,
-                softMillis = if (held == null) soft else Long.MAX_VALUE,
-            )
+        val budget = SearchBudget(limits.depth, limits.nodes, if (held == null) time else TimeLimits.NONE)
 
         startSearch(SearchRequest(budget, started, held))
     }
@@ -705,7 +696,7 @@ internal constructor(
     private fun ponderHit() {
         val hit = held?.takeIf { it.pondering } ?: return
 
-        search?.ponderHit(maxMillis = hit.maxMillis, softMillis = hit.softMillis)
+        search?.ponderHit(hit.time)
         hit.pondering = false
 
         if (hit.infinite) return

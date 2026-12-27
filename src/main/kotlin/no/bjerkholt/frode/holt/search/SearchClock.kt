@@ -58,14 +58,14 @@ internal class SearchClock {
 
     private class HandedClock(val startedNanos: Long, val softMillis: Long, val deadlineNanos: Long)
 
-    /** Starts the clock now: [maxMillis] is the most the search may take, [softMillis] the mark to aim at. */
-    fun start(maxMillis: Long, softMillis: Long) {
+    /** Starts the clock now, with [limits] to keep. */
+    fun start(limits: TimeLimits) {
         val now = System.nanoTime()
 
         settled = false
         startedNanos = now
-        this.softMillis = softMillis
-        deadlineNanos = nanosAfter(now, maxMillis)
+        softMillis = limits.softMillis
+        deadlineNanos = nanosAfter(now, limits.maxMillis)
 
         // Read after the clock above is set, so that a ponderhit that came first is not lost and
         // one that comes later sets it again itself.
@@ -76,13 +76,12 @@ internal class SearchClock {
      * Puts the clock on a search that has been running without one, from this moment on: the opponent played the move
      * the search was pondering on, so the time the move is to take starts now and not when the search did.
      *
-     * [maxMillis] is the most the move may take from now, as [start] is given it, and [softMillis] the mark to aim at,
-     * the iteration a mark falls in being the last one begun. Either may be [Long.MAX_VALUE] for no limit. Meant to be
-     * called from another thread while the search runs, and takes effect at its next check.
+     * [limits] are counted from now, as [start] is given them, the iteration a mark to aim at falls in being the last
+     * one begun. Meant to be called from another thread while the search runs, and takes effect at its next check.
      */
-    fun ponderHit(maxMillis: Long, softMillis: Long) {
+    fun ponderHit(limits: TimeLimits) {
         val now = System.nanoTime()
-        val clock = HandedClock(now, softMillis, nanosAfter(now, maxMillis))
+        val clock = HandedClock(now, limits.softMillis, nanosAfter(now, limits.maxMillis))
 
         // Kept as well as used: the GUI sends `go ponder` and `ponderhit` close enough together
         // that the one may arrive before the thread the search runs on has begun, and a search

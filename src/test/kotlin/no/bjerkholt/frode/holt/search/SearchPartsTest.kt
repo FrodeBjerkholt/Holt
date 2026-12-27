@@ -222,7 +222,7 @@ internal class SearchClockTest :
     FunSpec({
         test("a clock started with a limit expires after it, and one with none never does") {
             val limited = SearchClock()
-            limited.start(maxMillis = 20, softMillis = 10)
+            limited.start(TimeLimits(maxMillis = 20, softMillis = 10))
 
             limited.softMillis shouldEqual 10L
             limited.expired() shouldEqual false
@@ -232,7 +232,7 @@ internal class SearchClockTest :
             limited.expired() shouldEqual true
 
             val free = SearchClock()
-            free.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
+            free.start(TimeLimits.NONE)
 
             free.deadlineNanos shouldEqual Long.MAX_VALUE
             free.expired() shouldEqual false
@@ -242,13 +242,13 @@ internal class SearchClockTest :
             // Ten thousand million seconds in nanoseconds is past the largest reading of the clock,
             // and came round to a moment long gone: `go movetime 10000000000000` answered at once.
             val started = SearchClock()
-            started.start(maxMillis = 10_000_000_000_000, softMillis = Long.MAX_VALUE)
+            started.start(TimeLimits(maxMillis = 10_000_000_000_000, softMillis = Long.MAX_VALUE))
 
             started.deadlineNanos shouldEqual Long.MAX_VALUE
             started.expired() shouldEqual false
 
             val handed = SearchClock()
-            handed.ponderHit(maxMillis = Long.MAX_VALUE - 1, softMillis = Long.MAX_VALUE)
+            handed.ponderHit(TimeLimits(maxMillis = Long.MAX_VALUE - 1, softMillis = Long.MAX_VALUE))
 
             handed.deadlineNanos shouldEqual Long.MAX_VALUE
             handed.expired() shouldEqual false
@@ -258,12 +258,12 @@ internal class SearchClockTest :
             val clock = SearchClock()
             val before = System.nanoTime()
 
-            clock.ponderHit(maxMillis = 500, softMillis = 100)
+            clock.ponderHit(TimeLimits(maxMillis = 500, softMillis = 100))
 
             val handed = clock.startedNanos
 
             handed shouldBeGreaterThan before - 1
-            clock.start(maxMillis = Long.MAX_VALUE, softMillis = Long.MAX_VALUE)
+            clock.start(TimeLimits.NONE)
 
             clock.startedNanos shouldEqual handed
             clock.softMillis shouldEqual 100L
@@ -272,9 +272,9 @@ internal class SearchClockTest :
         test("a ponderhit that is cleared is not the clock the next search starts with") {
             val clock = SearchClock()
 
-            clock.ponderHit(maxMillis = 500, softMillis = 100)
+            clock.ponderHit(TimeLimits(maxMillis = 500, softMillis = 100))
             clock.clearPonderHit()
-            clock.start(maxMillis = Long.MAX_VALUE, softMillis = 7)
+            clock.start(TimeLimits(maxMillis = Long.MAX_VALUE, softMillis = 7))
 
             clock.softMillis shouldEqual 7L
             clock.deadlineNanos shouldEqual Long.MAX_VALUE

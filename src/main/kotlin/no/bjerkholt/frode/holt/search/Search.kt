@@ -365,11 +365,10 @@ class Search(
      * Puts the clock on a search that has been running without one, from this moment on: the opponent played the move
      * the search was pondering on, so the time the move is to take starts now and not when the search did.
      *
-     * [maxMillis] is the most the move may take from now, as [search] is given it, and [softMillis] the mark to aim
-     * at, the iteration a mark falls in being the last one begun. Either may be [Long.MAX_VALUE] for no limit. Meant
-     * to be called from another thread while [search] runs, and takes effect at its next check.
+     * [limits] are counted from now, as [search] is given them, the iteration a mark to aim at falls in being the last
+     * one begun. Meant to be called from another thread while [search] runs, and takes effect at its next check.
      */
-    fun ponderHit(maxMillis: Long, softMillis: Long) = clock.ponderHit(maxMillis, softMillis)
+    fun ponderHit(limits: TimeLimits) = clock.ponderHit(limits)
 
     /**
      * Forgets a clock [ponderHit] handed over, so that the next search does not begin with it. Call it, as

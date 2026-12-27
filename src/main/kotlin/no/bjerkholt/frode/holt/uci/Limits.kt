@@ -22,6 +22,7 @@ import no.bjerkholt.frode.holt.core.Color
 import no.bjerkholt.frode.holt.core.Depth
 import no.bjerkholt.frode.holt.core.MAX_PLY
 import no.bjerkholt.frode.holt.search.Search
+import no.bjerkholt.frode.holt.search.TimeLimits
 import no.bjerkholt.frode.holt.search.TimePolicy
 import no.bjerkholt.frode.holt.search.Tuning
 
@@ -51,6 +52,9 @@ data class Limits(
      */
     val overheadMillis: Long = OVERHEAD_MILLIS,
 ) {
+
+    /** The clock [color], the side to move, plays this move on. See [millisFor] and [softMillisFor]. */
+    fun timeFor(color: Color): TimeLimits = TimeLimits(maxMillis = millisFor(color), softMillis = softMillisFor(color))
 
     /**
      * The most [color], the side to move, may spend, or [Long.MAX_VALUE] when nothing is pressing.
