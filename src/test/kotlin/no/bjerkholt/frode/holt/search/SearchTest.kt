@@ -1480,13 +1480,16 @@ internal class DeeperResearchTest :
 internal class EffortTimingTest :
     FunSpec({
         test("a move that took nearly all of the work is given less time, and one that took little of it more") {
-            TimePolicy.effortPercent(900) shouldBeLessThan 100
-            TimePolicy.effortPercent(400) shouldBeGreaterThan 100
-            TimePolicy.effortPercent(RootEffort.UNKNOWN_SHARE) shouldEqual 100
+            TimePolicy.effortPercent(EffortShare(900)) shouldBeLessThan 100
+            TimePolicy.effortPercent(EffortShare(400)) shouldBeGreaterThan 100
+            TimePolicy.effortPercent(EffortShare.UNKNOWN) shouldEqual 100
 
-            (0..RootEffort.EFFORT_SCALE step 50).zipWithNext().forEach { (less, more) ->
-                TimePolicy.effortPercent(more) shouldBeLessThan TimePolicy.effortPercent(less)
-            }
+            (0..EffortShare.WHOLE step 50)
+                .map { EffortShare(it) }
+                .zipWithNext()
+                .forEach { (less, more) ->
+                    TimePolicy.effortPercent(more) shouldBeLessThan TimePolicy.effortPercent(less)
+                }
         }
 
         test("the nodes of an iteration are all put down to one root move or another") {
@@ -1495,11 +1498,11 @@ internal class EffortTimingTest :
             val search = Search(chess)
             val result = search.search(Depth(8))
 
-            val shares = chess.legalMoves.map { search.shareOf(it) }.filter { it != RootEffort.UNKNOWN_SHARE }
+            val shares = chess.legalMoves.map { search.shareOf(it) }.filterNot { it.isUnknown }
 
             // Each share is rounded down, so the sum falls short by less than one part a move.
-            (RootEffort.EFFORT_SCALE - shares.sum()) shouldBeInRange 0..shares.size
-            search.shareOf(result.bestMove) shouldBeInRange 1..RootEffort.EFFORT_SCALE
+            (EffortShare.WHOLE - shares.sumOf { it.thousandths }) shouldBeInRange 0..shares.size
+            search.shareOf(result.bestMove).thousandths shouldBeInRange 1..EffortShare.WHOLE
         }
 
         test("a move the iteration never reached has no share") {
@@ -1508,7 +1511,7 @@ internal class EffortTimingTest :
             val search = Search(chess)
             search.search(Depth(4))
 
-            search.shareOf(Move(Square.a1, Square.a8)) shouldEqual RootEffort.UNKNOWN_SHARE
+            search.shareOf(Move(Square.a1, Square.a8)) shouldEqual EffortShare.UNKNOWN
         }
     })
 

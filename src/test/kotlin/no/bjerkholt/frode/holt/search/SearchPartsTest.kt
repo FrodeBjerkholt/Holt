@@ -41,8 +41,8 @@ internal class RootEffortTest :
             effort.credit(e4, 600)
             effort.credit(d4, 200)
 
-            effort.shareOf(e4, nodes = 2_000) shouldEqual 600
-            effort.shareOf(d4, nodes = 2_000) shouldEqual 200
+            effort.shareOf(e4, nodes = 2_000) shouldEqual EffortShare(600)
+            effort.shareOf(d4, nodes = 2_000) shouldEqual EffortShare(200)
         }
 
         test("nodes put down to a move more than once are added, as after a window that failed") {
@@ -52,7 +52,7 @@ internal class RootEffortTest :
             effort.credit(e4, 300)
             effort.credit(e4, 200)
 
-            effort.shareOf(e4, nodes = 1_000) shouldEqual 500
+            effort.shareOf(e4, nodes = 1_000) shouldEqual EffortShare(500)
         }
 
         test("a move the iteration has not reached has no share, and nor has an iteration with no nodes") {
@@ -61,8 +61,8 @@ internal class RootEffortTest :
             effort.begin(nodes = 100)
             effort.credit(e4, 50)
 
-            effort.shareOf(d4, nodes = 1_000) shouldEqual RootEffort.UNKNOWN_SHARE
-            effort.shareOf(e4, nodes = 100) shouldEqual RootEffort.UNKNOWN_SHARE
+            effort.shareOf(d4, nodes = 1_000) shouldEqual EffortShare.UNKNOWN
+            effort.shareOf(e4, nodes = 100) shouldEqual EffortShare.UNKNOWN
         }
 
         test("a new iteration starts the count over") {
@@ -72,7 +72,7 @@ internal class RootEffortTest :
             effort.credit(e4, 500)
             effort.begin(nodes = 1_000)
 
-            effort.shareOf(e4, nodes = 2_000) shouldEqual RootEffort.UNKNOWN_SHARE
+            effort.shareOf(e4, nodes = 2_000) shouldEqual EffortShare.UNKNOWN
         }
 
         val c4 = Move(Square.c2, Square.c4)
@@ -165,36 +165,36 @@ internal class TimePolicyTest :
         val plain = TimePolicy(scoreStabilityTiming = false, effortTiming = false, overtakingKept = true)
 
         test("a best move that has just changed is given more of the soft limit, and one that has held less") {
-            val changed = plain.allowance(1_000, Steadiness(move = 0), Depth(5), RootEffort.UNKNOWN_SHARE)
-            val held = plain.allowance(1_000, Steadiness(move = 4), Depth(5), RootEffort.UNKNOWN_SHARE)
+            val changed = plain.allowance(1_000, Steadiness(move = 0), Depth(5), EffortShare.UNKNOWN)
+            val held = plain.allowance(1_000, Steadiness(move = 4), Depth(5), EffortShare.UNKNOWN)
 
             changed shouldBeGreaterThan 1_000L
             held shouldBeLessThan 1_000L
         }
 
         test("a move that has held longer than the table goes on counts as the longest") {
-            val longest = plain.allowance(1_000, Steadiness(move = 4), Depth(5), RootEffort.UNKNOWN_SHARE)
+            val longest = plain.allowance(1_000, Steadiness(move = 4), Depth(5), EffortShare.UNKNOWN)
 
-            plain.allowance(1_000, Steadiness(move = 40), Depth(5), RootEffort.UNKNOWN_SHARE) shouldEqual longest
+            plain.allowance(1_000, Steadiness(move = 40), Depth(5), EffortShare.UNKNOWN) shouldEqual longest
         }
 
         test("the score's stability counts only where it is turned on") {
             val timed = TimePolicy(scoreStabilityTiming = true, effortTiming = false, overtakingKept = true)
 
-            val off = plain.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
-            val on = timed.allowance(1_000, Steadiness(move = 2), Depth(5), RootEffort.UNKNOWN_SHARE)
+            val off = plain.allowance(1_000, Steadiness(move = 2), Depth(5), EffortShare.UNKNOWN)
+            val on = timed.allowance(1_000, Steadiness(move = 2), Depth(5), EffortShare.UNKNOWN)
 
             on shouldBeGreaterThan off
         }
 
         test("the effort counts only where it is turned on, deep enough, and with the best move's share known") {
             val timed = TimePolicy(scoreStabilityTiming = false, effortTiming = true, overtakingKept = true)
-            val share = 900
+            val share = EffortShare(900)
             val off = plain.allowance(1_000, Steadiness(move = 2), Depth(10), share)
 
             timed.allowance(1_000, Steadiness(move = 2), Depth(10), share) shouldBeLessThan off
             timed.allowance(1_000, Steadiness(move = 2), Depth(3), share) shouldEqual off
-            timed.allowance(1_000, Steadiness(move = 2), Depth(10), RootEffort.UNKNOWN_SHARE) shouldEqual off
+            timed.allowance(1_000, Steadiness(move = 2), Depth(10), EffortShare.UNKNOWN) shouldEqual off
         }
 
         test(

@@ -92,19 +92,19 @@ internal class RootEffort {
     }
 
     /**
-     * What [move] took of the nodes of the iteration last searched, which has brought the search to [nodes] nodes, in
-     * parts of [EFFORT_SCALE], with whatever was searched again after a window failed counted in. [UNKNOWN_SHARE] for
-     * a move that iteration never reached.
+     * What [move] took of the nodes of the iteration last searched, which has brought the search to [nodes] nodes,
+     * with whatever was searched again after a window failed counted in. [EffortShare.UNKNOWN] for a move that
+     * iteration never reached.
      */
-    fun shareOf(move: Move, nodes: Long): Int {
+    fun shareOf(move: Move, nodes: Long): EffortShare {
         val total = nodes - iterationNodes
-        if (total <= 0) return UNKNOWN_SHARE
+        if (total <= 0) return EffortShare.UNKNOWN
 
         for (i in 0 ..< count) {
-            if (searched[i] == move) return (spent[i] * EFFORT_SCALE / total).toInt()
+            if (searched[i] == move) return EffortShare.of(spent[i], total)
         }
 
-        return UNKNOWN_SHARE
+        return EffortShare.UNKNOWN
     }
 
     /** The nodes [move] took in the iteration before the one under way, nought for a move it never reached. */
@@ -143,13 +143,5 @@ internal class RootEffort {
             moves[j + 1] = move
             keys[j + 1] = key
         }
-    }
-
-    companion object {
-        /** What a share of an iteration's nodes is counted in parts of. */
-        const val EFFORT_SCALE = 1000
-
-        /** The share of a move the iteration has no count for. */
-        const val UNKNOWN_SHARE = -1
     }
 }

@@ -243,8 +243,8 @@ internal class RootSearch(
         oneMoveShortcut &&
             (rootTablebases.allowedCount == 1 || (rootTablebases.allowedCount == 0 && position.legalMoves.size == 1))
 
-    /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
-    internal fun shareOf(move: Move): Int = effort.shareOf(move, nodes)
+    /** What [move] took of the nodes of the iteration last searched. */
+    internal fun shareOf(move: Move): EffortShare = effort.shareOf(move, nodes)
 
     /**
      * Whether the search has used what it was meant to, given how [steady] its answer has been and what the iteration
@@ -256,7 +256,7 @@ internal class RootSearch(
 
         // The shares are of every line's nodes together, so where more than one line was asked for
         // the best move's is not known.
-        val share = if (multiPv == 1) shareOf(bestMove) else RootEffort.UNKNOWN_SHARE
+        val share = if (multiPv == 1) shareOf(bestMove) else EffortShare.UNKNOWN
 
         return clock.millisSoFar() >= policy.allowance(softMillis, steady, depth, share)
     }

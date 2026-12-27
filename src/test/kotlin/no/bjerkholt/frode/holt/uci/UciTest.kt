@@ -42,9 +42,9 @@ import no.bjerkholt.frode.holt.core.load
 import no.bjerkholt.frode.holt.eval.Evaluators
 import no.bjerkholt.frode.holt.eval.randomNetwork
 import no.bjerkholt.frode.holt.search.Deadline
+import no.bjerkholt.frode.holt.search.EffortShare
 import no.bjerkholt.frode.holt.search.INTO_THE_TABLES
 import no.bjerkholt.frode.holt.search.ParallelSearch
-import no.bjerkholt.frode.holt.search.RootEffort
 import no.bjerkholt.frode.holt.search.RootSearch
 import no.bjerkholt.frode.holt.search.Search
 import no.bjerkholt.frode.holt.search.SearchOptions
@@ -737,12 +737,12 @@ internal class UciLimitsTest :
             // the most it is stretched by is a best move that has only just changed, with a score
             // that has only just moved and few of the nodes spent on it.
             val policy = TimePolicy(scoreStabilityTiming = true, effortTiming = true, overtakingKept = true)
-            listOf(0, RootEffort.EFFORT_SCALE / 2, RootEffort.EFFORT_SCALE).forEach { share ->
+            listOf(0, EffortShare.WHOLE / 2, EffortShare.WHOLE).forEach { share ->
                 policy.allowance(
                     limits.softMillisFor(Color.WHITE),
                     Steadiness(move = 0),
                     Depth(20),
-                    share,
+                    EffortShare(share),
                 ) shouldBeGreaterThan 1_000_000L
             }
         }

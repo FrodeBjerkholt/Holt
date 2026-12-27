@@ -60,12 +60,11 @@ internal class TimePolicy(
 
     /**
      * How long, in milliseconds, a search aiming at [softMillis] may go on for, given how [steady] its answer has been
-     * and that the iteration to [depth] that has just ended spent [share] parts in [RootEffort.EFFORT_SCALE] of its
-     * nodes on the best move, or [RootEffort.UNKNOWN_SHARE] where that is not known. It is not known where more than
-     * one line was asked for: the shares are of the nodes of every line together, and say nothing of the best move
-     * alone.
+     * and that the iteration to [depth] that has just ended spent [share] of its nodes on the best move, which is
+     * [EffortShare.UNKNOWN] where it cannot be said. It cannot where more than one line was asked for: the shares are
+     * of the nodes of every line together, and say nothing of the best move alone.
      */
-    fun allowance(softMillis: Long, steady: Steadiness, depth: Depth, share: Int): Long {
+    fun allowance(softMillis: Long, steady: Steadiness, depth: Depth, share: EffortShare): Long {
         val stability = STABILITY_PERCENT[steady.move.coerceAtMost(STABILITY_PERCENT.size - 1)]
         val scoreStability = if (scoreStabilityTiming) scoreStabilityPercent(steady.score) else 100
         val effort = if (effortTiming && depth >= EFFORT_MIN_DEPTH) effortPercent(share) else 100
@@ -139,16 +138,15 @@ internal class TimePolicy(
         private val EFFORT_SLOPE = Tuning.EFFORT_SLOPE
 
         /**
-         * How much of its soft limit a search uses, in hundredths, when [share] parts in [RootEffort.EFFORT_SCALE] of
-         * the last iteration's nodes went into its best move.
+         * How much of its soft limit a search uses, in hundredths, when [share] of the last iteration's nodes went
+         * into its best move, and the whole of it where the share is not known.
          *
          * A search that spent nearly everything on one move found nothing to set beside it, and another iteration is
          * unlikely to: the move can be played early. One that kept spending on the others was being drawn to them,
          * which is what a position looks like shortly before the best move changes, and is worth more time. The line
          * is the usual one.
          */
-        internal fun effortPercent(share: Int): Int =
-            if (share == RootEffort.UNKNOWN_SHARE) 100
-            else (EFFORT_BASE - share) * EFFORT_SLOPE / RootEffort.EFFORT_SCALE
+        internal fun effortPercent(share: EffortShare): Int =
+            if (share.isUnknown) 100 else (EFFORT_BASE - share.thousandths) * EFFORT_SLOPE / EffortShare.WHOLE
     }
 }

@@ -396,8 +396,8 @@ class Search(
     fun search(depth: Depth, onIteration: (SearchResult) -> Unit = {}): SearchResult =
         search(SearchBudget(depth), onIteration = onIteration)
 
-    /** What [move] took of the nodes of the iteration last searched, in parts of [RootEffort.EFFORT_SCALE]. */
-    internal fun shareOf(move: Move): Int = root.shareOf(move)
+    /** What [move] took of the nodes of the iteration last searched. */
+    internal fun shareOf(move: Move): EffortShare = root.shareOf(move)
 
     /**
      * The score from the point of view of whoever is to move, from [evaluations] where the position was evaluated a
