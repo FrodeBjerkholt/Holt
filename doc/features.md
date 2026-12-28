@@ -102,14 +102,14 @@
   same way, the network with stages beat the one without by 16.3 +/- 12.1 Elo over 1,702 games (December 2026). The
   file says its stages in its header; a network without them is read and written byte for byte as before
 - The plain `(768 -> n)x2 -> 1` shape in bullet's layout is still read
-- The network was trained on 11,375.6 million positions from fifty two generations of self-play, each generation
+- The network was trained on 12,380.9 million positions from fifty three generations of self-play, each generation
   played by the network trained on everything before it. The networks through the fifteenth generation were
   trained by Holt's own trainer, all after them by [bullet](https://github.com/jw1912/bullet) on the GPU, set up as
   Holt's own trainer teaches the same shape; a network trained both ways from the same pile played level. Doubling the
   pile from seventeen generations to thirty two was worth 24 Elo at 512 wide, and 1024 wide on it 17 more. The
   hand-written evaluation it replaced (PeSTO tables with Texel-tuned terms) was removed in October 2026.
   From the thirty third generation on, a network taught from the whole pile has taken the jar's place for
-  every billion positions added, without a match; this is the one taught from the first fifty two generations.
+  every billion positions added, without a match; this is the one taught from the first fifty three generations.
   From the forty eighth generation on, a generation is a billion positions, fifty runs of twenty million played on this
   machine and on a MacBook Pro M5 Max beside it, and a network is taught for each. The fiftieth generation, the last
   whose games were searched to a hard count of 2,000 nodes a move, took every run so played and came to more than a
