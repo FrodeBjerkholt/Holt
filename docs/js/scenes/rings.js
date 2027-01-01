@@ -1,5 +1,5 @@
 /* Holt — the rings.
-   A sawn birch stump seen from above, with exactly 52 growth rings: one for every generation of self-play Holt
+   A sawn birch stump seen from above, with exactly 53 growth rings: one for every generation of self-play Holt
    has played. The rings widen geometrically from the pith outward, as the generations grew from a
    few million positions to a billion. When the scene first comes into view the rings grow out one after another,
    with a small counter in the corner; afterwards the ring under the pointer lights softly and names its
@@ -11,7 +11,7 @@
   'use strict';
   window.HoltScenes = window.HoltScenes || {};
 
-  const RINGS = 52;
+  const RINGS = 53;
   const SAMPLES = 256;        // points per ring outline
   const GROWTH = 1.04;        // each ring is 4% wider than the one before it
   const RING_MS = 70;         // growth time per ring
@@ -248,7 +248,7 @@
       live.className = 'hs-rings-counter__live';
       const fin = document.createElement('span');
       fin.className = 'hs-rings-counter__final';
-      fin.textContent = '52 generations · 11.4 billion positions';
+      fin.textContent = '53 generations · 12.4 billion positions';
       counter.appendChild(live);
       counter.appendChild(fin);
       el.appendChild(counter);

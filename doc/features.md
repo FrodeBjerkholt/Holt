@@ -118,10 +118,11 @@
   with eight or nine random moves from the starting position; from the fifty second each begins from an opening book,
   one the owner chooses for each generation, and then none to two random moves. The fifty second generation came to
   1,019.0 million positions in 93 runs, 10 from this machine and 83 from the Mac, closed on 22 December 2026, which
-  brings the pile to 11,375.6 million, 6,027.8 million of them played on the Mac. Its first 20 runs began from
-  `8moves_v3.pgn` and the other 73 from the openings of CCRL 40/15 games, which the fifty third begins from too. Its
-  network, of the same shape, was taught from the whole pile with the newest runs held back, and has been in the jar
-  since 23 December 2026.
+  brought the pile to 11,375.6 million, 6,027.8 million of them played on the Mac. Its first 20 runs began from
+  `8moves_v3.pgn` and the other 73 from the openings of CCRL 40/15 games, which the fifty third began from too. The
+  fifty third came to 1,005.3 million positions in 54 runs, 11 from this machine and 43 from the Mac, which brings the
+  pile to 12,380.9 million, 6,813.0 million of them played on the Mac. Its network, of the same shape, was taught from
+  the whole pile with the newest runs held back, and has been in the jar since 28 December 2026.
 
 ## Variants
 

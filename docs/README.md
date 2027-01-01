@@ -95,9 +95,9 @@ capture, a high bell for a check and a low double bell for mate, all synthesised
 (see *Sound* below). They follow the same button, so a visitor who has not asked for sound hears none.
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
-(see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
-is a change to `data-net` and `data-net-bytes`, not a rebuild. The page's network is the jar's own,
-`gen52-1024-k4x4p-o8.nn`, 25 MB (the same file as `src/main/resources`, so git keeps it once); the worker tells the
+(see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another is a
+change to `data-net` and `data-net-bytes`, not a rebuild. The page's network is the one the jar is built with,
+`gen53-1024-k4x4p-o8.nn`, 25 MB (the same file as `src/main/resources`, so git keeps it once); the worker tells the
 page how much of it has come, and the page shows that as a bar, out of `data-net-bytes` where the server compresses the
 file, as GitHub Pages does, and so gives only the compressed length. Kotlin/Wasm has no SIMD, so the network's sums are
 added up by `holtsimd.wasm`, a small module written by hand in WebAssembly's text format (`tools/web/holtsimd.wat`)
@@ -155,5 +155,6 @@ The games come from the author's match folder, as cutechess-cli recorded them: t
 matches of 11 December 2026 against Calvin 6.1.1 and Bread 4.0.0 (560 games each), and one from the match of
 24 December 2026 against Altair 7.0.0, all at two minutes and a second a move and begun from the book
 `8moves_v3.pgn`, so each is shown from its ninth move; the scores beside the moves are what each engine reported
-from its own side. The figures in the page (positions, generations, games) are from the desktop's ledgers on
-23 December 2026, and will go stale as Holt goes on; they are written in `index.html` by hand.
+from its own side. The figures in the page will go stale as Holt goes on; they are written in `index.html` by hand.
+The positions and the generations are those of the network put in the jar on 28 December 2026, and the number of games
+is from the desktop's ledgers on 23 December 2026.
