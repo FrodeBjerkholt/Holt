@@ -1,6 +1,6 @@
 /* Holt — the worker that runs the engine. The WebAssembly module searches synchronously, so it lives in a worker
    of its own and the page stays responsive; every finished depth comes back as a message while it thinks.
-   Messages in: { cmd: 'init', net }, { cmd: 'new', fen }, { cmd: 'play', uci }, { cmd: 'undo' },
+   Messages in: { cmd: 'init', net, bytes }, { cmd: 'new', fen }, { cmd: 'play', uci }, { cmd: 'undo' },
    { cmd: 'go', millis, depth }, { cmd: 'analyse', token, lines, threat }, { cmd: 'stop' }.
    Messages out: progress, ready, state, info, moved, analysis, error.
 
@@ -50,10 +50,13 @@ self.holtReport = (line) => {
   try { postMessage({ type: 'info', info: JSON.parse(line) }); } catch (e) { /* a line that is not JSON is dropped */ }
 };
 
-async function fetchNetwork(url) {
+// A server that compresses the file, as GitHub Pages does, gives the length of what it sends, while the bytes read
+// here are counted unpacked. The total is then the size the page gives, or nought where it gives none.
+async function fetchNetwork(url, size) {
   const res = await fetch(url);
   if (!res.ok) throw new Error('the network could not be fetched: ' + res.status + ' ' + url);
-  const total = Number(res.headers.get('content-length')) || 0;
+  const packed = res.headers.get('content-encoding');
+  const total = (packed ? size : Number(res.headers.get('content-length'))) || 0;
   const reader = res.body.getReader();
   const chunks = [];
   let got = 0;
@@ -76,11 +79,11 @@ async function fetchNetwork(url) {
   return new Int32Array(bytes.buffer);
 }
 
-async function init(net) {
+async function init(net, size) {
   // The network's sums are added up by holtsimd.wat, out of a copy of the file in its own memory. It is loaded first:
   // a browser without WebAssembly's vectors fails here, before the network has been fetched for nothing.
   const simd = await import('./holtsimd.mjs');
-  const words = await fetchNetwork(net);
+  const words = await fetchNetwork(net, size);
   const base = simd.alloc(words.byteLength);
   new Uint8Array(simd.memory.buffer, base, words.byteLength).set(new Uint8Array(words.buffer));
   const mod = await import('./holt.mjs');
@@ -111,7 +114,7 @@ onmessage = (e) => {
       case 'stop':
         break;
       case 'init':
-        init(m.net).catch((err) => postMessage({ type: 'error', message: String(err && err.message || err), fatal: true }));
+        init(m.net, m.bytes).catch((err) => postMessage({ type: 'error', message: String(err && err.message || err), fatal: true }));
         break;
       case 'new':
         answer(api.newGame(m.fen || ''), 'state', { tag: m.tag });

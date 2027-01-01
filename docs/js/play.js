@@ -12,6 +12,7 @@
   const { FILES, sqIndex, sqName, pieceSvg, piecesFromFen, h } = kit;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const NET = mount.dataset.net;
+  const NET_BYTES = Number(mount.dataset.netBytes) || 0;
   const WORKER = mount.dataset.worker || 'play/holt-worker.js';
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const FROM = new URLSearchParams(location.search).get('fen'); // play.html?fen=... starts from a position
@@ -521,7 +522,7 @@
     worker = new Worker(WORKER, { type: 'module' });
     worker.onmessage = (e) => onEngine(e.data || {});
     worker.onerror = (e) => setStatus('<strong>Holt could not start.</strong> ' + (e.message || ''), 'is-error');
-    worker.postMessage({ cmd: 'init', net: new URL(NET, location.href).href });
+    worker.postMessage({ cmd: 'init', net: new URL(NET, location.href).href, bytes: NET_BYTES });
     setStatus('Fetching Holt’s network…' + progressBar(0, 'Fetching Holt’s network'));
   }
 
@@ -531,8 +532,8 @@
     switch (m.type) {
       case 'progress': {
         const mb = (n) => (n / 1e6).toFixed(m.total > 10e6 ? 0 : 1);
-        // A server that compresses the file gives the compressed length, which the bytes counted may pass before
-        // they are all in, so only the worker's last word says the fetch is done.
+        // The total may be the page's own word for it, which a changed network can leave behind, so only the worker's
+        // last word says the fetch is done.
         const known = m.total > 0;
         const done = !!m.fetched;
         const pct = known ? Math.min(100, Math.round(100 * m.got / m.total)) : 0;

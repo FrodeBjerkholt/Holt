@@ -39,7 +39,7 @@ To bring the site up to date:
 | Path | What it is |
 | --- | --- |
 | `index.html` | The page: every section, its copy, and the mount points for the scenes (`data-scene="..."`) |
-| `play.html` | The page that plays against Holt: the same nav, but for the Play pill that phones get on the front page, and footer, and the mount point `#play`, whose `data-net` names the network to fetch and `data-worker` the worker |
+| `play.html` | The page that plays against Holt: the same nav, but for the Play pill that phones get on the front page, and footer, and the mount point `#play`, whose `data-net` names the network to fetch, `data-net-bytes` its size and `data-worker` the worker |
 | `js/play.js` | The game: the board (the board scene's pieces and squares through `window.HoltBoardKit`), moving by drag or by two clicks, the promotion chooser, the evaluation bar, the panel with the moves and the controls, and the talk with the worker |
 | `css/play.css` | What playing adds to the board scene's styles: the selected square and the dots, the chooser, the bar, the panel |
 | `play/` | The engine for the browser: `holt.wasm` and the `.mjs` files beside it, built by `tools/web/build.sh` from the Kotlin sources; `holt-worker.js`, which runs it off the page's thread; and the network file the page fetches |
@@ -96,18 +96,20 @@ capture, a high bell for a check and a low double bell for mate, all synthesised
 
 The engine in `play/` is rebuilt with `tools/web/build.sh` after a change to the core, the evaluation or the search
 (see [doc/tools.md](../doc/tools.md)); the network is a file there, fetched by the page, and switching to another
-is a change to `data-net`, not a rebuild. The page's network is the jar's own, `gen52-1024-k4x4p-o8.nn`, 25 MB (the
-same file as `src/main/resources`, so git keeps it once); the worker tells the page how much of it has come, and the
-page shows that as a bar. Kotlin/Wasm has no SIMD, so the network's sums are added up by `holtsimd.wasm`, a small
-module written by hand in WebAssembly's text format (`tools/web/holtsimd.wat`) with its 128-bit vectors, which the
-engine imports and calls directly; the worker copies the network file into that module's memory, where it keeps the
-running sums as well. The search visits the same nodes as the jar's. Measured on the author's Mac with nothing else
-running in December 2026, the bench's sixteen positions searched one by one from an emptied 32 MB table, in
-alternating pairs: the browser ran 979 thousand nodes a second at depth 14 and 956 thousand at depth 16, the jar 1.92
-and 1.88 million, so the browser searches at half the jar's speed (0.51 at both depths). The vectors alone make it
-2.8 times as fast as it was without them: the bench to depth 14 ran at 883 thousand against 319 thousand. The 256-wide
-network taught for the web, which the page used before, is in the history of `docs/play/`. A browser without WebAssembly's vectors (Safari before
-16.4) cannot run the engine and says so before it fetches the network.
+is a change to `data-net` and `data-net-bytes`, not a rebuild. The page's network is the jar's own,
+`gen52-1024-k4x4p-o8.nn`, 25 MB (the same file as `src/main/resources`, so git keeps it once); the worker tells the
+page how much of it has come, and the page shows that as a bar, out of `data-net-bytes` where the server compresses the
+file, as GitHub Pages does, and so gives only the compressed length. Kotlin/Wasm has no SIMD, so the network's sums are
+added up by `holtsimd.wasm`, a small module written by hand in WebAssembly's text format (`tools/web/holtsimd.wat`)
+with its 128-bit vectors, which the engine imports and calls directly; the worker copies the network file into that
+module's memory, where it keeps the running sums as well. The search visits the same nodes as the jar's. Measured on
+the author's Mac with nothing else running in December 2026, the bench's sixteen positions searched one by one from an
+emptied 32 MB table, in alternating pairs: the browser ran 979 thousand nodes a second at depth 14 and 956 thousand at
+depth 16, the jar 1.92 and 1.88 million, so the browser searches at half the jar's speed (0.51 at both depths). The
+vectors alone make it 2.8 times as fast as it was without them: the bench to depth 14 ran at 883 thousand against 319
+thousand. The 256-wide network taught for the web, which the page used before, is in the history of `docs/play/`. A
+browser without WebAssembly's vectors (Safari before 16.4) cannot run the engine and says so before it fetches the
+network.
 
 ## Scenes
 
